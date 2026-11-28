@@ -334,6 +334,8 @@ est en train de construire (`{index, id?, name?, argumentsDelta}` ; `id` et `nam
 qui les porte, et Ollama envoie un appel entier). Sur un hôte qui a enregistré la DLP, les arguments d'un
 appel arrivent retenus, en un seul fragment rédigé, une fois l'appel terminé.
 
+Ce que `readOnly()` tient, c'est ce que le modèle peut atteindre (les acts) et le `ctx` propre à l'agent. L'objet global `crew` et un crew que le corps construit lui-même sont le code de l'auteur du script, pas celui de l'agent : un corps qui appelle `crew.runAgent(...)`, `crew.add(...)` ou lance un sous-crew à lui démarre ce qu'il nomme, en lecture seule ou non. N'écrivez pas un tel appel dans le corps d'un agent déclaré `readOnly()`.
+
 `ctx.delegate(agentOuNom, input)` est `crew.runAgent` : la cible s'exécute avec son propre
 contexte, sous son sémaphore et sa politique `onError`. Ni l'un ni l'autre ne donne de budget à
 l'exécution sans qu'on le demande :

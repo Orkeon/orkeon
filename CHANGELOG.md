@@ -13,8 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `permissionMode: "plan"`, whatever mode the act asks and whatever mode its spawner holds, and a direct `ctx.tools.*`
   call of its body is refused before the tool runs unless the tool declares a read for that call. `spawn_agent` of an
   agent declared read-only declares a read, so an act in `plan` can spawn it; a spawn of any other agent stays an
-  edit and is still refused in `plan`, so a read-only agent cannot spawn a writing one. `ctx.spawn` and
-  `ctx.spawnBackground` called by a script are not gated.
+  edit and is still refused in `plan`. The hold does not depend on a permission gate: the act loop itself denies a
+  call its tool does not declare a read for. A run of a read-only agent never starts or adds an agent that is not
+  read-only (`spawn_agent`, `ctx.spawnBackground`, `ctx.delegate`, `ctx.spawn`), and while one runs the global `tools`
+  namespace refuses a call that is not a read. The global `crew` object is the script's own code and is not held.
+- The declarative shape (`globalThis.crew = crew`) cannot hold an agent to reads: a crew with a `readOnly()` agent is
+  refused at load there.
+- The `plan` refusal the model reads (`ModePermissionGate`) now names the spawn of a read-only agent among what `plan`
+  lets through.
 
 ### Added — external and declared dependencies in `package_summary` (#501)
 
@@ -24,6 +30,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Directory.Packages.props` versions, or a `package.json`), and `declared_note` says why it is empty when no manifest
   was read. Any other manifest kind is not read. Nothing is resolved or fetched. The description now says
   `dependencies` holds indexed packages only.
+- `fqn` names the indexed package of the same ecosystem: a csproj package of that id (case ignored), or the npm package
+  whose own `package.json` declares that `name`; it is left out when two answer. External names are the import targets
+  as `dependency_graph` names them (for TypeScript, module specifiers, sibling workspace packages included).
+- `PackageSummaryTool` has a second constructor taking `IFileSystemService`, which `AddRaggableTreeTools` uses; built
+  with the first one, `include_declared` returns the note that no file system is wired.
 
 ### Added — an async command can queue the line its quota refuses (#502)
 
@@ -33,6 +44,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `commands.list` and `ps --state=queued`), a waiting row in the console's tasks list, and `cancel` drops it. `ps`
   without a state now lists the running instances and the queued lines. The default stays `"reject"`. The queue lives
   in the session's memory: a line still waiting when the session ends is not launched.
+- A waiting line whose launch fails or is cancelled says so (`Queued [t2] was not launched: …`) and ends `failed` or
+  `cancelled`; the lines behind it still get their turn. A line dropped by `cancel` is marked `dropped`
+  (`CommandInstanceView.dropped`) and is no finished task of the tasks list.
+- For a consumer of the registry: `CommandInstanceState` has a sixth value, `Queued`, for which `IsTerminal()` is
+  false; `CommandDescriptor` gains `WhenBusy` (`CommandBusyPolicy`) and `MaxQueued`. `whenBusy: "queue"` without
+  `maxConcurrent`, and `maxQueued` without `whenBusy: "queue"`, fail at load.
 
 ### Added — a shell line at the REPL prompt (#491)
 

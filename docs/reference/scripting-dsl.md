@@ -311,6 +311,8 @@ assistant turn, and `onToolCallDelta` each fragment of a tool call the model is 
 Ollama sends a call whole). On a host that registered DLP, the arguments of a call arrive held, in one
 redacted fragment, once the call ends.
 
+What `readOnly()` holds is what the model can reach (the acts) and the agent's own `ctx`. The global `crew` object and a crew the body builds itself are the script author's code, not the agent's: a body that calls `crew.runAgent(...)`, `crew.add(...)` or runs a sub-crew of its own starts whatever it names, read-only or not. Do not write such a call in the body of an agent declared `readOnly()`.
+
 `ctx.delegate(agentOrName, input)` is `crew.runAgent`: the target runs with its own context,
 under its semaphore and its `onError` policy. Neither gives the run a budget unless asked:
 `ctx.delegate(agent, input, { budget: { toolCalls: 20, tokens: 50000, wallTime: 300 } })` (and the
