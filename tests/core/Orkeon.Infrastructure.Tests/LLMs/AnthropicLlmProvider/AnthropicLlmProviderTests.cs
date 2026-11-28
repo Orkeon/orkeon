@@ -379,7 +379,7 @@ public class AnthropicLlmProviderTests
     }
 
     [Fact]
-    public async Task ShouldReturnFirstTextBlock_WhenGenerateAsyncWithMultipleContentBlocks()
+    public async Task ShouldJoinEveryTextBlock_WhenGenerateAsyncWithMultipleContentBlocks()
     {
         // Arrange
         var responseContent = JsonSerializer.Serialize(new
@@ -402,7 +402,7 @@ public class AnthropicLlmProviderTests
         var result = await provider.GenerateAsync(TestPrompt, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal("First text block", result.Content);
+        Assert.Equal("First text blockSecond text block", result.Content);
     }
 
     [Fact]

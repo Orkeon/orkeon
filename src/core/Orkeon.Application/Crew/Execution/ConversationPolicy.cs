@@ -253,6 +253,8 @@ internal static class ConversationPolicy
             messages.Add(compactionSummary);
         messages.Add(summaryMsg);
         messages.AddRange(recentMessages);
+        // The kept messages' thinking recorded the messages the trim removed (#498).
+        Domain.SharedKernel.ValueObjects.LlmThinkingBinding.DropFrom(messages, 2);
         return true;
     }
 

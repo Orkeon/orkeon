@@ -180,7 +180,8 @@ Six options of `ctx.llm.act(prompt, options)` shape the loop itself (the full li
   itself stays in the messages. A call left out is kept and offered again; a callback that throws, or a
   return that is not an object, prunes nothing. The estimate counts the messages' text, tool calls and
   reasoning, not images nor tool schemas. `token_budget` reads the session buffer, which never sees the
-  loop's messages, so it does not measure this pressure.
+  loop's messages, so it does not measure this pressure. A cut or drop also drops the signed thinking (Anthropic) of
+  the pruned message and of every later one (#498).
 - **`prune: true | { fillShare, keepRecentMessages, headChars }`** gives the loop the orchestrator's
   pruning of older read-tool results (`Orkeon:Compaction:Prune`, #461), through the host's
   `IConversationPruner` (the crew loops' own stage, experimental `ORKEXP009`). Before each model turn whose
@@ -194,6 +195,7 @@ Six options of `ctx.llm.act(prompt, options)` shape the loop itself (the full li
   `agent.pruned`, and `result.pruned` (`offered`, `judged`, `kept`, `cut`, `dropped`, `freedTokens`) sums the
   loop on every outcome (interrupted, exhausted and budget-exhausted included); it is absent when nothing
   was judged. `prune` next to `onContextPressure` or `contextPressure` throws `InvalidScriptError` naming both.
+  A pruning also drops the signed thinking (Anthropic) of the pruned message and of every later one (#498).
 
 The callbacks run on the engine thread, through the same pump as script tools (see the threading
 model below); `onToolCall` always comes before the permission gate.
@@ -279,7 +281,8 @@ is unchanged.
   or unknown id). The gate slot is freed when the act settles, after the tool calls in flight end.
 - **Bounds**: `crew.maxInstances(n)` (default 32) keeps at most `n` instances,
   evicting the oldest finished one, never a running one; each transcript is capped in messages and in
-  total characters, the oldest messages dropped first. A failed or cancelled act stores no transcript
+  total characters, the oldest messages dropped first; a transcript the caps cut keeps no signed
+  thinking, since its kept messages no longer follow what that thinking was produced after (#498). A failed or cancelled act stores no transcript
   (the previous one stays); an act ended by `{ interrupted: true }` stores its transcript without the
   trailing assistant turn whose tool calls have no result.
 

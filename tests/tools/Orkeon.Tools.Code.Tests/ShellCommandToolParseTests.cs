@@ -57,7 +57,10 @@ public sealed class ShellCommandToolParseTests
 
             Assert.True(result.Success, result.Error);
             Assert.Equal("ls", Assert.Single(Assert.Single(sandbox.Sessions).Invocations).Executable);
-            Assert.Equal(ToolAccess.Read, tool.AccessFor(Run("\"ls\" -la")));
+            var workspace = new FakeFileSystemService().AddMount("/workspace");
+            workspace.WorkingDirectory = "/workspace";
+            using var placed = new ShellCommandTool(workspace) { Confinement = TestConfinement.Off() };
+            Assert.Equal(ToolAccess.Read, placed.AccessFor(Run("\"ls\" -la /workspace")));
         }
     }
 
@@ -136,11 +139,78 @@ public sealed class ShellCommandToolParseTests
         {
             Sandbox = sandbox,
             Confinement = TestConfinement.Off(),
+            GitVersion = () => ShellCommandTool.MinimumSafeGitVersion,
+        };
+
+        var result = await tool.CallAsync(new ToolCallRequest("shell_command", Run("git commit -m x")), Ct);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(["commit", "-m", "x"], Assert.Single(Assert.Single(sandbox.Sessions).Invocations).Arguments);
+    }
+
+    [Fact]
+    [Trait("BR", "CH-497")]
+    public async Task One_of_the_four_git_reads_keeps_the_safe_options_with_interpreters()
+    {
+        var sandbox = new FakeShellSandbox();
+        using var tool = new ShellCommandTool(new FakeFileSystemService(), allowInterpreters: true)
+        {
+            Sandbox = sandbox,
+            Confinement = TestConfinement.Off(),
+            GitVersion = () => ShellCommandTool.MinimumSafeGitVersion,
         };
 
         var result = await tool.CallAsync(new ToolCallRequest("shell_command", Run("git status")), Ct);
 
         Assert.True(result.Success, result.Error);
-        Assert.Equal(["status"], Assert.Single(Assert.Single(sandbox.Sessions).Invocations).Arguments);
+        // The filter drivers are read first, then the call runs behind the tool's own configuration.
+        var call = sandbox.Sessions.SelectMany(session => session.Invocations).Last().Arguments;
+        Assert.Contains("status", call);
+        Assert.Contains("core.fsmonitor=false", call);
+        Assert.NotEqual("status", call[0]);
+    }
+    [Fact]
+    [Trait("BR", "CH-497")]
+    public async Task An_accepted_git_diff_with_interpreters_runs_on_a_read_only_mount_with_the_safe_diff_options()
+    {
+        var sandbox = new FakeShellSandbox();
+        var fileSystem = new FakeFileSystemService().AddMount("/workspace", Orkeon.Domain.FileSystem.FileAccessRights.ReadOnly);
+        using var tool = new ShellCommandTool(fileSystem, allowInterpreters: true)
+        {
+            Sandbox = sandbox,
+            Confinement = TestConfinement.Off(),
+            GitVersion = () => ShellCommandTool.MinimumSafeGitVersion,
+        };
+        var arguments = new Dictionary<string, object?> { ["command"] = "git diff -- /workspace/src", ["working_directory"] = "/workspace" };
+
+        Assert.Equal(ToolAccess.Execute, tool.AccessFor(arguments));
+        var result = await tool.CallAsync(new ToolCallRequest("shell_command", arguments), Ct);
+
+        Assert.True(result.Success, result.Error);
+        var invocations = sandbox.Sessions.SelectMany(session => session.Invocations).ToList();
+        var call = invocations[^1].Arguments.ToList();
+        var diff = call.IndexOf("diff");
+        Assert.Contains("--no-ext-diff", call[diff..]);
+        Assert.Contains("--no-textconv", call[diff..]);
+        // Unconfined, git is an execution: the call carries the safe options and no --git-dir.
+        Assert.DoesNotContain(call, argument => argument.StartsWith("--git-dir=", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    [Trait("BR", "CH-497")]
+    public async Task A_git_too_old_for_the_safe_set_runs_as_written_with_interpreters()
+    {
+        var sandbox = new FakeShellSandbox();
+        using var tool = new ShellCommandTool(new FakeFileSystemService(), allowInterpreters: true)
+        {
+            Sandbox = sandbox,
+            Confinement = TestConfinement.Off(),
+            GitVersion = () => new Version(2, 43, 0),
+        };
+
+        var result = await tool.CallAsync(new ToolCallRequest("shell_command", Run("git diff")), Ct);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(["diff"], Assert.Single(Assert.Single(sandbox.Sessions).Invocations).Arguments);
     }
 }

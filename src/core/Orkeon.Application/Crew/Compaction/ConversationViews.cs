@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.Extensions.AI;
 using Orkeon.Domain.Constants.Llm;
 using LlmMessage = Orkeon.Domain.SharedKernel.ValueObjects.LlmMessage;
+using LlmThinkingBinding = Orkeon.Domain.SharedKernel.ValueObjects.LlmThinkingBinding;
 
 namespace Orkeon.Application.Crew.Compaction;
 
@@ -172,6 +173,8 @@ internal sealed class LlmConversationView : ConversationView
             return false;
 
         _messages[index] = _messages[index] with { Content = text };
+        // The thinking after the result recorded it as it was (#498).
+        LlmThinkingBinding.DropFrom(_messages, index);
         return true;
     }
 
@@ -181,5 +184,7 @@ internal sealed class LlmConversationView : ConversationView
         _messages.RemoveRange(start, count);
         _messages.Insert(start, LlmMessage.User(userText));
         _messages.InsertRange(start + 1, instructions);
+        // The kept turns' thinking recorded the messages the summary replaced (#498).
+        LlmThinkingBinding.DropFrom(_messages, start);
     }
 }

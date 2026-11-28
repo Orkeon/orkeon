@@ -264,6 +264,8 @@ internal static partial class ShellEnvironment
         foreach (var name in names)
         {
             var value = read(name);
+            if (name == "PATH" && value is not null)
+                value = AbsolutePath(value);
             if (!string.IsNullOrEmpty(value))
                 variables[name] = value;
         }
@@ -282,6 +284,20 @@ internal static partial class ShellEnvironment
         variables["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
         variables["DOTNET_NOLOGO"] = "1";
         return variables;
+    }
+
+    /// <summary>
+    /// <paramref name="path"/> without its empty, <c>.</c> or other relative entries (#497): each makes the
+    /// shell look a bare command name up in the working directory, a mount the model may write, so that a
+    /// planted <c>cat</c> would run where a read was classified.
+    /// </summary>
+    /// <param name="path">The lookup path of the parent environment.</param>
+    internal static string AbsolutePath(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var separator = OperatingSystem.IsWindows() ? ';' : ':';
+        return string.Join(separator, path.Split(separator).Where(entry => entry.Trim('"') is { Length: > 0 } bare
+            && (OperatingSystem.IsWindows() ? Path.IsPathFullyQualified(bare) : bare[0] == '/')));
     }
 
     /// <summary>

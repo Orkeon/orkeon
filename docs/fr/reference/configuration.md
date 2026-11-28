@@ -1654,8 +1654,9 @@ Ce que `ShellCommandTool` peut lancer, par la configuration seule (`AddOrkeonCod
 l'avertissement `SECURITY` est journalisé une fois par hôte, au premier appel de `shell_command`, et
 dit le confinement en vigueur) ; `ExtraAllowedCommands` ajoute à l'allowlist et `AllowedCommands` la
 remplace en entier — le remplacement annule `AllowInterpreters`. Une commande hors de la liste
-par défaut en lecture seule (un interpréteur, une commande ajoutée, git une fois sa restriction
-levée) peut écrire : un chemin virtuel de sa ligne de commande et son répertoire de travail
+par défaut en lecture seule (un interpréteur, une commande ajoutée, un appel git que les contrôles de lecture
+seule refusent, et avec `AllowInterpreters` tout appel git sur un git antérieur à 2.44 ou de version
+inconnue, qui tourne sans restriction) peut écrire : un chemin virtuel de sa ligne de commande et son répertoire de travail
 demandent tous les droits, si bien qu'un montage en lecture seule lui est refusé et reste lisible
 par les outils de fichiers. `Confinement` dit comment le système d'exploitation confine la
 session shell de l'agent : `Mode = Auto` (le défaut) choisit bubblewrap sous Linux, Seatbelt sous
@@ -2176,7 +2177,8 @@ compaction émet `agent.compacted` sur le flux d'événements du run et dans son
 `orkeon run`, `orkeon-host` et `orkeon mcp serve --crew` également. Un agent remplace `Enabled` et `TriggerShare` par sa clé YAML `compaction:` ; une crew `.ork.ts` suit
 ces réglages. La boucle à protocole texte garde sa coupe. Un fournisseur aux points de cache
 explicites (Anthropic) garde son prompt système et ses outils en cache ; un fournisseur au cache
-de préfixe automatique facture de nouveau la conversation après la coupe.
+de préfixe automatique facture de nouveau la conversation après la coupe. Sur Anthropic, une compaction retire aussi la
+pensée signée des tours qu'elle garde (#498), et le cache de la conversation manque à partir du résumé.
 
 <!-- settings:Orkeon:Compaction -->
 **Lue par** : `orkeon`, `orkeon-host`, `orkeon-repl`.
@@ -2210,7 +2212,10 @@ la compaction ouvert (trois échecs de suite), la boucle n'élague plus pour le 
 de la tâche. Un agent remplace `Enabled` par `compaction: { prune }` ; un agent qui ne compacte pas
 n'élague pas : l'élagage suit la compaction. Le `ctx.llm.act` d'un script ne compacte pas et n'élague que quand
 l'appel le demande (`prune: true` prend ces nombres, un objet les remplace dans les mêmes bornes, #461), quoi que
-dise `Enabled`.
+dise `Enabled`. Sur Anthropic, un élagage retire la pensée signée du message élagué et de chaque message suivant
+(#498), et le cache de la conversation manque à partir de ce message : élaguer les résultats les plus anciens fait
+écrire de nouveau presque toute la conversation à l'appel suivant, si bien que l'élagage paie en place dans le contexte,
+pas forcément en coût.
 
 <!-- settings:Orkeon:Compaction:Prune -->
 **Lue par** : `orkeon`, `orkeon-host`, `orkeon-repl`.
@@ -2856,7 +2861,8 @@ bubblewrap les sockets ne suivent que si `Confinement:AllowNetwork` vaut true
 réduit encore, les trois sockets comprises. Tous
 deux ajoutent les noms de `Orkeon:Tools:Shell:Environment:Propagate` qui passent son filtre des
 secrets. Ni l'un ni l'autre ne les lit comme des réglages, et aucune clé ne passe par là —
-`OPENAI_API_KEY`, `ORKEON_*` et toute autre variable restent derrière. `PATH` est aussi
+`OPENAI_API_KEY`, `ORKEON_*` et toute autre variable restent derrière. La session shell retire de
+`PATH` ses entrées vides, `.` et relatives. `PATH` est aussi
 l'endroit où un script `.ork.ts` cherche esbuild en dernier ; `HOME` est lue quand le système ne nomme aucun
 dossier de profil, pour placer les réglages par utilisateur. Les variables écrites sous
 `MCP:Servers:<nom>:Env` sont celles de l'opérateur : Orkeon les remet au serveur qu'il lance et

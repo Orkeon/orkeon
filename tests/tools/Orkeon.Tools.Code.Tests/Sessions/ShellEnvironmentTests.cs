@@ -11,6 +11,33 @@ namespace Orkeon.Tools.Code.Tests.Sessions;
 /// </summary>
 public sealed class ShellEnvironmentTests
 {
+    [Fact]
+    [Trait("BR", "CH-497")]
+    public void The_lookup_path_keeps_its_absolute_entries_alone()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The entries are POSIX paths.");
+        var environment = OperatorSession();
+        environment.Variables["PATH"] = "/usr/local/bin::.:bin:./tools:/usr/bin:";
+
+        var variables = ShellEnvironment.RestrictedVariables(environment.Read, ShellSessionSockets.None);
+
+        // An empty, '.' or relative entry makes the shell look a bare name up in the working directory.
+        Assert.Equal("/usr/local/bin:/usr/bin", variables["PATH"]);
+    }
+
+    [Fact]
+    [Trait("BR", "CH-497")]
+    public void A_lookup_path_with_no_absolute_entry_is_dropped()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The entries are POSIX paths.");
+        var environment = OperatorSession();
+        environment.Variables["PATH"] = ".:";
+
+        var variables = ShellEnvironment.RestrictedVariables(environment.Read, ShellSessionSockets.None);
+
+        Assert.False(variables.ContainsKey("PATH"));
+    }
+
     private static StubEnvironment OperatorSession()
     {
         var environment = new StubEnvironment();

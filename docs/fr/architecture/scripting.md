@@ -186,7 +186,8 @@ Six options de `ctx.llm.act(prompt, options)` règlent la boucle elle-même (la 
   appel omis est conservé et proposé de nouveau ; un rappel qui lève, ou un retour qui n'est pas un objet,
   n'élague rien. L'estimation compte le texte, les appels d'outil et le raisonnement des messages, ni les
   images ni les schémas d'outils. `token_budget` lit le tampon de session, qui ne voit jamais les messages
-  de la boucle : il ne mesure pas cette pression.
+  de la boucle : il ne mesure pas cette pression. Une coupe ou un retrait retire aussi la pensée signée (Anthropic)
+  du message élagué et de chaque message suivant (#498).
 - **`prune: true | { fillShare, keepRecentMessages, headChars }`** donne à la boucle l'élagage des anciens
   résultats d'outils de lecture de l'orchestrateur (`Orkeon:Compaction:Prune`, #461), par l'`IConversationPruner`
   de l'hôte (l'étape même des boucles d'équipage, expérimental `ORKEXP009`). Avant chaque tour du modèle dont
@@ -200,7 +201,8 @@ Six options de `ctx.llm.act(prompt, options)` règlent la boucle elle-même (la 
   aucun élagueur ignore `prune` avec un avertissement. Un élagage qui a coupé ou retiré un résultat émet `agent.pruned`, et `result.pruned` (`offered`,
   `judged`, `kept`, `cut`, `dropped`, `freedTokens`) totalise la boucle sur chaque issue (interrompue, épuisée
   et budget épuisé comprises) ; il est absent quand rien n'a été jugé. `prune` à côté d'`onContextPressure`
-  ou de `contextPressure` lève `InvalidScriptError` en nommant les deux.
+  ou de `contextPressure` lève `InvalidScriptError` en nommant les deux. Un élagage retire aussi la pensée signée
+  (Anthropic) du message élagué et de chaque message suivant (#498).
 
 Les rappels s'exécutent sur le thread du moteur, par la même pompe que les outils de script (voir
 le modèle de threading ci-dessous) ; `onToolCall` passe toujours avant la porte de permission.
@@ -300,7 +302,8 @@ réponse de l'outil `spawn_agent` ne change pas.
 - **Bornes** : `crew.maxInstances(n)` (32 par défaut) garde au plus `n`
   instances, en évinçant la plus ancienne terminée, jamais une instance en cours ; chaque
   transcription est plafonnée en nombre de messages et en nombre total de caractères, les plus anciens
-  messages étant retirés d'abord. Un `act` échoué ou annulé ne stocke aucune transcription (la
+  messages étant retirés d'abord ; une transcription que ces plafonds coupent ne garde aucune pensée
+  signée, puisque ses messages gardés ne suivent plus ce après quoi cette pensée a été produite (#498). Un `act` échoué ou annulé ne stocke aucune transcription (la
   précédente reste) ; un `act` terminé par `{ interrupted: true }` stocke sa transcription sans le
   dernier tour d'assistant dont les appels d'outils n'ont pas de résultat.
 

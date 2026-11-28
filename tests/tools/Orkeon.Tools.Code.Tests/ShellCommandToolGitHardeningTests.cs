@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Orkeon.Domain.Tools;
 using Orkeon.Domain.Tools.Protocol;
 using Orkeon.Tests.Shared.FileSystem;
+using Orkeon.Tools.Code.Confinement;
 using Orkeon.Tools.Code.Sessions;
 using Orkeon.Tools.Code.Tests.Doubles;
 
@@ -28,7 +29,7 @@ public sealed class ShellCommandToolGitHardeningTests : IDisposable
 
     private string Marker => Path.Combine(_root, "marker");
 
-    private static Version? HostGitVersion()
+    internal static Version? HostGitVersion()
     {
         try
         {
@@ -50,9 +51,12 @@ public sealed class ShellCommandToolGitHardeningTests : IDisposable
         Assert.SkipUnless(HostGitVersion() >= ShellCommandTool.MinimumSafeGitVersion, "A git recent enough for the tool's overrides is not on the PATH.");
     }
 
-    private static string Git(string directory, params string[] arguments)
+    internal static string Git(string directory, params string[] arguments)
     {
         var start = new System.Diagnostics.ProcessStartInfo("git") { WorkingDirectory = directory, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true };
+        // The host's own configuration (a global hook, a signing key, a default branch) stays out of the test's repositories.
+        start.Environment["GIT_CONFIG_GLOBAL"] = "/dev/null";
+        start.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
         foreach (var argument in arguments)
             start.ArgumentList.Add(argument);
         using var process = System.Diagnostics.Process.Start(start)!;
@@ -84,13 +88,22 @@ public sealed class ShellCommandToolGitHardeningTests : IDisposable
     private ShellCommandTool NewTool() =>
         new(new DiskBackedFileSystemService(Repo, "/workspace")) { Confinement = TestConfinement.Off() };
 
+    // A /workspace mount the working directory is in: a call is a read only when its paths lie in a mount (#497).
+    private static FakeFileSystemService Workspace()
+    {
+        var fileSystem = new FakeFileSystemService().AddMount("/workspace");
+        fileSystem.WorkingDirectory = "/workspace";
+        return fileSystem.AddDirectory("/workspace");
+    }
+
     private static Dictionary<string, object?> Run(string command) =>
         new() { ["command"] = command, ["working_directory"] = "/workspace" };
 
     private async Task<ToolCallResponse> CallAsync(string command)
     {
         using var tool = NewTool();
-        Assert.Equal(ToolAccess.Read, tool.AccessFor(Run(command)));
+        // Unconfined, git is an execution (#497); approved, it runs with the tool's safe options.
+        Assert.Equal(ToolAccess.Execute, tool.AccessFor(Run(command)));
         return await tool.CallAsync(new ToolCallRequest("shell_command", Run(command)), Ct);
     }
 
@@ -295,11 +308,7 @@ public sealed class ShellCommandToolGitHardeningTests : IDisposable
     [InlineData("git log --summary --no-show-signature -1")]
     public void An_unrestricted_option_stays_read(string command)
     {
-        using var tool = new ShellCommandTool(new FakeFileSystemService())
-        {
-            Confinement = TestConfinement.Off(),
-            GitVersion = () => new Version(2, 53, 0),
-        };
+        using var tool = ConfinedTool(new Version(2, 53, 0));
 
         Assert.Equal(ToolAccess.Read, tool.AccessFor(new Dictionary<string, object?> { ["command"] = command }));
     }
@@ -401,11 +410,7 @@ public sealed class ShellCommandToolGitHardeningTests : IDisposable
     [InlineData(2, 53, 0, true)]
     public void A_git_too_old_for_every_override_executes(int major, int minor, int patch, bool read)
     {
-        using var tool = new ShellCommandTool(new FakeFileSystemService())
-        {
-            Confinement = TestConfinement.Off(),
-            GitVersion = () => new Version(major, minor, patch),
-        };
+        using var tool = ConfinedTool(new Version(major, minor, patch));
 
         Assert.Equal(read ? ToolAccess.Read : ToolAccess.Execute, tool.AccessFor(new Dictionary<string, object?> { ["command"] = "git status" }));
     }
@@ -414,7 +419,7 @@ public sealed class ShellCommandToolGitHardeningTests : IDisposable
     [Trait("BR", "CH-494")]
     public void A_git_whose_version_is_unknown_executes()
     {
-        using var tool = new ShellCommandTool(new FakeFileSystemService()) { Confinement = TestConfinement.Off(), GitVersion = () => null };
+        using var tool = new ShellCommandTool(Workspace()) { Confinement = TestConfinement.Off(), GitVersion = () => null };
 
         Assert.Equal(ToolAccess.Execute, tool.AccessFor(new Dictionary<string, object?> { ["command"] = "git log" }));
         Assert.Equal(ToolAccess.Read, tool.AccessFor(new Dictionary<string, object?> { ["command"] = "ls" }));
@@ -435,5 +440,98 @@ public sealed class ShellCommandToolGitHardeningTests : IDisposable
     public void An_unreadable_banner_gives_no_version()
     {
         Assert.Null(ShellCommandTool.ParseGitVersion("not git"));
+    }
+
+    // A bubblewrap view built from the mounts: a git call reads only in a shell confined to them (#497).
+    private static ShellCommandTool ConfinedTool(Version gitVersion) =>
+        new(Workspace())
+        {
+            Sandbox = new BubblewrapShellSandbox(() => BubblewrapAvailability.Available("/usr/bin/bwrap")),
+            Confinement = new ShellConfinementOptions { Mode = ShellConfinementMode.Bubblewrap },
+            GitVersion = () => gitVersion,
+        };
+
+    // ── #497 review: an unconfined git is an execution, run with the safe options ─────────────────
+
+    private static ShellCommandTool UnconfinedTool(FakeShellSandbox sandbox, Version gitVersion) =>
+        new(Workspace())
+        {
+            Sandbox = sandbox,
+            Confinement = TestConfinement.Off(),
+            GitVersion = () => gitVersion,
+        };
+
+    // The git call itself: the last one, after the configuration query.
+    private static List<string> GitCall(FakeShellSandbox sandbox) =>
+        sandbox.Sessions.SelectMany(s => s.Invocations).Last().Arguments.ToList();
+
+    private static FakeShellSandbox NoFilterDrivers() =>
+        new() { Configure = session => session.DefaultResult = new ShellRunResult(1, "", "") };
+
+    [Theory]
+    [Trait("BR", "CH-497")]
+    [InlineData("git status")]
+    [InlineData("git log -p")]
+    [InlineData("git diff")]
+    [InlineData("git show HEAD")]
+    public async Task An_unconfined_git_executes_and_runs_with_the_safe_options_and_no_pin(string command)
+    {
+        var sandbox = NoFilterDrivers();
+        using var tool = UnconfinedTool(sandbox, new Version(2, 53, 0));
+        Assert.Equal(ToolAccess.Execute, tool.AccessFor(Run(command)));
+
+        var result = await tool.CallAsync(new ToolCallRequest("shell_command", Run(command)), Ct);
+
+        Assert.True(result.Success, result.Error);
+        var arguments = GitCall(sandbox);
+        Assert.Contains("core.fsmonitor=false", arguments);
+        Assert.Contains("--no-lazy-fetch", arguments);
+        Assert.DoesNotContain(arguments, argument => argument.StartsWith("--git-dir=", StringComparison.Ordinal)
+                                                     || argument.StartsWith("--work-tree=", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    [Trait("BR", "CH-497")]
+    public async Task A_git_too_old_for_the_safe_set_runs_without_no_lazy_fetch()
+    {
+        var sandbox = NoFilterDrivers();
+        using var tool = UnconfinedTool(sandbox, new Version(2, 43, 0));
+
+        Assert.Equal(ToolAccess.Execute, tool.AccessFor(Run("git status")));
+        await tool.CallAsync(new ToolCallRequest("shell_command", Run("git status")), Ct);
+
+        Assert.DoesNotContain("--no-lazy-fetch", GitCall(sandbox));
+    }
+
+    [Fact]
+    [Trait("BR", "CH-497")]
+    public async Task A_git_call_runs_with_no_mailmap_and_no_order_file()
+    {
+        var sandbox = NoFilterDrivers();
+        using var tool = UnconfinedTool(sandbox, new Version(2, 53, 0));
+
+        await tool.CallAsync(new ToolCallRequest("shell_command", Run("git log --format=%aN")), Ct);
+
+        var arguments = GitCall(sandbox);
+        var global = arguments[..arguments.IndexOf("log")];
+        Assert.Contains("mailmap.file=", global);
+        Assert.Contains("mailmap.blob=", global);
+        Assert.Contains("diff.orderFile=/dev/null", global);
+    }
+
+    [Fact]
+    [Trait("BR", "CH-497")]
+    public void A_bubblewrap_view_with_an_extra_read_only_path_runs_git_as_an_execution()
+    {
+        var confinement = new ShellConfinementOptions { Mode = ShellConfinementMode.Bubblewrap, ReadOnlyPaths = { "/opt/sdk" } };
+        using var tool = new ShellCommandTool(Workspace())
+        {
+            Sandbox = new BubblewrapShellSandbox(() => BubblewrapAvailability.Available("/usr/bin/bwrap")),
+            Confinement = confinement,
+            GitVersion = () => new Version(2, 53, 0),
+        };
+
+        Assert.Equal(ToolAccess.Execute, tool.AccessFor(Run("git status")));
+        Assert.Equal(ToolAccess.Read, tool.AccessFor(Run("cat /workspace/a")));
     }
 }

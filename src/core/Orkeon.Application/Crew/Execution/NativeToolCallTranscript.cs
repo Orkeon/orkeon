@@ -36,6 +36,14 @@ public static class NativeToolCallTranscript
     /// The Anthropic <c>thinking</c> and <c>redacted_thinking</c> blocks as received, in order, as a JSON
     /// array: signed, so replayed unchanged. Null when the body holds none.
     /// </summary>
+    /// <remarks>
+    /// The provider replays an assistant turn as its thinking, then its text, then its tool calls. When the body
+    /// came in another order (<c>[thinking, text, thinking, tool_use]</c>, <c>[thinking, tool_use, thinking,
+    /// tool_use]</c>, two text blocks, an empty text block), that rebuild would change what came before a thinking
+    /// block and fail the API's prefix check (#498). The array then holds every block in the order received: the
+    /// thinking and text blocks as they came, and each <c>tool_use</c> block as a placeholder
+    /// <c>{"type":"tool_use","id":…}</c> the provider resolves against <see cref="LlmMessage.RawToolCalls"/>.
+    /// </remarks>
     private static string? RawThinkingBlocks(JsonElement root)
     {
         if (root.ValueKind != JsonValueKind.Object ||
@@ -43,16 +51,51 @@ public static class NativeToolCallTranscript
             contentArray.ValueKind != JsonValueKind.Array)
             return null;
 
-        var blocks = new List<string>();
+        var thinking = new List<string>();
+        var ordered = new List<string>();
+        // 0: thinking blocks, 1: the one text block, 2: tool calls. The rebuild order holds while it never goes back.
+        var phase = 0;
+        var texts = 0;
+        var rebuildable = true;
         foreach (var block in contentArray.EnumerateArray())
         {
-            if (block.ValueKind == JsonValueKind.Object &&
-                block.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String &&
-                t.GetString() is "thinking" or "redacted_thinking")
-                blocks.Add(block.GetRawText());
+            var type = block.ValueKind == JsonValueKind.Object &&
+                block.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String
+                    ? t.GetString()
+                    : null;
+            switch (type)
+            {
+                case "thinking" or "redacted_thinking":
+                    thinking.Add(block.GetRawText());
+                    ordered.Add(block.GetRawText());
+                    rebuildable &= phase == 0;
+                    break;
+                case "text":
+                    ordered.Add(block.GetRawText());
+                    texts++;
+                    rebuildable &= phase <= 1 && texts == 1
+                        && block.TryGetProperty("text", out var text) && text.ValueKind == JsonValueKind.String
+                        && text.GetString() is { Length: > 0 };
+                    phase = Math.Max(phase, 1);
+                    break;
+                case "tool_use":
+                    ordered.Add(JsonSerializer.Serialize(new Dictionary<string, string?>
+                    {
+                        ["type"] = "tool_use",
+                        ["id"] = block.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String
+                            ? id.GetString()
+                            : null,
+                    }));
+                    phase = 2;
+                    break;
+                default:
+                    break;
+            }
         }
 
-        return blocks.Count > 0 ? "[" + string.Join(",", blocks) + "]" : null;
+        if (thinking.Count == 0)
+            return null;
+        return "[" + string.Join(",", rebuildable ? thinking : ordered) + "]";
     }
 
     private static string RawToolCalls(JsonElement root)
