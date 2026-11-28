@@ -1124,19 +1124,26 @@ declare global {
             readonly range: { readonly end_byte: number; readonly end_line: number; readonly start_byte: number; readonly start_line: number; };
         }>;
 
-        /** `package_summary` - What is in this package? Returns the file and symbol counts of one package by FQN (an L1_Package entry of codebase_map), its entry points, its public exports and the packages it depends on, at most max_exports exports (50), truncated when the list was cut. For the dependency edges between packages, dependency_graph. */
+        /** `package_summary` - What is in this package? Returns the file and symbol counts of one package by FQN (an L1_Package entry of codebase_map), its entry points, its public exports and the indexed packages it depends on, at most max_exports exports (50), truncated when the list was cut. dependencies holds indexed packages only: include_external adds the imports no indexed package holds (ext::npm::…, ext::dotnet::…), and include_declared the packages its manifest declares (csproj PackageReference, package.json), name and version as written, with the FQN of the indexed package of that name when there is one. For the dependency edges between packages, dependency_graph (include_external for the external ones). */
         packageSummary(input: {
             /** FQN of the package (an entry of codebase_map at L1_Package). */
             fqn: string;
+            /** Also return declared_dependencies: the packages the manifest declares (PackageReference of a csproj, dependency groups of a package.json), name and version as written. Read from the file, never resolved or fetched. */
+            include_declared?: boolean;
             /** Return the packages this one depends on. */
             include_dependencies?: boolean;
+            /** Also return external_dependencies: the imports no indexed package holds (ext::npm::…, ext::dotnet::…), as dependency_graph names them. */
+            include_external?: boolean;
             /** Return the public exports of the package. */
             include_public_exports?: boolean;
             /** Most exports returned, at least 1 (default 50); truncated says when more exist. */
             max_exports?: number;
         }, ctx?: ExecutionContext): Promise<{
+            readonly declared_dependencies: readonly { readonly fqn?: string; readonly group?: string; readonly name: string; readonly version?: string; }[];
+            readonly declared_note?: string;
             readonly dependencies: readonly string[];
             readonly entry_points: readonly string[];
+            readonly external_dependencies: readonly string[];
             readonly file_count: number;
             readonly fqn: string;
             readonly name?: string;

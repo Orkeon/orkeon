@@ -14,6 +14,12 @@ public sealed record PackageSummaryRequest
     [FieldSchema(Description = "Return the packages this one depends on.", IsRequired = false, Default = true)]
     public bool IncludeDependencies { get; init; } = true;
 
+    [FieldSchema(Description = "Also return external_dependencies: the imports no indexed package holds (ext::npm::…, ext::dotnet::…), as dependency_graph names them.", IsRequired = false, Default = false)]
+    public bool IncludeExternal { get; init; }
+
+    [FieldSchema(Description = "Also return declared_dependencies: the packages the manifest declares (PackageReference of a csproj, dependency groups of a package.json), name and version as written. Read from the file, never resolved or fetched.", IsRequired = false, Default = false)]
+    public bool IncludeDeclared { get; init; }
+
     [FieldSchema(Description = "Most exports returned, at least 1 (default 50); truncated says when more exist.", IsRequired = false, Default = 50)]
     public int MaxExports { get; init; } = 50;
 }
@@ -30,6 +36,33 @@ public sealed record PackageSummaryResponse
     public int SymbolCount { get; init; }
     public ImmutableArray<string> EntryPoints { get; init; } = [];
     public ImmutableArray<string> PublicExports { get; init; } = [];
+    /// <summary>The indexed packages this one imports from. An import no indexed package holds is not here.</summary>
     public ImmutableArray<string> Dependencies { get; init; } = [];
+
+    /// <summary>With <c>include_external</c>: the imports no indexed package holds, by their <c>ext::</c> FQN.</summary>
+    public ImmutableArray<string> ExternalDependencies { get; init; } = [];
+
+    /// <summary>With <c>include_declared</c>: what the manifest declares, in the order it is written.</summary>
+    public ImmutableArray<PackageDeclaredDependency> DeclaredDependencies { get; init; } = [];
+
+    /// <summary>With <c>include_declared</c>: why <c>declared_dependencies</c> is empty when no manifest was read.</summary>
+    public string? DeclaredNote { get; init; }
+
     public string? SummaryShort { get; init; }
+}
+
+/// <summary>One package a manifest declares (#501).</summary>
+public sealed record PackageDeclaredDependency
+{
+    /// <summary>The name as the manifest writes it (a package id, an npm name).</summary>
+    public required string Name { get; init; }
+
+    /// <summary>The version or range as written; for a csproj without one, the one <c>Directory.Packages.props</c> gives. Null when none is given.</summary>
+    public string? Version { get; init; }
+
+    /// <summary>For a <c>package.json</c>, the group that declares it (<c>dependencies</c>, <c>devDependencies</c>, <c>peerDependencies</c>, <c>optionalDependencies</c>).</summary>
+    public string? Group { get; init; }
+
+    /// <summary>The FQN of the indexed package of that name, when the index holds one.</summary>
+    public string? Fqn { get; init; }
 }

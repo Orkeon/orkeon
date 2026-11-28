@@ -1,1 +1,2 @@
 #nullable enable
+Orkeon.Tools.Analysis.PackageSummaryTool.PackageSummaryTool(Orkeon.Analysis.Abstractions.Interfaces.IRaggableStore! store, Orkeon.Domain.FileSystem.IFileSystemService! fileSystem, Microsoft.Extensions.Logging.ILogger<Orkeon.Tools.Analysis.PackageSummaryTool!>? logger = null) -> void
