@@ -112,6 +112,8 @@ public sealed class JsAgentBuilder
     /// <summary>The <c>.announceMounts(value)</c> received — YAML parity <c>announce_mounts:</c> (#348).</summary>
     internal bool AnnounceMountsValue { get; private set; } = true;
     internal int ConcurrencyValue { get; private set; } = 1;
+    /// <summary>Whether <c>.readOnly()</c> was declared (#500).</summary>
+    internal bool IsReadOnly { get; private set; }
     internal JsValue? StateFactory { get; private set; }
     internal JsValue? BodyFunction { get; private set; }
     internal JsValue? OnErrorHandler { get; private set; }
@@ -358,6 +360,12 @@ public sealed class JsAgentBuilder
     /// section (#378). On by default.
     /// </summary>
     public JsAgentBuilder announceMounts(bool value) => Guarded(() => { AnnounceMountsValue = value; return this; });
+    /// <summary>
+    /// Declares that the agent only reads (#500): every act of its runs is held to <c>plan</c> whatever
+    /// mode it asks, its body's <c>ctx.tools.*</c> calls are refused unless the tool declares a read for
+    /// the call, and <c>spawn_agent</c> of it declares a read, so an act in <c>plan</c> can spawn it.
+    /// </summary>
+    public JsAgentBuilder readOnly() => Guarded(() => { IsReadOnly = true; return this; });
     public JsAgentBuilder withState(JsValue factoryOrSeed) => Guarded(() => { StateFactory = factoryOrSeed; return this; });
     public JsAgentBuilder concurrency(int value) => Guarded(() => { ConcurrencyValue = value; return this; });
     public JsAgentBuilder body(JsValue fn) => Guarded(() => { BodyFunction = fn; return this; });

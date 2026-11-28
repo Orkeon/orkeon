@@ -51,20 +51,22 @@ internal static partial class ToolsNamespaceBinding
     /// or in the caller's own when it names none. What a call allocates on <paramref name="engine"/>'s thread is
     /// left out of its memory limit (#247).
     /// </summary>
-    internal static IDictionary<string, object?> BuildNamespace(IEnumerable<IBaseTool> tools, Func<string, AgentRunScope?> scopeFor, Engine engine)
+    // #500: readOnlyAgent names the agent whose body calls, when it declared .readOnly(): a call the tool
+    // does not declare a read for is refused before the tool runs. Null gates nothing.
+    internal static IDictionary<string, object?> BuildNamespace(IEnumerable<IBaseTool> tools, Func<string, AgentRunScope?> scopeFor, Engine engine, string? readOnlyAgent = null)
     {
         var memory = engine.Constraints.Find<HostWorkMemoryConstraint>();
         IDictionary<string, object?> ns = new ExpandoObject();
         foreach (var tool in tools)
         {
             var jsName = ToCamelCase(tool.Name);
-            ns[jsName] = WrapTool(tool, jsName, scopeFor, memory);
+            ns[jsName] = WrapTool(tool, jsName, scopeFor, memory, readOnlyAgent);
         }
         return ns;
     }
 
     private static Func<JsValue, Task<object?>> WrapTool(
-        IBaseTool tool, string jsName, Func<string, AgentRunScope?> scopeFor, HostWorkMemoryConstraint? memory)
+        IBaseTool tool, string jsName, Func<string, AgentRunScope?> scopeFor, HostWorkMemoryConstraint? memory, string? readOnlyAgent)
     {
         return async input =>
         {
@@ -85,6 +87,11 @@ internal static partial class ToolsNamespaceBinding
             // "tools.fileWrite failed:" trace gives no hint of which file
             // failed when there are 5 sequential writes.
             TagCallSiteArgs(activity, parameters);
+
+            // #500: no gate stands between a body and a tool, so a read-only agent's own calls are held here.
+            if (readOnlyAgent is not null && tool.AccessFor(parameters) != ToolAccess.Read)
+                throw new InvalidOperationException(
+                    $"tools.{jsName} refused: agent '{readOnlyAgent}' is read-only and '{tool.Name}' does not declare a read for this call.");
 
             // The tool runs here, on the engine thread up to its first real await, so its effects keep their
             // order against the script's next statements; what it allocates there is not the script's (#247).

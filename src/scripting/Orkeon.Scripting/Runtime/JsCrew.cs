@@ -155,6 +155,7 @@ public sealed partial class JsCrew
         WorkingRoot = workingRoot,
         FileSystem = fileSystem,
         PermissionFloor = permissionFloor,
+        ReadOnly = agent.Builder.IsReadOnly,
     };
 
     /// <summary>
@@ -325,6 +326,9 @@ public sealed partial class JsCrew
     /// </summary>
     internal JsAgent Resolve(string agentName)
         => FindByName(agentName) ?? throw new AgentNotInThisCrewException(agentName, name);
+
+    /// <summary>#500: whether the member named <paramref name="agentName"/> declared <c>.readOnly()</c>; false for an unknown name.</summary>
+    internal bool IsReadOnlyAgent(string agentName) => FindByName(agentName) is { Builder.IsReadOnly: true };
 
     // The lookups a script calls go through Guard like every other member (SCR-25, #364).
     public JsAgent? findByName(string name) => JsHostError.Guard(_engine, () => FindByName(name));

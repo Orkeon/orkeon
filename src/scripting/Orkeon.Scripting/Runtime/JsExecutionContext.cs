@@ -70,6 +70,7 @@ public class JsExecutionContext
                 Background = Background,
                 Instance = environment.Instance,
                 PermissionFloor = environment.PermissionFloor,
+                ReadOnly = environment.ReadOnly,
             },
             new JsLlmObservability
             {

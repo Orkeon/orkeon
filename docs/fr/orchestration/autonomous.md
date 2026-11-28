@@ -224,6 +224,8 @@ Le budget qu'il fait respecter est celui que l'hôte lui remet, pas le budget du
 }
 ```
 
+Sous la porte de permissions, `spawn_agent` est une édition : un mode comme `plan` le refuse, sauf pour un agent que sa crew a déclaré en lecture seule (`agentBuilder().readOnly()`, [DSL de script](../reference/scripting-dsl.md)) : ce lancement déclare une lecture et passe en `plan`, et les acts de l'enfant restent en `plan`. Plusieurs appels `spawn_agent` d'un même message du modèle s'exécutent toujours l'un après l'autre.
+
 `role`, `goal` et `task` sont obligatoires ; `backstory`, `allow_delegation` et `wait_for_result` sont facultatifs. Chaque spawn appelle `RecordSpawn()` sur le budget (un budget épuisé refuse l'appel). L'agent créé l'est avec `MaxIterations = 5` et un budget enfant (transmis dans les métadonnées de la demande de spawn et dans le contexte d'exécution). Avec `wait_for_result: true` (le défaut), l'outil exécute la tâche et renvoie sa sortie ; `false` se contente de créer l'agent.
 
 ## Observabilité

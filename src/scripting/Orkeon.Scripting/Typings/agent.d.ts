@@ -101,6 +101,13 @@ declare global {
          */
         announceMounts(value: boolean): this;
         concurrency(n: number): this;
+        /**
+         * Declares that the agent only reads (#500). Every `ctx.llm.act` of its runs is held to
+         * `permissionMode: "plan"` whatever mode it asks; a `ctx.tools.*` call of its body is refused
+         * unless the tool declares a read for that call; and `spawn_agent` of this agent declares a
+         * read, so an act in `plan` can spawn it. A spawn of any other agent stays an edit.
+         */
+        readOnly(): this;
         withState<S>(factory: (() => S) | S): AgentBuilder<TIn, TOut, S>;
         /**
          * Registers built-in tool names resolved by `IToolRegistry` at runtime.

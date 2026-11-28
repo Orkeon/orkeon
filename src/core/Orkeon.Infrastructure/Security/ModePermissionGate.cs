@@ -60,7 +60,8 @@ public sealed class ModePermissionGate : IPermissionGate
     /// through.
     /// </summary>
     internal const string PlanAllows =
-        "Plan mode allows only calls that read: file reads and searches, and for shell_command a 'run' of a "
+        "Plan mode allows only calls that read: file reads and searches, spawn_agent of an agent its crew "
+        + "declared read-only, and for shell_command a 'run' of a "
         + "read-only command (ls, cat, pwd, which, grep, wc, echo, dir, type, where, git status/log/diff/show "
         + "without an option that writes or runs a program) whose arguments, every word read as a path (a grep "
         + "pattern or a git revision too: 'grep -r /api/ src' is refused), all lie in a mount that grants read, or "

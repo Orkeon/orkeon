@@ -187,6 +187,125 @@ public sealed class SpawnAgentScriptToolTests
         Assert.Equal(asks, channel.Asks.Count);
     }
 
+    // #500: a crew declares an agent read-only; the runtime holds it to reads, so its spawn is a read.
+    private sealed record ReadOnlyRun(FakeToolCallingLlmProvider Provider, FakeWritingTool Writer, FakeRecordingTool Reader, string Output);
+
+    private static async Task<ReadOnlyRun> RunReadOnlyCrewAsync(string rootMode, string explorerBody, params ScriptStep[] script)
+    {
+        var provider = new FakeToolCallingLlmProvider(script);
+        var writer = new FakeWritingTool("file_write");
+        var reader = new FakeRecordingTool("file_read", []);
+        var channel = new StubToolApprovalChannel { Decision = Orkeon.Application.Interfaces.Security.ToolApprovalDecision.Deny };
+        var engine = new JsEngineFactory(
+            builtInTools: new IBaseTool[] { writer, reader },
+            llmProvider: provider,
+            hostPorts: new ScriptingHostPorts { PermissionGate = new ModePermissionGate(channel) }).Create();
+        var crew = (JsCrew)(await engine.EvaluateAsync($$"""
+            const root = agentBuilder().name("root").role("R").goal("G")
+                .body(async (input, ctx) => (await ctx.llm.act("go", { permissionMode: "{{rootMode}}" })).output)
+                .build();
+            const explorer = agentBuilder().name("explorer").role("R").goal("G")
+                .tools(["file_write", "file_read"])
+                .readOnly()
+                .body(async (input, ctx) => { {{explorerBody}} })
+                .build();
+            const writer = agentBuilder().name("writer").role("R").goal("G")
+                .tools(["file_write"])
+                .body(async (input, ctx) => (await ctx.llm.act(String(input), { permissionMode: "bypassPermissions" })).output)
+                .build();
+            crewBuilder().name("c").budget({ delegationDepth: 3 }).withAgent(root).withAgent(explorer).withAgent(writer).build();
+            """, null, TestContext.Current.CancellationToken)).ToObject()!;
+        var result = await crew.RunAsync(null, TestContext.Current.CancellationToken);
+        return new(provider, writer, reader, result.tasks[0].output!.ToString()!);
+    }
+
+    private static string ActAs(string mode)
+        => "return (await ctx.llm.act(String(input), { permissionMode: \"" + mode + "\" })).output;";
+
+    [Fact]
+    [Trait("BR", "ISSUE-500")]
+    public async Task ShouldSpawnTheAgent_WhenTheActIsInPlanAndTheAgentIsDeclaredReadOnly()
+    {
+        var run = await RunReadOnlyCrewAsync("plan", ActAs("plan"),
+            ScriptStep.Call("spawn_agent", Spawn("explorer")),
+            ScriptStep.Call("file_read", "{\"path\":\"/workspace/a\"}"),
+            ScriptStep.Answer("survey"),
+            ScriptStep.Answer("root-done"));
+
+        Assert.Equal(["/workspace/a"], run.Reader.Inputs);
+        Assert.Contains(run.Provider.ToolResults, r => r.Contains("survey", StringComparison.Ordinal));
+        Assert.Equal("root-done", run.Output);
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-500")]
+    public async Task ShouldStillRefuseTheSpawn_WhenTheActIsInPlanAndTheAgentIsNotReadOnly()
+    {
+        var run = await RunReadOnlyCrewAsync("plan", ActAs("plan"),
+            ScriptStep.Call("spawn_agent", Spawn("writer")),
+            ScriptStep.Answer("root-done"));
+
+        var refusal = Assert.Single(run.Provider.ToolResults);
+        Assert.Contains("not permitted in plan mode", refusal, StringComparison.Ordinal);
+        Assert.Contains("declared read-only", refusal, StringComparison.Ordinal);
+        Assert.Equal(0, run.Writer.CallCount);
+    }
+
+    // The floor alone would not do: under no floor at all, and whatever the act asks, the agent runs in plan.
+    [Theory]
+    [Trait("BR", "ISSUE-500")]
+    [InlineData("bypassPermissions")]
+    [InlineData("acceptEdits")]
+    [InlineData("dontAsk")]
+    [InlineData("default")]
+    public async Task ShouldRunEveryActOfAReadOnlyAgentInPlan_WhateverModeItAsks(string asked)
+    {
+        var run = await RunReadOnlyCrewAsync("bypassPermissions", ActAs(asked),
+            ScriptStep.Call("spawn_agent", Spawn("explorer")),
+            ScriptStep.Call("file_write", "{}"),
+            ScriptStep.Answer("child-done"),
+            ScriptStep.Answer("root-done"));
+
+        Assert.Equal(0, run.Writer.CallCount);
+        Assert.Contains(run.Provider.ToolResults, r => r.Contains("not permitted in plan mode", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-500")]
+    public async Task ShouldRefuseAWriteOfTheBodyAndLetAReadThrough_WhenTheAgentIsReadOnly()
+    {
+        var run = await RunReadOnlyCrewAsync("bypassPermissions",
+            """
+            await ctx.tools.fileRead({ path: "/workspace/a" });
+            try { await ctx.tools.fileWrite({ path: "/workspace/a" }); return "wrote"; }
+            catch (e) { return "refused: " + e.message; }
+            """,
+            ScriptStep.Call("spawn_agent", Spawn("explorer")),
+            ScriptStep.Answer("root-done"));
+
+        // The crew runs the explorer as a member too: every run of its body reads, none writes.
+        Assert.NotEmpty(run.Reader.Inputs);
+        Assert.Equal(0, run.Writer.CallCount);
+        Assert.Contains(run.Provider.ToolResults, r =>
+            r.Contains("tools.fileWrite refused", StringComparison.Ordinal)
+            && r.Contains("is read-only", StringComparison.Ordinal)
+            && r.Contains("file_write", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-500")]
+    public async Task ShouldRefuseAReadOnlyAgentTheSpawnOfAWritingOne()
+    {
+        var run = await RunReadOnlyCrewAsync("bypassPermissions", ActAs("bypassPermissions"),
+            ScriptStep.Call("spawn_agent", Spawn("explorer")),
+            ScriptStep.Call("spawn_agent", Spawn("writer")),
+            ScriptStep.Answer("child-done"),
+            ScriptStep.Answer("root-done"));
+
+        Assert.Equal(0, run.Writer.CallCount);
+        Assert.Contains(run.Provider.ToolResults, r => r.Contains("'spawn_agent' is not permitted in plan mode", StringComparison.Ordinal));
+    }
+
     // agent.spawned: a scripted spawn reaches the run's event stream, as an observed spawn_agent call does.
     private static Task<MockRunEventSink> RunObservedAsync(string rootBody, params ScriptStep[] script)
         => RunObservedAsync(rootBody, crewOptions: "", script);

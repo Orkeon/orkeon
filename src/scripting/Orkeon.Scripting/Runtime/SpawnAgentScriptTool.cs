@@ -70,6 +70,24 @@ internal sealed class SpawnAgentScriptTool : ToolBase<SpawnAgentScriptRequest, S
     public override ToolAccess Access => ToolAccess.Edit;
 
     /// <summary>
+    /// #500: a read when the named agent declared <c>.readOnly()</c> — the runtime then holds every act of
+    /// the child to <c>plan</c> and its body's tool calls to reads, so the spawn changes nothing. Any other
+    /// spawn, an unknown or missing name included, stays an edit.
+    /// </summary>
+    public override ToolAccess AccessFor(IReadOnlyDictionary<string, object?> arguments)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        var named = arguments.FirstOrDefault(a => string.Equals(a.Key, "agent", StringComparison.OrdinalIgnoreCase)).Value;
+        var name = named switch
+        {
+            string text => text,
+            JsonElement { ValueKind: JsonValueKind.String } element => element.GetString(),
+            _ => null,
+        };
+        return !string.IsNullOrEmpty(name) && _environment.Crew.IsReadOnlyAgent(name) ? ToolAccess.Read : ToolAccess.Edit;
+    }
+
+    /// <summary>
     /// Starts the child on the engine thread and returns its promise. Refuses an unknown agent, and a
     /// spawn past <see cref="AgentExecutionBudget.MaxDelegationDepth"/> or
     /// <see cref="AgentExecutionBudget.MaxSpawnedAgents"/>, by throwing: the act's tool pump hands the

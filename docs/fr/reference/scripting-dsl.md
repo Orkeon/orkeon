@@ -72,6 +72,7 @@ déduit.
 | `onError` | ✅ | ❌ |
 | `onAgentStart` / `onAgentStop` | se déclenchent quand l'agent **rejoint** une crew (`crewBuilder().build()`, `crew.add`, `ctx.spawn`) et la **quitte** (`crew.remove`) — pas au début et à la fin du run | de même : `onAgentStart` se déclenche à `build()`, pendant l'évaluation, bien que le run avertisse que les deux sont ignorés |
 | `concurrency` | seulement `1` — voir plus bas | ❌ |
+| `readOnly()` — l'agent ne fait que lire : chaque `ctx.llm.act` de ses exécutions est tenu à `permissionMode: "plan"` quel que soit le mode que l'act demande, et un appel `ctx.tools.*` de son corps est refusé sauf si l'outil déclare une lecture pour cet appel | ✅ | ❌ |
 | `onCommand` | ni l'un ni l'autre : c'est la couture de dispatch CLI, pas un hook d'exécution | |
 
 ### `crewBuilder()`
@@ -324,7 +325,7 @@ a un), et il est refusé sinon ; le temps que la porte met à décider ne compte
 `ExecutionTimeout`, ni dans le budget de temps mural de l'agent (`.budget({ wallTime })`).
 `ctx.llm.permissionGate.enabled` dit si l'hôte a enregistré une porte ; sans elle, un
 `permissionMode` ne contrôle rien et l'appel journalise un avertissement qui le dit — déclarez
-`.access("read")` sur un outil de script pour qu'il passe `plan` ; `onDelta` reçoit le texte
+`.access("read")` sur un outil de script pour qu'il passe `plan`. `spawn_agent` d'un agent déclaré `readOnly()` déclare une lecture : un act en `plan` peut donc le lancer ; le lancement de tout autre agent reste une édition, refusée en `plan`, si bien qu'un agent en lecture seule ne peut pas lancer un agent qui écrit. Les acts d'un agent `readOnly()` tournent en `plan` quel que soit le mode demandé et quel que soit le mode de leur lanceur (une règle d'autorisation ou `bypassPermissions` n'ouvre rien), et un appel direct `ctx.tools.*` de son corps est refusé avant que l'outil ne tourne, sauf si l'outil déclare une lecture pour cet appel (`tools.<name> refused: agent '<agent>' is read-only and '<tool>' does not declare a read for this call.`). `ctx.spawn` et `ctx.spawnBackground` appelés par un script ne sont pas soumis à la porte ; `onDelta` reçoit le texte
 streamé de chaque tour de l'assistant, et `onToolCallDelta` chaque fragment d'appel d'outil que le modèle
 est en train de construire (`{index, id?, name?, argumentsDelta}` ; `id` et `name` viennent sur le fragment
 qui les porte, et Ollama envoie un appel entier). Sur un hôte qui a enregistré la DLP, les arguments d'un

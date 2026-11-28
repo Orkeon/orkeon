@@ -68,6 +68,7 @@ inferred.
 | `onError` | ✅ | ❌ |
 | `onAgentStart` / `onAgentStop` | fire when the agent **joins** a crew (`crewBuilder().build()`, `crew.add`, `ctx.spawn`) and **leaves** it (`crew.remove`) — not at run start and end | the same: `onAgentStart` fires at `build()`, during evaluation, although the run warns that both are ignored |
 | `concurrency` | only `1` — see below | ❌ |
+| `readOnly()` — the agent only reads: every `ctx.llm.act` of its runs is held to `permissionMode: "plan"` whatever mode the act asks, and a `ctx.tools.*` call of its body is refused unless the tool declares a read for that call | ✅ | ❌ |
 | `onCommand` | neither: it is the CLI dispatch seam, not a run-time hook | |
 
 ### `crewBuilder()`
@@ -302,7 +303,7 @@ is refused otherwise; the time the gate takes to decide is not counted in `Execu
 in the agent's wall-time budget (`.budget({ wallTime })`). `ctx.llm.permissionGate.enabled` says
 whether the host registered a gate; without one, a `permissionMode` checks nothing and the call
 logs one warning saying so — declare a script
-tool's `.access("read")` for it to pass `plan`; `onDelta` receives the streamed text of each
+tool's `.access("read")` for it to pass `plan`. `spawn_agent` of an agent declared `readOnly()` declares a read, so an act in `plan` can spawn it; a spawn of any other agent stays an edit and is refused in `plan`, so a read-only agent cannot spawn a writing one. A `readOnly()` agent's acts run in `plan` whatever mode they ask and whatever mode their spawner holds (an allow rule or `bypassPermissions` opens nothing), and a direct `ctx.tools.*` call of its body is refused before the tool runs, unless the tool declares a read for that call (`tools.<name> refused: agent '<agent>' is read-only and '<tool>' does not declare a read for this call.`). `ctx.spawn` and `ctx.spawnBackground` called by a script are not gated; `onDelta` receives the streamed text of each
 assistant turn, and `onToolCallDelta` each fragment of a tool call the model is building
 (`{index, id?, name?, argumentsDelta}`; `id` and `name` come on the fragment that carries them, and
 Ollama sends a call whole). On a host that registered DLP, the arguments of a call arrive held, in one
