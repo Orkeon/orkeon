@@ -81,6 +81,36 @@ public sealed class DefineAsyncCommandCollectorTests
         => AssertThrows("""defineAsyncCommand({ name: "a", description: "d", maxConcurrent: 0, dispatch: function() {} });""");
 
     [Fact]
+    [Trait("BR", "ISSUE-502")]
+    public void defineAsyncCommand_rejects_by_default_and_captures_whenBusy_queue_with_its_bound()
+    {
+        var (engine, collector) = NewEngine();
+        engine.Evaluate("""
+            defineAsyncCommand({ name: "a", description: "d", maxConcurrent: 1, dispatch: function() {} });
+            defineAsyncCommand({ name: "b", description: "d", maxConcurrent: 1, whenBusy: "queue", dispatch: function() {} });
+            defineAsyncCommand({ name: "c", description: "d", maxConcurrent: 1, whenBusy: "queue", maxQueued: 3, dispatch: function() {} });
+            defineAsyncCommand({ name: "e", description: "d", whenBusy: "reject", dispatch: function() {} });
+            """);
+
+        Assert.Equal(
+            [(CommandBusyPolicy.Reject, 8), (CommandBusyPolicy.Queue, 8), (CommandBusyPolicy.Queue, 3), (CommandBusyPolicy.Reject, 8)],
+            collector.Descriptors.Select(d => (d.WhenBusy, d.MaxQueued)));
+    }
+
+    [Theory]
+    [Trait("BR", "ISSUE-502")]
+    [InlineData("""whenBusy: "wait", maxConcurrent: 1""")]
+    [InlineData("""whenBusy: 1, maxConcurrent: 1""")]
+    [InlineData("""whenBusy: "queue" """)]
+    [InlineData("""maxQueued: 2, maxConcurrent: 1""")]
+    [InlineData("""whenBusy: "reject", maxQueued: 2, maxConcurrent: 1""")]
+    [InlineData("""whenBusy: "queue", maxQueued: 0, maxConcurrent: 1""")]
+    [InlineData("""whenBusy: "queue", maxQueued: 1.5, maxConcurrent: 1""")]
+    [InlineData("""whenBusy: "queue", maxQueued: "2", maxConcurrent: 1""")]
+    public void defineAsyncCommand_rejects_a_busy_policy_it_cannot_hold(string options)
+        => AssertThrows("defineAsyncCommand({ name: \"a\", description: \"d\", " + options + ", dispatch: function() {} });");
+
+    [Fact]
     public void defineCommand_marks_sync_kind()
     {
         var (engine, collector) = NewEngine();

@@ -452,9 +452,57 @@ defineAsyncCommand({
 Declared on `defineAsyncCommand`, it bounds the number of **in-flight instances of
 that command**. Omitted ⇒ unbounded (∞). Acquisition is non-blocking: when the
 quota is full a new invocation is **rejected immediately** (the `dispatch` never
-runs) with a `Rejected: quota of N instance(s) of '<cmd>' reached.` message. The
-slot is released when the agent responds. `maxConcurrent` only has a real effect
-for async commands — a sync command already holds the engine and is serialised.
+runs) with a `Rejected: quota of N instance(s) of '<cmd>' reached.` message, unless
+the command declares `whenBusy: "queue"` (below). The slot is released when the agent
+responds. `maxConcurrent` only has a real effect for async commands — a sync command
+already holds the engine and is serialised.
+
+### A line typed while the quota is full — `whenBusy`
+
+`whenBusy: "reject"` is the default and the behaviour above. With `whenBusy: "queue"` (which needs
+`maxConcurrent`) the command **keeps the line** instead of refusing it, and launches it when a running
+instance ends and its last `completed` has drained, in the order the lines were typed:
+
+```typescript
+defineAsyncCommand({
+  name: "assistant",
+  description: "One turn at a time; the next lines wait.",
+  maxConcurrent: 1,
+  whenBusy: "queue",
+  maxQueued: 4,          // optional, an integer ≥ 1; 8 when omitted
+  dispatch(args, ctx) { /* … */ },
+});
+```
+
+The script is refused at load time when `whenBusy` is neither `"reject"` nor `"queue"`, when `whenBusy: "queue"`
+comes without `maxConcurrent` (without a quota no line ever waits), when `maxQueued` comes without
+`whenBusy: "queue"`, and when `maxQueued` is not an integer ≥ 1.
+
+- The waiting line has a ticket of its own. The prompt answers `Queued [t2] behind t1.` (behind the line queued
+  last, else behind the oldest running instance of the command), or `Queued [t2].` when nothing is ahead of it.
+  The line is listed with the state `queued` and the intent `queued behind t1` by `ps` (which lists running and
+  queued instances when no `--state` is given), by `commands.list({ state: "queued" })`, and as a waiting row of
+  the console's tasks list. `result --ticket=t2` answers `[t2] queued behind t1, waiting for a slot (<n>ms).`
+- `cancel --ticket=t2` (or `commands.cancel("t2")`) drops it: it ends `cancelled` with the error
+  `dropped while waiting for a slot, never ran` and never launches. `ps --state=cancelled`, `inspect` and `result`
+  still find it (`result` answers `[t2] cancelled: dropped while waiting for a slot, never ran`; its
+  `CommandInstanceView` has `dropped: true`), but it is no finished task of the console's tasks list: it never ran.
+- When its launch starts, the console it was typed on reads `Launching queued [t2]: <the line>`, and the waiting
+  ticket leaves the registry: the instances its `dispatch` creates get tickets of their own (the line above relates
+  them to `t2`), and their `completed` reads the queued line in `ctx.command.rawInput`. A `cancel` and the start of
+  the launch are mutually exclusive: exactly one of them ends the wait.
+- A launch that throws, is cancelled, or whose `dispatch` fails before launching anything does not lose the line:
+  its console reads `Queued [t2] was not launched: <reason>` and `t2` comes back in the registry, `failed` with the
+  reason (`cancelled` when the launch was cancelled). The lines behind it still get their turn.
+- The launch is the prompt turn: the line that just started is the current turn, so Esc (interrupt) cancels the
+  instances it created. It does not drop the lines that still wait: the oldest one then starts.
+- A queued launch runs under a cancellation of its own, never the one of an unrelated line typed meanwhile; like a
+  `completed` holding the engine, a `dispatch` that never settles is ended when a line typed meanwhile gives up
+  waiting for the engine. Whatever ends a drain or a launch (a cancellation, an engine limit, a `completed` that
+  throws), a freed slot goes to the oldest waiting line without another line being typed.
+- Past `maxQueued` waiting lines, a new one is refused: `Rejected: queue of N line(s) of '<cmd>' is full.`
+- A line typed while others wait goes behind them, even when a slot has just been freed.
+- The queue lives in the session's memory: a line still waiting when the session ends is not launched.
 
 ### Introspecting in-flight commands
 
@@ -472,14 +520,15 @@ runs in the background):
 
 | Command                    | Effect                                                        |
 |----------------------------|---------------------------------------------------------------|
-| `ps [--state=…]`           | List instances. State: `running` (default), `done`, `failed`, `cancelled`, `rejected`, `all`. |
-| `inspect --ticket=<t>`     | Full detail of one instance (state, agent, chain depth, elapsed, result, progress). A bare ticket works too: `/inspect t3`. |
-| `result --ticket=<t>`      | Print the result payload (poll). Reports "still running" if not done. |
+| `ps [--state=…]`           | List instances. Without a state: the running ones and the lines that wait (`queued`). State: `running`, `queued`, `done`, `failed`, `cancelled`, `rejected`, `all`. |
+| `inspect --ticket=<t>`     | Full detail of one instance (state, agent, chain depth, elapsed, result, progress; a dropped waiting line reads `cancelled (dropped while waiting for a slot, never ran)`). A bare ticket works too: `/inspect t3`. |
+| `result --ticket=<t>`      | Print the result payload (poll). Reports `[t] still running (<n>ms).` while running, `[t] queued behind t1, waiting for a slot (<n>ms).` while it waits, `[t] <state>: <error>` once it ended otherwise (`[t2] cancelled: dropped while waiting for a slot, never ran` for a waiting line dropped by `cancel`). |
 | `cancel --ticket=<t>`      | Request cancellation of an in-flight ticket.                  |
 
 A `CommandInstanceView` carries: `ticket`, `name`, `kind` (`sync`/`async`),
-`targetAgent`, `intent`, `correlationId`, `state` (the lifecycle: `running`, `done`, … — not the value a launch
-attaches with `{ state }`, which `completed` reads as `result.state`), `onMain`, `startedAt`, `completedAt?`,
+`targetAgent`, `intent`, `correlationId`, `state` (the lifecycle: `running`, `queued`, `done`, `failed`,
+`cancelled`, `rejected` — not the value a launch attaches with `{ state }`, which `completed` reads as
+`result.state`), `onMain`, `dropped` (a waiting line dropped by `cancel`: it never ran), `startedAt`, `completedAt?`,
 `elapsedMs`, `tokens`, `result?`, `error?`, `progress?`. Tickets read `t1`, `t2`, …; the
 200 most recent terminal entries are kept so `result`/`inspect` can read a recent ticket,
 then evicted. The four built-ins are registered only when at least one `*.cmd.ts` was

@@ -266,7 +266,7 @@ Twenty-nine tools over the RaggableTree semantic code graph — the full guide i
 | `index_status` | `IndexStatusTool` | List every virtual root currently indexed |
 | `is_path_indexed` | `IsPathIndexedTool` | Check whether a virtual path is covered by an indexed root |
 | `codebase_map` | `CodebaseMapTool` | Structural map of the codebase at one level (L1 by default, L0–L3), at most `max_entries` (200), `truncated` when more exist |
-| `package_summary` | `PackageSummaryTool` | Package (L1) details: file/symbol counts, entry points, exports (at most `max_exports`, 50), dependencies |
+| `package_summary` | `PackageSummaryTool` | Package (L1) details: file/symbol counts, entry points, exports (at most `max_exports`, 50), indexed-package dependencies; `include_external` adds `external_dependencies` (the `ext::…` import targets no indexed module holds, as `dependency_graph` names them: for TypeScript the module specifier as written, sibling workspace packages included; not package ids), `include_declared` adds `declared_dependencies` (csproj `PackageReference`, `package.json` groups, as written, MSBuild not evaluated; `fqn` matched in the manifest's own ecosystem, null when ambiguous) |
 | `symbol_detail` | `SymbolDetailTool` | Expanded L3 symbol detail: signature, doc, metrics, members, callers/callees; `expand: "inheritance"` gives `extends`, `implements`, `derived_by` and `implemented_by` as FQNs |
 | `symbol_source` | `SymbolSourceTool` | Deterministic source citation: path, lines, code, SHA-256, stable flag |
 | `codebase_search` | `CodebaseSearchTool` | Hybrid (vector + BM25) search with ranked, cited hits, at most `top_k` (10), `truncated` when more match |

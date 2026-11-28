@@ -91,6 +91,18 @@ public sealed record CommandDescriptor
     public int? MaxConcurrent { get; init; }
 
     /// <summary>
+    /// What happens to a line typed while <see cref="MaxConcurrent"/> instances run (<c>whenBusy</c>, #502):
+    /// refused (the default), or kept and launched in order when a running instance ends.
+    /// </summary>
+    public CommandBusyPolicy WhenBusy { get; init; }
+
+    /// <summary>Most lines kept waiting under <see cref="CommandBusyPolicy.Queue"/> (<c>maxQueued</c>); a line past it is refused.</summary>
+    public int MaxQueued { get; init; } = DefaultMaxQueued;
+
+    /// <summary>The <see cref="MaxQueued"/> of a command that declares none.</summary>
+    public const int DefaultMaxQueued = 8;
+
+    /// <summary>
     /// Raw <c>args</c> JS value when the script declares a schema. Resolved into a typed
     /// <see cref="ArgsSchema"/> by the loader (Phase 3+). <see langword="null"/> here
     /// means the handler will receive <c>{ raw: string[] }</c>.

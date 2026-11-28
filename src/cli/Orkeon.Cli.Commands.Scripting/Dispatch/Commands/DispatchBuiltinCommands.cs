@@ -52,12 +52,16 @@ internal sealed class PsCommand(CommandInstanceRegistry registry) : IInteractive
 
     public Task<CommandResult> ExecuteAsync(CommandContext context, CancellationToken cancellationToken)
     {
-        var stateArg = DispatchBuiltinCommands.ReadOption(context.Args, "state") ?? "running";
-        var filter = stateArg.Equals("all", StringComparison.OrdinalIgnoreCase)
-            ? CommandInstanceFilter.All
-            : new CommandInstanceFilter(State: ParseState(stateArg));
+        // Without a state: what is in flight, the lines that wait for a slot among them (#502).
+        var stateArg = DispatchBuiltinCommands.ReadOption(context.Args, "state");
+        IReadOnlyList<CommandInstanceView> rows;
+        if (stateArg is null)
+            rows = registry.List().Where(v => v.state is "running" or "queued").ToList();
+        else if (stateArg.Equals("all", StringComparison.OrdinalIgnoreCase))
+            rows = registry.List();
+        else
+            rows = registry.List(new CommandInstanceFilter(State: ParseState(stateArg)));
 
-        var rows = registry.List(filter);
         if (rows.Count == 0)
         {
             context.Console.WriteLine("(no commands)");
@@ -79,6 +83,7 @@ internal sealed class PsCommand(CommandInstanceRegistry registry) : IInteractive
         "failed" => CommandInstanceState.Failed,
         "cancelled" or "canceled" => CommandInstanceState.Cancelled,
         "rejected" => CommandInstanceState.Rejected,
+        "queued" => CommandInstanceState.Queued,
         _ => null,
     };
 #pragma warning restore CA1308
@@ -111,7 +116,7 @@ internal sealed class InspectCommand(CommandInstanceRegistry registry) : IIntera
         c.WriteLine($"depth     : {instance.Depth}");
         c.WriteLine($"agent     : {view.targetAgent}");
         c.WriteLine($"intent    : {view.intent}");
-        c.WriteLine($"state     : {view.state}");
+        c.WriteLine(view.dropped ? $"state     : {view.state} (dropped while waiting for a slot, never ran)" : $"state     : {view.state}");
         c.WriteLine($"elapsed   : {view.elapsedMs}ms");
         c.WriteLine($"corrId    : {view.correlationId}");
         if (view.tokens > 0) c.WriteLine($"tokens    : {view.tokens}");
@@ -143,6 +148,8 @@ internal sealed class ResultCommand(CommandInstanceRegistry registry) : IInterac
         return Task.FromResult(view.state switch
         {
             "running" => CommandResult.Continue($"[{ticket}] still running ({view.elapsedMs}ms)."),
+            // #502: a line that waits for a slot of its command's quota; its intent says what it waits behind.
+            "queued" => CommandResult.Continue($"[{ticket}] {view.intent}, waiting for a slot ({view.elapsedMs}ms)."),
             "done" => CommandResult.Continue($"[{ticket}] {view.result?.payload}"),
             _ => CommandResult.Continue($"[{ticket}] {view.state}: {view.error ?? "(no detail)"}"),
         });

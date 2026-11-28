@@ -31,4 +31,11 @@ internal sealed record JsLlmActGuards
     /// null for a run nothing spawned. Every act of the run is held to the stricter of its own mode and this one.
     /// </summary>
     internal string? PermissionFloor { get; init; }
+
+    /// <summary>
+    /// #500: the name of the agent when it declared <c>.readOnly()</c>, null otherwise: every act runs in
+    /// <c>plan</c> whatever it asks, and the act loop itself denies a call its tool does not declare a read
+    /// for, gate or no gate.
+    /// </summary>
+    internal string? ReadOnlyAgent { get; init; }
 }

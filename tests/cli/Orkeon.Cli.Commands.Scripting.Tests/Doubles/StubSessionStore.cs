@@ -15,9 +15,13 @@ internal sealed class StubSessionStore
     /// <summary>How many reads the script made.</summary>
     public int Reads => Volatile.Read(ref _reads);
 
+    /// <summary>Raised after each read is counted, on the reading thread, so a test waits for a read on an event.</summary>
+    public event Action? ReadStarted;
+
     public Task<string> readMode()
     {
         Interlocked.Increment(ref _reads);
+        ReadStarted?.Invoke();
         return Mode.Task;
     }
 }

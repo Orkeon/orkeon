@@ -1,1 +1,2 @@
 #nullable enable
+Orkeon.Scripting.Builders.JsAgentBuilder.readOnly() -> Orkeon.Scripting.Builders.JsAgentBuilder!

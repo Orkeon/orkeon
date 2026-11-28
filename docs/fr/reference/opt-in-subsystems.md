@@ -579,7 +579,7 @@ Aucun attribut ne porte l'identifiant d'un crew, d'une tâche ou d'un agent.
   et par les appels d'outils des crews YAML (`ToolInvocationPipeline`)
   avant CHAQUE exécution d'outil. Modes : `bypassPermissions` → tout autoriser ;
   `plan` → refuser tout ce qui n'est pas une lecture, le refus nommant ce que plan admet (les lectures,
-  et les `run` en lecture seule de `shell_command`) pour que le modèle cesse de réessayer ; `dontAsk` → autoriser les
+  le `spawn_agent` de l'hôte de scripts d'un agent déclaré `readOnly()`, et les `run` en lecture seule de `shell_command`) pour que le modèle cesse de réessayer ; `dontAsk` → autoriser les
   lectures, refuser le reste sans jamais demander ; `acceptEdits` → accepter
   d'office les lectures et les éditions (`file_write`, `spawn_agent`, les éditions du graphe de code, tout outil qui déclare `ToolAccess.Edit` comme `rag_ingest`), demander pour tout le reste (dont un `shell_command` qui n'est pas une lecture) ; `default` →
   accepter les lectures, demander pour tout le reste. Avec un canal d'approbation, une demande

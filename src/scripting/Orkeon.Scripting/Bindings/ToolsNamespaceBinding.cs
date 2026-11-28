@@ -36,7 +36,9 @@ internal static partial class ToolsNamespaceBinding
 
         // A call from code runs in the scope of the agent attempt open on the engine (RT-06), unless
         // it already runs in one (a tool of ctx.llm.act).
-        var ns = BuildNamespace(tools, jsName => AgentRunScope.Current is null ? JsEngineAttempts.ScopeForCode(engine, jsName) : null, engine);
+        // #500: a call from code cannot tell whose code makes it: while a read-only agent runs it is held to reads.
+        var ns = BuildNamespace(tools, jsName => AgentRunScope.Current is null ? JsEngineAttempts.ScopeForCode(engine, jsName) : null, engine,
+            ReadOnlyHold.ForCode(engine));
         foreach (var toolName in tools.Select(tool => tool.Name))
         {
             var jsName = ToCamelCase(toolName);
@@ -51,20 +53,63 @@ internal static partial class ToolsNamespaceBinding
     /// or in the caller's own when it names none. What a call allocates on <paramref name="engine"/>'s thread is
     /// left out of its memory limit (#247).
     /// </summary>
-    internal static IDictionary<string, object?> BuildNamespace(IEnumerable<IBaseTool> tools, Func<string, AgentRunScope?> scopeFor, Engine engine)
+    // #500: hold says, at each call, which read-only agent the call is held for: a call the tool does not
+    // declare a read for is then refused before the tool runs.
+    internal static IDictionary<string, object?> BuildNamespace(IEnumerable<IBaseTool> tools, Func<string, AgentRunScope?> scopeFor, Engine engine, ReadOnlyHold hold)
     {
+        ArgumentNullException.ThrowIfNull(hold);
         var memory = engine.Constraints.Find<HostWorkMemoryConstraint>();
         IDictionary<string, object?> ns = new ExpandoObject();
         foreach (var tool in tools)
         {
             var jsName = ToCamelCase(tool.Name);
-            ns[jsName] = WrapTool(tool, jsName, scopeFor, memory);
+            ns[jsName] = WrapTool(tool, jsName, scopeFor, memory, hold);
         }
         return ns;
     }
 
+    /// <summary>
+    /// #500: the read-only hold of a tools namespace, fed by both its paths. <c>ctx.tools</c> knows the body
+    /// that calls (<see cref="ForBody"/>); the global <c>tools</c> cannot, and fails closed while any
+    /// read-only agent runs on the engine (<see cref="ForCode"/>).
+    /// </summary>
+    internal sealed class ReadOnlyHold
+    {
+        private readonly Func<string?> _agent;
+        private readonly bool _fromCode;
+
+        private ReadOnlyHold(Func<string?> agent, bool fromCode)
+        {
+            _agent = agent;
+            _fromCode = fromCode;
+        }
+
+        /// <summary>No hold: the body of an agent that is not read-only.</summary>
+        internal static readonly ReadOnlyHold None = new(static () => null, fromCode: false);
+
+        /// <summary>The hold of the body of <paramref name="readOnlyAgent"/>; <see cref="None"/> when null.</summary>
+        internal static ReadOnlyHold ForBody(string? readOnlyAgent)
+            => readOnlyAgent is null ? None : new(() => readOnlyAgent, fromCode: false);
+
+        /// <summary>The hold of a call from code: the read-only agent running on <paramref name="engine"/>, if any.</summary>
+        internal static ReadOnlyHold ForCode(Engine engine)
+            => new(() => JsEngineAttempts.ReadOnlyAgentForCode(engine), fromCode: true);
+
+        /// <summary>The refusal of this call, or null when it may run.</summary>
+        internal string? Refusal(IBaseTool tool, string jsName, IReadOnlyDictionary<string, object?> parameters)
+        {
+            var agent = _agent();
+            if (agent is null || tool.AccessFor(parameters) == ToolAccess.Read)
+                return null;
+            return _fromCode
+                ? $"tools.{jsName} refused: '{tool.Name}' does not declare a read for this call, and it was called from code while agent '{agent}', "
+                    + $"declared read-only, runs: such a call cannot tell whose code makes it. Call ctx.tools.{jsName}(...) from the agent's body."
+                : $"tools.{jsName} refused: agent '{agent}' is read-only and '{tool.Name}' does not declare a read for this call.";
+        }
+    }
+
     private static Func<JsValue, Task<object?>> WrapTool(
-        IBaseTool tool, string jsName, Func<string, AgentRunScope?> scopeFor, HostWorkMemoryConstraint? memory)
+        IBaseTool tool, string jsName, Func<string, AgentRunScope?> scopeFor, HostWorkMemoryConstraint? memory, ReadOnlyHold hold)
     {
         return async input =>
         {
@@ -85,6 +130,10 @@ internal static partial class ToolsNamespaceBinding
             // "tools.fileWrite failed:" trace gives no hint of which file
             // failed when there are 5 sequential writes.
             TagCallSiteArgs(activity, parameters);
+
+            // #500: no gate stands between code and a tool, so a read-only agent's calls are held here.
+            if (hold.Refusal(tool, jsName, parameters) is { } refusal)
+                throw new InvalidOperationException(refusal);
 
             // The tool runs here, on the engine thread up to its first real await, so its effects keep their
             // order against the script's next statements; what it allocates there is not the script's (#247).

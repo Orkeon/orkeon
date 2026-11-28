@@ -329,7 +329,8 @@ public sealed partial class JsCrew
         var anchor = _agents[0];
         var root = ResolveWorkingRoot(anchor, scope.InheritedRoot);
         var fileSystem = ResolveFileSystem(anchor, scope.InheritedFileSystem, root);
-        return new JsExecutionContext(CreateEnvironment(anchor, scope.Budget, scope.Token, workingRoot: root, fileSystem: fileSystem));
+        // #500: a crew hook is the crew's code, not the anchor's: a read-only anchor does not hold it.
+        return new JsExecutionContext(CreateEnvironment(anchor, scope.Budget, scope.Token, workingRoot: root, fileSystem: fileSystem) with { ReadOnly = false });
     }
 
     /// <summary>The scope of a script-opened run: <paramref name="options"/> may carry what a spawned or sent child inherits.</summary>

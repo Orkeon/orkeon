@@ -45,6 +45,12 @@ internal sealed record JsExecutionEnvironment
     internal string? PermissionFloor { get; init; }
 
     /// <summary>
+    /// #500: the agent declared <c>.readOnly()</c>. Every act of the run is held to <c>plan</c> and its
+    /// body's direct tool calls to reads.
+    /// </summary>
+    internal bool ReadOnly { get; init; }
+
+    /// <summary>
     /// Optional per-tool-call permission gate consulted by <c>ctx.llm.act</c> before each
     /// tool execution. Null = ungated (pre-F2 behaviour).
     /// </summary>

@@ -201,4 +201,56 @@ public sealed class CommandInstanceRegistryTests
                 break;
         }
     }
+
+    [Fact]
+    [Trait("BR", "ISSUE-502")]
+    public void A_withdrawn_queued_line_is_never_seen_done_and_cancel_can_no_longer_end_it()
+    {
+        var registry = new CommandInstanceRegistry();
+        var queued = registry.RegisterQueued("askq", "queued");
+
+        Assert.True(registry.Withdraw(queued));
+
+        Assert.Null(registry.Get(queued.Ticket));
+        Assert.Equal("queued", queued.Snapshot().state);
+        Assert.True(queued.IsTerminal);
+        Assert.False(queued.TryDrop("late"));
+        queued.Cancel("late");
+        Assert.Equal(CommandInstanceState.Queued, queued.State);
+        Assert.True(registry.HasRunning);
+        registry.EndWithdrawn(queued);
+        Assert.False(registry.HasRunning);
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-502")]
+    public void A_withdrawn_line_whose_launch_failed_comes_back_terminal_under_its_ticket()
+    {
+        var registry = new CommandInstanceRegistry();
+        var queued = registry.RegisterQueued("askq", "queued");
+        Assert.True(registry.Withdraw(queued));
+
+        registry.ReinstateUnlaunched(queued, CommandInstanceState.Failed, "boom");
+
+        var view = registry.Get(queued.Ticket)!.Snapshot();
+        Assert.Equal("failed", view.state);
+        Assert.Equal("boom", view.error);
+        Assert.False(view.dropped);
+        Assert.False(registry.HasRunning);
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-502")]
+    public void A_dropped_line_can_no_longer_be_withdrawn_and_is_marked_dropped()
+    {
+        var registry = new CommandInstanceRegistry();
+        var queued = registry.RegisterQueued("askq", "queued");
+
+        Assert.True(queued.TryDrop("dropped"));
+
+        Assert.False(registry.Withdraw(queued));
+        Assert.Equal(CommandInstanceState.Cancelled, queued.State);
+        Assert.True(queued.Snapshot().dropped);
+        Assert.False(registry.HasRunning);
+    }
 }

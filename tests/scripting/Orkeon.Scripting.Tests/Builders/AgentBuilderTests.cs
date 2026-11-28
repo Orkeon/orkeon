@@ -113,6 +113,17 @@ public sealed class AgentBuilderTests
     }
 
     [Fact]
+    [Trait("BR", "ISSUE-500")]
+    public void AgentBuilder_readOnly_is_off_until_declared()
+    {
+        var plain = Eval<JsAgent>("""agentBuilder().name("A").role("R").goal("G").build();""");
+        var declared = Eval<JsAgent>("""agentBuilder().name("A").role("R").goal("G").readOnly().build();""");
+
+        Assert.False(plain.Builder.IsReadOnly);
+        Assert.True(declared.Builder.IsReadOnly);
+    }
+
+    [Fact]
     public void AgentBuilder_respects_maxIterations_concurrency_verbose_and_allowDelegation()
     {
         var agent = Eval<JsAgent>(

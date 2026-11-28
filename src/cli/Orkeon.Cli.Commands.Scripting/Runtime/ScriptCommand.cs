@@ -46,6 +46,12 @@ public sealed partial class ScriptCommand : IInteractiveCommand
     // maxConcurrent; a sync command is naturally serialised by the engine lock.
     private readonly SemaphoreSlim? _admissionGate;
 
+    // #502: the lines kept while the quota is full (whenBusy: "queue"), oldest first. Only touched under the
+    // engine lock; a line dropped by cancel() stays here, terminal, until the walk reaches it.
+    private readonly Queue<QueuedLine> _queued = new();
+
+    private sealed record QueuedLine(CommandContext Context, JsValue Args, CommandInstance Placeholder);
+
     internal ScriptCommand(
         ScriptCommandBinding binding,
         ScriptCommandServices? hostServices = null)
@@ -111,7 +117,13 @@ public sealed partial class ScriptCommand : IInteractiveCommand
         {
             // Pump point: replay this command's async completions that settled since its last
             // invocation (design §4.3) — under the lock, on the engine thread.
+            // When an exception escapes it, a slot it freed still goes to the waiting lines: the release schedules a
+            // pump of its own (AdmissionCount, #502).
             await DrainCompletionsAsync(context.Console, cancellationToken).ConfigureAwait(false);
+
+            // A slot that drain freed goes to the oldest waiting line, before the line typed now (#502). Each launch
+            // runs under a token of its own, never this line's, and none of its failures fails this line.
+            await LaunchQueuedAsync().ConfigureAwait(false);
 
             // Parse args once; both sync handlers and async dispatch receive the same shape.
             if (!TryBuildArgs(context, out var argsObj, out var argsError))
@@ -166,63 +178,244 @@ public sealed partial class ScriptCommand : IInteractiveCommand
     private async Task<CommandResult> ExecuteAsyncCommand(CommandContext context, JsValue argsObj, CancellationToken ct)
     {
         // Admission (design §5): non-blocking acquire; refusal rejects immediately and the
-        // dispatch never runs.
+        // dispatch never runs, unless the command keeps the line (whenBusy: "queue", #502).
         var gateAcquired = false;
         if (_admissionGate is not null)
         {
-            if (!_admissionGate.Wait(0, ct))
+            // A line typed while others wait goes behind them, even when a slot is free (#502).
+            if (HasWaitingLine() || !_admissionGate.Wait(0, ct))
             {
-                var msg = $"quota of {_descriptor.MaxConcurrent} instance(s) of '{_descriptor.Name}' reached";
-                _dispatch?.Registry.Register(_descriptor.Name, CommandInstanceKind.Async, "—", "—", Guid.Empty).Reject(msg);
-                return CommandResult.Fail($"Rejected: {msg}.");
+                return _descriptor.WhenBusy == CommandBusyPolicy.Queue && _dispatch is not null
+                    ? Enqueue(context, argsObj)
+                    : Reject($"quota of {_descriptor.MaxConcurrent} instance(s) of '{_descriptor.Name}' reached");
             }
             gateAcquired = true;
         }
 
-        var releaseGate = gateAcquired;
-        var ctxObj = PushContext(context.Console, context.RawInput, ct);
+        return (await RunAdmittedAsync(context, argsObj, gateAcquired, ct).ConfigureAwait(false)).Result;
+    }
+
+    // #502: a line still waits for its slot (one dropped by cancel stays in _queued, terminal, until the walk).
+    private bool HasWaitingLine() => _descriptor.WhenBusy == CommandBusyPolicy.Queue && _queued.Any(q => !q.Placeholder.IsTerminal);
+
+    private CommandResult Reject(string msg)
+    {
+        _dispatch?.Registry.Register(_descriptor.Name, CommandInstanceKind.Async, "—", "—", Guid.Empty).Reject(msg);
+        return CommandResult.Fail($"Rejected: {msg}.");
+    }
+
+    // #502: keeps the line the quota refuses. It gets a ticket of its own, listed as queued, that cancel() drops.
+    private CommandResult Enqueue(CommandContext context, JsValue argsObj)
+    {
+        var registry = _dispatch!.Registry;
+        var waiting = _queued.Where(q => !q.Placeholder.IsTerminal).ToList();
+        if (waiting.Count >= _descriptor.MaxQueued)
+            return Reject($"queue of {_descriptor.MaxQueued} line(s) of '{_descriptor.Name}' is full");
+
+        // Behind the line queued last, else behind the oldest running instance of the command.
+        var running = registry.List(new CommandInstanceFilter(CommandInstanceState.Running, Name: _descriptor.Name));
+        var ahead = waiting.Count > 0
+            ? waiting[^1].Placeholder.Ticket
+            : running.Count > 0 ? running[^1].ticket : null;
+        var placeholder = registry.RegisterQueued(_descriptor.Name, ahead is null ? "queued" : $"queued behind {ahead}");
+        placeholder.LaunchInput = context.RawInput;
+        _queued.Enqueue(new QueuedLine(context, argsObj, placeholder));
+        return CommandResult.Continue(ahead is null ? $"Queued [{placeholder.Ticket}]." : $"Queued [{placeholder.Ticket}] behind {ahead}.");
+    }
+
+    /// <summary>
+    /// #502: launches the waiting lines the quota now admits, oldest first, each with the line and the console
+    /// it was typed on. Runs under the engine lock, after a drain released a slot. A line dropped meanwhile is skipped.
+    /// Never throws: a launch that fails ends its own line (<see cref="LaunchOneAsync"/>) and the walk goes on, so it
+    /// returns only when no line waits or no slot is free.
+    /// </summary>
+    private async Task LaunchQueuedAsync()
+    {
+        if (_admissionGate is null || _dispatch is null) return;
+        while (_queued.Count > 0)
+        {
+            var next = _queued.Peek();
+            if (next.Placeholder.IsTerminal)
+            {
+                _queued.Dequeue();
+                continue;
+            }
+
+            if (!_admissionGate.Wait(0, CancellationToken.None)) return;
+            _queued.Dequeue();
+            if (!_dispatch.Registry.Withdraw(next.Placeholder))
+            {
+                // Dropped between the look and the launch: the slot goes to the next line.
+                _admissionGate.Release();
+                continue;
+            }
+
+            await LaunchOneAsync(next, _dispatch.Registry).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// #502: launches one withdrawn line, holding the slot <see cref="LaunchQueuedAsync"/> took for it. The launch runs
+    /// under a drain token of its own, which an operator who gives up waiting for the engine cancels
+    /// (<see cref="CompletionDrainQueue.CancelDrain"/>), so a dispatch that never settles stays bounded. A launch that
+    /// throws, is cancelled or fails before launching anything puts the line back under its ticket, terminal, and says
+    /// so on the console it was typed on.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "Queued-launch fault barrier: whatever a launch throws ends that line visibly (failed or cancelled), and the lines behind it still get their turn.")]
+    private async Task LaunchOneAsync(QueuedLine line, CommandInstanceRegistry registry)
+    {
+        var console = line.Context.Console;
+        var ticket = line.Placeholder.Ticket;
+        console.WriteLine($"Launching queued [{ticket}]: {line.Context.RawInput}");
+
+        string? failure = null;
+        var failedState = CommandInstanceState.Failed;
+        string? message = null;
+        var token = _drainQueue.BeginDrain();
         try
         {
+            var (result, launched) = await RunAdmittedAsync(line.Context, line.Args, gateAcquired: true, token).ConfigureAwait(false);
+            if (result.Failed && !launched)
+                failure = StripErrorPrefix(result.Message);
+            else
+                message = result.Message;
+        }
+        catch (OperationCanceledException)
+        {
+            failedState = CommandInstanceState.Cancelled;
+            failure = "cancelled";
+        }
+        catch (Exception ex)
+        {
+            LogQueuedLaunchFailed(ex, _descriptor.Name, ticket);
+            failure = ex.Message;
+        }
+        finally
+        {
+            _drainQueue.EndDrain();
+        }
+
+        if (failure is null)
+        {
+            registry.EndWithdrawn(line.Placeholder);
+            if (!string.IsNullOrEmpty(message))
+                console.WriteLine(message);
+            return;
+        }
+
+        registry.ReinstateUnlaunched(line.Placeholder, failedState, failure);
+        console.WriteLine($"Queued [{ticket}] was not launched: {failure}");
+    }
+
+    private static string StripErrorPrefix(string? message)
+    {
+        const string prefix = "Error: ";
+        if (string.IsNullOrEmpty(message)) return "the dispatch failed";
+        return message.StartsWith(prefix, StringComparison.Ordinal) ? message[prefix.Length..] : message;
+    }
+
+    /// <summary>
+    /// #502: a slot may have been freed on a path that cannot launch the waiting lines itself (an exception escaped a
+    /// drain): a pump of its own takes the engine lock afresh and launches them. Called under the engine lock; it does
+    /// nothing when no line waits, so it never spins. The pump is work in flight until it ended.
+    /// </summary>
+    private void ScheduleQueuedPump()
+    {
+        if (_dispatch is null || _admissionGate is null || _queued.Count == 0) return;
+        _ = PumpQueuedAsync(_dispatch.Registry.BeginWork());
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "Fire-and-forget pump fault barrier: a failure is logged and must not crash the detached task.")]
+    private async Task PumpQueuedAsync(IDisposable work)
+    {
+        try
+        {
+            await _engineLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                await LaunchQueuedAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                _engineLock.Release();
+            }
+        }
+        catch (Exception ex)
+        {
+            LogPushDrainFailed(ex, _descriptor.Name);
+        }
+        finally
+        {
+            work.Dispose();
+        }
+    }
+
+    // The launch of an admitted line: the one typed now, or one that waited for its slot. Launched: the dispatch
+    // registered instances, wired to drain and holding the slot, whatever happened after.
+    private async Task<(CommandResult Result, bool Launched)> RunAdmittedAsync(CommandContext context, JsValue argsObj, bool gateAcquired, CancellationToken ct)
+    {
+        var releaseGate = gateAcquired;
+        var launched = false;
+        CommandDispatchScope? scope = null;
+
+        // Wires the instances the dispatch registered, once, handing them the slot: also when it threw after
+        // registering them, so they drain and hold the slot like any launch.
+        void WireCaptured()
+        {
+            var captured = scope?.Captured ?? Array.Empty<CommandInstance>();
+            if (launched || captured.Count == 0) return;
+            launched = true;
+            WireCompletions(context.Console, context.RawInput, captured, gateAcquired ? new AdmissionCount(_admissionGate!, captured.Count, ScheduleQueuedPump) : null);
+            releaseGate = false; // ownership handed to the completion countdown
+        }
+
+        try
+        {
+            var ctxObj = PushContext(context.Console, context.RawInput, ct);
+
             // The dispatch is work in flight until its completions are wired: an instance it launches can settle
             // before WireCompletions attaches the completed() drain, and its own end of work must not let a waiter
             // see no work while that drain is still to come.
             using var launching = _dispatch?.Registry.BeginWork();
-            using var scope = _dispatch is not null ? _dispatch.BeginCommand(_descriptor.Name, ct, promptLine: context.RawInput) : null;
-
-            JsValue result;
+            scope = _dispatch?.BeginCommand(_descriptor.Name, ct, promptLine: context.RawInput);
             try
             {
-                result = _engine.Invoke(_descriptor.Dispatch!, new[] { argsObj, ctxObj });
+                JsValue result;
+                try
+                {
+                    result = _engine.Invoke(_descriptor.Dispatch!, new[] { argsObj, ctxObj });
 
-                // An `async dispatch` suspends at its first real await (e.g. a Task-backed
-                // service call) and Invoke returns a PENDING promise: the rest of the body —
-                // the actual launch — would then only run at the NEXT engine pump, i.e. when
-                // the user happens to type another command. Await it here (same pattern as
-                // the sync path above) so the launch always completes before the prompt
-                // returns. The dispatch contract stays "launch fast and detach": the await
-                // covers the launch preamble, never the detached background work.
-                if (result.IsPromise())
-                    result = await result.UnwrapIfPromiseAsync(ct).ConfigureAwait(false);
-            }
-            catch (Jint.Runtime.JavaScriptException jsEx)
-            {
-                LogAsyncDispatchThrew(jsEx, _descriptor.Name);
-                return CommandResult.Fail($"Error: {jsEx.Message}");
-            }
-            catch (Jint.Runtime.PromiseRejectedException rejected)
-            {
-                LogAsyncDispatchRejected(_descriptor.Name, rejected.RejectedValue);
-                return CommandResult.Fail($"Error: {ConciseErrors.Message(rejected)}");
-            }
+                    // An `async dispatch` suspends at its first real await (e.g. a Task-backed
+                    // service call) and Invoke returns a PENDING promise: the rest of the body —
+                    // the actual launch — would then only run at the NEXT engine pump, i.e. when
+                    // the user happens to type another command. Await it here (same pattern as
+                    // the sync path above) so the launch always completes before the prompt
+                    // returns. The dispatch contract stays "launch fast and detach": the await
+                    // covers the launch preamble, never the detached background work.
+                    if (result.IsPromise())
+                        result = await result.UnwrapIfPromiseAsync(ct).ConfigureAwait(false);
+                }
+                catch (Jint.Runtime.JavaScriptException jsEx)
+                {
+                    LogAsyncDispatchThrew(jsEx, _descriptor.Name);
+                    WireCaptured();
+                    return (CommandResult.Fail($"Error: {jsEx.Message}"), launched);
+                }
+                catch (Jint.Runtime.PromiseRejectedException rejected)
+                {
+                    LogAsyncDispatchRejected(_descriptor.Name, rejected.RejectedValue);
+                    WireCaptured();
+                    return (CommandResult.Fail($"Error: {ConciseErrors.Message(rejected)}"), launched);
+                }
 
-            var captured = scope?.Captured ?? Array.Empty<CommandInstance>();
-            if (captured.Count > 0)
-            {
-                WireCompletions(context.Console, context.RawInput, captured, gateAcquired ? new AdmissionCount(_admissionGate!, captured.Count) : null);
-                releaseGate = false; // ownership handed to the completion countdown
+                WireCaptured();
+                return (MapResult(result), launched);
             }
-
-            return MapResult(result);
+            finally
+            {
+                WireCaptured();
+                scope?.Dispose();
+            }
         }
         finally
         {
@@ -302,10 +495,24 @@ public sealed partial class ScriptCommand : IInteractiveCommand
         try
         {
             await _engineLock.WaitAsync().ConfigureAwait(false);
-            try { await DrainCompletionsAsync(console, _drainQueue.BeginDrain()).ConfigureAwait(false); }
+            try
+            {
+                try
+                {
+                    var drain = _drainQueue.BeginDrain();
+                    await DrainCompletionsAsync(console, drain).ConfigureAwait(false);
+                }
+                finally
+                {
+                    _drainQueue.EndDrain();
+
+                    // The slot that drain released goes to the oldest waiting line (#502), whatever escaped the drain
+                    // (a cancelled wait, an engine limit). Each launch has a drain token of its own and never throws.
+                    await LaunchQueuedAsync().ConfigureAwait(false);
+                }
+            }
             finally
             {
-                _drainQueue.EndDrain();
                 _engineLock.Release();
             }
         }
@@ -323,15 +530,20 @@ public sealed partial class ScriptCommand : IInteractiveCommand
     // whichever ScriptCommand object of the file wired it.
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CommandInstance, AdmissionCount> _admissionOf = new();
 
-    /// <summary>Instances of one invocation still unsettled; the slot is released when it reaches zero.</summary>
+    /// <summary>
+    /// Instances of one invocation still unsettled; the slot is released when it reaches zero, exactly once, and
+    /// <c>released</c> then runs (under the engine lock, as every settle does): a waiting line may take the slot (#502).
+    /// </summary>
     private sealed class AdmissionCount
     {
         private readonly SemaphoreSlim _gate;
+        private readonly Action _released;
         private int _remaining;
 
-        public AdmissionCount(SemaphoreSlim gate, int count)
+        public AdmissionCount(SemaphoreSlim gate, int count, Action released)
         {
             _gate = gate;
+            _released = released;
             _remaining = count;
         }
 
@@ -339,8 +551,9 @@ public sealed partial class ScriptCommand : IInteractiveCommand
 
         public void Settle()
         {
-            if (Interlocked.Decrement(ref _remaining) == 0)
-                _gate.Release();
+            if (Interlocked.Decrement(ref _remaining) != 0) return;
+            _gate.Release();
+            _released();
         }
     }
 
@@ -540,6 +753,10 @@ public sealed partial class ScriptCommand : IInteractiveCommand
     [LoggerMessage(EventId = 5, Level = LogLevel.Error,
         Message = "Async command '{Command}' completed() threw (ticket {Ticket})")]
     partial void LogCompletedThrew(Exception ex, string command, string ticket);
+
+    [LoggerMessage(EventId = 7, Level = LogLevel.Error,
+        Message = "Queued line of '{Command}' could not be launched (ticket {Ticket})")]
+    partial void LogQueuedLaunchFailed(Exception ex, string command, string ticket);
 }
 
 /// <summary>

@@ -59,6 +59,8 @@ public sealed partial class JsLlmFacade
     private readonly BackgroundAgents? _background;
     private readonly AgentInstanceRun? _instance;
     private readonly string? _permissionFloor;
+    // #500: the agent's name when it declared .readOnly(); null otherwise.
+    private readonly string? _readOnlyAgent;
 
     // The run scope of the agent body this facade belongs to (JsAgentContext), attached once and
     // ended by the context's Dispose; null for a context outside any agent body (a crew hook, a
@@ -103,6 +105,7 @@ public sealed partial class JsLlmFacade
         _background = guards?.Background;
         _instance = guards?.Instance;
         _permissionFloor = guards?.PermissionFloor;
+        _readOnlyAgent = guards?.ReadOnlyAgent;
         _deltaSink = observability?.DeltaSink;
         _toolCallDlp = observability?.ToolCallDlp;
         _logger = observability?.Logger;
@@ -967,7 +970,11 @@ public sealed partial class JsLlmFacade
             MaxIterations = ResolveMaxIterations(options);
             WaitsForChildren = WaitsForChildrenOf(options);
             // SEC-7: a spawned run never loosens the mode of the act that spawned it.
-            PermissionMode = Floored(ResolvePermissionMode(options), facade._permissionFloor);
+            // #500: an agent declared read-only runs every act in plan, whatever it asks and whatever the
+            // floor (a plan floor alone keeps a dontAsk, whose gate honours allow rules).
+            PermissionMode = facade._readOnlyAgent is not null
+                ? Orkeon.Domain.Security.PermissionMode.Plan.ToWireName()
+                : Floored(ResolvePermissionMode(options), facade._permissionFloor);
             // A mode the script poses on a host without a gate checks nothing: say so once for
             // this call rather than drop it in silence (#128).
             if (facade._permissionGate is null && facade._logger is not null && DeclaresPermissionMode(options))
@@ -1301,6 +1308,9 @@ public sealed partial class JsLlmFacade
         public string Description => Tool.Description;
         public Orkeon.Domain.Tools.Protocol.ToolSchema Schema => Tool.Schema;
         public ToolAccess Access => Tool.Access;
+
+        /// <summary>#500: a read for a spawn of an agent declared read-only, as the tool says.</summary>
+        public ToolAccess AccessFor(IReadOnlyDictionary<string, object?> arguments) => Tool.AccessFor(arguments);
 
         public Task<Orkeon.Domain.Tools.Protocol.ToolCallResponse> CallAsync(ProtocolToolCallRequest request, CancellationToken cancellationToken = default)
         {
@@ -1824,6 +1834,15 @@ public sealed partial class JsLlmFacade
             }
             toolArgs = callback.Arguments;
             ask = callback.Ask;
+        }
+
+        // #500: a read-only agent is held to reads by the loop itself, before any gate is consulted: on a host
+        // without a gate, or whose pipeline gates, the forced plan mode alone would check nothing here.
+        if (_readOnlyAgent is not null && tool.AccessFor(toolArgs) != ToolAccess.Read)
+        {
+            activity?.SetTag("orkeon.llm.act.permission", "denied");
+            return new(call, tool, toolArgs,
+                $"DENIED: tool '{toolName}' is not permitted in plan mode (read-only): agent '{_readOnlyAgent}' is declared read-only.");
         }
 
         var verdict = await GateAsync(toolName, toolArgs, permissionMode, tool.AccessFor(toolArgs)).ConfigureAwait(false);

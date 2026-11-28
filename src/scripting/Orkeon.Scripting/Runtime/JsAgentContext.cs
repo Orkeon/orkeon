@@ -70,6 +70,7 @@ public sealed class JsAgentContext : JsExecutionContext, IDisposable
     internal AgentRunScope RunScope => _runScope;
 
     private readonly IReadOnlyList<Orkeon.Domain.Tools.IBaseTool> _builtInTools;
+    private readonly bool _readOnly;
     private IDictionary<string, object?>? _tools;
 
     /// <summary>
@@ -77,7 +78,8 @@ public sealed class JsAgentContext : JsExecutionContext, IDisposable
     /// scope, held to its working root (RT-06) however many agents run beside it.
     /// </summary>
     public IDictionary<string, object?> tools
-        => _tools ??= Orkeon.Scripting.Bindings.ToolsNamespaceBinding.BuildNamespace(_builtInTools, _ => _runScope, _engineRef);
+        => _tools ??= Orkeon.Scripting.Bindings.ToolsNamespaceBinding.BuildNamespace(_builtInTools, _ => _runScope, _engineRef,
+            Orkeon.Scripting.Bindings.ToolsNamespaceBinding.ReadOnlyHold.ForBody(_readOnly ? _self.name : null));
 
     public JsValue state { get; private set; }
 
@@ -116,6 +118,9 @@ public sealed class JsAgentContext : JsExecutionContext, IDisposable
         }
         _runScope = AgentRunScope.Create(_self.id, _self.name, environment.WorkingRoot, environment.FileSystem);
         _builtInTools = environment.BuiltInTools ?? [];
+        _readOnly = environment.ReadOnly;
+        if (_readOnly)
+            JsEngineAttempts.MarkReadOnly(_runScope, _self.name);
         llm.AttachRunScope(_runScope);
         var crew = _crewRef;
         var self = _self;
@@ -184,6 +189,9 @@ public sealed class JsAgentContext : JsExecutionContext, IDisposable
     public Func<JsAgentBuilder, JsAgent> spawn => builder => JsHostError.Guard(_engineRef, () =>
     {
         ArgumentNullException.ThrowIfNull(builder);
+        // #500: a read-only agent's run never adds an agent that is not read-only, refused before it is built.
+        if (_readOnly && !builder.IsReadOnly)
+            throw SpawnAgentScriptTool.ReadOnlyStartRefusal(_self.name, builder.AgentName ?? "(unnamed)");
         var spawned = builder.build();
         if (string.Equals(spawned.name, _self.name, StringComparison.Ordinal))
             throw new RecursiveAgentInvocationException(spawned.name);

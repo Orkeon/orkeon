@@ -27,7 +27,8 @@ internal readonly record struct CommandInstanceLifecycle(
     CommandResponse? Result,
     string? Error,
     CommandProgress? Progress,
-    long Tokens);
+    long Tokens,
+    bool Dropped = false);
 
 #pragma warning disable IDE1006 // camelCase: reflected to JS as the entries returned by commands.list()/get()
 /// <summary>
@@ -54,6 +55,7 @@ public sealed class CommandInstanceView
         this.error = lifecycle.Error;
         this.progress = lifecycle.Progress;
         this.tokens = lifecycle.Tokens;
+        this.dropped = lifecycle.Dropped;
     }
 
     /// <summary>Opaque handle identifying this in-flight instance.</summary>
@@ -77,7 +79,7 @@ public sealed class CommandInstanceView
     /// <summary>Launched with <c>{ onMain: true }</c>: the work writes on the main thread and is no task of the list.</summary>
     public bool onMain { get; }
 
-    /// <summary>Lowercase lifecycle token: running/done/failed/cancelled/rejected.</summary>
+    /// <summary>Lowercase lifecycle token: running/done/failed/cancelled/rejected/queued.</summary>
     public string state { get; }
 
     /// <summary>ISO-8601 start timestamp.</summary>
@@ -94,6 +96,12 @@ public sealed class CommandInstanceView
 
     /// <summary>Failure / rejection reason; otherwise <see langword="null"/>.</summary>
     public string? error { get; }
+
+    /// <summary>
+    /// The line was dropped by <c>cancel</c> while it waited for a slot (<c>whenBusy: "queue"</c>, #502): it is
+    /// <c>cancelled</c> but never ran, so it is no finished task of the tasks list.
+    /// </summary>
+    public bool dropped { get; }
 
     /// <summary>Latest progress snapshot published by the agent, if any.</summary>
     public CommandProgress? progress { get; }

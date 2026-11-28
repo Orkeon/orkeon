@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Orkeon.Analysis.Abstractions.Interfaces;
 using Orkeon.Analysis.TreeSitter;
 using Orkeon.Domain.FileSystem;
@@ -32,7 +33,7 @@ public static class RaggableToolsExtensions
         services.AddTransient<IBaseTool>(sp => new NodeOutlineTool(sp.GetRequiredService<IFileSystemService>(), sp.GetRequiredService<TreeSitterParserPool>()));
         services.AddTransient<IBaseTool>(sp => new NodeReadTool(sp.GetRequiredService<IFileSystemService>(), sp.GetRequiredService<TreeSitterParserPool>()));
         services.AddTransient<IBaseTool>(sp => new NodeReplaceTool(sp.GetRequiredService<IFileSystemService>(), sp.GetRequiredService<TreeSitterParserPool>(), sp.GetService<IIndexInvalidation>()));
-        services.AddTransient<IBaseTool, PackageSummaryTool>();
+        services.AddTransient<IBaseTool>(sp => new PackageSummaryTool(sp.GetRequiredService<IRaggableStore>(), sp.GetRequiredService<IFileSystemService>(), sp.GetService<ILogger<PackageSummaryTool>>()));
         services.AddTransient<IBaseTool, StatementQueryTool>();
         services.AddTransient<IBaseTool>(sp => new StructuralRewriteTool(sp.GetRequiredService<IFileSystemService>(), sp.GetRequiredService<TreeSitterParserPool>(), sp.GetService<IIndexInvalidation>()));
         services.AddTransient<IBaseTool>(sp => new StructuralSearchTool(sp.GetRequiredService<IFileSystemService>(), sp.GetRequiredService<TreeSitterParserPool>()));

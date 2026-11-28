@@ -25,6 +25,8 @@ public class JsExecutionContext
     private readonly CancellationToken _ct;
     private readonly Orkeon.Domain.Autonomous.AgentExecutionBudget? _budget;
     private readonly Orkeon.Domain.FileSystem.AgentFileSystemScope? _fileSystem;
+    // #500: the agent declared .readOnly(): this context never starts an agent that is not read-only too.
+    private readonly bool _readOnly;
 
     public JsCrewProxy crew { get; }
     public JsMemoryRoot memory { get; }
@@ -49,7 +51,8 @@ public class JsExecutionContext
         _ct = environment.Ct;
         _budget = environment.Budget;
         _fileSystem = environment.FileSystem;
-        memory = new JsMemoryRoot(environment.CrewMemory);
+        _readOnly = environment.ReadOnly;
+        memory =new JsMemoryRoot(environment.CrewMemory);
         crew = new JsCrewProxy(environment.Crew, environment.Engine, environment.Ct);
         log = new JsLogger(environment.Logger);
         events = environment.Crew.EventBroker;
@@ -70,6 +73,7 @@ public class JsExecutionContext
                 Background = Background,
                 Instance = environment.Instance,
                 PermissionFloor = environment.PermissionFloor,
+                ReadOnlyAgent = environment.ReadOnly ? environment.Self.name : null,
             },
             new JsLlmObservability
             {
@@ -192,6 +196,8 @@ public class JsExecutionContext
         EnsureSelfInCrew();
         _ct.ThrowIfCancellationRequested();
         var agent = ResolveMember(target, "ctx.delegate(agent, input)");
+        if (_readOnly && !agent.Builder.IsReadOnly)
+            throw SpawnAgentScriptTool.ReadOnlyStartRefusal(_self.name, agent.name);
         // Linked to this context's token: cancelling the delegating body cancels the delegated one.
         var options = new Jint.Native.JsObject(_engine);
         options.Set("signal", JsValue.FromObject(_engine, _ct));
