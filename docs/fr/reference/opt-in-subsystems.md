@@ -603,25 +603,64 @@ Aucun attribut ne porte l'identifiant d'un crew, d'une tâche ou d'un agent.
   `wc`, `echo`, `dir`, `type`, `where`, et `git status`/`log`/`diff`/`show` sans option qui écrit, lance
   un programme ou sort du répertoire de travail, la sous-commande écrite exactement) que ses propres
   contrôles acceptent — l'exécutable est lu avec l'analyse qu'emploie l'exécution, et un exécutable
-  entre guillemets contenant une espace (`"/x/ls /y/sh" -c id`) est refusé — et si l'outil peut dire où
+  entre guillemets contenant une espace (`"/x/ls /y/sh" -c id`) est refusé — et quand l'outil peut dire où
   il lit (#497) : le shell est confiné de sorte que rien hors des montages ne soit lisible (bubblewrap ou
-  Seatbelt sans `Confinement:ReadOnlyPaths` ; les répertoires système qu'ils exposent en lecture seule,
+  Seatbelt sans `Confinement:ReadOnlyPaths`, chaque montage et chaque surcharge de sous-chemin
+  accordant Read, et ni racine d'agent ni portée de système de fichiers en vigueur : la vue lie un
+  montage entier, un montage en Write seul en lecture-écriture, ne couvre un sous-chemin refusé que s'il
+  existe au démarrage de la session et, à une racine d'agent, lie les répertoires git d'un worktree lié
+  situés hors d'elle ; les répertoires système qu'ils exposent en lecture seule,
   `/etc` compris, comptent comme la part publique de l'hôte ; un chemin en lecture seule en plus, un
-  AppContainer ou l'absence de confinement, `Auto` dans un conteneur compris, non), ou chaque argument
-  de chemin est dans un montage qui accorde Read : le répertoire de travail dans un montage, un chemin
-  absolu dans un montage une fois ses `..` résolus sans le quitter, un chemin relatif qui reste dans le
-  montage du répertoire de travail et ne finit pas dans un montage imbriqué, la valeur d'un
-  `--opt=valeur` comprise. Un chemin de l'hôte, `~`, un lecteur, une remontée hors du montage ou une
-  option qui contient un `/` (`-f/etc/x`) rend l'appel `Execute` ; `echo` et `pwd` ne lisent aucun
-  argument. Tout autre mot compte comme un chemin, si bien qu'un motif de grep ou une révision git tombe
-  dans le répertoire de travail, et qu'un mot écrit comme un chemin absolu (`grep /usr`) rend l'appel
-  `Execute`. Un appel `git` n'est
+  AppContainer ou l'absence de confinement, `Auto` dans un conteneur compris, non), ou chaque mot de ses
+  arguments est dans un montage qui accorde Read : le répertoire de travail dans un montage, un chemin
+  absolu dans un montage une fois ses `..` résolus sans le quitter (le processus le reçoit en chemin
+  physique résolu), un chemin relatif qui reste dans le montage du répertoire de travail et ne finit pas
+  dans un montage imbriqué, la valeur d'un `--opt=valeur` et le reste d'un groupe d'options courtes
+  (`grep -f.env x` place `.env`) compris. Tout mot compte comme un chemin, si bien qu'un motif de grep ou
+  une révision git tombe dans le répertoire de travail, et qu'un mot écrit comme un chemin absolu
+  (`grep -r /api/ src`, `grep /usr x`) rend l'appel `Execute` ; `echo` et `pwd` ne lisent aucun argument
+  et sont `Read` même sans montage. Un chemin de l'hôte, `~`, un lecteur, une remontée hors du montage,
+  une valeur d'option collée contenant `/` ou `~` (`-f/etc/x`), un `..` après un segment nommé
+  (`cat lien/../secret.txt`, `./src/../x` : le noyau le résout depuis là où mène un lien), un `..` de tête
+  quand un répertoire entre la racine du montage et le répertoire de travail est un lien symbolique, un
+  argument de `where` contenant `:` (`where ..:*`), un `<rev>:<chemin>` dont le chemin contient `..`
+  (`git show HEAD:../x`) ou une option qui suit les liens ou lit une liste de fichiers (`grep -R`,
+  `--dereference-recursive`, `-S`/`-O` BSD, `ls -L`/`-H`/`--dereference*`, `wc --files0-from` ; une
+  lettre courte n'importe où dans un groupe, `-rnR`, une longue sous toute abréviation ; `dir` GNU
+  prend les lettres de `ls`) rend l'appel `Execute`, de même qu'une commande ou un
+  `working_directory` contenant un NUL, ou tout ce que l'outil ne sait pas classer. Des arguments placés
+  ne suffisent pas à un parcours récursif (`grep -r`, `--recursive`, `-d recurse`, `--directories=` avec
+  toute action sauf `read` ou `skip` ; `ls -R`, `dir -R`, `--recursive`) : il est `Execute` quand, sous
+  un répertoire parcouru, le système de fichiers accorde moins que Read quelque part — une surcharge de
+  sous-chemin sans Read, un montage imbriqué, l'extérieur de la racine de l'agent, une portée de système
+  de fichiers qui n'y accorde pas Read ou y tient une entrée plus bas. Les répertoires parcourus sont le
+  répertoire de travail, toujours (un grep récursif sans fichier le parcourt, et l'outil ne distingue
+  pas un motif d'un fichier), et chaque argument qui nomme un répertoire ; un répertoire atteint par un
+  lien symbolique rend lui aussi le parcours `Execute`, de même qu'un `dir /s` ou un `where /r` Windows
+  quoi qu'il y ait dessous. Ainsi `grep -rn x .` dans un `/workspace` dont le `.env` est `None` est
+  `Execute`, et `Read` sans un tel rétrécissement ; `grep`, `ls` et `dir` sont les seules commandes de
+  la liste qui parcourent (`find`, `du` et `tree` n'y sont pas). Un appel `git` demande les
+  deux : un shell qui confine les lectures aux montages et ses arguments placés comme ci-dessus. Sans
+  ce confinement (`Mode = None`, `Auto` dans un conteneur, un AppContainer, bubblewrap ou Seatbelt avec
+  `ReadOnlyPaths`, ou avec un montage, un sous-chemin, une racine d'agent ou une portée plus étroits que
+  Read), tout appel `git` est `Execute` — `default` et `acceptEdits` demandent, `plan` et
+  `dontAsk` refusent —, car la configuration et la disposition du dépôt (un dépôt parent trouvé par la
+  découverte, un `core.worktree`, un fichier `.git` qui nomme un autre répertoire git, des alternates,
+  un lien dans `.git`) peuvent faire lire git hors des montages, ce que l'outil ne peut savoir d'après
+  l'appel. Confiné, il ne le peut pas : bubblewrap construit sa vue depuis le système de fichiers
+  virtuel (répertoires système, un tmpfs `/tmp`, les montages), si bien que la découverte ne peut
+  remonter au-dessus des montages, et le profil Seatbelt refuse par défaut et n'autorise la lecture que
+  des chemins système et des montages, plus les métadonnées, jamais le contenu, de leurs ancêtres : le
+  `.git` d'un dépôt parent, un `core.worktree` ou un magasin d'alternates hors des montages restent
+  illisibles. Un appel `git` n'est en outre
   `Read` que si l'outil peut neutraliser tout programme que le dépôt pourrait configurer pour lui : il
   tourne avec les `--no-pager --no-optional-locks --no-lazy-fetch` de l'outil, `-c core.fsmonitor=false
   -c core.hooksPath=/dev/null
   -c core.pager=cat -c log.showSignature=false -c gpg.program=false -c gpg.ssh.program=false
   -c gpg.x509.program=false -c protocol.allow=never -c diff.ignoreSubmodules=all
-  -c status.submoduleSummary=false`, un `clean`, un `smudge` et un `process` vides pour chaque pilote de
+  -c status.submoduleSummary=false -c mailmap.file= -c mailmap.blob= -c diff.orderFile=/dev/null`
+  (la configuration d'un dépôt pourrait sinon faire afficher à `git log --format=%aN` un mailmap hors
+  des montages), un `clean`, un `smudge` et un `process` vides pour chaque pilote de
   filtre que la configuration définit (lus d'abord avec `git config --get-regexp`, si bien qu'un pilote
   que nomment `.gitattributes`, `.git/info/attributes` ou `core.attributesFile` ne lance rien),
   `--ignore-submodules=all` après la sous-commande, et `diff`/`show`/`log` avec `--no-ext-diff
@@ -634,16 +673,24 @@ Aucun attribut ne porte l'identifiant d'un crew, d'une tâche ou d'un agent.
   tourne alors.
   `--no-lazy-fetch` demande git 2.44 : un git plus ancien, ou dont l'outil ne peut lire la version, rend
   l'appel `Execute`. Le résidu : un appel git `Read` lit encore la configuration du dépôt (ses alias ne
-  s'appliquent pas, ses réglages d'affichage si ; sans confinement, git trouve le dépôt en remontant
-  depuis le répertoire de travail, si bien qu'un montage dans un dépôt plus grand lui en laisse lire
-  l'historique), et ce sont les surcharges ci-dessus qui le rendent sûr ;
+  s'appliquent pas, ses réglages d'affichage si), et ce sont les surcharges ci-dessus qui le rendent sûr ;
   tout ce qu'elles ne couvrent pas est `Execute` —, `Execute` pour
   `start_job` et les actions de tâche, une commande qu'ajoute `ExtraAllowedCommands` ou
   `AllowedCommands`, un interpréteur, un appel `git` que les contrôles de lecture seule refusent (avec
-  `AllowInterpreters` il tourne sans restriction ; celui qu'ils acceptent garde les options de l'outil et
-  reste `Read` quoi que dise `AllowInterpreters`), un argument que l'outil ne sait pas placer, et un
-  appel qu'il refuserait — un tour en plan peut donc lancer `git log`, `git diff`, `ls`, `cat` ou `grep`,
-  et rien qui écrive. Leur `Access` statique reste `Execute`, la classe la
+  `AllowInterpreters` il tourne sans restriction ; celui qu'ils acceptent avec git 2.44 ou plus récent
+  garde les options de l'outil quoi que dise `AllowInterpreters` et ne demande que Read sur ses chemins,
+  sans réglage pour le lancer sans restriction), tout appel `git` dans un shell qui ne confine pas les
+  lectures aux montages, un argument que l'outil ne sait pas placer, et un appel qu'il refuserait — un
+  tour en plan peut donc lancer `ls`, `cat` ou `grep`, `git log` ou `git diff` dans un shell confiné,
+  et rien qui écrive. En mode `default`, un `cat`, un `grep` ou un `git` que la règle de placement
+  rend `Execute` demande à l'opérateur avec seulement `tool 'shell_command' requires approval (mode
+  'default').` : la question ne dit pas pourquoi l'appel n'est pas une lecture. Le refus de `plan` dit
+  ce que le mode plan autorise, et que les refus de placement (un chemin qu'il ne sait pas placer, une
+  option qui suit les liens, un parcours sous des droits plus étroits) valent quand le shell ne confine
+  pas les lectures aux montages. L'environnement restreint de la session retire de `PATH` ses entrées
+  vides, `.` et relatives : un `cat` déposé dans un répertoire de travail inscriptible ne tourne pas sous
+  une classification `Read`. Leur `Access`
+  statique reste `Execute`, la classe la
   plus restrictive qu'ils puissent prendre. Les outils de lecture intégrés
   (file/directory/session/memory/analysis, `web_scrape`, `scrape_element`, `rag_search`,
   `web_search`), `file_write`, `rag_ingest` (Edit : il écrit dans l'index de

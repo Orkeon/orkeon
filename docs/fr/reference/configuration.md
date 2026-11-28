@@ -1654,8 +1654,9 @@ Ce que `ShellCommandTool` peut lancer, par la configuration seule (`AddOrkeonCod
 l'avertissement `SECURITY` est journalisé une fois par hôte, au premier appel de `shell_command`, et
 dit le confinement en vigueur) ; `ExtraAllowedCommands` ajoute à l'allowlist et `AllowedCommands` la
 remplace en entier — le remplacement annule `AllowInterpreters`. Une commande hors de la liste
-par défaut en lecture seule (un interpréteur, une commande ajoutée, git une fois sa restriction
-levée) peut écrire : un chemin virtuel de sa ligne de commande et son répertoire de travail
+par défaut en lecture seule (un interpréteur, une commande ajoutée, un appel git que les contrôles de lecture
+seule refusent, et avec `AllowInterpreters` tout appel git sur un git antérieur à 2.44 ou de version
+inconnue, qui tourne sans restriction) peut écrire : un chemin virtuel de sa ligne de commande et son répertoire de travail
 demandent tous les droits, si bien qu'un montage en lecture seule lui est refusé et reste lisible
 par les outils de fichiers. `Confinement` dit comment le système d'exploitation confine la
 session shell de l'agent : `Mode = Auto` (le défaut) choisit bubblewrap sous Linux, Seatbelt sous
@@ -2856,7 +2857,8 @@ bubblewrap les sockets ne suivent que si `Confinement:AllowNetwork` vaut true
 réduit encore, les trois sockets comprises. Tous
 deux ajoutent les noms de `Orkeon:Tools:Shell:Environment:Propagate` qui passent son filtre des
 secrets. Ni l'un ni l'autre ne les lit comme des réglages, et aucune clé ne passe par là —
-`OPENAI_API_KEY`, `ORKEON_*` et toute autre variable restent derrière. `PATH` est aussi
+`OPENAI_API_KEY`, `ORKEON_*` et toute autre variable restent derrière. La session shell retire de
+`PATH` ses entrées vides, `.` et relatives. `PATH` est aussi
 l'endroit où un script `.ork.ts` cherche esbuild en dernier ; `HOME` est lue quand le système ne nomme aucun
 dossier de profil, pour placer les réglages par utilisateur. Les variables écrites sous
 `MCP:Servers:<nom>:Env` sont celles de l'opérateur : Orkeon les remet au serveur qu'il lance et

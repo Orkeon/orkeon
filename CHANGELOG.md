@@ -40,22 +40,75 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   conversation write; `conversation: true` marks every call.
   `Cache:Ttl` accepts `Conversation` as the switch it needs.
 
+### Changed — a read-only `shell_command` run that reads inside the mounts runs without asking (#494, #497)
+
+- In default mode a `run` of a default read-only command is now declared Read and runs without asking — only when the
+  tool can place where it reads (#497, below): otherwise it is an execution, which `default` and `acceptEdits` still ask
+  about. In plan mode, `shell_command` runs such a read (`ls`, and `git status` in a confined shell) and the refusal
+  says what plan mode allows. In `default` mode the question for a call the placement rule makes an execution gives no reason: only
+  `tool 'shell_command' requires approval (mode 'default').`
+
 ### Fixed — a `shell_command` read stays inside the mounts (#497)
 
 - A `run` of a read-only command is declared Read only when the tool can state where it reads: the shell is confined
-  so that nothing outside the mounts is readable (bubblewrap or Seatbelt with no `Confinement:ReadOnlyPaths`), or
-  every path argument (absolute, relative, `--opt=value`) lies in a mount that grants Read once its `..` are resolved
-  inside that mount. A host path (`cat /home/<user>/.ssh/id_ed25519`), `~`, a drive or a climb out of the working
-  directory's mount (`cat ../../x/.env`) makes the call an execution again: `default` and `acceptEdits` ask, `plan`
-  and `dontAsk` refuse, and the plan refusal says so. With no mount at all, every such call executes.
-- With `AllowInterpreters`, `git status`, `log`, `diff` and `show` that the read-only checks accept now run with the
-  tool's safe options and filter-driver overrides, as without interpreters, and stay Read (plan mode reads the history
-  on a host that builds); any other git call still runs unrestricted and executes.
+  so that nothing outside the mounts is readable (bubblewrap or Seatbelt with no `Confinement:ReadOnlyPaths`; the
+  system directories they expose read-only, `/etc` included, stay readable), or every word of its arguments lies in a
+  mount that grants Read. Any word counts as a path — a grep pattern, a git revision —, so `grep -r /api/ src` or
+  `grep /usr x` now asks in `default` and is refused in `plan`; `echo` and `pwd` stay Read, even with no mount. A host
+  path (`cat /home/<user>/.ssh/id_ed25519`), `~`, a drive, a climb out of the working directory's mount
+  (`cat ../../x/.env`) or a glued option value holding `/` or `~` (`-f/etc/x`) makes the call an execution again:
+  `default` and `acceptEdits` ask, `plan` and `dontAsk` refuse, and the plan refusal says so, and that these placement
+  refusals apply unconfined. Unconfined, with no mount at all, every such call executes.
+- The confinement counts only when, besides, every mount and every sub-path override grants Read and no agent root nor
+  file-system scope is in force: the view binds a mount whole (a Write-only one read-write), covers a denied sub path
+  only when it exists when the session starts, and at an agent root binds the git directories of a linked worktree
+  outside it. Otherwise the arguments are placed as when unconfined and git is Execute.
+- A recursive walk (`grep -r`/`--recursive`/`-d recurse`/`--directories=` with any action but `read` or `skip`,
+  `ls -R`/`dir -R`/`--recursive`, a Windows `dir /s` or `where /r`), placed arguments or not, is Execute when below a
+  walked directory — the working directory, always, and every argument naming a directory — the file system grants
+  less than Read somewhere: a sub-path override without Read, a nested mount, the outside of the agent root, a
+  file-system scope that does not grant Read there or holds an entry below it. A walked directory reached through a
+  symbolic link is Execute too. `grep -rn x .` in a `/workspace` whose `.env` is `None` now asks in `default`.
+- The shell session's restricted environment drops the empty, `.` and relative entries of `PATH`: a `cat` planted in a
+  writable working directory would otherwise run under a Read classification.
+- A relative argument with a `..` after a named segment (`cat link/../secret.txt`, `./src/../x`) cannot be placed, since
+  the kernel resolves that `..` from where a link leads; a leading `..` is placed only when no directory between the
+  mount root and the working directory is a symbolic link, as the virtual file system reports it. An absolute virtual
+  argument reaches the process as its resolved physical path, its `..` already resolved, and keeps its placement.
+- The rest of a short-option cluster is placed as a glued relative value (`grep -f.env x` places `.env`, and a sub-path
+  rule denying it makes the call Execute). An option that follows symbolic links or reads a list of files makes the
+  call Execute: `grep -R`/`--dereference-recursive` (and BSD `-S`/`-O`), `ls -L`/`-H`/`--dereference`/
+  `--dereference-command-line`/`--dereference-command-line-symlink-to-dir` (GNU `dir` too), `wc --files0-from`, its
+  short letter anywhere in a cluster (`-LR`, `-rnR`) and its long form under any abbreviation. So does a `where`
+  argument holding `:` (`where $USERPROFILE:*`, `where ..:*`), a NUL in the command or `working_directory`, and anything
+  the tool cannot classify: `AccessFor` never throws.
+- An unconfined git is always an execution. A `git status`, `log`, `diff` or `show` is Read only when the shell
+  confines reads to the mounts (bubblewrap or Seatbelt with no `Confinement:ReadOnlyPaths`), the read-only checks pass
+  and its arguments are placed like any other command's (a `<rev>:<path>` whose path holds `..`, `git show HEAD:../x`,
+  cannot be placed). Without that confinement (`Mode = None`, `Auto` in a container, an AppContainer, bubblewrap or
+  Seatbelt with `ReadOnlyPaths`) every git call is Execute: `default` and `acceptEdits` ask, `plan` and `dontAsk`
+  refuse. The repository's configuration and layout — a parent repository found by discovery, a `core.worktree`, a
+  `.git` file naming another git directory, alternates, a link in `.git` — can make git read outside the mounts, which
+  the tool cannot tell from the call. Confined, it cannot: bubblewrap builds its view from the virtual file system
+  (system directories, a `/tmp` tmpfs, the mounts), so discovery cannot climb above the mounts, and the Seatbelt profile
+  denies every read but the system paths and the mounts, the ancestors' metadata excepted (never their content). The
+  git version is read once by a `git --version` bounded to 10 seconds, run with the session's restricted environment.
+- Every restricted git call also runs with `-c mailmap.file= -c mailmap.blob= -c diff.orderFile=/dev/null`: a
+  repository's configuration could otherwise make `git log --format=%aN` print a mailmap outside the mounts.
+  `include.path`/`includeIf.*.path`, `core.attributesFile` and `core.excludesFile` still make git read the file they
+  name, within what the confinement exposes for a Read call ([limitations](docs/reference/limitations.md)).
 
-### Changed — a read-only `shell_command` run in default mode runs without asking (#494)
+### Changed — with `AllowInterpreters`, `shell_command` git reads run restricted (#497)
 
-- In default mode such a run is now declared Read and runs without asking. In plan mode, `shell_command` runs a read-only
-  command (`git status`, `ls`) and the refusal says what plan mode allows.
+- With `AllowInterpreters`, `git status`, `log`, `diff` and `show` that the read-only checks accept on git 2.44 or
+  later now run with the tool's safe options — no external diff, no textconv, no pager, no hooks, no fsmonitor,
+  `--ignore-submodules=all`, `--no-lazy-fetch` and `protocol.allow=never` (a partial clone fails on a missing object),
+  and a failed filter-driver read refuses the call — and their paths need only Read, so plan mode reads the history in
+  a shell that confines reads to the mounts. Before, they ran unrestricted. No switch restores the unrestricted run of those four
+  subcommands: an operator who needs one (an external diff driver, say) adds a wrapper command through
+  `ExtraAllowedCommands` or a custom `AllowedCommands`, or uses a git call the read-only checks refuse — any other
+  subcommand or option still runs unrestricted with interpreters, and executes. On a git older than 2.44 or of unknown
+  version such a call runs as written, unrestricted, and executes, its paths and working directory needing every right. Each refusal message says why the call was refused and what to do.
 
 ### Fixed — `shell_command` checks the command it runs (#494)
 

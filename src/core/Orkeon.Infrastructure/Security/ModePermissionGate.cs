@@ -62,9 +62,15 @@ public sealed class ModePermissionGate : IPermissionGate
     internal const string PlanAllows =
         "Plan mode allows only calls that read: file reads and searches, and for shell_command a 'run' of a "
         + "read-only command (ls, cat, pwd, which, grep, wc, echo, dir, type, where, git status/log/diff/show "
-        + "without an option that writes or runs a program) whose path arguments all lie in a mount that grants read, "
-        + "or that a confined shell runs; start_job, other commands, a path the tool cannot place in the mounts "
-        + "(a host path, ~, a climb out of the working directory's mount) and every write are refused.";
+        + "without an option that writes or runs a program) whose arguments, every word read as a path (a grep "
+        + "pattern or a git revision too: 'grep -r /api/ src' is refused), all lie in a mount that grants read, or "
+        + "that a shell confined to the mounts runs. git is allowed only in a shell confined by bubblewrap or "
+        + "Seatbelt with no extra read-only path and no mount, sub path, agent root or scope narrower than read, its arguments "
+        + "placed the same way. Refused: start_job, other commands, and every write; unconfined, also a path the "
+        + "tool cannot place in the mounts (a host path, ~, a climb out of the working directory's mount, a '..' "
+        + "after a named segment), an option that follows links or reads a file list (grep -R, ls -L, "
+        + "wc --files0-from), and a recursive walk (grep -r, ls -R) of a directory below which a sub path, "
+        + "a nested mount, an agent root or a scope grants less than read.";
 
     private readonly bool _isInteractive;
     private readonly IToolApprovalChannel? _approvalChannel;

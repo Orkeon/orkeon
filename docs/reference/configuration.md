@@ -1600,7 +1600,8 @@ What `ShellCommandTool` may run, configuration only (`AddOrkeonCodeTools()`):
 warning is logged once per host, at the first `shell_command` call, and states the confinement in
 force); `ExtraAllowedCommands` adds to the allowlist and `AllowedCommands` replaces it whole —
 the replacement cancels `AllowInterpreters`. A command outside the read-only default list (an
-interpreter, an added command, git once its restriction is lifted) can write: a virtual path on
+interpreter, an added command, a git call the read-only checks refuse, and with `AllowInterpreters`
+any git call on a git older than 2.44 or of unknown version, which runs unrestricted) can write: a virtual path on
 its command line and its working directory need every right, so a read-only mount is refused to
 it and stays readable through the file tools. `Confinement` says how the operating system
 confines the agent's shell session: `Mode = Auto` (the default) picks bubblewrap on Linux,
@@ -2771,7 +2772,8 @@ true, and under bubblewrap the sockets follow only when `Confinement:AllowNetwor
 ([security](../architecture/security.md)). The code sandbox builds a smaller environment still,
 the three sockets included. Both add the names of `Orkeon:Tools:Shell:Environment:Propagate` that
 pass its secret filter. Neither reads them as settings,
-and no key travels that way — `OPENAI_API_KEY`, `ORKEON_*` and every other variable stay behind. `PATH`
+and no key travels that way — `OPENAI_API_KEY`, `ORKEON_*` and every other variable stay behind. The shell
+session drops the empty, `.` and relative entries of `PATH`. `PATH`
 is also where a `.ork.ts` script looks for esbuild last; `HOME` is
 read when the system names no profile folder, to place the per-user settings. The variables
 written under `MCP:Servers:<name>:Env` are the operator's: Orkeon hands them to the server it

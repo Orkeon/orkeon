@@ -169,4 +169,48 @@ public sealed class ShellCommandToolParseTests
         Assert.Contains("core.fsmonitor=false", call);
         Assert.NotEqual("status", call[0]);
     }
+    [Fact]
+    [Trait("BR", "CH-497")]
+    public async Task An_accepted_git_diff_with_interpreters_runs_on_a_read_only_mount_with_the_safe_diff_options()
+    {
+        var sandbox = new FakeShellSandbox();
+        var fileSystem = new FakeFileSystemService().AddMount("/workspace", Orkeon.Domain.FileSystem.FileAccessRights.ReadOnly);
+        using var tool = new ShellCommandTool(fileSystem, allowInterpreters: true)
+        {
+            Sandbox = sandbox,
+            Confinement = TestConfinement.Off(),
+            GitVersion = () => ShellCommandTool.MinimumSafeGitVersion,
+        };
+        var arguments = new Dictionary<string, object?> { ["command"] = "git diff -- /workspace/src", ["working_directory"] = "/workspace" };
+
+        Assert.Equal(ToolAccess.Execute, tool.AccessFor(arguments));
+        var result = await tool.CallAsync(new ToolCallRequest("shell_command", arguments), Ct);
+
+        Assert.True(result.Success, result.Error);
+        var invocations = sandbox.Sessions.SelectMany(session => session.Invocations).ToList();
+        var call = invocations[^1].Arguments.ToList();
+        var diff = call.IndexOf("diff");
+        Assert.Contains("--no-ext-diff", call[diff..]);
+        Assert.Contains("--no-textconv", call[diff..]);
+        // Unconfined, git is an execution: the call carries the safe options and no --git-dir.
+        Assert.DoesNotContain(call, argument => argument.StartsWith("--git-dir=", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    [Trait("BR", "CH-497")]
+    public async Task A_git_too_old_for_the_safe_set_runs_as_written_with_interpreters()
+    {
+        var sandbox = new FakeShellSandbox();
+        using var tool = new ShellCommandTool(new FakeFileSystemService(), allowInterpreters: true)
+        {
+            Sandbox = sandbox,
+            Confinement = TestConfinement.Off(),
+            GitVersion = () => new Version(2, 43, 0),
+        };
+
+        var result = await tool.CallAsync(new ToolCallRequest("shell_command", Run("git diff")), Ct);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(["diff"], Assert.Single(Assert.Single(sandbox.Sessions).Invocations).Arguments);
+    }
 }

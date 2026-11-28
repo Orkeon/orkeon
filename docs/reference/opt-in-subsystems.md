@@ -586,21 +586,57 @@ No attribute carries an id of a crew, task or agent.
   `echo`, `dir`, `type`, `where`, and `git status`/`log`/`diff`/`show` without an option that writes,
   runs a program or leaves the working directory, the subcommand spelt exactly) that its own checks
   accept — the executable is read with the parse the execution uses, and a quoted executable holding
-  a space (`"/x/ls /y/sh" -c id`) is refused — and where the tool can state where it reads (#497):
+  a space (`"/x/ls /y/sh" -c id`) is refused — and when the tool can state where it reads (#497):
   the shell is confined so that nothing outside the mounts is readable (bubblewrap or Seatbelt with no
-  `Confinement:ReadOnlyPaths`; the system directories they expose read-only, `/etc` included, count as
-  the host's public part; an extra read-only path, an AppContainer or no confinement, `Auto` in a
-  container included, do not), or every path argument lies in a mount that grants Read: the working
-  directory in a mount, an absolute path in a mount once its `..` are resolved without leaving it, a
-  relative path that stays inside the working directory's mount and does not end in a nested mount,
-  the value of an `--opt=value` included. A host path, `~`, a drive, a climb out of the mount or an
-  option that holds a `/` (`-f/etc/x`) makes the call `Execute`; `echo` and `pwd` read no argument.
-  Every other word counts as a path, so a grep pattern or a git revision lands in the working
-  directory, and one spelt like an absolute path (`grep /usr`) makes the call `Execute`. A `git` call is `Read` only when the tool can
+  `Confinement:ReadOnlyPaths`, every mount and every sub-path override granting Read, and no agent
+  root nor file-system scope in force: the view binds a mount whole, a Write-only one read-write,
+  covers a denied sub path only when it exists when the session starts, and at an agent root binds
+  the git directories of a linked worktree outside it; the system directories they expose read-only,
+  `/etc` included, count as the host's public part; an extra read-only path, an AppContainer or no
+  confinement, `Auto` in a container included, do not), or every word of its arguments lies in a mount that grants Read: the
+  working directory in a mount, an absolute path in a mount once its `..` are resolved without leaving
+  it (the process receives it as the resolved physical path), a relative path that stays inside the
+  working directory's mount and does not end in a nested mount, the value of an `--opt=value` and the
+  rest of a short-option cluster (`grep -f.env x` places `.env`) included. Any word counts as a path,
+  so a grep pattern or a git revision lands in the working directory, and one spelt like an absolute
+  path (`grep -r /api/ src`, `grep /usr x`) makes the call `Execute`; `echo` and `pwd` read no
+  argument and are `Read` even with no mount. A host path, `~`, a drive, a climb out of the mount, a
+  glued option value holding `/` or `~` (`-f/etc/x`), a `..` after a named segment
+  (`cat link/../secret.txt`, `./src/../x`: the kernel resolves it from where a link leads), a leading
+  `..` when a directory between the mount root and the working directory is a symbolic link, a `where`
+  argument holding `:` (`where ..:*`), a `<rev>:<path>` whose path holds `..` (`git show HEAD:../x`)
+  or an option that follows links or reads a file list (`grep -R`, `--dereference-recursive`, BSD
+  `-S`/`-O`, `ls -L`/`-H`/`--dereference*`, `wc --files0-from`; a short letter anywhere in a cluster,
+  `-rnR`, a long one under any abbreviation; GNU `dir` takes the `ls` letters) makes the call
+  `Execute`, and so does a command or `working_directory` holding a NUL, or anything the tool cannot
+  classify. Placed arguments are not enough for a recursive walk (`grep -r`, `--recursive`,
+  `-d recurse`, `--directories=` with any action but `read` or `skip`; `ls -R`, `dir -R`,
+  `--recursive`): it is `Execute` when, below a walked directory, the file system grants less than
+  Read somewhere — a sub-path override without Read, a nested mount, the outside of the agent root,
+  a file-system scope that does not grant Read there or holds an entry below it. The walked
+  directories are the working directory, always (a recursive grep with no file walks it, and the
+  tool does not tell a pattern from a file), and every argument naming a directory; one reached
+  through a symbolic link makes the walk `Execute` too, and so does a Windows `dir /s` or `where /r`
+  whatever lies below. So `grep -rn x .` in a `/workspace` whose `.env` is `None` is `Execute`, and
+  `Read` with no such narrowing; `grep`, `ls` and `dir` are the list's only walkers (`find`, `du`
+  and `tree` are not in it). A `git` call needs both: a shell that confines reads to the mounts and its arguments
+  placed as above. Without that confinement (`Mode = None`, `Auto` in a container, an AppContainer,
+  bubblewrap or Seatbelt with `ReadOnlyPaths`, or with a mount, sub path, agent root or scope narrower
+  than Read) every `git` call is `Execute` — `default` and
+  `acceptEdits` ask, `plan` and `dontAsk` refuse —, since the repository's configuration and layout
+  (a parent repository found by discovery, a `core.worktree`, a `.git` file naming another git
+  directory, alternates, a link in `.git`) can make git read outside the mounts, which the tool cannot
+  tell from the call. Confined, it cannot: bubblewrap builds its view from the virtual file system
+  (system directories, a `/tmp` tmpfs, the mounts), so discovery cannot climb above the mounts, and the
+  Seatbelt profile denies by default and allows reads of the system paths and the mounts only, plus the
+  metadata, never the content, of their ancestors, so a parent repository's `.git`, a `core.worktree`
+  or an alternates store outside the mounts stays unreadable. A `git` call is also `Read` only when the tool can
   neutralise every program the repository could configure for it: it runs with the tool's own
   `--no-pager --no-optional-locks --no-lazy-fetch`, `-c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.pager=cat
   -c log.showSignature=false -c gpg.program=false -c gpg.ssh.program=false -c gpg.x509.program=false
-  -c protocol.allow=never -c diff.ignoreSubmodules=all -c status.submoduleSummary=false`, an empty
+  -c protocol.allow=never -c diff.ignoreSubmodules=all -c status.submoduleSummary=false
+  -c mailmap.file= -c mailmap.blob= -c diff.orderFile=/dev/null` (a repository's configuration could
+  otherwise make `git log --format=%aN` print a mailmap outside the mounts), an empty
   `clean`, `smudge` and `process` for every filter driver the configuration defines (read first with
   `git config --get-regexp`, so a driver `.gitattributes`, `.git/info/attributes` or
   `core.attributesFile` names runs nothing), `--ignore-submodules=all` after the subcommand, and
@@ -612,14 +648,22 @@ No attribute carries an id of a crew, task or agent.
   keep git from rewriting `.git/index` to refresh a stat-dirty entry; no hook runs on it. `--no-lazy-fetch` needs git 2.44: an older
   git, or one whose version the tool cannot read, makes the call `Execute`. The residual: a `Read`
   git call still reads the repository's configuration (its aliases do not apply, its display
-  settings do; unconfined, git finds the repository by walking up from the working directory, so a
-  mount inside a larger repository lets it read that repository's history), and the overrides above are what make it safe; anything they do not cover is
+  settings do), and the overrides above are what make it safe; anything they do not cover is
   `Execute` —, `Execute` for
   `start_job` and the job actions, a command `ExtraAllowedCommands` or `AllowedCommands` adds, an
   interpreter, a `git` call the read-only checks refuse (with `AllowInterpreters` it runs unrestricted;
-  one they accept keeps the tool's options and stays `Read` whatever `AllowInterpreters` says), an
-  argument the tool cannot place, and a call it would refuse —
-  so a plan turn can run `git log`, `git diff`, `ls`, `cat` or `grep`, and nothing that writes. Their
+  one they accept on git 2.44 or later keeps the tool's options whatever `AllowInterpreters` says and
+  needs only Read on its paths, with no switch to run it unrestricted), every `git` call in a shell
+  that does not confine reads to the mounts, an argument the tool cannot place, and a call it would
+  refuse — so a plan turn can run `ls`, `cat` or `grep`, `git log` or `git diff` in a confined shell,
+  and nothing that writes. In
+  `default` mode a `cat`, `grep` or `git` the placement rule makes `Execute` asks the operator with
+  only `tool 'shell_command' requires approval (mode 'default').`: the question gives no reason why
+  the call is not a read. The `plan` refusal lists what plan mode allows, and says that the placement
+  refusals (a path it cannot place, an option that follows links, a walk past narrower rights) apply
+  when the shell does not confine reads to the mounts. The session's restricted environment drops the
+  empty, `.` and relative entries of `PATH`, so a `cat` planted in a writable working directory does
+  not run under a `Read` classification. Their
   static `Access` stays `Execute`, the most restrictive class they can take.
   The built-in read tools (file/directory/session/memory/analysis, `web_scrape`,
   `scrape_element`, `rag_search`, `web_search`), `file_write`, `rag_ingest`

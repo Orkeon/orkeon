@@ -168,7 +168,9 @@ public sealed record ShellCommandResponse : Orkeon.Domain.Tools.IBoundedToolResp
 /// line names; what the process reaches by itself (a path in a script, a relative path climbing
 /// out of the working directory) is outside the VFS. That is why a call counts as a read for the
 /// permission gate only when the tool can state where it reads (#497, <see cref="AccessFor"/>): the
-/// shell is confined to the mounts, or every path argument lies in a mount that grants Read.
+/// shell is confined to the mounts, or every path argument lies in a mount that grants Read. A <c>git</c>
+/// call needs both: unconfined, it is always an execution, since the repository's configuration and layout
+/// can make it read outside the mounts.
 /// </para>
 /// <para>
 /// <b>Interpreters are RCE-equivalent.</b> The default allowlist contains
@@ -475,7 +477,9 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
     /// platform, keeps <c>post-index-change</c> from running), no fsmonitor hook, no signature
     /// verification program (<c>gpg.program</c>, <c>gpg.ssh.program</c>, <c>gpg.x509.program</c>: a
     /// <c>%G</c> placeholder or a <c>format.pretty</c> that holds one runs it), no transport, and no
-    /// submodule summary. <see cref="s_gitNoLazyFetch"/> and the emptied filter drivers
+    /// submodule summary. No file the configuration names outside the work tree is printed or used to order
+    /// the output either (#497): no <c>mailmap.file</c> or <c>mailmap.blob</c> (a <c>%aN</c> prints the names a
+    /// mailmap holds), no <c>diff.orderFile</c>. <see cref="s_gitNoLazyFetch"/> and the emptied filter drivers
     /// (<see cref="FilterDriverOverrides"/>) complete the set. The caller's own <c>-c</c> stays refused
     /// (<see cref="s_forbiddenGitOptions"/>).
     /// </summary>
@@ -485,6 +489,7 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
         "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "core.pager=cat", "-c", "log.showSignature=false",
         "-c", "gpg.program=false", "-c", "gpg.ssh.program=false", "-c", "gpg.x509.program=false",
         "-c", "protocol.allow=never", "-c", "diff.ignoreSubmodules=all", "-c", "status.submoduleSummary=false",
+        "-c", "mailmap.file=", "-c", "mailmap.blob=", "-c", "diff.orderFile=/dev/null",
     ];
 
     /// <summary>
@@ -627,17 +632,35 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
     /// repository configures (whatever <c>allowInterpreters</c> says: such a call runs with the tool's safe
     /// options either way), and the tool can state where the command reads (#497): the shell is confined
     /// so that nothing outside the mounts is readable (<see cref="ConfinesReadsToMounts"/>), or every path
-    /// its arguments name lies in a mount that grants Read (<see cref="PlacesEveryPath"/>).
+    /// its arguments name lies in a mount that grants Read (<see cref="PlacesEveryPath"/>); a <c>git</c> call needs
+    /// both, the confinement and its arguments placed.
     /// <see cref="ToolAccess.Execute"/> otherwise: <c>start_job</c> and the job actions, a command added
     /// by <c>ExtraAllowedCommands</c> or a custom allowlist, an interpreter, a <c>git</c> call the
-    /// read-only checks refuse, an older or unknown git, an argument the tool cannot place (a host path,
-    /// <c>~</c>, a climb out of the mount of the working directory), and a call the tool would refuse.
+    /// read-only checks refuse, an older or unknown git, every <c>git</c> call in a shell that does not confine reads
+    /// to the mounts (no confinement, AppContainer, a bubblewrap or Seatbelt view with extra read-only paths), an argument the
+    /// tool cannot place (a host path, <c>~</c>, a climb out of the mount of the working directory), a recursive
+    /// walk of a directory below which the rights narrow (<see cref="WalksPastNarrowerRights"/>), a NUL in the
+    /// call, and a call the tool would refuse. A confined view that binds more than the file system grants (a mount
+    /// or sub path without Read, an agent root, a file-system scope) places the arguments as when unconfined. It never throws: a call it cannot classify executes.
     /// </summary>
     /// <param name="arguments">Arguments the model supplied for the call.</param>
     /// <returns>The access class of this call.</returns>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "A call the tool cannot classify is an execution; the classification never throws.")]
     public override ToolAccess AccessFor(IReadOnlyDictionary<string, object?> arguments)
     {
         ArgumentNullException.ThrowIfNull(arguments);
+        try
+        {
+            return ClassifyAccess(arguments);
+        }
+        catch (Exception)
+        {
+            return ToolAccess.Execute;
+        }
+    }
+
+    private ToolAccess ClassifyAccess(IReadOnlyDictionary<string, object?> arguments)
+    {
         var action = arguments.TryGetValue("action", out var rawAction) && rawAction is not null
             ? ActionName(rawAction) ?? StartJobAction
             : RunAction;
@@ -645,7 +668,8 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
             return ToolAccess.Execute;
 
         if (!arguments.TryGetValue("command", out var rawCommand) || ActionName(rawCommand) is not { } command
-            || string.IsNullOrWhiteSpace(command) || FindForbiddenOperator(command) is not null)
+            || string.IsNullOrWhiteSpace(command) || command.Contains('\0', StringComparison.Ordinal)
+            || FindForbiddenOperator(command) is not null)
             return ToolAccess.Execute;
 
         var executable = ParseCommand(command).Executable;
@@ -661,9 +685,17 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
             && (ValidateGitSubcommand(command) is not null || !(GitVersion() >= MinimumSafeGitVersion)))
             return ToolAccess.Execute;
 
-        // A read is one the tool can place (#497): the gate lets it through without a question.
+        // A read is one the tool can place (#497): the gate lets it through without a question. An unconfined
+        // git is always an execution: the repository's configuration and layout (a parent repository found by
+        // discovery, core.worktree, alternates, a link in .git) can make it read outside the mounts, which the
+        // tool cannot tell from the call. Confined, it reads nothing outside them, and its arguments are placed.
+        var git = executable.Equals("git", StringComparison.OrdinalIgnoreCase);
+        if (git && !ConfinesReadsToMounts)
+            return ToolAccess.Execute;
+        if (ConfinesReadsToMounts && !git)
+            return ToolAccess.Read;
         var workingDirectory = arguments.TryGetValue("working_directory", out var rawDirectory) ? ActionName(rawDirectory) ?? "" : "";
-        return ConfinesReadsToMounts || PlacesEveryPath(command, executable, workingDirectory)
+        return !workingDirectory.Contains('\0', StringComparison.Ordinal) && PlacesEveryPath(command, executable, workingDirectory)
             ? ToolAccess.Read
             : ToolAccess.Execute;
     }
@@ -679,7 +711,20 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
     /// resolves to no confinement.
     /// </summary>
     private bool ConfinesReadsToMounts =>
-        ActiveSandbox is BubblewrapShellSandbox or SeatbeltShellSandbox && Confinement.ReadOnlyPaths.Count == 0;
+        ActiveSandbox is BubblewrapShellSandbox or SeatbeltShellSandbox && Confinement.ReadOnlyPaths.Count == 0
+        && ViewGrantsWhatTheMountsGrant();
+
+    /// <summary>
+    /// Whether the confined view reads exactly what the file system grants: every mount and every sub-path
+    /// override grants Read, and no agent root nor file-system scope narrows a mount. The view binds a mount
+    /// whole (a Write-only one read-write), covers a denied sub path only when it exists when the session
+    /// starts, and, at an agent root, binds the git dirs of a linked worktree that lie outside it
+    /// (<see cref="GitWorktreeBinds"/>): with any of these the arguments are placed as when unconfined.
+    /// </summary>
+    private bool ViewGrantsWhatTheMountsGrant() =>
+        AgentRunScope.Current?.Root is null && AgentRunScope.Current?.FileSystem is null && AgentRunScope.EnforcedFileSystem is null
+        && _fileSystem.GetAvailableMounts().All(mount => mount.DefaultRights.HasFlag(FileAccessRights.Read)
+            && mount.Overrides.All(subPath => subPath.Rights.HasFlag(FileAccessRights.Read)));
 
     /// <summary>Commands whose arguments are never read as paths: their arguments are not placed.</summary>
     private static readonly HashSet<string> s_commandsReadingNoArgument = new(StringComparer.OrdinalIgnoreCase) { "echo", "pwd" };
@@ -687,22 +732,24 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
     /// <summary>
     /// Whether every path the arguments of <paramref name="command"/> name, as the process reaches it,
     /// lies in a mount that grants Read (#497). The working directory must resolve in a mount with Read.
-    /// An option is skipped, but the value of <c>--opt=value</c> is placed, and an option that holds a
-    /// <c>/</c> or a <c>~</c> (a backslash too for Windows; <c>-f/etc/x</c>) is not placeable. Every other argument is
-    /// taken as a path, a grep pattern or a git revision included (such a word lands in the working
-    /// directory, which is checked): an absolute one must lie in a mount once its <c>..</c> are resolved
-    /// without leaving that mount; a relative one must stay, segment by segment, inside the mount that
-    /// holds the working directory, the one the process resolves it from; a <c>~</c>, a drive, and on
-    /// Windows a backslash are not placeable. The rights are those the file system grants there, the
-    /// agent root and the file-system scope included. No mounts, nothing to place against.
+    /// An option that makes the command follow a symbolic link or read a list of files
+    /// (<see cref="s_pathFollowingOptions"/>) is not placeable. Otherwise an option is skipped, but the value of
+    /// <c>--opt=value</c> is placed, the rest of a short-option cluster is placed as a glued value
+    /// (<c>-f.env</c>), and an option that holds a <c>/</c> or a <c>~</c> (a backslash too for Windows;
+    /// <c>-f/etc/x</c>) is not placeable. Every other argument is taken as a path, a grep pattern or a git
+    /// revision included (such a word lands in the working directory, which is checked); see
+    /// <see cref="PlacedPath"/>. A git <c>&lt;rev&gt;:&lt;path&gt;</c> whose path holds a <c>..</c>, and a
+    /// <c>where</c> argument holding a <c>:</c> (<c>dir:pattern</c>, <c>$VAR:pattern</c>), are not placeable. The
+    /// rights are those the file system grants there, the agent root and the file-system scope included. No
+    /// mounts, nothing to place against; <c>echo</c> and <c>pwd</c> read no argument and place nothing.
     /// </summary>
     private bool PlacesEveryPath(string command, string executable, string requestedDirectory)
     {
+        if (s_commandsReadingNoArgument.Contains(executable))
+            return true;
         var mounts = _fileSystem.GetAvailableMounts();
         if (mounts.Count == 0)
             return false;
-        if (s_commandsReadingNoArgument.Contains(executable))
-            return true;
 
         // The directory too is judged once its '..' are resolved inside its mount.
         var (_, resolvedDirectory, denial) = ResolveWorkingDirectory(requestedDirectory, FileAccessRights.Read);
@@ -711,6 +758,10 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
             return false;
 
         var windows = OperatingSystem.IsWindows() || (Wsl.IsWsl && Wsl.IsWindowsProgram(executable));
+        var git = executable.Equals("git", StringComparison.OrdinalIgnoreCase);
+        var where = executable.Equals("where", StringComparison.OrdinalIgnoreCase);
+        var follows = s_pathFollowingOptions.TryGetValue(executable, out var following);
+        bool? directoryIsReal = null;
         var options = true;
         foreach (var token in ParseCommand(command).Arguments)
         {
@@ -720,10 +771,32 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
                 continue;
             }
 
+            // where reads a 'dir:pattern' or '$VAR:pattern' as a place to search: the tool cannot place it.
+            if (where && token.Contains(':', StringComparison.Ordinal))
+                return false;
+
+            // A <rev>:<path> whose path climbs is not placed: git resolves it in the tree, not on the disk.
+            if (git && token.IndexOf(':', StringComparison.Ordinal) is var colon and >= 0
+                && HasParentSegment(token[(colon + 1)..]))
+                return false;
+
             var eq = token.IndexOf('=', StringComparison.Ordinal);
             if (options && token.Length > 1 && token[0] == '-')
             {
-                if (eq > 0 ? !Places(token[(eq + 1)..]) : token.IndexOfAny(windows ? ['/', '~', '\\'] : ['/', '~']) >= 0)
+                if (follows && FollowsPaths(token, following))
+                    return false;
+                if (eq > 0)
+                {
+                    if (!Places(token[(eq + 1)..]))
+                        return false;
+                    continue;
+                }
+
+                if (token.IndexOfAny(windows ? ['/', '~', '\\'] : ['/', '~']) >= 0)
+                    return false;
+
+                // A short option may carry its value glued (-f.env): the rest of the cluster is placed as a path.
+                if (token[1] != '-' && token.Length > 2 && !Places(token[2..]))
                     return false;
                 continue;
             }
@@ -732,11 +805,225 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
                 return false;
         }
 
-        return true;
+        return !WalksPastNarrowerRights(command, executable, directory, home, mounts, windows, DirectoryIsReal);
 
-        bool Places(string path) => path.Length == 0 || PlacedPath(path, directory, home, mounts, windows) is { } placed
+        bool Places(string path) => path.Length == 0 || PlacedPath(path, directory, home, mounts, windows, DirectoryIsReal) is { } placed
             && AgentRootGuard.Check(_fileSystem, placed) is null
             && _fileSystem.ResolveAndValidate(placed, FileAccessRights.Read).IsAllowed;
+
+        bool DirectoryIsReal() => directoryIsReal ??= HoldsNoLink(home, directory);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="command"/> walks a directory below which the file system grants less than Read
+    /// (#497): a recursive <c>grep</c> (<c>-r</c>, <c>--recursive</c>, <c>-d recurse</c>,
+    /// <c>--directories=recurse</c>) or <c>ls</c>/<c>dir</c> (<c>-R</c>, <c>--recursive</c>) reads every file
+    /// below what it walks, which the tool does not place one by one. The walked directories are the working
+    /// directory (a recursive grep with no file walks it, and the tool does not tell a pattern from a file)
+    /// and every argument that names a directory. Such a walk is past narrower rights when a walked
+    /// directory is reached through a symbolic link, or when below it lies a sub-path override without Read,
+    /// a nested mount, the outside of the agent root, or a file-system scope entry or the outside of one
+    /// (<see cref="NarrowerBelow"/>). A Windows <c>dir /s</c> or <c>where /r</c> always counts as one.
+    /// </summary>
+    private bool WalksPastNarrowerRights(
+        string command, string executable, string directory, string home, IReadOnlyList<MountInfo> mounts, bool windows,
+        Func<bool> directoryIsReal)
+    {
+        var arguments = ParseCommand(command).Arguments;
+        if (windows && WindowsWalks(executable, arguments))
+            return true;
+        if (!Walks(executable, arguments))
+            return false;
+        if (!directoryIsReal() || NarrowerBelow(directory, mounts))
+            return true;
+
+        var options = true;
+        foreach (var token in arguments)
+        {
+            if (options && token == "--")
+            {
+                options = false;
+                continue;
+            }
+
+            if ((options && token.Length > 1 && token[0] == '-')
+                || PlacedPath(token, directory, home, mounts, windows, directoryIsReal) is not { } placed)
+                continue;
+
+            // A file, or nothing, is not walked; a directory is, and so is what a link leads to.
+            var entry = _fileSystem.TryGetEntryAsync(placed, CancellationToken.None);
+            if (!entry.IsCompletedSuccessfully)
+                return true;
+            if (entry.Result is null or { Kind: VirtualEntryKind.File })
+                continue;
+            if (!HoldsNoLink(home, placed) || NarrowerBelow(placed, mounts))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether the options of <paramref name="executable"/> make it walk the directories it reads.</summary>
+    private static bool Walks(string executable, string[] arguments)
+    {
+        var grep = executable.Equals("grep", StringComparison.OrdinalIgnoreCase);
+        if (!grep && !executable.Equals("ls", StringComparison.OrdinalIgnoreCase) && !executable.Equals("dir", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        for (var i = 0; i < arguments.Length; i++)
+        {
+            var token = arguments[i];
+            if (token == "--")
+                return false;
+            if (token.Length < 2 || token[0] != '-')
+                continue;
+
+            if (token[1] == '-')
+            {
+                var eq = token.IndexOf('=', StringComparison.Ordinal);
+                var name = eq > 0 ? token[..eq] : token;
+                if (name.Length > 2 && "--recursive".StartsWith(name, StringComparison.Ordinal))
+                    return true;
+                if (grep && name.Length > 3 && "--directories".StartsWith(name, StringComparison.Ordinal)
+                    && !ReadsDirectoriesFlat(eq > 0 ? token[(eq + 1)..] : i + 1 < arguments.Length ? arguments[i + 1] : ""))
+                    return true;
+                continue;
+            }
+
+            if (!grep)
+            {
+                if (token.Contains('R', StringComparison.Ordinal))
+                    return true;
+                continue;
+            }
+
+            // A grep cluster: r or R walks, and a letter that takes a value ends it (-e r is a pattern).
+            for (var j = 1; j < token.Length; j++)
+            {
+                var letter = token[j];
+                if (letter is 'r' or 'R')
+                    return true;
+                if (letter is 'e' or 'f' or 'm' or 'A' or 'B' or 'C' or 'D' or 'd')
+                {
+                    if (letter == 'd' && !ReadsDirectoriesFlat(j + 1 < token.Length ? token[(j + 1)..] : i + 1 < arguments.Length ? arguments[i + 1] : ""))
+                        return true;
+                    break;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether a grep <c>--directories</c> action reads a directory without walking it.</summary>
+    private static bool ReadsDirectoriesFlat(string action) => action is "read" or "skip";
+
+    /// <summary>Whether a Windows <c>dir</c> or <c>where</c> carries the switch that walks (<c>/s</c>, <c>/r</c>).</summary>
+    private static bool WindowsWalks(string executable, string[] arguments)
+    {
+        var letter = executable.Equals("dir", StringComparison.OrdinalIgnoreCase) ? 's'
+            : executable.Equals("where", StringComparison.OrdinalIgnoreCase) ? 'r'
+            : '\0';
+        return letter != '\0' && arguments.Any(token => token.Length > 1 && token[0] == '/'
+            && token.Split('/', StringSplitOptions.RemoveEmptyEntries).Any(s => s.Length > 0 && char.ToLowerInvariant(s[0]) == letter));
+    }
+
+    /// <summary>
+    /// Whether, somewhere below the virtual directory <paramref name="directory"/>, the file system grants less
+    /// than it grants there: a sub-path override without Read, a nested mount (its own rights, and the walk reads
+    /// the parent's disk there), the outside of the agent root, or a file-system scope that does not grant Read
+    /// there or holds an entry below it (of its own or of a parent scope). Compared without case, so that a
+    /// case-insensitive disk errs toward the narrower rights.
+    /// </summary>
+    private static bool NarrowerBelow(string directory, IReadOnlyList<MountInfo> mounts)
+    {
+        foreach (var mount in mounts)
+        {
+            var root = mount.VirtualPath.TrimEnd('/');
+            if (root.Length == 0)
+                continue;
+            if (AtOrBelow(root, directory) && !string.Equals(root, directory, StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (mount.Overrides.Any(subPath => !subPath.Rights.HasFlag(FileAccessRights.Read)
+                    && subPath.RelativePath.Replace('\\', '/').Trim('/') is { Length: > 0 } relative
+                    && AtOrBelow($"{root}/{relative}", directory)))
+                return true;
+        }
+
+        if (AgentRunScope.Current?.Root?.TrimEnd('/') is { Length: > 0 } agentRoot && !AtOrBelow(directory, agentRoot))
+            return true;
+
+        for (var scope = AgentRunScope.EnforcedFileSystem ?? AgentRunScope.Current?.FileSystem; scope is not null; scope = scope.Parent)
+        {
+            if (!scope.RightsAt(directory).HasFlag(FileAccessRights.Read)
+                || scope.Entries.Any(entry => entry.Path.TrimEnd('/') is var path
+                    && AtOrBelow(path, directory) && !string.Equals(path, directory, StringComparison.OrdinalIgnoreCase)))
+                return true;
+        }
+
+        return false;
+
+        static bool AtOrBelow(string path, string parent) =>
+            string.Equals(path, parent, StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith(parent.TrimEnd('/') + "/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// The options of a read-only command that make it read beyond the paths it names (#497): a symbolic link
+    /// followed while it recurses or lists (<c>grep -R</c>, <c>ls -L</c>; BSD grep's <c>-S</c> and <c>-O</c>),
+    /// or a file that lists the files to read (<c>wc --files0-from</c>). The short letters are sought anywhere in
+    /// a cluster (<c>-LR</c>, <c>-rnR</c>); a long option is matched on any abbreviation of it.
+    /// </summary>
+    private static readonly Dictionary<string, (string Short, string[] Long)> s_pathFollowingOptions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["ls"] = ("LH", ["--dereference", "--dereference-command-line", "--dereference-command-line-symlink-to-dir"]),
+        // GNU dir is ls with other defaults, and takes its options.
+        ["dir"] = ("LH", ["--dereference", "--dereference-command-line", "--dereference-command-line-symlink-to-dir"]),
+        ["grep"] = ("RSO", ["--dereference-recursive"]),
+        ["wc"] = ("", ["--files0-from"]),
+    };
+
+    /// <summary>Whether the option <paramref name="token"/> is one of <paramref name="following"/>.</summary>
+    private static bool FollowsPaths(string token, (string Short, string[] Long) following)
+    {
+        if (token[1] != '-')
+            return token.AsSpan(1).IndexOfAny(following.Short) >= 0;
+
+        var eq = token.IndexOf('=', StringComparison.Ordinal);
+        var name = eq > 0 ? token[..eq] : token;
+        return name.Length > 2 && following.Long.Any(option => option.StartsWith(name, StringComparison.Ordinal));
+    }
+
+    /// <summary>Whether <paramref name="path"/> holds a <c>..</c> segment.</summary>
+    private static bool HasParentSegment(string path) =>
+        path.Split('/', StringSplitOptions.RemoveEmptyEntries).Contains("..", StringComparer.Ordinal);
+
+    /// <summary>
+    /// Whether no directory from below <paramref name="home"/> down to <paramref name="directory"/> is a symbolic
+    /// link, as the file system answers at once: the kernel resolves a leading <c>..</c> from where a link leads,
+    /// not from where it is written. A directory the file system cannot tell about, or does not answer for at
+    /// once, counts as a link.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "A directory the file system cannot describe makes the path unplaceable; it never throws out of the classification.")]
+    private bool HoldsNoLink(string home, string directory)
+    {
+        var current = home;
+        foreach (var segment in directory[home.Length..].Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = current + "/" + segment;
+            try
+            {
+                var entry = _fileSystem.TryGetEntryAsync(current, CancellationToken.None);
+                if (!entry.IsCompletedSuccessfully || entry.Result is not { Kind: VirtualEntryKind.Directory })
+                    return false;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -744,9 +1031,14 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
     /// tell: a <c>~</c>, a drive or (for Windows) a backslash; an absolute path outside every mount or whose
     /// <c>..</c> leave its mount; a relative path whose <c>..</c> leave <paramref name="home"/>, the mount of
     /// <paramref name="directory"/>, or that ends in another mount (the process resolves it physically from
-    /// the working directory, so it never reaches that other mount's files).
+    /// the working directory, so it never reaches that other mount's files). A relative path is read by the
+    /// kernel as written, so a <c>..</c> after a named segment (<c>link/../x</c>) climbs from where a link
+    /// leads: it is not placed, and a leading <c>..</c> is placed only when <paramref name="directoryIsReal"/>
+    /// says no link lies under the mount on the way to the working directory. An absolute one is handed to the
+    /// process as the physical path the file system resolved, its <c>..</c> already gone.
     /// </summary>
-    private static string? PlacedPath(string path, string directory, string home, IReadOnlyList<MountInfo> mounts, bool windows)
+    private static string? PlacedPath(
+        string path, string directory, string home, IReadOnlyList<MountInfo> mounts, bool windows, Func<bool> directoryIsReal)
     {
         if (path[0] == '~' || (path.Length >= 2 && char.IsAsciiLetter(path[0]) && path[1] == ':')
             || (windows && path.Contains('\\', StringComparison.Ordinal)))
@@ -754,6 +1046,25 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
 
         if (path[0] == '/')
             return DeepestMount(path, mounts) is { } root ? WithinRoot(root, root, path[root.Length..]) : null;
+
+        var named = false;
+        var climbs = false;
+        foreach (var segment in path.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (segment == "..")
+            {
+                if (named)
+                    return null;
+                climbs = true;
+            }
+            else if (segment != ".")
+            {
+                named = true;
+            }
+        }
+
+        if (climbs && !directoryIsReal())
+            return null;
 
         return WithinRoot(home, directory, path) is { } joined
                && string.Equals(DeepestMount(joined, mounts), home, StringComparison.Ordinal)
@@ -1146,7 +1457,9 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
                 {
                     ExitCode = -1,
                     Stdout = "",
-                    Stderr = "git not run: the repository's filter drivers could not be read or named, so the tool cannot keep them from running",
+                    Stderr = "git not run: the tool reads the repository's filter drivers (git config) to keep them from running, "
+                        + "and that read failed or named a driver it cannot override, so the call is refused rather than run with them. "
+                        + "Check that the working directory is a readable repository.",
                     Completed = false,
                 };
             }
@@ -2051,10 +2364,11 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
     /// The rights a path named by this command must grant, its working directory included.
     /// <para>
     /// The file system can only check what the tool asks of it, and the process works on the
-    /// physical path afterwards. A command of the read-only default allowlist (<c>git</c> while
-    /// its read-only restriction holds) reads what it is given, so Read is what it uses. Any
-    /// other command (an interpreter, an extra or custom command, <c>git</c> once interpreters
-    /// lift its restriction) may write, create or delete there, and nothing tells which, so its
+    /// physical path afterwards. A command of the read-only default allowlist (<c>git</c> when it
+    /// runs restricted, <see cref="RunsRestrictedGit"/>) reads what it is given, so Read is what it uses. Any
+    /// other command (an interpreter, an extra or custom command, a <c>git</c> call the read-only
+    /// checks refuse while interpreters are on, and while they are on any <c>git</c> call on a git older than
+    /// <see cref="MinimumSafeGitVersion"/> or of unknown version, which runs unrestricted) may write, create or delete there, and nothing tells which, so its
     /// paths need every right: <see cref="FileAccessRights.ReadWrite"/>, that is read, write,
     /// create and delete together, not Write alone. Asking it for Read alone looked like a guarantee the tool did not
     /// give: <c>find /docs -delete</c> passed on a read-only <c>/docs</c>.
@@ -2512,32 +2826,47 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
             match.Groups[3].Success ? int.Parse(match.Groups[3].Value, culture) : 0);
     }
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "A git that cannot be probed is an unknown version: its calls execute, never fail the tool.")]
+    /// <summary>How long the probe of git's version may run before it counts as failed.</summary>
+    private static readonly TimeSpan s_gitProbeTimeout = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// The version of the host's git, read within <see cref="s_gitProbeTimeout"/> with the restricted environment
+    /// of a session (the output is read while it runs, so a git that hangs is killed at the bound instead of
+    /// holding the call); null when unknown.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "A probe that cannot run is a failed probe; it never throws out of the tool.")]
     private static Version? ProbeHostGitVersion()
     {
         // OUT-OF-SCOPE: system probing of the git binary on the PATH, not a VFS path.
+        var start = new System.Diagnostics.ProcessStartInfo("git")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            RedirectStandardInput = true,
+            UseShellExecute = false,
+        };
+        start.ArgumentList.Add("--version");
+        // The environment a session gets, never the runner's own (which holds the LLM keys).
+        ShellEnvironment.ConfigureRestricted(start, ShellSessionSockets.None);
         try
         {
-            var start = new System.Diagnostics.ProcessStartInfo("git")
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                RedirectStandardInput = true,
-                UseShellExecute = false,
-            };
-            start.ArgumentList.Add("--version");
             using var process = System.Diagnostics.Process.Start(start);
             if (process is null)
                 return null;
             process.StandardInput.Close();
-            var banner = process.StandardOutput.ReadToEnd();
-            if (!process.WaitForExit(10_000))
+            // Both streams are drained while the process runs, so a full pipe never holds it past the timeout.
+            var stdout = process.StandardOutput.ReadToEndAsync();
+            var stderr = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(s_gitProbeTimeout))
             {
-                process.Kill(entireProcessTree: true);
+                try { process.Kill(entireProcessTree: true); } catch (Exception) { /* already gone */ }
                 return null;
             }
 
-            return process.ExitCode == 0 ? ParseGitVersion(banner) : null;
+            // A child that kept the pipes open past the exit is not waited for beyond the bound either.
+            if (!stdout.Wait(s_gitProbeTimeout) || !stderr.Wait(s_gitProbeTimeout) || process.ExitCode != 0)
+                return null;
+            return ParseGitVersion(stdout.Result);
         }
         catch (Exception)
         {
