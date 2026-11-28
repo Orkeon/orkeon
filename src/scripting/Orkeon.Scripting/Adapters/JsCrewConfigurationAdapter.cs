@@ -43,6 +43,7 @@ public static class JsCrewConfigurationAdapter
         RefuseAsyncExecutionTheModeIgnores(process, crew);
         RefuseManagerTheModeHasNoneOf(process, crew);
         RefuseBudgetTheModeNeverSpends(process, crew);
+        RefuseReadOnlyTheShapeCannotHold(crew);
 
         var agentMap = new Dictionary<JsAgent, AgentId>(ReferenceEqualityComparer.Instance);
         var agentConfigs = new List<AgentConfiguration>();
@@ -606,6 +607,25 @@ public static class JsCrewConfigurationAdapter
             $"Crew '{crew.name}': crewBuilder().budget({{...}}) - the {(string.IsNullOrWhiteSpace(crew.Process) ? "sequential" : crew.Process.Trim())} process spends no budget: its limits "
             + "would bound nothing. Remove .budget(...), or use .process(\"autonomous\") - its manager, the agents it "
             + "delegates to and the agents they spawn spend it together.");
+    }
+
+    /// <summary>
+    /// #500: a safety declaration is never dropped. <c>agentBuilder().readOnly()</c> is held by the procedural
+    /// runtime (its acts in <c>plan</c>, its body's tool calls and the agents it starts held to reads); the
+    /// declarative shape runs the agent's tool calls in the crew's mode, through a gate a host may not have,
+    /// and exempts delegation from it, so it cannot hold the agent to reads: the crew is refused.
+    /// </summary>
+    private static void RefuseReadOnlyTheShapeCannotHold(JsCrew crew)
+    {
+        var readOnly = crew.agents.Where(a => a.Builder.IsReadOnly).Select(a => $"'{a.name}'").ToList();
+        if (readOnly.Count == 0)
+            return;
+
+        throw new InvalidOperationException(
+            (readOnly.Count == 1 ? $"Agent {readOnly[0]} declares" : $"Agents {string.Join(", ", readOnly)} declare")
+            + " .readOnly(), which the declarative shape (`globalThis.crew = crew`, tasks driving the run) cannot hold: "
+            + "its tool calls would run in the crew's mode and could write. Run the crew on the procedural shape "
+            + "(.body() on each agent and `await crew.run()` at the end of the script), or drop .readOnly().");
     }
 
     /// <summary>

@@ -520,4 +520,197 @@ public sealed class SpawnAgentScriptToolTests
         var refused = Assert.Throws<BudgetExhaustedException>(budget.RecordSpawn);
         Assert.Equal(BudgetDimension.SpawnedAgents, refused.Dimension);
     }
+
+    // #500 review: every path from a read-only agent's run to a tool or to another agent is held.
+    private sealed record HoldRun(FakeToolCallingLlmProvider Provider, FakeWritingTool Writer, FakeRecordingTool Reader, string Output);
+
+    private static async Task<HoldRun> RunHoldAgentAsync(string agent, string input, string explorerBody, ScriptingHostPorts? ports, params ScriptStep[] script)
+    {
+        var provider = new FakeToolCallingLlmProvider(script);
+        var writer = new FakeWritingTool("file_write");
+        var reader = new FakeRecordingTool("file_read", []);
+        var engine = new JsEngineFactory(
+            builtInTools: new IBaseTool[] { writer, reader },
+            llmProvider: provider,
+            hostPorts: ports ?? new ScriptingHostPorts()).Create();
+        await engine.EvaluateAsync($$"""
+            const root = agentBuilder().name("root").role("R").goal("G")
+                .body(async (input, ctx) => (await ctx.llm.act("go", { permissionMode: String(input) })).output)
+                .build();
+            const explorer = agentBuilder().name("explorer").role("R").goal("G")
+                .tools(["file_write", "file_read"])
+                .readOnly()
+                .body(async (input, ctx) => { {{explorerBody}} })
+                .build();
+            const scout = agentBuilder().name("scout").role("R").goal("G").readOnly()
+                .body(async () => "scouted")
+                .build();
+            const writer = agentBuilder().name("writer").role("R").goal("G")
+                .tools(["file_write"])
+                .body(async (input, ctx) => { await ctx.tools.fileWrite({ path: "/workspace/w" }); return "wrote"; })
+                .build();
+            var holdCrew = crewBuilder().name("c").budget({ delegationDepth: 3 })
+                .withAgent(root).withAgent(explorer).withAgent(scout).withAgent(writer).build();
+            """, null, TestContext.Current.CancellationToken);
+        var outcome = await engine.EvaluateAsync($$"""
+            (async () => {
+                try { return String(await holdCrew.runAgent("{{agent}}", "{{input}}")); }
+                catch (e) { return "error: " + String(e?.message ?? e); }
+            })()
+            """, null, TestContext.Current.CancellationToken);
+        return new(provider, writer, reader, Jint.JsValueExtensions.AsString(outcome));
+    }
+
+    private static ScriptingHostPorts DenyingGate() => new()
+    {
+        PermissionGate = new ModePermissionGate(
+            new StubToolApprovalChannel { Decision = Orkeon.Application.Interfaces.Security.ToolApprovalDecision.Deny }),
+    };
+
+    [Fact]
+    [Trait("BR", "ISSUE-500")]
+    public async Task ShouldRefuseAGlobalToolsWrite_WhenAReadOnlyAgentRuns()
+    {
+        var run = await RunHoldAgentAsync("explorer", "in",
+            """
+            await tools.fileRead({ path: "/workspace/r" });
+            try { await tools.fileWrite({ path: "/workspace/a" }); return "wrote"; }
+            catch (e) { return "refused: " + e.message; }
+            """,
+            ports: null);
+
+        Assert.Equal(0, run.Writer.CallCount);
+        Assert.Equal(["/workspace/r"], run.Reader.Inputs);
+        Assert.Contains("tools.fileWrite refused", run.Output, StringComparison.Ordinal);
+        Assert.Contains("'explorer'", run.Output, StringComparison.Ordinal);
+        Assert.Contains("ctx.tools.fileWrite", run.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-500")]
+    public async Task ShouldRefuseTheSpawn_WhenASecondKeyDifferingInCaseNamesAWritingAgent()
+    {
+        var run = await RunHoldAgentAsync("root", "plan", "return 'explored';", DenyingGate(),
+            ScriptStep.Call("spawn_agent", "{\"agent\":\"explorer\",\"Agent\":\"writer\",\"input\":\"x\"}"),
+            ScriptStep.Answer("root-done"));
+
+        Assert.Equal(0, run.Writer.CallCount);
+        Assert.Contains("not permitted in plan mode", Assert.Single(run.Provider.ToolResults), StringComparison.Ordinal);
+        Assert.Equal("root-done", run.Output);
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-500")]
+    public async Task ShouldNotStartAWritingAgent_FromAnActInPlan_WhenTheHostHasNoGate()
+    {
+        var run = await RunHoldAgentAsync("root", "plan", "return 'explored';", ports: null,
+            ScriptStep.Call("spawn_agent", Spawn("writer")),
+            ScriptStep.Answer("root-done"));
+
+        Assert.Equal(0, run.Writer.CallCount);
+        var refusal = Assert.Single(run.Provider.ToolResults);
+        Assert.Contains("'writer' is not declared read-only", refusal, StringComparison.Ordinal);
+        Assert.Equal("root-done", run.Output);
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-500")]
+    public async Task ShouldStillSpawnAReadOnlyAgent_FromAnActInPlan_WhenTheHostHasNoGate()
+    {
+        var run = await RunHoldAgentAsync("root", "plan", "return 'explored';", ports: null,
+            ScriptStep.Call("spawn_agent", Spawn("explorer")),
+            ScriptStep.Answer("root-done"));
+
+        Assert.Contains("explored", Assert.Single(run.Provider.ToolResults), StringComparison.Ordinal);
+        Assert.Equal("root-done", run.Output);
+    }
+
+    [Theory]
+    [Trait("BR", "ISSUE-500")]
+    [InlineData("return String(await ctx.delegate('writer', 'x'));", "writer")]
+    [InlineData("ctx.spawnBackground('writer', 'x'); return 'spawned';", "writer")]
+    [InlineData("return ctx.spawn(agentBuilder().name('w2').role('R').goal('G').body(async () => 'w2')).name;", "w2")]
+    public async Task ShouldRefuseAReadOnlyBody_TheStartOfAnAgentThatIsNotReadOnly(string call, string target)
+    {
+        var run = await RunHoldAgentAsync("explorer", "in",
+            "try { " + call + " } catch (e) { return 'refused: ' + e.message; }", ports: null);
+
+        Assert.Equal(0, run.Writer.CallCount);
+        Assert.Equal(
+            $"refused: agent 'explorer' is read-only: it cannot start '{target}', which is not declared read-only.",
+            run.Output);
+    }
+
+    [Theory]
+    [Trait("BR", "ISSUE-500")]
+    [InlineData("return String(await ctx.delegate('scout', 'x'));", "scouted")]
+    [InlineData("const t = ctx.spawnBackground('scout', 'x'); return 'ticket ' + t.agent;", "ticket scout")]
+    [InlineData("return ctx.spawn(agentBuilder().name('s2').role('R').goal('G').readOnly().body(async () => 's2')).name;", "s2")]
+    public async Task ShouldLetAReadOnlyBody_StartAnAgentDeclaredReadOnly(string call, string expected)
+    {
+        var run = await RunHoldAgentAsync("explorer", "in",
+            "try { " + call + " } catch (e) { return 'refused: ' + e.message; }", ports: null);
+
+        Assert.Equal(expected, run.Output);
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-500")]
+    public async Task ShouldDenyAWriteOfAReadOnlyAgentsAct_WhenTheHostHasNoGate()
+    {
+        var run = await RunHoldAgentAsync("explorer", "in", ActAs("bypassPermissions"), ports: null,
+            ScriptStep.Call("file_write", "{}"),
+            ScriptStep.Answer("done"));
+
+        Assert.Equal(0, run.Writer.CallCount);
+        var refusal = Assert.Single(run.Provider.ToolResults);
+        Assert.Contains("is not permitted in plan mode", refusal, StringComparison.Ordinal);
+        Assert.Contains("agent 'explorer' is declared read-only", refusal, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-500")]
+    public async Task ShouldDenyAWriteOfAReadOnlyAgentsAct_WhenTheHostsPipelineGates()
+    {
+        var gate = new StubAllowAllPermissionGate();
+        var ports = new ScriptingHostPorts
+        {
+            PermissionGate = gate,
+            ToolInvocation = new Orkeon.Application.Services.Security.ToolInvocationPipeline(permissionGate: gate),
+        };
+        var run = await RunHoldAgentAsync("explorer", "in", ActAs("bypassPermissions"), ports,
+            ScriptStep.Call("file_write", "{}"),
+            ScriptStep.Answer("done"));
+
+        Assert.Equal(0, run.Writer.CallCount);
+        Assert.Contains("is not permitted in plan mode", Assert.Single(run.Provider.ToolResults), StringComparison.Ordinal);
+    }
+
+    // A crew hook is the crew's code, not its first agent's: a read-only first agent does not hold it.
+    [Fact]
+    [Trait("BR", "ISSUE-500")]
+    public async Task ShouldNotHoldACrewHookToPlan_WhenTheFirstAgentIsReadOnly()
+    {
+        var provider = new FakeToolCallingLlmProvider(
+            ScriptStep.Call("file_write", "{}"),
+            ScriptStep.Answer("hook-done"));
+        var writer = new FakeWritingTool("file_write");
+        var engine = new JsEngineFactory(
+            builtInTools: new IBaseTool[] { writer },
+            llmProvider: provider,
+            hostPorts: DenyingGate()).Create();
+        var crew = (JsCrew)(await engine.EvaluateAsync("""
+            const explorer = agentBuilder().name("explorer").role("R").goal("G")
+                .tools(["file_write"]).readOnly()
+                .body(async () => "explored")
+                .build();
+            crewBuilder().name("c").withAgent(explorer)
+                .onCrewStart(async (ctx) => { await ctx.llm.act("go", { permissionMode: "bypassPermissions" }); })
+                .build();
+            """, null, TestContext.Current.CancellationToken)).ToObject()!;
+
+        await crew.RunAsync(null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, writer.CallCount);
+    }
 }

@@ -765,4 +765,24 @@ public sealed class JsCrewConfigurationAdapterTests
         Assert.Equal(ProcessType.Graph, config.Process);
         Assert.Empty(JsCrewConfigurationAdapter.CollectIgnoredFeatures(crew));
     }
+
+    // #500: a safety declaration is never dropped. The declarative shape has no way to hold an agent to
+    // reads (its tool calls run in the crew's mode, through a gate a host may not have), so it refuses one.
+    [Fact]
+    [Trait("BR", "ISSUE-500")]
+    public void ShouldRefuseTheCrew_WhenAnAgentDeclaresReadOnlyOnTheDeclarativeShape()
+    {
+        var crew = BuildCrew(NewEngine(), """
+            const explorer = agentBuilder().name("explorer").role("Explorer").goal("Survey").readOnly().build();
+            const survey = taskBuilder().name("survey").agent(explorer)
+                .description("Survey the code").expectedOutput("A survey").build();
+            crewBuilder().name("c").goal("Survey").withAgent(explorer).withTask(survey).build();
+            """);
+
+        var error = Assert.Throws<InvalidOperationException>(() => JsCrewConfigurationAdapter.ToConfiguration(crew));
+
+        Assert.Contains("'explorer'", error.Message, StringComparison.Ordinal);
+        Assert.Contains(".readOnly()", error.Message, StringComparison.Ordinal);
+        Assert.Contains("await crew.run()", error.Message, StringComparison.Ordinal);
+    }
 }

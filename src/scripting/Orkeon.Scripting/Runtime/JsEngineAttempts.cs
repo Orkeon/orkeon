@@ -62,6 +62,32 @@ internal static class JsEngineAttempts
             $"Call it as ctx.tools.{jsName}(...) from the agent's body.");
     }
 
+    // #500: the run scopes of the agents declared read-only, so a call that runs in one (AgentRunScope.Current,
+    // a tool of an act) is known as theirs. Keyed weakly: an ended run's scope leaves with it.
+    private static readonly ConditionalWeakTable<Orkeon.Domain.Execution.AgentRunScope, string> ReadOnlyScopes = new();
+
+    /// <summary>#500: records that <paramref name="scope"/> is the run of <paramref name="agent"/>, declared read-only.</summary>
+    internal static void MarkReadOnly(Orkeon.Domain.Execution.AgentRunScope scope, string agent)
+        => ReadOnlyScopes.AddOrUpdate(scope, agent);
+
+    /// <summary>
+    /// #500: the read-only agent a call from code through the global <c>tools</c> namespace is held for, or
+    /// null. Such a call cannot tell whose code makes it, so it fails closed: the run it runs in
+    /// (<see cref="Orkeon.Domain.Execution.AgentRunScope.Current"/>, or one of its parents) is a read-only
+    /// agent's, or any attempt open on <paramref name="engine"/> belongs to a read-only agent.
+    /// </summary>
+    internal static string? ReadOnlyAgentForCode(Engine engine)
+    {
+        for (var scope = Orkeon.Domain.Execution.AgentRunScope.Current; scope is not null; scope = scope.Parent)
+        {
+            if (ReadOnlyScopes.TryGetValue(scope, out var agent))
+                return agent;
+        }
+        if (!Registries.TryGetValue(engine, out var registry)) return null;
+        lock (registry.Sync)
+            return registry.Entries.Find(entry => entry.ReadOnlyAgent is not null)?.ReadOnlyAgent;
+    }
+
     /// <summary>
     /// #349: the file-system scope a run or a call started from code (<c>crew.run</c>, <c>crew.runAgent</c>
     /// of any crew, <c>rag.ingest</c>) is held to: that of the open attempts, read as

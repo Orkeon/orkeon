@@ -251,7 +251,10 @@ error, and the act goes on.
   refusal (depth or spawn budget exhausted, unknown agent) is a failed tool result the model reads,
   never an exception. The child's acts run under the stricter of their own
   `permissionMode` and the spawner's act (plan, dontAsk > default > acceptEdits > bypassPermissions), as
-  a crew delegation does; under plan or dontAsk the spawn itself, an edit, is refused. What a spawned
+  a crew delegation does; under plan or dontAsk the spawn itself, an edit, is refused, except the spawn
+  of an agent declared `readOnly()`, which is a read: that child's acts run in `plan` whatever mode its
+  spawner holds, and an act in `plan` never starts an agent that is not read-only, gate or no gate.
+  Several `spawn_agent` calls of one model message run one after another. What a spawned
   run starts with `ctx.spawnBackground`, and a later `crew.send` to it, keep that floor. The run is
   engine work: it goes through the root pump, like script tools (see the threading model below).
 - **`ctx.spawnBackground(agent, input)`** starts a crew agent in the background and returns its ticket

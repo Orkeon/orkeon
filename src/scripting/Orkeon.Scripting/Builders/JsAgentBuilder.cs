@@ -362,8 +362,9 @@ public sealed class JsAgentBuilder
     public JsAgentBuilder announceMounts(bool value) => Guarded(() => { AnnounceMountsValue = value; return this; });
     /// <summary>
     /// Declares that the agent only reads (#500): every act of its runs is held to <c>plan</c> whatever
-    /// mode it asks, its body's <c>ctx.tools.*</c> calls are refused unless the tool declares a read for
-    /// the call, and <c>spawn_agent</c> of it declares a read, so an act in <c>plan</c> can spawn it.
+    /// mode it asks and denies a non-read call itself, its body's <c>ctx.tools.*</c> calls are refused
+    /// unless the tool declares a read for the call, its run never starts or adds an agent that is not
+    /// read-only, and <c>spawn_agent</c> of it declares a read, so an act in <c>plan</c> can spawn it.
     /// </summary>
     public JsAgentBuilder readOnly() => Guarded(() => { IsReadOnly = true; return this; });
     public JsAgentBuilder withState(JsValue factoryOrSeed) => Guarded(() => { StateFactory = factoryOrSeed; return this; });

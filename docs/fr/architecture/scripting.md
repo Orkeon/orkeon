@@ -266,7 +266,11 @@ d'enfants épuisé n'est pas vérifié à la garde : il refuse seulement le lanc
   le modèle lit, jamais une exception.
   Les `act` de l'enfant tournent sous le plus strict de leur propre `permissionMode` et de celui de
   l'`act` qui l'a lancé (plan, dontAsk > default > acceptEdits > bypassPermissions), comme une
-  délégation de crew ; sous plan ou dontAsk le lancement lui-même, une écriture, est refusé. Ce qu'un
+  délégation de crew ; sous plan ou dontAsk le lancement lui-même, une écriture, est refusé, sauf le
+  lancement d'un agent déclaré `readOnly()`, qui est une lecture : les acts de cet enfant tournent en
+  `plan` quel que soit le mode de son lanceur, et un act en `plan` ne démarre jamais un agent qui n'est
+  pas en lecture seule, porte ou pas. Plusieurs appels `spawn_agent` d'un même message du modèle
+  s'exécutent l'un après l'autre. Ce qu'un
   enfant lancé démarre par `ctx.spawnBackground`, et un `crew.send` ultérieur, gardent ce plancher.
   L'exécution est du travail du moteur : elle passe par la pompe racine, comme les outils de script
   (voir le modèle de threading ci-dessous).

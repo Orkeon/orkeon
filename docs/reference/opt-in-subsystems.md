@@ -563,8 +563,8 @@ No attribute carries an id of a crew, task or agent.
 - **Effect**: `ModePermissionGate` is consulted by the scripted `ctx.llm.act` loop and by
   YAML crews' tool calls (`ToolInvocationPipeline`)
   before EACH tool execution. Modes: `bypassPermissions` → allow all; `plan` → deny
-  non-reads, the refusal naming what plan allows (reads, and the read-only `shell_command` runs) so the
-  model stops retrying; `dontAsk` → allow reads, deny the rest without ever asking;
+  non-reads, the refusal naming what plan allows (reads, the script host's `spawn_agent` of an agent
+  declared `readOnly()`, and the read-only `shell_command` runs) so the model stops retrying; `dontAsk` → allow reads, deny the rest without ever asking;
   `acceptEdits` → auto-accept reads and edits (`file_write`, `spawn_agent`, the code-graph edits, any tool declaring `ToolAccess.Edit` such as `rag_ingest`), ask for everything else (a `shell_command` that is not a read among them);
   `default` → auto-accept reads, ask for everything else. With an approval channel, an ask
   waits for the operator, and the script's `ExecutionTimeout` and the agent's wall-time budget

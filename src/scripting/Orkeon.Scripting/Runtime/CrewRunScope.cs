@@ -306,6 +306,7 @@ internal sealed class CrewRunScope : IDisposable
         {
             var attribution = _crew.BeginBrokerScope(agent, this);
             attribution.RunScope = ctx.RunScope;
+            attribution.ReadOnlyAgent = agent.Builder.IsReadOnly ? agent.name : null;
             var handle = new AgentAttempt(ctx, attribution);
             lock (_sync)
             {
@@ -528,6 +529,13 @@ internal sealed class BrokerAttribution(string agentId, CrewRunScope scope)
 
     /// <summary>The run scope of the attempt this attribution belongs to: a tool called from code runs in it (RT-06).</summary>
     internal Orkeon.Domain.Execution.AgentRunScope? RunScope { get; set; }
+
+    /// <summary>
+    /// #500: the agent's name when it declared <c>.readOnly()</c>, null otherwise. While such an attempt is
+    /// open, a call from code through the global <c>tools</c> namespace is held to reads
+    /// (<see cref="JsEngineAttempts.ReadOnlyAgentForCode"/>).
+    /// </summary>
+    internal string? ReadOnlyAgent { get; set; }
 }
 
 /// <summary>

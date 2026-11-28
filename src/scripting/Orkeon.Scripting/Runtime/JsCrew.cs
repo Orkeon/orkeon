@@ -241,6 +241,7 @@ public sealed partial class JsCrew
         if (!_agents.Contains(agent))
         {
             _agents.Add(agent);
+            _agentSnapshot = [.. _agents];
             agent.CurrentCrew = this;
             InvokeAgentLifecycleHook(agent, agent.Builder.OnAgentStartHandler, "onAgentStart");
         }
@@ -256,6 +257,7 @@ public sealed partial class JsCrew
         ArgumentNullException.ThrowIfNull(agent);
         if (!_agents.Remove(agent))
             throw new AgentNotInThisCrewException(agent.name, name);
+        _agentSnapshot = [.. _agents];
         // Auto-cleanup: drop every topic subscription registered while this agent was
         // executing. Queues are crew-scoped and intentionally kept.
         _eventBroker?.DetachAgent(agent.id);
@@ -327,8 +329,16 @@ public sealed partial class JsCrew
     internal JsAgent Resolve(string agentName)
         => FindByName(agentName) ?? throw new AgentNotInThisCrewException(agentName, name);
 
-    /// <summary>#500: whether the member named <paramref name="agentName"/> declared <c>.readOnly()</c>; false for an unknown name.</summary>
-    internal bool IsReadOnlyAgent(string agentName) => FindByName(agentName) is { Builder.IsReadOnly: true };
+    // #500: the members as of the last add or remove, published whole: the act loop reads it off the engine
+    // thread (SpawnAgentScriptTool.AccessFor) while the engine thread may add or remove an agent.
+    private volatile JsAgent[] _agentSnapshot = [];
+
+    /// <summary>
+    /// #500: whether the member named <paramref name="agentName"/> declared <c>.readOnly()</c>; false for an
+    /// unknown name. Safe from any thread: it reads the published snapshot of the members, never the list.
+    /// </summary>
+    internal bool IsReadOnlyAgent(string agentName)
+        => Array.Find(_agentSnapshot, a => string.Equals(a.name, agentName, StringComparison.Ordinal)) is { Builder.IsReadOnly: true };
 
     // The lookups a script calls go through Guard like every other member (SCR-25, #364).
     public JsAgent? findByName(string name) => JsHostError.Guard(_engine, () => FindByName(name));

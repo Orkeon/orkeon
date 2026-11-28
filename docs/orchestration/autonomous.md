@@ -224,7 +224,7 @@ enforces is the one the host hands it, not the run's budget.
 }
 ```
 
-Under the permission gate, `spawn_agent` is an edit, so a mode such as `plan` refuses it, except for an agent its crew declared read-only (`agentBuilder().readOnly()`, [scripting DSL](../reference/scripting-dsl.md)): that spawn declares a read and passes in `plan`, and the child's own acts stay in `plan`. Several `spawn_agent` calls of one model message still run one after another.
+Under the permission gate, `spawn_agent` is an edit, so a mode such as `plan` refuses it. The script host's `spawn_agent` (`SpawnAgentScriptTool`) is a read when the agent it names is declared `readOnly()` ([Scripting](../architecture/scripting.md#child-agents-spawn_agent-and-ctxspawnbackground)).
 
 `role`, `goal` and `task` are required; `backstory`, `allow_delegation` and `wait_for_result` are optional. Each spawn calls `RecordSpawn()` on the budget (a spent budget refuses the call). The spawned agent is created with `MaxIterations = 5` and a child budget (passed in the spawn request metadata and in the execution context). With `wait_for_result: true` (the default) the tool executes the task and returns its output; `false` only creates the agent.
 

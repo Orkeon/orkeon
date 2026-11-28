@@ -72,13 +72,16 @@ internal sealed class SpawnAgentScriptTool : ToolBase<SpawnAgentScriptRequest, S
     /// <summary>
     /// #500: a read when the named agent declared <c>.readOnly()</c> — the runtime then holds every act of
     /// the child to <c>plan</c> and its body's tool calls to reads, so the spawn changes nothing. Any other
-    /// spawn, an unknown or missing name included, stays an edit.
+    /// spawn, an unknown or missing name included, stays an edit; so do arguments holding more than one key
+    /// equal to <c>agent</c> ignoring case, since the start reads them case-insensitively and the last wins.
     /// </summary>
     public override ToolAccess AccessFor(IReadOnlyDictionary<string, object?> arguments)
     {
         ArgumentNullException.ThrowIfNull(arguments);
-        var named = arguments.FirstOrDefault(a => string.Equals(a.Key, "agent", StringComparison.OrdinalIgnoreCase)).Value;
-        var name = named switch
+        var named = arguments.Where(a => string.Equals(a.Key, "agent", StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
+        if (named.Count != 1)
+            return ToolAccess.Edit;
+        var name = named[0].Value switch
         {
             string text => text,
             JsonElement { ValueKind: JsonValueKind.String } element => element.GetString(),
@@ -86,6 +89,18 @@ internal sealed class SpawnAgentScriptTool : ToolBase<SpawnAgentScriptRequest, S
         };
         return !string.IsNullOrEmpty(name) && _environment.Crew.IsReadOnlyAgent(name) ? ToolAccess.Read : ToolAccess.Edit;
     }
+
+    private static bool IsPlan(string? mode)
+        => Orkeon.Domain.Security.PermissionModes.TryParse(mode, out var parsed) && parsed == Orkeon.Domain.Security.PermissionMode.Plan;
+
+    /// <summary>
+    /// #500: the refusal of a read-only agent's run that would start or add <paramref name="target"/>, an
+    /// agent not declared read-only.
+    /// </summary>
+    /// <param name="spawner">The read-only agent whose run asks.</param>
+    /// <param name="target">The agent it would start or add.</param>
+    internal static InvalidOperationException ReadOnlyStartRefusal(string spawner, string target)
+        => new($"agent '{spawner}' is read-only: it cannot start '{target}', which is not declared read-only.");
 
     /// <summary>
     /// Starts the child on the engine thread and returns its promise. Refuses an unknown agent, and a
@@ -124,6 +139,16 @@ internal sealed class SpawnAgentScriptTool : ToolBase<SpawnAgentScriptRequest, S
     {
         var crew = _environment.Crew;
         var agent = crew.Resolve(agentName);
+        // #500: a read-only agent's run never starts an agent that is not itself read-only, and an act in plan
+        // never starts one either: checked on the agent resolved here, whatever the gate read before.
+        if (!agent.Builder.IsReadOnly)
+        {
+            if (_environment.ReadOnly)
+                throw ReadOnlyStartRefusal(_environment.Self.name, agent.name);
+            if (IsPlan(spawnerMode))
+                throw new InvalidOperationException(
+                    $"'{agent.name}' is not declared read-only: an act in plan mode cannot start it.");
+        }
         if (_budget.MaxDelegationDepth <= 0)
             throw new BudgetExhaustedException(BudgetDimension.DelegationDepth,
                 $"Delegation depth budget exhausted: cannot spawn '{agentName}' (max {_budget.MaxDelegationDepth}).");

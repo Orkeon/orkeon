@@ -68,7 +68,7 @@ inferred.
 | `onError` | ✅ | ❌ |
 | `onAgentStart` / `onAgentStop` | fire when the agent **joins** a crew (`crewBuilder().build()`, `crew.add`, `ctx.spawn`) and **leaves** it (`crew.remove`) — not at run start and end | the same: `onAgentStart` fires at `build()`, during evaluation, although the run warns that both are ignored |
 | `concurrency` | only `1` — see below | ❌ |
-| `readOnly()` — the agent only reads: every `ctx.llm.act` of its runs is held to `permissionMode: "plan"` whatever mode the act asks, and a `ctx.tools.*` call of its body is refused unless the tool declares a read for that call | ✅ | ❌ |
+| `readOnly()` — the agent only reads: every `ctx.llm.act` of its runs is held to `permissionMode: "plan"` whatever mode the act asks, a tool call its tool does not declare a read for is refused, gate or no gate, and its run never starts or adds an agent that is not read-only too | ✅ | ❌ (refused at load) |
 | `onCommand` | neither: it is the CLI dispatch seam, not a run-time hook | |
 
 ### `crewBuilder()`
@@ -91,9 +91,11 @@ inferred.
 | `maxInstances(n)` — the most agent instances (`crew.instances()`) the crew keeps (default 32; the oldest ended one goes first) | ✅ | ❌ (not warned) |
 | `onCrewStart` / `onCrewComplete` / `onCrewError` | ✅ | ❌ |
 
-Everything marked ❌ on the declarative side, `concurrency` and `maxInstances` aside, is **announced**: the run logs one warning
+Everything marked ❌ on the declarative side, `concurrency`, `maxInstances` and `readOnly` aside, is **announced**: the run logs one warning
 per dropped declaration, naming the method and the agent it was written on. It is still
-dropped — the two shapes are two engines.
+dropped — the two shapes are two engines. `readOnly()` is a safety declaration, never dropped: the
+declarative shape cannot hold an agent to reads, so a crew with a `readOnly()` agent is refused at load,
+saying to run it on the procedural shape (`.body()` and `await crew.run()`) or to drop `.readOnly()`.
 
 **What `await crew.run()` resolves to** — a `CrewResult`, exactly what `crew.d.ts` declares:
 `output`, the last agent output that was not `null`, as the body returned it — the same value as
@@ -303,7 +305,7 @@ is refused otherwise; the time the gate takes to decide is not counted in `Execu
 in the agent's wall-time budget (`.budget({ wallTime })`). `ctx.llm.permissionGate.enabled` says
 whether the host registered a gate; without one, a `permissionMode` checks nothing and the call
 logs one warning saying so — declare a script
-tool's `.access("read")` for it to pass `plan`. `spawn_agent` of an agent declared `readOnly()` declares a read, so an act in `plan` can spawn it; a spawn of any other agent stays an edit and is refused in `plan`, so a read-only agent cannot spawn a writing one. A `readOnly()` agent's acts run in `plan` whatever mode they ask and whatever mode their spawner holds (an allow rule or `bypassPermissions` opens nothing), and a direct `ctx.tools.*` call of its body is refused before the tool runs, unless the tool declares a read for that call (`tools.<name> refused: agent '<agent>' is read-only and '<tool>' does not declare a read for this call.`). `ctx.spawn` and `ctx.spawnBackground` called by a script are not gated; `onDelta` receives the streamed text of each
+tool's `.access("read")` for it to pass `plan`. `spawn_agent` of an agent declared `readOnly()` declares a read, so an act in `plan` can spawn it; a spawn of any other agent stays an edit and is refused in `plan`, and an act in `plan` never starts it even on a host without a gate. A `readOnly()` agent's acts run in `plan` whatever mode they ask and whatever mode their spawner holds (an allow rule or `bypassPermissions` opens nothing), and the act loop itself denies a call its tool does not declare a read for, before any gate is consulted: the hold does not depend on a permission gate (`DENIED: tool '<name>' is not permitted in plan mode (read-only): agent '<agent>' is declared read-only.`). A direct `ctx.tools.*` call of its body is refused before the tool runs, unless the tool declares a read for that call (`tools.<name> refused: agent '<agent>' is read-only and '<tool>' does not declare a read for this call.`). The global `tools` namespace cannot tell whose code calls it, so while any read-only agent runs on the engine it refuses every call its tool does not declare a read for, naming the agent and telling to call `ctx.tools.<name>` from the body. A run of a read-only agent never starts or adds an agent that is not itself declared `readOnly()`: `spawn_agent`, `ctx.spawnBackground` and `ctx.delegate` refuse such a target, and `ctx.spawn` such a builder (`agent '<a>' is read-only: it cannot start '<b>', which is not declared read-only.`). `ctx.send` is not concerned: a message is data for another agent's own run, which keeps its own mode. `ctx.spawn` and `ctx.spawnBackground` called by a script are not gated; `onDelta` receives the streamed text of each
 assistant turn, and `onToolCallDelta` each fragment of a tool call the model is building
 (`{index, id?, name?, argumentsDelta}`; `id` and `name` come on the fragment that carries them, and
 Ollama sends a call whole). On a host that registered DLP, the arguments of a call arrive held, in one
