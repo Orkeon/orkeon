@@ -150,7 +150,11 @@ public sealed partial class JsLlmFacade
             // A verdict settles the result: kept, or a cut that would not shrink it, is never offered again either.
             record.Settled = true;
             if (pruned.Length < content.Length)
+            {
                 messages[record.Index] = messages[record.Index] with { Content = pruned };
+                // The thinking after the result recorded it as it was (#498).
+                LlmThinkingBinding.DropFrom(messages, record.Index);
+            }
         }
     }
 

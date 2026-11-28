@@ -311,26 +311,59 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
                 : effectiveConfig.BaseUrl.ToString()).TrimEnd('/');
         var endpoint = new Uri($"{baseUrl}/v1/messages");
 
-        var (conversationMessages, systemMessage) = SeparateSystemMessages(messages, effectiveConfig);
-
-        var requestPayload = BuildRequestPayload(effectiveConfig, conversationMessages, systemMessage, out var refusal);
-        if (refusal is not null)
-            return RefuseRequest(refusal);
-        var json = JsonSerializer.Serialize(requestPayload, JsonOptions);
-        using var content = new StringContent(json, Encoding.UTF8, HttpDefaults.JsonContentType);
-
-        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = content };
-        using var response = await ExecuteHttpRequestAsync(request, effectiveConfig, cancellationToken).ConfigureAwait(false);
-
-        if (!response.IsSuccessStatusCode)
+        // At most two sends: the second only after the API refused the thinking replayed (#498).
+        var thinkingDropped = false;
+        while (true)
         {
-            var error = Security.LogSanitizer.SanitizeVendorError(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
-            LogApiError(response.StatusCode, error);
-            return BuildErrorResponse($"Anthropic API error: {response.StatusCode} - {error}{Orkeon.Infrastructure.LLMs.Profiles.LlmFailureClassifier.BalanceExhaustedHint(response.StatusCode, error)}", "APIError");
-        }
+            var (conversationMessages, systemMessage) = SeparateSystemMessages(messages, effectiveConfig);
 
-        var responseJson = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-        return ParseResponse(responseJson, effectiveConfig);
+            var requestPayload = BuildRequestPayload(effectiveConfig, conversationMessages, systemMessage, out var refusal);
+            if (refusal is not null)
+                return RefuseRequest(refusal);
+            var json = JsonSerializer.Serialize(requestPayload, JsonOptions);
+            using var content = new StringContent(json, Encoding.UTF8, HttpDefaults.JsonContentType);
+
+            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = content };
+            using var response = await ExecuteHttpRequestAsync(request, effectiveConfig, cancellationToken).ConfigureAwait(false);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var raw = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                if (!thinkingDropped && ShouldResendWithoutThinking(response.StatusCode, raw, messages))
+                {
+                    thinkingDropped = true;
+                    messages = LlmThinkingBinding.WithoutThinking(messages);
+                    continue;
+                }
+                var error = Security.LogSanitizer.SanitizeVendorError(raw);
+                LogApiError(response.StatusCode, error);
+                return BuildErrorResponse($"Anthropic API error: {response.StatusCode} - {error}{Orkeon.Infrastructure.LLMs.Profiles.LlmFailureClassifier.BalanceExhaustedHint(response.StatusCode, error)}", "APIError");
+            }
+
+            var responseJson = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            return ParseResponse(responseJson, effectiveConfig);
+        }
+    }
+
+    /// <summary>
+    /// The words by which the Messages API says a replayed thinking block failed its prefix check: the documented
+    /// way to recognise that 400, which carries no error code of its own.
+    /// </summary>
+    internal const string ThinkingBoundElsewhereMarker = "bound to a different conversation";
+
+    /// <summary>
+    /// True when <paramref name="status"/> and <paramref name="body"/> are the API's refusal of a thinking block
+    /// whose prefix changed (#498) and <paramref name="messages"/> sent some: the request is sent once more without
+    /// any thinking block, since sending it again unchanged cannot pass. Logs the structured warning.
+    /// </summary>
+    private bool ShouldResendWithoutThinking(System.Net.HttpStatusCode status, string body, LlmMessage[] messages)
+    {
+        if (status != System.Net.HttpStatusCode.BadRequest
+            || !body.Contains(ThinkingBoundElsewhereMarker, StringComparison.Ordinal)
+            || !LlmThinkingBinding.HasThinking(messages))
+            return false;
+        LogThinkingBoundElsewhere(messages.Count(m => !string.IsNullOrEmpty(m.RawThinkingBlocks)));
+        return true;
     }
 
     internal static (List<object> ConversationMessages, string? SystemMessage) SeparateSystemMessages(
@@ -1090,6 +1123,17 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
         return (null, eventType == "message_stop");
     }
 
+    /// <summary>The JSON of a streamed chat request over <paramref name="messages"/>; null with the refusal when it is refused.</summary>
+    private string? StreamingPayload(LlmMessage[] messages, LlmConfig effectiveConfig, out string? refusal)
+    {
+        var (conversationMessages, systemMessage) = SeparateSystemMessages(messages, effectiveConfig);
+        var payload = BuildRequestPayload(effectiveConfig, conversationMessages, systemMessage, out refusal);
+        if (refusal is not null)
+            return null;
+        payload["stream"] = true;
+        return JsonSerializer.Serialize(payload, JsonOptions);
+    }
+
     /// <inheritdoc />
     public override bool StreamsNatively => true;
 
@@ -1127,15 +1171,11 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
                 : effectiveConfig.BaseUrl.ToString()).TrimEnd('/');
         var endpoint = new Uri($"{baseUrl}/v1/messages");
 
-        var (conversationMessages, systemMessage) = SeparateSystemMessages(messages, effectiveConfig);
-        var payload = BuildRequestPayload(effectiveConfig, conversationMessages, systemMessage, out var refusal);
-        if (refusal is not null)
+        if (StreamingPayload(messages, effectiveConfig, out var refusal) is not { } json)
         {
-            yield return LlmStreamEvent.Complete(RefuseRequest(refusal));
+            yield return LlmStreamEvent.Complete(RefuseRequest(refusal!));
             yield break;
         }
-        payload["stream"] = true;
-        var json = JsonSerializer.Serialize(payload, JsonOptions);
 
         var state = new AnthropicStreamState();
         // The call runs under Llm:TimeoutSeconds whole, and Llm:StreamIdleSeconds between two
@@ -1156,11 +1196,31 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
 
             if (!response!.IsSuccessStatusCode)
             {
-                var error = Security.LogSanitizer.SanitizeVendorError(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
-                LogStreamingError(response.StatusCode);
-                yield return LlmStreamEvent.Complete(
-                    BuildErrorResponse($"Anthropic API error: {response.StatusCode} - {error}{Orkeon.Infrastructure.LLMs.Profiles.LlmFailureClassifier.BalanceExhaustedHint(response.StatusCode, error)}", "APIError"));
-                yield break;
+                string? raw = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                // Nothing was streamed yet: the request goes once more without its thinking (#498).
+                if (ShouldResendWithoutThinking(response.StatusCode, raw, messages)
+                    && StreamingPayload(LlmThinkingBinding.WithoutThinking(messages), effectiveConfig, out _) is { } resent)
+                {
+                    response.Dispose();
+                    response = await TrySendStreamingRequestAsync(client, endpoint, resent, budget).ConfigureAwait(false);
+                    if (budget.Elapsed is not null)
+                    {
+                        yield return LlmStreamEvent.Complete(BuildStreamedResponse(state, effectiveConfig, budget));
+                        yield break;
+                    }
+                    raw = response!.IsSuccessStatusCode
+                        ? null
+                        : await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                if (raw is not null)
+                {
+                    var error = Security.LogSanitizer.SanitizeVendorError(raw);
+                    LogStreamingError(response.StatusCode);
+                    yield return LlmStreamEvent.Complete(
+                        BuildErrorResponse($"Anthropic API error: {response.StatusCode} - {error}{Orkeon.Infrastructure.LLMs.Profiles.LlmFailureClassifier.BalanceExhaustedHint(response.StatusCode, error)}", "APIError"));
+                    yield break;
+                }
             }
 
             await foreach (var data in ReadSseStreamAsync(response, budget, cancellationToken).ConfigureAwait(false))
@@ -1676,4 +1736,8 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
     [LoggerMessage(EventId = 111, Level = Microsoft.Extensions.Logging.LogLevel.Warning,
         Message = "Prompt caching was requested but there was nothing to mark: the request carries no system prompt, no tools and no conversation block to mark (a conversation left unset is marked only once it holds an assistant turn). No cache_control breakpoint was placed, so nothing will be cached.")]
     private partial void LogCacheRequestedButNothingToMark();
+
+    [LoggerMessage(EventId = 112, Level = Microsoft.Extensions.Logging.LogLevel.Warning,
+        Message = "Anthropic refused the thinking replayed in {Messages} assistant message(s): a block is bound to a different conversation, since something before it was rewritten. The request is sent once more without any thinking block (#498).")]
+    private partial void LogThinkingBoundElsewhere(int messages);
 }

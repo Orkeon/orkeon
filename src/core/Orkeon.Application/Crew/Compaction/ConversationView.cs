@@ -44,7 +44,8 @@ public abstract class ConversationView
 
     /// <summary>
     /// Replaces the content of the tool result at <paramref name="index"/> with <paramref name="text"/>,
-    /// keeping its call id so the call and its result stay paired.
+    /// keeping its call id so the call and its result stay paired. The signed thinking of every later message is
+    /// dropped (#498): it recorded the result as it was, and the provider would refuse it.
     /// </summary>
     /// <param name="index">The message's index.</param>
     /// <param name="text">The new content.</param>
@@ -53,7 +54,8 @@ public abstract class ConversationView
 
     /// <summary>
     /// Replaces <paramref name="count"/> messages from <paramref name="start"/> with one user message; the system
-    /// messages among them are kept, in order, right after it.
+    /// messages among them are kept, in order, right after it. The signed thinking of the messages from
+    /// <paramref name="start"/> on is dropped (#498).
     /// </summary>
     internal abstract void ReplaceRange(int start, int count, string userText);
 }

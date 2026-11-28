@@ -40,6 +40,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   conversation write; `conversation: true` marks every call.
   `Cache:Ttl` accepts `Conversation` as the switch it needs.
 
+### Fixed — a rewritten conversation no longer fails Anthropic's thinking check (#498)
+
+- On Anthropic models with preserved thinking, each `thinking` block's `signature` binds it to its prefix: after a
+  `prune` (or any rewrite of a loop's conversation) the next request sent a block whose prefix had changed, and the API
+  answered 400 "Invalid `signature` in `thinking` block. The block is bound to a different conversation", losing the
+  turn.
+- Every rewrite of a loop's conversation now drops the signed thinking of the rewritten message and of every message
+  after it, keeping the thinking before it: the pruning of older read results (`Orkeon:Compaction:Prune`, crew loops,
+  `ctx.llm.act({ prune })`), `onContextPressure`'s cut and drop, the compaction that keeps recent turns
+  (`Orkeon:Compaction`) and the native loop's message-count trim.
+- `AnthropicLlmProvider`, buffered and streamed, sends a request that carried thinking once more with every thinking
+  block removed when the API answers 400 "bound to a different conversation", and logs a warning (EventId 112); a
+  second refusal is the call's error, any other 400 is not resent, and the caller's history is left as it was.
+- The `thinking-binding-controls-2026-08-01` beta is not sent: it needs adaptive thinking, costs output tokens and
+  cache, and gateways may strip it; dropping the blocks client-side has the same effect for Orkeon's own rewrites.
+
 ### Fixed — a `shell_command` read stays inside the mounts (#497)
 
 - A `run` of a read-only command is declared Read only when the tool can state where it reads: the shell is confined

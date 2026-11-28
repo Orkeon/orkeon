@@ -2104,7 +2104,8 @@ Each compaction emits `agent.compacted` on the run's event stream and in its his
 `TriggerShare` with its YAML `compaction:` key; a `.ork.ts` crew follows these settings. The
 text-protocol loop keeps its trim. A provider with explicit cache breakpoints (Anthropic) keeps
 its cached system prompt and tools; a provider with an automatic prefix cache bills the
-conversation again after the cut.
+conversation again after the cut. On Anthropic a compaction also drops the signed thinking of the turns it keeps
+(#498), and the conversation cache misses from the summary on.
 
 <!-- settings:Orkeon:Compaction -->
 **Read by**: `orkeon`, `orkeon-host`, `orkeon-repl`.
@@ -2138,7 +2139,10 @@ off, nothing is pruned: one warning per run, no decision call, no error. Once co
 (three failures in a row), the loop prunes no more for the rest of the task attempt. An agent
 overrides `Enabled` with `compaction: { prune }`; an agent that does not compact does not prune: pruning rides
 compaction. A script's `ctx.llm.act` does not compact and prunes only when the call asks (`prune: true` takes these
-numbers, an object overrides them within the same bounds, #461), whatever `Enabled` says.
+numbers, an object overrides them within the same bounds, #461), whatever `Enabled` says. On Anthropic a pruning
+drops the signed thinking of the pruned message and of every later one (#498), and the conversation cache misses from
+that message on: pruning the oldest results makes the next call write nearly the whole conversation again, so it pays
+in context room, not necessarily in cost.
 
 <!-- settings:Orkeon:Compaction:Prune -->
 **Read by**: `orkeon`, `orkeon-host`, `orkeon-repl`.

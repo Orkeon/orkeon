@@ -180,7 +180,8 @@ Six options of `ctx.llm.act(prompt, options)` shape the loop itself (the full li
   itself stays in the messages. A call left out is kept and offered again; a callback that throws, or a
   return that is not an object, prunes nothing. The estimate counts the messages' text, tool calls and
   reasoning, not images nor tool schemas. `token_budget` reads the session buffer, which never sees the
-  loop's messages, so it does not measure this pressure.
+  loop's messages, so it does not measure this pressure. A cut or drop also drops the signed thinking (Anthropic) of
+  the pruned message and of every later one (#498).
 - **`prune: true | { fillShare, keepRecentMessages, headChars }`** gives the loop the orchestrator's
   pruning of older read-tool results (`Orkeon:Compaction:Prune`, #461), through the host's
   `IConversationPruner` (the crew loops' own stage, experimental `ORKEXP009`). Before each model turn whose
@@ -194,6 +195,7 @@ Six options of `ctx.llm.act(prompt, options)` shape the loop itself (the full li
   `agent.pruned`, and `result.pruned` (`offered`, `judged`, `kept`, `cut`, `dropped`, `freedTokens`) sums the
   loop on every outcome (interrupted, exhausted and budget-exhausted included); it is absent when nothing
   was judged. `prune` next to `onContextPressure` or `contextPressure` throws `InvalidScriptError` naming both.
+  A pruning also drops the signed thinking (Anthropic) of the pruned message and of every later one (#498).
 
 The callbacks run on the engine thread, through the same pump as script tools (see the threading
 model below); `onToolCall` always comes before the permission gate.
