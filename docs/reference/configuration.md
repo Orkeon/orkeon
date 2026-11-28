@@ -2316,8 +2316,8 @@ The transcript caps of the agent instances of a crew.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `MaxTranscriptCharacters` | integer | `32000` | The most characters (sum of message contents) one instance keeps in its transcript. A transcript this cuts keeps no signed thinking (#498). |
-| `MaxTranscriptMessages` | integer | `40` | The most messages one instance keeps in its transcript. A transcript this cuts keeps no signed thinking (#498). |
+| `MaxTranscriptCharacters` | integer | `32000` | The most characters (sum of message contents) one instance keeps in its transcript. |
+| `MaxTranscriptMessages` | integer | `40` | The most messages one instance keeps in its transcript. |
 <!-- /settings -->
 
 ### `Orkeon:Scripting:AgentMemory`

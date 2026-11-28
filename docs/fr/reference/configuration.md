@@ -2393,8 +2393,8 @@ Les plafonds de transcription des instances d'agent d'un équipage.
 
 | Clé | Type | Défaut | Sens |
 |---|---|---|---|
-| `MaxTranscriptCharacters` | entier | `32000` | Nombre maximal de caractères (somme des contenus des messages) que garde la transcription d'une instance d'agent ; les plus anciens messages partent d'abord ; une transcription ainsi coupée ne garde aucune pensée signée (#498). Supérieur à zéro. Défaut : 32000. |
-| `MaxTranscriptMessages` | entier | `40` | Nombre maximal de messages que garde la transcription d'une instance d'agent ; les plus anciens partent d'abord ; une transcription ainsi coupée ne garde aucune pensée signée (#498). Supérieur à zéro. Défaut : 40. |
+| `MaxTranscriptCharacters` | entier | `32000` | Nombre maximal de caractères (somme des contenus des messages) que garde la transcription d'une instance d'agent ; les plus anciens messages partent d'abord. Supérieur à zéro. Défaut : 32000. |
+| `MaxTranscriptMessages` | entier | `40` | Nombre maximal de messages que garde la transcription d'une instance d'agent ; les plus anciens partent d'abord. Supérieur à zéro. Défaut : 40. |
 <!-- /settings -->
 
 ### `Orkeon:Scripting:AgentMemory`
