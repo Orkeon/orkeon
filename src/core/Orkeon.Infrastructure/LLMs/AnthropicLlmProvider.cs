@@ -506,33 +506,53 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
 
     private static void AddAssistantWithToolCalls(LlmMessage msg, List<object> conversationMessages)
     {
-        var blocks = new List<object>();
+        var toolUses = new List<Dictionary<string, object?>>();
+        using (var toolCallsDoc = JsonDocument.Parse(msg.RawToolCalls!))
+        {
+            var index = 0;
+            foreach (var tc in toolCallsDoc.RootElement.EnumerateArray())
+                toolUses.Add(ToToolUseBlock(tc, index++));
+        }
 
-        // Signed thinking blocks go back unchanged, in received order, before tool_use. When the turn had text before
-        // a thinking block, the array holds that text too, in place (NativeToolCallTranscript), and is the turn's text:
-        // a thinking block moved before the text it followed fails the prefix check (#498).
+        // Signed thinking blocks go back unchanged, in received order, before tool_use. When the turn came in another
+        // order, the array holds every block as received (NativeToolCallTranscript): its text blocks are the turn's
+        // text and each tool_use placeholder takes the call of its id, since a block moved before or after a thinking
+        // block changes that block's prefix and fails the prefix check (#498).
+        var blocks = new List<object>();
         var textReplayed = false;
+        int? firstToolUse = null;
         if (!string.IsNullOrEmpty(msg.RawThinkingBlocks))
         {
             using var thinkingDoc = JsonDocument.Parse(msg.RawThinkingBlocks);
-            foreach (var thinkingBlock in thinkingDoc.RootElement.EnumerateArray())
+            foreach (var block in thinkingDoc.RootElement.EnumerateArray())
             {
-                blocks.Add(thinkingBlock.Clone());
-                textReplayed |= thinkingBlock.ValueKind == JsonValueKind.Object
-                    && thinkingBlock.TryGetProperty("type", out var type)
-                    && type.ValueKind == JsonValueKind.String
-                    && type.GetString() == "text";
+                var type = block.ValueKind == JsonValueKind.Object
+                    && block.TryGetProperty("type", out var typeElement)
+                    && typeElement.ValueKind == JsonValueKind.String
+                        ? typeElement.GetString()
+                        : null;
+                if (type == "tool_use")
+                {
+                    var id = block.TryGetProperty("id", out var idElement) && idElement.ValueKind == JsonValueKind.String
+                        ? idElement.GetString()
+                        : null;
+                    var call = toolUses.Find(t => (string?)t["id"] == id);
+                    if (call is null)
+                        continue;
+                    toolUses.Remove(call);
+                    firstToolUse ??= blocks.Count;
+                    blocks.Add(call);
+                    continue;
+                }
+                blocks.Add(block.Clone());
+                textReplayed |= type == "text";
             }
         }
 
         if (!textReplayed && !string.IsNullOrEmpty(msg.Content))
-            blocks.Add(TextBlock(msg.Content));
+            blocks.Insert(firstToolUse ?? blocks.Count, TextBlock(msg.Content));
 
-        using var toolCallsDoc = JsonDocument.Parse(msg.RawToolCalls!);
-        var index = 0;
-        foreach (var tc in toolCallsDoc.RootElement.EnumerateArray())
-            blocks.Add(ToToolUseBlock(tc, index++));
-
+        blocks.AddRange(toolUses);
         conversationMessages.Add(Message(LlmRoles.Assistant, blocks));
     }
 
@@ -1616,14 +1636,14 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
     }
 
     /// <summary>
-    /// The Messages API body of a streamed response: its text block, then one <c>tool_use</c>
-    /// block per call with its input parsed — an input that is not a JSON object (an empty one, a
+    /// The Messages API body of a streamed response: its thinking, text and <c>tool_use</c> blocks in the order
+    /// the stream gave them, each call with its input parsed — an input that is not a JSON object (an empty one, a
     /// cut stream) is an empty object.
     /// </summary>
     private static string SynthesizeMessageBody(AnthropicStreamState state)
     {
-        // The thinking and text blocks in the order the stream gave them, by block index: the content array is
-        // replayed in that order, and a thinking block moved before a text block fails the prefix check (#498).
+        // Every block in the order the stream gave them, by block index: the content array is replayed in that
+        // order, and a block moved before or after a thinking block fails the prefix check (#498).
         var ordered = new SortedDictionary<int, object>();
         foreach (var (index, thinking) in state.ThinkingBlocks)
         {
@@ -1636,26 +1656,27 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
                 }
                 : new Dictionary<string, object?> { ["type"] = "redacted_thinking", ["data"] = thinking.Data };
         }
+        // Every text block the stream opened, an empty one included, as the buffered body holds it (#498).
         foreach (var (index, text) in state.TextBlocks)
+            ordered[index] = new Dictionary<string, object?> { ["type"] = "text", ["text"] = text.ToString() };
+        foreach (var (index, toolUse) in state.ToolUses)
         {
-            if (text.Length > 0)
-                ordered[index] = new Dictionary<string, object?> { ["type"] = "text", ["text"] = text.ToString() };
-        }
-
-        var blocks = new List<object>(ordered.Values);
-        // Text streamed with no block of its own opened (a proxy that sends deltas alone) goes after the thinking.
-        if (state.TextBlocks.Count == 0 && state.Content.Length > 0)
-            blocks.Add(new Dictionary<string, object?> { ["type"] = "text", ["text"] = state.Content.ToString() });
-
-        foreach (var toolUse in state.ToolUses.Values)
-        {
-            blocks.Add(new Dictionary<string, object?>
+            ordered[index] = new Dictionary<string, object?>
             {
                 ["type"] = "tool_use",
                 ["id"] = toolUse.Id,
                 ["name"] = toolUse.Name,
                 ["input"] = ParseToolInput(toolUse.InputJson.ToString()),
-            });
+            };
+        }
+
+        var blocks = new List<object>(ordered.Values);
+        // Text streamed with no block of its own opened (a proxy that sends deltas alone) goes before the tool calls.
+        if (state.TextBlocks.Count == 0 && state.Content.Length > 0)
+        {
+            var firstToolUse = blocks.FindIndex(b => b is Dictionary<string, object?> d && (string?)d["type"] == "tool_use");
+            blocks.Insert(firstToolUse < 0 ? blocks.Count : firstToolUse,
+                new Dictionary<string, object?> { ["type"] = "text", ["text"] = state.Content.ToString() });
         }
 
         return JsonSerializer.Serialize(new Dictionary<string, object?>
@@ -1692,9 +1713,10 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
     {
         using var doc = JsonDocument.Parse(responseJson);
 
-        // The first text block is the answer; the thinking blocks are the trace (#356), as on the streaming path.
+        // The text blocks, joined, are the answer, and the thinking blocks are the trace (#356), as on the streaming
+        // path, which joins every text delta (#498).
         var contentArray = doc.RootElement.GetProperty("content");
-        string? textContent = null;
+        StringBuilder? textContent = null;
         var reasoning = new StringBuilder();
 
         foreach (var item in contentArray.EnumerateArray())
@@ -1702,11 +1724,10 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
             if (!item.TryGetProperty("type", out var typeElement))
                 continue;
 
-            if (textContent is null
-                && typeElement.GetString() == "text"
+            if (typeElement.GetString() == "text"
                 && item.TryGetProperty("text", out var textElement))
             {
-                textContent = textElement.GetString() ?? "";
+                (textContent ??= new StringBuilder()).Append(textElement.GetString());
             }
             else if (typeElement.GetString() == "thinking"
                 && item.TryGetProperty("thinking", out var thinkingElement)
@@ -1739,7 +1760,7 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
 
         return new LlmResponse
         {
-            Content = textContent ?? "",
+            Content = textContent?.ToString() ?? "",
             TokensUsed = usage.TotalTokens,
             PromptTokens = usage.PromptTokens,
             CompletionTokens = usage.OutputTokens,

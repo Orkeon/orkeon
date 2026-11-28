@@ -281,7 +281,8 @@ is unchanged.
   or unknown id). The gate slot is freed when the act settles, after the tool calls in flight end.
 - **Bounds**: `crew.maxInstances(n)` (default 32) keeps at most `n` instances,
   evicting the oldest finished one, never a running one; each transcript is capped in messages and in
-  total characters, the oldest messages dropped first. A failed or cancelled act stores no transcript
+  total characters, the oldest messages dropped first; a transcript the caps cut keeps no signed
+  thinking, since its kept messages no longer follow what that thinking was produced after (#498). A failed or cancelled act stores no transcript
   (the previous one stays); an act ended by `{ interrupted: true }` stores its transcript without the
   trailing assistant turn whose tool calls have no result.
 

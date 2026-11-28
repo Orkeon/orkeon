@@ -221,4 +221,23 @@ public sealed class ActThinkingBindingTests
         Assert.Equal(3, cutShort.Seed.Count);
         Assert.Contains("seed-sig", cutShort.Seed[1].RawThinkingBlocks, StringComparison.Ordinal);
     }
+
+    [Fact]
+    [Trait("BR", "CH-498")]
+    public void ShouldCountTheTextOnce_WhenTheThinkingArrayHoldsTheTurnInOrder()
+    {
+        // Arrange
+        const string ordered = "[{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"s\"},{\"type\":\"text\",\"text\":\"Hello.\"}]";
+        const string thinkingOnly = "[{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"s\"}]";
+        var interleaved = new LlmMessage { Role = "assistant", Content = "Hello.", RawToolCalls = "[]", RawThinkingBlocks = ordered };
+        var plain = new LlmMessage { Role = "assistant", Content = "Hello.", RawToolCalls = "[]", RawThinkingBlocks = thinkingOnly };
+
+        // Act
+        var interleavedChars = JsLlmFacade.MessageChars(interleaved);
+        var plainChars = JsLlmFacade.MessageChars(plain);
+
+        // Assert: the array's text is counted, the content repeating it is not.
+        Assert.Equal(ordered.Length + 2, interleavedChars);
+        Assert.Equal("Hello.".Length + thinkingOnly.Length + 2, plainChars);
+    }
 }

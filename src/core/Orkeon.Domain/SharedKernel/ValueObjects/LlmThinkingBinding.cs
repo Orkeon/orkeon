@@ -62,6 +62,32 @@ internal static class LlmThinkingBinding
         return true;
     }
 
+    /// <summary>
+    /// True when <paramref name="rawThinkingBlocks"/> holds the turn's whole content in the order received
+    /// (<c>NativeToolCallTranscript</c>): its text blocks are then replayed from the array, not from
+    /// <see cref="LlmMessage.Content"/>.
+    /// </summary>
+    /// <param name="rawThinkingBlocks">A message's <see cref="LlmMessage.RawThinkingBlocks"/>.</param>
+    internal static bool CarriesText(string? rawThinkingBlocks)
+    {
+        if (string.IsNullOrEmpty(rawThinkingBlocks))
+            return false;
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(rawThinkingBlocks);
+            return document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Array
+                && document.RootElement.EnumerateArray().Any(block =>
+                    block.ValueKind == System.Text.Json.JsonValueKind.Object
+                    && block.TryGetProperty("type", out var type)
+                    && type.ValueKind == System.Text.Json.JsonValueKind.String
+                    && type.GetString() == "text");
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>True when a message of <paramref name="messages"/> carries thinking blocks.</summary>
     /// <param name="messages">The conversation.</param>
     internal static bool HasThinking(IEnumerable<LlmMessage> messages) =>

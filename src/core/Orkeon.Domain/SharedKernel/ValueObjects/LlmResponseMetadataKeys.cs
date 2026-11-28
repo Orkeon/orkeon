@@ -40,9 +40,10 @@ public static class LlmResponseMetadataKeys
     /// <summary>
     /// Set to <see langword="true"/> on an answer the provider obtained only by sending the request again without the
     /// signed thinking it replayed, after the vendor refused that thinking as bound to a different conversation
-    /// (Anthropic, #498). The caller's history still holds the refused blocks: a loop that keeps its conversation
-    /// drops every thinking block of it once (<c>LlmThinkingBinding.ApplyRecovery</c>), so its next calls send no
-    /// stale thinking and are not refused again.
+    /// (Anthropic, #498). The caller's history still holds the refused blocks: a caller that keeps its own
+    /// conversation sets <see cref="LlmMessage.RawThinkingBlocks"/> to <see langword="null"/> on every message of it,
+    /// once, so its next calls send no stale thinking and are not refused again (the native loop and
+    /// <c>ctx.llm.act</c> do so themselves).
     /// </summary>
     public const string ThinkingDropped = "thinking_dropped";
 }

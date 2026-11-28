@@ -302,7 +302,8 @@ réponse de l'outil `spawn_agent` ne change pas.
 - **Bornes** : `crew.maxInstances(n)` (32 par défaut) garde au plus `n`
   instances, en évinçant la plus ancienne terminée, jamais une instance en cours ; chaque
   transcription est plafonnée en nombre de messages et en nombre total de caractères, les plus anciens
-  messages étant retirés d'abord. Un `act` échoué ou annulé ne stocke aucune transcription (la
+  messages étant retirés d'abord ; une transcription que ces plafonds coupent ne garde aucune pensée
+  signée, puisque ses messages gardés ne suivent plus ce après quoi cette pensée a été produite (#498). Un `act` échoué ou annulé ne stocke aucune transcription (la
   précédente reste) ; un `act` terminé par `{ interrupted: true }` stocke sa transcription sans le
   dernier tour d'assistant dont les appels d'outils n'ont pas de résultat.
 
