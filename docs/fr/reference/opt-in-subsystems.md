@@ -620,7 +620,10 @@ Aucun attribut ne porte l'identifiant d'un crew, d'une tâche ou d'un agent.
   une révision git tombe dans le répertoire de travail, et qu'un mot écrit comme un chemin absolu
   (`grep -r /api/ src`, `grep /usr x`) rend l'appel `Execute` ; `echo` et `pwd` ne lisent aucun argument
   et sont `Read` même sans montage. Un chemin de l'hôte, `~`, un lecteur, une remontée hors du montage,
-  une valeur d'option collée contenant `/` ou `~` (`-f/etc/x`), un `..` après un segment nommé
+  une valeur d'option collée contenant `/` ou `~` (`-f/etc/x`), pour une cible Windows (Windows, ou un
+  programme Windows sous WSL) un mot ou une valeur d'option contenant `*` ou `?` (`type .e?v` : `type` et
+  les `cat` et `grep` MSYS de Git for Windows le développent eux-mêmes ; un shell POSIX reçoit chaque mot
+  entre apostrophes, si bien que `grep 'a.*b' src` reste `Read`), un `..` après un segment nommé
   (`cat lien/../secret.txt`, `./src/../x` : le noyau le résout depuis là où mène un lien), un `..` de tête
   quand un répertoire entre la racine du montage et le répertoire de travail est un lien symbolique, un
   argument de `where` contenant `:` (`where ..:*`), un `<rev>:<chemin>` dont le chemin contient `..`

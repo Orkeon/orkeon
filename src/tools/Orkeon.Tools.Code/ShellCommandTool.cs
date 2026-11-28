@@ -264,6 +264,12 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
     internal WslInterop Wsl { get; init; } = WslInterop.Host;
 
     /// <summary>
+    /// Whether a read-only call's arguments are placed as for a Windows program; null reads the host (Windows, or a
+    /// Windows program under WSL). Replaced by the tests.
+    /// </summary>
+    internal bool? PlacesForWindows { get; init; }
+
+    /// <summary>
     /// How the session runs; null picks it from <see cref="Confinement"/> through
     /// <see cref="ShellSandboxSelector"/> (bubblewrap over <see cref="Bubblewrap"/>, Seatbelt over <see cref="Seatbelt"/>, none, or a backend
     /// that reports why it cannot run). Set by the dependency injection registration and the tests.
@@ -736,7 +742,10 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
     /// (<see cref="s_pathFollowingOptions"/>) is not placeable. Otherwise an option is skipped, but the value of
     /// <c>--opt=value</c> is placed, the rest of a short-option cluster is placed as a glued value
     /// (<c>-f.env</c>), and an option that holds a <c>/</c> or a <c>~</c> (a backslash too for Windows;
-    /// <c>-f/etc/x</c>) is not placeable. Every other argument is taken as a path, a grep pattern or a git
+    /// <c>-f/etc/x</c>) is not placeable. For Windows, a word, an option value or a glued value holding a <c>*</c> or a
+    /// <c>?</c> is not placeable either: cmd's <c>type</c> and the MSYS-built <c>cat</c> and <c>grep</c> of Git for
+    /// Windows expand it themselves (<c>type .e?v</c> reads <c>.env</c>); on POSIX the shell receives every word
+    /// single-quoted (<c>ShellScript.Quote</c>), so <c>grep 'a.*b' src</c> stays a read. Every other argument is taken as a path, a grep pattern or a git
     /// revision included (such a word lands in the working directory, which is checked); see
     /// <see cref="PlacedPath"/>. A git <c>&lt;rev&gt;:&lt;path&gt;</c> whose path holds a <c>..</c>, and a
     /// <c>where</c> argument holding a <c>:</c> (<c>dir:pattern</c>, <c>$VAR:pattern</c>), are not placeable. The
@@ -757,7 +766,7 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
             || WithinRoot(home, home, resolvedDirectory[home.Length..]) is not { } directory)
             return false;
 
-        var windows = OperatingSystem.IsWindows() || (Wsl.IsWsl && Wsl.IsWindowsProgram(executable));
+        var windows = PlacesForWindows ?? (OperatingSystem.IsWindows() || (Wsl.IsWsl && Wsl.IsWindowsProgram(executable)));
         var git = executable.Equals("git", StringComparison.OrdinalIgnoreCase);
         var where = executable.Equals("where", StringComparison.OrdinalIgnoreCase);
         var follows = s_pathFollowingOptions.TryGetValue(executable, out var following);
@@ -792,7 +801,7 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
                     continue;
                 }
 
-                if (token.IndexOfAny(windows ? ['/', '~', '\\'] : ['/', '~']) >= 0)
+                if (token.IndexOfAny(windows ? ['/', '~', '\\', '*', '?'] : ['/', '~']) >= 0)
                     return false;
 
                 // A short option may carry its value glued (-f.env): the rest of the cluster is placed as a path.
@@ -807,7 +816,10 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
 
         return !WalksPastNarrowerRights(command, executable, directory, home, mounts, windows, DirectoryIsReal);
 
-        bool Places(string path) => path.Length == 0 || PlacedPath(path, directory, home, mounts, windows, DirectoryIsReal) is { } placed
+        // A Windows target expands a wildcard itself (cmd's type, the MSYS cat and grep of Git for Windows): the
+        // word names files the tool cannot list. A POSIX shell receives every word single-quoted (ShellScript.Quote).
+        bool Places(string path) => path.Length == 0 || !(windows && path.AsSpan().IndexOfAny('*', '?') >= 0)
+            && PlacedPath(path, directory, home, mounts, windows, DirectoryIsReal) is { } placed
             && AgentRootGuard.Check(_fileSystem, placed) is null
             && _fileSystem.ResolveAndValidate(placed, FileAccessRights.Read).IsAllowed;
 

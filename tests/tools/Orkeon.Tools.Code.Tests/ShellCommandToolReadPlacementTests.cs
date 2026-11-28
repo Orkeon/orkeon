@@ -31,7 +31,7 @@ public sealed class ShellCommandToolReadPlacementTests : IDisposable
 
     // A /workspace on disk whose .env the mount refuses, with a link out of it and a link to a deeper directory in it.
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The registry is captured by the returned FileSystemService and lives for the test.")]
-    private ShellCommandTool LinkedWorkspace()
+    private ShellCommandTool LinkedWorkspace(bool? forWindows = null)
     {
         Assert.SkipWhen(s_isWindows, "The links are POSIX symbolic links.");
         var workspace = Path.Combine(_root, "ws");
@@ -49,7 +49,43 @@ public sealed class ShellCommandToolReadPlacementTests : IDisposable
             new FileSystemMount(workspace, "/workspace", FileAccessRights.ReadWrite, [new SubPathOverride(".env", FileAccessRights.None)]),
         ]);
         var fileSystem = new FileSystemService(registry, new StubPathValidator().AllowAll(), NullLogger<FileSystemService>.Instance);
-        return new ShellCommandTool(fileSystem) { Confinement = TestConfinement.Off() };
+        return new ShellCommandTool(fileSystem) { Confinement = TestConfinement.Off(), PlacesForWindows = forWindows };
+    }
+
+    [Theory]
+    [Trait("BR", "CH-497")]
+    [InlineData("type .e?v")]
+    [InlineData("cat .e*")]
+    [InlineData("grep x .e?v")]
+    [InlineData("grep --file=.e?v x")]
+    [InlineData("grep -f.e?v x")]
+    [InlineData("grep -e* x")]
+    public void A_wildcard_executes_for_a_Windows_target(string command)
+    {
+        using var tool = LinkedWorkspace(forWindows: true);
+
+        Assert.Equal(ToolAccess.Execute, tool.AccessFor(Run(command)));
+    }
+
+    [Theory]
+    [Trait("BR", "CH-497")]
+    [InlineData("cat .e?v")]
+    [InlineData("grep a.*b src")]
+    [InlineData("grep --file=.e?v x")]
+    public void A_wildcard_is_a_literal_name_for_a_POSIX_target(string command)
+    {
+        using var tool = LinkedWorkspace(forWindows: false);
+
+        Assert.Equal(ToolAccess.Read, tool.AccessFor(Run(command)));
+    }
+
+    [Fact]
+    [Trait("BR", "CH-497")]
+    public void A_word_with_no_wildcard_reads_for_a_Windows_target()
+    {
+        using var tool = LinkedWorkspace(forWindows: true);
+
+        Assert.Equal(ToolAccess.Read, tool.AccessFor(Run("type secret.txt")));
     }
 
     [Theory]

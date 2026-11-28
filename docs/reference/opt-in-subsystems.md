@@ -601,7 +601,10 @@ No attribute carries an id of a crew, task or agent.
   so a grep pattern or a git revision lands in the working directory, and one spelt like an absolute
   path (`grep -r /api/ src`, `grep /usr x`) makes the call `Execute`; `echo` and `pwd` read no
   argument and are `Read` even with no mount. A host path, `~`, a drive, a climb out of the mount, a
-  glued option value holding `/` or `~` (`-f/etc/x`), a `..` after a named segment
+  glued option value holding `/` or `~` (`-f/etc/x`), for a Windows target (Windows, or a Windows
+  program under WSL) a word or option value holding `*` or `?` (`type .e?v`: `type` and the MSYS `cat`
+  and `grep` of Git for Windows expand it themselves; a POSIX shell gets every word single-quoted, so
+  `grep 'a.*b' src` stays `Read`), a `..` after a named segment
   (`cat link/../secret.txt`, `./src/../x`: the kernel resolves it from where a link leads), a leading
   `..` when a directory between the mount root and the working directory is a symbolic link, a `where`
   argument holding `:` (`where ..:*`), a `<rev>:<path>` whose path holds `..` (`git show HEAD:../x`)

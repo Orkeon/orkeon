@@ -56,7 +56,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mount that grants Read. Any word counts as a path — a grep pattern, a git revision —, so `grep -r /api/ src` or
   `grep /usr x` now asks in `default` and is refused in `plan`; `echo` and `pwd` stay Read, even with no mount. A host
   path (`cat /home/<user>/.ssh/id_ed25519`), `~`, a drive, a climb out of the working directory's mount
-  (`cat ../../x/.env`) or a glued option value holding `/` or `~` (`-f/etc/x`) makes the call an execution again:
+  (`cat ../../x/.env`), a glued option value holding `/` or `~` (`-f/etc/x`) or, for a Windows target, a word holding
+  `*` or `?` (`type .e?v`, which `type` and Git for Windows' MSYS `cat`/`grep` expand themselves) makes the call an execution again:
   `default` and `acceptEdits` ask, `plan` and `dontAsk` refuse, and the plan refusal says so, and that these placement
   refusals apply unconfined. Unconfined, with no mount at all, every such call executes.
 - The confinement counts only when, besides, every mount and every sub-path override grants Read and no agent root nor
