@@ -89,7 +89,9 @@ public sealed record LlmMessage
     /// <summary>
     /// Gets the signed Anthropic <c>thinking</c> and <c>redacted_thinking</c> blocks of an assistant turn,
     /// a JSON array kept as received and uninterpreted. Anthropic replays it unchanged before
-    /// <c>tool_use</c>; other providers ignore it.
+    /// <c>tool_use</c>; other providers ignore it. When the turn had a <c>text</c> block before a thinking block, the
+    /// array also holds the turn's text blocks in their place, and Anthropic replays them instead of
+    /// <see cref="Content"/>, so the content array goes back in the order it came (#498).
     /// </summary>
     public string? RawThinkingBlocks { get; init; }
 

@@ -50,11 +50,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   after it, keeping the thinking before it: the pruning of older read results (`Orkeon:Compaction:Prune`, crew loops,
   `ctx.llm.act({ prune })`), `onContextPressure`'s cut and drop, the compaction that keeps recent turns
   (`Orkeon:Compaction`) and the native loop's message-count trim.
+- An agent instance's transcript (`crew.send`) cut by `MaxTranscriptMessages` or `MaxTranscriptCharacters` keeps no
+  thinking, and a send under another system prompt or tool list than the run that kept it drops the transcript's
+  thinking.
+- A tool-call turn whose content had text before a thinking block (`[thinking, text, thinking, tool_use]`) is
+  replayed in the order received, buffered or streamed; it used to go back as all thinking, one merged text, then the
+  calls, which fails the prefix check. `LlmMessage.RawThinkingBlocks` then holds the turn's text blocks in place.
 - `AnthropicLlmProvider`, buffered and streamed, sends a request that carried thinking once more with every thinking
-  block removed when the API answers 400 "bound to a different conversation", and logs a warning (EventId 112); a
-  second refusal is the call's error, any other 400 is not resent, and the caller's history is left as it was.
-- The `thinking-binding-controls-2026-08-01` beta is not sent: it needs adaptive thinking, costs output tokens and
-  cache, and gateways may strip it; dropping the blocks client-side has the same effect for Orkeon's own rewrites.
+  block removed when the API answers 400 `invalid_request_error` "bound to a different conversation", logs a warning
+  (EventId 112) and marks the answer with `LlmResponseMetadataKeys.ThinkingDropped` (`thinking_dropped`); a second
+  refusal is the call's error, any other 400 is not resent. The native loop and `ctx.llm.act` then drop every thinking
+  block of their own history once, so their later calls are neither refused nor resent; a caller keeping its own
+  history does the same on the flag.
+- The `thinking-binding-controls-2026-08-01` beta is not sent. The header alone only adds `input_transformations`;
+  with `prefix_mismatch_behavior: "error"` it would turn the silent pass of Opus, Sonnet and Haiku 5.5 and Fable 5.1
+  into a 400 the resend handles, but the setting is a 400 whenever thinking is off, and a gateway that strips the
+  header while forwarding the body would fail every request.
 
 ### Fixed — a `shell_command` read stays inside the mounts (#497)
 

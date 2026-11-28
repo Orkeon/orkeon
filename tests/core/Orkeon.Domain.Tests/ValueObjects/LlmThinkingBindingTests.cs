@@ -66,4 +66,35 @@ public sealed class LlmThinkingBindingTests
         Assert.True(LlmThinkingBinding.HasThinking(messages));
         Assert.Equal(messages.Length, copy.Length);
     }
+
+    [Fact]
+    [Trait("BR", "CH-498")]
+    public void ShouldDropEveryBlock_WhenTheResponseSaysTheProviderResentWithoutThinking()
+    {
+        // Arrange
+        var messages = Conversation();
+        var recovered = new LlmResponse { Metadata = new Dictionary<string, object> { [LlmResponseMetadataKeys.ThinkingDropped] = true } };
+
+        // Act
+        var applied = LlmThinkingBinding.ApplyRecovery(recovered, messages);
+
+        // Assert
+        Assert.True(applied);
+        Assert.False(LlmThinkingBinding.HasThinking(messages));
+    }
+
+    [Fact]
+    [Trait("BR", "CH-498")]
+    public void ShouldKeepEveryBlock_WhenTheResponseCarriesNoRecovery()
+    {
+        // Arrange
+        var messages = Conversation();
+
+        // Act
+        var applied = LlmThinkingBinding.ApplyRecovery(new LlmResponse { Content = "ok" }, messages);
+
+        // Assert
+        Assert.False(applied);
+        Assert.Equal(3, messages.Count(m => m.RawThinkingBlocks is not null));
+    }
 }

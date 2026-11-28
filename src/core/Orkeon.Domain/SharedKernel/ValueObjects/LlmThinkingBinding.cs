@@ -10,6 +10,14 @@ namespace Orkeon.Domain.SharedKernel.ValueObjects;
 /// ("bound to a different conversation"). The thinking sent must also stay an unbroken run: a block may not be left
 /// out between two that are kept. So a rewrite of the message at index <c>i</c> drops the thinking of every message
 /// from <c>i</c> on, and the thinking before it, still valid, is kept.
+/// <para>
+/// That can drop the thinking of the open tool turn, the last assistant message whose results the next request
+/// carries. The API asks for that turn's thinking back so that Claude ends the round with its reasoning, but sent
+/// without it the request is not refused: in manual mode (<c>budget_tokens</c>, which the models with preserved
+/// thinking refuse) the API disables thinking for that request, in adaptive mode no assistant turn has to start with
+/// a thinking block. The models without preserved thinking run no prefix check, so the drop costs them that turn's
+/// reasoning and nothing else; keeping a block whose prefix changed would cost the models that run it a 400.
+/// </para>
 /// </remarks>
 internal static class LlmThinkingBinding
 {
@@ -32,6 +40,26 @@ internal static class LlmThinkingBinding
             dropped++;
         }
         return dropped;
+    }
+
+    /// <summary>
+    /// Carries a provider's recovery over to the caller's history: when <paramref name="response"/> says the
+    /// provider had to send its request again without any thinking block
+    /// (<see cref="LlmResponseMetadataKeys.ThinkingDropped"/>), every thinking block of <paramref name="messages"/>
+    /// is dropped, once, so the loop's next calls send none of the refused blocks and are not refused again. The
+    /// thinking the answer itself carries, produced after the drop, is valid and is appended by the caller as usual.
+    /// </summary>
+    /// <param name="response">The provider's answer.</param>
+    /// <param name="messages">The loop's own conversation, rewritten in place.</param>
+    /// <returns>True when the response carried the recovery.</returns>
+    internal static bool ApplyRecovery(LlmResponse response, IList<LlmMessage> messages)
+    {
+        ArgumentNullException.ThrowIfNull(response);
+        ArgumentNullException.ThrowIfNull(messages);
+        if (!response.Metadata.TryGetValue(LlmResponseMetadataKeys.ThinkingDropped, out var flag) || flag is not true)
+            return false;
+        DropFrom(messages, 0);
+        return true;
     }
 
     /// <summary>True when a message of <paramref name="messages"/> carries thinking blocks.</summary>

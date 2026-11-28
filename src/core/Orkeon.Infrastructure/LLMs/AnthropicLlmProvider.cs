@@ -341,8 +341,22 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
             }
 
             var responseJson = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            return ParseResponse(responseJson, effectiveConfig);
+            var parsed = ParseResponse(responseJson, effectiveConfig);
+            return thinkingDropped ? WithThinkingDropped(parsed) : parsed;
         }
+    }
+
+    /// <summary>
+    /// <paramref name="response"/> marked with <see cref="LlmResponseMetadataKeys.ThinkingDropped"/>: it was obtained
+    /// without the thinking the caller's history holds, so the caller drops that thinking too (#498).
+    /// </summary>
+    private static LlmResponse WithThinkingDropped(LlmResponse response)
+    {
+        var metadata = new Dictionary<string, object>(response.Metadata, StringComparer.Ordinal)
+        {
+            [LlmResponseMetadataKeys.ThinkingDropped] = true,
+        };
+        return response with { Metadata = metadata };
     }
 
     /// <summary>
@@ -359,11 +373,39 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
     private bool ShouldResendWithoutThinking(System.Net.HttpStatusCode status, string body, LlmMessage[] messages)
     {
         if (status != System.Net.HttpStatusCode.BadRequest
-            || !body.Contains(ThinkingBoundElsewhereMarker, StringComparison.Ordinal)
+            || !IsThinkingBoundElsewhere(body)
             || !LlmThinkingBinding.HasThinking(messages))
             return false;
         LogThinkingBoundElsewhere(messages.Count(m => !string.IsNullOrEmpty(m.RawThinkingBlocks)));
         return true;
+    }
+
+    /// <summary>
+    /// True when <paramref name="body"/> is the Messages API error <c>{"type":"error","error":{"type":
+    /// "invalid_request_error","message":"... bound to a different conversation ..."}}</c>: the documented error type
+    /// of every 400, and the one phrase of its message the documentation says to match.
+    /// </summary>
+    internal static bool IsThinkingBoundElsewhere(string body)
+    {
+        if (string.IsNullOrEmpty(body) || !body.Contains(ThinkingBoundElsewhereMarker, StringComparison.Ordinal))
+            return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("error", out var error)
+                && error.ValueKind == JsonValueKind.Object
+                && error.TryGetProperty("type", out var type)
+                && type.ValueKind == JsonValueKind.String
+                && type.GetString() == "invalid_request_error"
+                && error.TryGetProperty("message", out var message)
+                && message.ValueKind == JsonValueKind.String
+                && message.GetString()!.Contains(ThinkingBoundElsewhereMarker, StringComparison.Ordinal);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     internal static (List<object> ConversationMessages, string? SystemMessage) SeparateSystemMessages(
@@ -466,15 +508,24 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
     {
         var blocks = new List<object>();
 
-        // Signed thinking blocks go back unchanged, in received order, before text and tool_use.
+        // Signed thinking blocks go back unchanged, in received order, before tool_use. When the turn had text before
+        // a thinking block, the array holds that text too, in place (NativeToolCallTranscript), and is the turn's text:
+        // a thinking block moved before the text it followed fails the prefix check (#498).
+        var textReplayed = false;
         if (!string.IsNullOrEmpty(msg.RawThinkingBlocks))
         {
             using var thinkingDoc = JsonDocument.Parse(msg.RawThinkingBlocks);
             foreach (var thinkingBlock in thinkingDoc.RootElement.EnumerateArray())
+            {
                 blocks.Add(thinkingBlock.Clone());
+                textReplayed |= thinkingBlock.ValueKind == JsonValueKind.Object
+                    && thinkingBlock.TryGetProperty("type", out var type)
+                    && type.ValueKind == JsonValueKind.String
+                    && type.GetString() == "text";
+            }
         }
 
-        if (!string.IsNullOrEmpty(msg.Content))
+        if (!textReplayed && !string.IsNullOrEmpty(msg.Content))
             blocks.Add(TextBlock(msg.Content));
 
         using var toolCallsDoc = JsonDocument.Parse(msg.RawToolCalls!);
@@ -1202,6 +1253,7 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
                     && StreamingPayload(LlmThinkingBinding.WithoutThinking(messages), effectiveConfig, out _) is { } resent)
                 {
                     response.Dispose();
+                    state.ThinkingDropped = true;
                     response = await TrySendStreamingRequestAsync(client, endpoint, resent, budget).ConfigureAwait(false);
                     if (budget.Elapsed is not null)
                     {
@@ -1257,6 +1309,15 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
 
         /// <summary>The <c>thinking</c> and <c>redacted_thinking</c> blocks streamed so far, by block index.</summary>
         public SortedDictionary<int, StreamedThinkingBlock> ThinkingBlocks { get; } = new();
+
+        /// <summary>
+        /// The <c>text</c> blocks streamed so far, by block index, so the synthesized body keeps the order of the
+        /// content array: a thinking block after a text block is replayed after it (#498).
+        /// </summary>
+        public SortedDictionary<int, StringBuilder> TextBlocks { get; } = new();
+
+        /// <summary>Whether the answer came from a resend without thinking (#498): the response says so to the caller.</summary>
+        public bool ThinkingDropped { get; set; }
 
         /// <summary>Whether the <c>message_stop</c> event — the end of a complete answer — was read.</summary>
         public bool Finished { get; set; }
@@ -1400,12 +1461,22 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
                 blockType.GetString()!,
                 block.TryGetProperty("data", out var redacted) ? redacted.GetString() ?? string.Empty : string.Empty);
         }
+        else if (blockType.GetString() == "text")
+        {
+            state.TextBlocks[BlockIndex(root)] = new StringBuilder(
+                block.TryGetProperty("text", out var initial) && initial.ValueKind == JsonValueKind.String
+                    ? initial.GetString()
+                    : string.Empty);
+        }
     }
 
     private static void HandleBlockDelta(
         JsonElement root, JsonElement blockDelta, AnthropicStreamState state, List<LlmStreamEvent> events)
     {
         AccumulateBlockDelta(blockDelta, state, events);
+        if (state.TextBlocks.TryGetValue(BlockIndex(root), out var textBlock)
+            && blockDelta.TryGetProperty("text", out var textPart))
+            textBlock.Append(textPart.GetString());
         if (state.ThinkingBlocks.TryGetValue(BlockIndex(root), out var thinkingBlock))
         {
             if (blockDelta.TryGetProperty("thinking", out var thinkingPart))
@@ -1472,6 +1543,8 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
 
         if (state.Reasoning.Length > 0)
             metadata.Add("reasoning_content", state.Reasoning.ToString());
+        if (state.ThinkingDropped)
+            metadata.Add(LlmResponseMetadataKeys.ThinkingDropped, true);
         if (state.StopReason is { Length: > 0 } stopReason)
             metadata.Add(LlmResponseMetadataKeys.FinishReason, stopReason);
         if (state.Usage.CacheCreationTokens is { } created)
@@ -1549,20 +1622,29 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
     /// </summary>
     private static string SynthesizeMessageBody(AnthropicStreamState state)
     {
-        var blocks = new List<object>();
-        foreach (var thinking in state.ThinkingBlocks.Values)
+        // The thinking and text blocks in the order the stream gave them, by block index: the content array is
+        // replayed in that order, and a thinking block moved before a text block fails the prefix check (#498).
+        var ordered = new SortedDictionary<int, object>();
+        foreach (var (index, thinking) in state.ThinkingBlocks)
         {
-            blocks.Add(thinking.Type == "thinking"
+            ordered[index] = thinking.Type == "thinking"
                 ? new Dictionary<string, object?>
                 {
                     ["type"] = "thinking",
                     ["thinking"] = thinking.Thinking.ToString(),
                     ["signature"] = thinking.Signature.ToString(),
                 }
-                : new Dictionary<string, object?> { ["type"] = "redacted_thinking", ["data"] = thinking.Data });
+                : new Dictionary<string, object?> { ["type"] = "redacted_thinking", ["data"] = thinking.Data };
+        }
+        foreach (var (index, text) in state.TextBlocks)
+        {
+            if (text.Length > 0)
+                ordered[index] = new Dictionary<string, object?> { ["type"] = "text", ["text"] = text.ToString() };
         }
 
-        if (state.Content.Length > 0)
+        var blocks = new List<object>(ordered.Values);
+        // Text streamed with no block of its own opened (a proxy that sends deltas alone) goes after the thinking.
+        if (state.TextBlocks.Count == 0 && state.Content.Length > 0)
             blocks.Add(new Dictionary<string, object?> { ["type"] = "text", ["text"] = state.Content.ToString() });
 
         foreach (var toolUse in state.ToolUses.Values)

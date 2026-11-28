@@ -7,7 +7,7 @@ using Orkeon.Scripting.Configuration;
 namespace Orkeon.Scripting.Runtime;
 
 /// <summary>What one run of an agent instance carries into its context: the registry, its id and the transcript it resumes from.</summary>
-internal sealed record AgentInstanceRun(AgentInstanceRegistry Registry, string Id, IReadOnlyList<LlmMessage> Seed);
+internal sealed record AgentInstanceRun(AgentInstanceRegistry Registry, string Id, IReadOnlyList<LlmMessage> Seed, string? SeedPrefix = null);
 
 /// <summary>What <see cref="AgentInstanceRegistry.BeginSend"/> hands the follow-up run: the agent, its token, its fresh child budget and its context binding.</summary>
 internal sealed record AgentInstanceSend(JsAgent Agent, AgentExecutionBudget Budget, AgentInstanceRun Run, string? InheritedRoot, CancellationToken Signal)
@@ -48,7 +48,11 @@ internal sealed class AgentInstanceRegistry
     internal static IReadOnlyList<LlmMessage> BoundTranscript(IReadOnlyList<LlmMessage> transcript)
         => BoundTranscript(transcript, MaxTranscriptMessages, MaxTranscriptCharacters);
 
-    private static IReadOnlyList<LlmMessage> BoundTranscript(IReadOnlyList<LlmMessage> transcript, int maxMessages, int maxCharacters)
+    /// <remarks>
+    /// A cut removes the messages the kept turns' signed thinking was produced after, so a transcript that lost any
+    /// message keeps no thinking block: replayed, the API would refuse it as bound to a different conversation (#498).
+    /// </remarks>
+    private static List<LlmMessage> BoundTranscript(IReadOnlyList<LlmMessage> transcript, int maxMessages, int maxCharacters)
     {
         var kept = 0;
         var characters = 0;
@@ -59,7 +63,10 @@ internal sealed class AgentInstanceRegistry
             kept++;
         }
 
-        return [.. transcript.Skip(transcript.Count - kept)];
+        List<LlmMessage> bound = [.. transcript.Skip(transcript.Count - kept)];
+        if (kept < transcript.Count)
+            LlmThinkingBinding.DropFrom(bound, 0);
+        return bound;
     }
 
     /// <summary>
@@ -127,23 +134,29 @@ internal sealed class AgentInstanceRegistry
             entry.SendsLeft--;
             entry.State = State.Running;
             entry.Cancellation = new CancellationTokenSource();
-            return new AgentInstanceSend(entry.Agent, budget, new AgentInstanceRun(this, id, entry.Transcript), entry.InheritedRoot, entry.Cancellation.Token)
+            return new AgentInstanceSend(entry.Agent, budget, new AgentInstanceRun(this, id, entry.Transcript, entry.TranscriptPrefix), entry.InheritedRoot, entry.Cancellation.Token)
                 { PermissionFloor = entry.PermissionFloor, InheritedFileSystem = entry.InheritedFileSystem };
         }
     }
 
     /// <summary>
-    /// Stores what an ended act exchanged as the instance's transcript, system messages left out. An act
-    /// ended by an interrupt loses its trailing assistant turn: the tool calls it made have no results.
+    /// Stores what an ended act exchanged as the instance's transcript, system messages left out, with
+    /// <paramref name="prefix"/>, the system prompt and tools its thinking recorded (#498). An act
+    /// ended by an interrupt loses its trailing assistant turn: the tool calls it made have no results. That turn is
+    /// the newest, so the thinking before it stays valid: only an earlier change invalidates a block.
     /// </summary>
-    internal void Keep(string id, IReadOnlyList<LlmMessage> messages, bool interrupted)
+    internal void Keep(string id, IReadOnlyList<LlmMessage> messages, bool interrupted, string? prefix = null)
     {
         var transcript = messages.Where(m => m.Role != "system").ToList();
         if (interrupted && transcript is [.., { Role: "assistant", RawToolCalls: not null }])
             transcript.RemoveAt(transcript.Count - 1);
         lock (_sync)
         {
-            if (Find(id) is { } entry) entry.Transcript = BoundTranscript(transcript, _maxTranscriptMessages, _maxTranscriptCharacters);
+            if (Find(id) is { } entry)
+            {
+                entry.Transcript = BoundTranscript(transcript, _maxTranscriptMessages, _maxTranscriptCharacters);
+                entry.TranscriptPrefix = prefix;
+            }
         }
     }
 
@@ -203,5 +216,7 @@ internal sealed class AgentInstanceRegistry
 
         internal string? PermissionFloor { get; init; }
         internal IReadOnlyList<LlmMessage> Transcript { get; set; }
+        /// <summary>The system prompt and tools the transcript's thinking recorded; null before a run kept one.</summary>
+        internal string? TranscriptPrefix { get; set; }
     }
 }

@@ -70,6 +70,12 @@ internal sealed class FakeToolCallingLlmProvider : ILlmProvider
     /// </summary>
     public bool Thinks { get; init; }
 
+    /// <summary>
+    /// The 1-based scripted turn whose answer says the provider resent the request without thinking
+    /// (<see cref="LlmResponseMetadataKeys.ThinkingDropped"/>, #498); 0 for none.
+    /// </summary>
+    public int ThinkingDroppedOnTurn { get; init; }
+
     private static LlmResponse ThinkingToolCall(string toolName, string argumentsJson, int turn) => new()
     {
         Content = "",
@@ -110,6 +116,8 @@ internal sealed class FakeToolCallingLlmProvider : ILlmProvider
             if (step is { ToolName: null, Text: null }) throw new InvalidOperationException("scripted provider failure");
             var response = step.ToolName is null ? new LlmResponse { Content = step.Text! }
                 : Thinks ? ThinkingToolCall(step.ToolName, step.ArgumentsJson!, _turn) : ToolCall(step.ToolName, step.ArgumentsJson!);
+            if (ThinkingDroppedOnTurn == _turn)
+                response = response with { Metadata = new Dictionary<string, object> { [LlmResponseMetadataKeys.ThinkingDropped] = true } };
             return TokensPerTurn > 0 ? response with { TokensUsed = TokensPerTurn } : response;
         }
         if (_turn++ == 0)

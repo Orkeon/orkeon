@@ -34,7 +34,10 @@ public static class NativeToolCallTranscript
 
     /// <summary>
     /// The Anthropic <c>thinking</c> and <c>redacted_thinking</c> blocks as received, in order, as a JSON
-    /// array: signed, so replayed unchanged. Null when the body holds none.
+    /// array: signed, so replayed unchanged. Null when the body holds none. When a <c>text</c> block comes before a
+    /// thinking block (<c>[thinking, text, thinking, tool_use]</c>), the array holds every text block too, in place:
+    /// the provider then replays it as the turn's text, since a thinking block moved before the text it followed
+    /// fails the API's prefix check (#498).
     /// </summary>
     private static string? RawThinkingBlocks(JsonElement root)
     {
@@ -43,16 +46,32 @@ public static class NativeToolCallTranscript
             contentArray.ValueKind != JsonValueKind.Array)
             return null;
 
-        var blocks = new List<string>();
+        var thinking = new List<string>();
+        var ordered = new List<string>();
+        var textSeen = false;
+        var interleaved = false;
         foreach (var block in contentArray.EnumerateArray())
         {
-            if (block.ValueKind == JsonValueKind.Object &&
-                block.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String &&
-                t.GetString() is "thinking" or "redacted_thinking")
-                blocks.Add(block.GetRawText());
+            var type = block.ValueKind == JsonValueKind.Object &&
+                block.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String
+                    ? t.GetString()
+                    : null;
+            if (type is "thinking" or "redacted_thinking")
+            {
+                thinking.Add(block.GetRawText());
+                ordered.Add(block.GetRawText());
+                interleaved |= textSeen;
+            }
+            else if (type == "text")
+            {
+                ordered.Add(block.GetRawText());
+                textSeen = true;
+            }
         }
 
-        return blocks.Count > 0 ? "[" + string.Join(",", blocks) + "]" : null;
+        if (thinking.Count == 0)
+            return null;
+        return "[" + string.Join(",", interleaved ? ordered : thinking) + "]";
     }
 
     private static string RawToolCalls(JsonElement root)

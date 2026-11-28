@@ -234,4 +234,102 @@ public sealed class AnthropicThinkingBindingRetryTests
         Assert.Single(handler.CapturedRequests);
         Assert.NotNull(final.Error);
     }
+
+    private static bool SaysThinkingDropped(LlmResponse response) =>
+        response.Metadata.TryGetValue(LlmResponseMetadataKeys.ThinkingDropped, out var flag) && flag is true;
+
+    [Fact]
+    [Trait("BR", "CH-498")]
+    public async Task ShouldTellTheCallerItDroppedTheThinking_WhenTheBufferedOrStreamedResendSucceeds()
+    {
+        // Arrange
+        var logger = new TestLogger<AnthropicLlmProvider>();
+        using var buffered = Answering(BoundElsewhere, HttpStatusCode.OK, Success);
+        using var streamed = Answering(BoundElsewhere, HttpStatusCode.OK, StreamedSuccess, "text/event-stream");
+        using var plain = new TestHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            { Content = new StringContent(Success, Encoding.UTF8, "application/json") });
+        using var bufferedProvider = NewProvider(buffered, logger);
+        using var streamedProvider = NewProvider(streamed, logger);
+        using var plainProvider = NewProvider(plain, logger);
+
+        // Act
+        var resent = await bufferedProvider.ChatAsync(Conversation(), Config(), TestContext.Current.CancellationToken);
+        var streamedResent = await StreamAsync(streamedProvider, Conversation());
+        var firstTime = await plainProvider.ChatAsync(Conversation(), Config(), TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.True(SaysThinkingDropped(resent));
+        Assert.True(SaysThinkingDropped(streamedResent));
+        Assert.False(SaysThinkingDropped(firstTime));
+    }
+
+    [Fact]
+    [Trait("BR", "CH-498")]
+    public async Task ShouldSendNoStaleThinkingAndNoResend_WhenTheCallerAppliesTheRecoveryBeforeItsNextCall()
+    {
+        // Arrange: the first request is refused, every later one answers.
+        var logger = new TestLogger<AnthropicLlmProvider>();
+        using var handler = Answering(BoundElsewhere, HttpStatusCode.OK, Success);
+        using var provider = NewProvider(handler, logger);
+        var history = Conversation().ToList();
+
+        // Act: the loop's two calls, the recovery applied to its history between them.
+        var first = await provider.ChatAsync([.. history], Config(), TestContext.Current.CancellationToken);
+        Assert.True(LlmThinkingBinding.ApplyRecovery(first, history));
+        history.Add(new LlmMessage { Role = "assistant", Content = first.Content });
+        history.Add(LlmMessage.User("next"));
+        var second = await provider.ChatAsync([.. history], Config(), TestContext.Current.CancellationToken);
+
+        // Assert: three requests in all, the third with no stale block and answered first time.
+        Assert.Equal(3, handler.CapturedRequests.Count);
+        Assert.DoesNotContain("thinking", await BlockTypesSent(handler, 2));
+        Assert.DoesNotContain("redacted_thinking", await BlockTypesSent(handler, 2));
+        Assert.False(SaysThinkingDropped(second));
+        Assert.Single(logger.LogEntries, e => e.EventId.Id == 112);
+    }
+
+    [Fact]
+    [Trait("BR", "CH-498")]
+    public async Task ShouldNotSendAgain_WhenTheErrorIsNotAnInvalidRequest()
+    {
+        // Arrange: the same words under another error type are not the prefix check's refusal.
+        var logger = new TestLogger<AnthropicLlmProvider>();
+        using var handler = Answering(BoundElsewhere.Replace("invalid_request_error", "api_error", StringComparison.Ordinal),
+            HttpStatusCode.OK, Success);
+        using var provider = NewProvider(handler, logger);
+
+        // Act
+        var response = await provider.ChatAsync(Conversation(), Config(), TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Single(handler.CapturedRequests);
+        Assert.NotNull(response.Error);
+    }
+
+    [Fact]
+    [Trait("BR", "CH-498")]
+    public async Task ShouldStopAtTheCancellation_WhenTheCallIsCancelledDuringTheResend()
+    {
+        // Arrange: the caller cancels while the resend is in flight.
+        var logger = new TestLogger<AnthropicLlmProvider>();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var count = 0;
+        using var handler = new TestHttpMessageHandler(_ =>
+        {
+            if (Interlocked.Increment(ref count) == 1)
+                return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent(BoundElsewhere, Encoding.UTF8, "application/json") };
+            cts.Cancel();
+            throw new OperationCanceledException(cts.Token);
+        });
+        using var provider = NewProvider(handler, logger);
+
+        // Act
+        var response = await provider.ChatAsync(Conversation(), Config(), cts.Token);
+
+        // Assert: two sends, never a third; the call fails as any cancelled call does, with no recovery to carry over.
+        Assert.Equal(2, handler.CapturedRequests.Count);
+        Assert.NotNull(response.Error);
+        Assert.Equal(nameof(OperationCanceledException), response.ErrorType);
+        Assert.False(SaysThinkingDropped(response));
+    }
 }

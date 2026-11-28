@@ -365,4 +365,115 @@ public class AnthropicThinkingReplayTests
         else
             Assert.False(doc.RootElement.TryGetProperty("tools", out _), "Payload should NOT contain 'tools' when the strategy is null");
     }
+
+    private static string[] Shape(JsonElement content) =>
+        [.. content.EnumerateArray().Select(b => b.GetProperty("type").GetString() + ":"
+            + (b.TryGetProperty("signature", out var sig) ? sig.GetString() : b.TryGetProperty("text", out var text) ? text.GetString() : b.TryGetProperty("id", out var id) ? id.GetString() : ""))];
+
+    [Fact]
+    [Trait("BR", "CH-498")]
+    public async Task ShouldReplayTheContentInTheOrderReceived_WhenABufferedTurnHasThinkingAfterText()
+    {
+        // Arrange
+        const string body = """
+            {"content":[{"type":"thinking","thinking":"","signature":"sig-a"},
+            {"type":"text","text":"First."},
+            {"type":"thinking","thinking":"","signature":"sig-b"},
+            {"type":"text","text":"Then."},
+            {"type":"tool_use","id":"toolu_1","name":"dir_read","input":{"path":"/workspace"}}],
+            "stop_reason":"tool_use","usage":{"input_tokens":5,"output_tokens":7}}
+            """;
+        using var handler = Respond(body, "application/json");
+        using var provider = NewProvider(handler, HttpConfig());
+        var response = await provider.ChatAsync([LlmMessage.User("List /workspace")], HttpConfig(),
+            TestContext.Current.CancellationToken);
+
+        // Act
+        var content = ReplayedAssistantContent(ReplayConversation(response));
+
+        // Assert
+        Assert.Equal(["thinking:sig-a", "text:First.", "thinking:sig-b", "text:Then.", "tool_use:toolu_1"], Shape(content));
+    }
+
+    [Fact]
+    [Trait("BR", "CH-498")]
+    public async Task ShouldReplayTheContentInTheOrderStreamed_WhenAStreamedTurnHasThinkingAfterText()
+    {
+        // Arrange
+        const string sse = """
+            data: {"type":"message_start","message":{"usage":{"input_tokens":5,"output_tokens":1}}}
+
+            data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}
+
+            data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig-a"}}
+
+            data: {"type":"content_block_stop","index":0}
+
+            data: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}
+
+            data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"First."}}
+
+            data: {"type":"content_block_stop","index":1}
+
+            data: {"type":"content_block_start","index":2,"content_block":{"type":"thinking","thinking":""}}
+
+            data: {"type":"content_block_delta","index":2,"delta":{"type":"signature_delta","signature":"sig-b"}}
+
+            data: {"type":"content_block_stop","index":2}
+
+            data: {"type":"content_block_start","index":3,"content_block":{"type":"tool_use","id":"toolu_1","name":"dir_read","input":{}}}
+
+            data: {"type":"content_block_delta","index":3,"delta":{"type":"input_json_delta","partial_json":"{\"path\":\"/workspace\"}"}}
+
+            data: {"type":"content_block_stop","index":3}
+
+            data: {"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":7}}
+
+            data: {"type":"message_stop"}
+
+
+            """;
+        using var handler = Respond(sse, "text/event-stream");
+        using var provider = NewProvider(handler, HttpConfig());
+        LlmResponse? final = null;
+        await foreach (var ev in provider.ChatStreamingAsync([LlmMessage.User("List /workspace")], HttpConfig(),
+                           TestContext.Current.CancellationToken))
+        {
+            if (ev.Kind == LlmStreamEventKind.Completed)
+                final = ev.FinalResponse;
+        }
+
+        // Act
+        Assert.NotNull(final);
+        var content = ReplayedAssistantContent(ReplayConversation(final));
+
+        // Assert
+        Assert.Equal("First.", final.Content);
+        Assert.Equal(["thinking:sig-a", "text:First.", "thinking:sig-b", "tool_use:toolu_1"], Shape(content));
+    }
+
+    [Fact]
+    [Trait("BR", "CH-498")]
+    public async Task ShouldKeepTheThinkingFirstThenTheText_WhenNoTextComesBeforeAThinkingBlock()
+    {
+        // Arrange
+        const string body = """
+            {"content":[{"type":"thinking","thinking":"","signature":"sig-a"},
+            {"type":"text","text":"Reading."},
+            {"type":"tool_use","id":"toolu_1","name":"dir_read","input":{"path":"/workspace"}}],
+            "stop_reason":"tool_use","usage":{"input_tokens":5,"output_tokens":7}}
+            """;
+        using var handler = Respond(body, "application/json");
+        using var provider = NewProvider(handler, HttpConfig());
+        var response = await provider.ChatAsync([LlmMessage.User("List /workspace")], HttpConfig(),
+            TestContext.Current.CancellationToken);
+
+        // Act
+        var turn = ReplayConversation(response)[1];
+        var content = ReplayedAssistantContent(ReplayConversation(response));
+
+        // Assert: the thinking array holds the thinking alone, the text is the message's content.
+        Assert.DoesNotContain("\"text\"", turn.RawThinkingBlocks, StringComparison.Ordinal);
+        Assert.Equal(["thinking:sig-a", "text:Reading.", "tool_use:toolu_1"], Shape(content));
+    }
 }

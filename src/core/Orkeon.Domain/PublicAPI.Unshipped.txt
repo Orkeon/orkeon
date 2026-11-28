@@ -28,3 +28,4 @@ Orkeon.Domain.SharedKernel.ValueObjects.LlmCacheConfig.CacheConversation.get -> 
 Orkeon.Domain.SharedKernel.ValueObjects.LlmCacheConfig.CacheConversation.init -> void
 Orkeon.Domain.SharedKernel.ValueObjects.LlmCacheConfig.IsConversationExplicit.get -> bool
 static Orkeon.Domain.SharedKernel.ValueObjects.LlmCacheConfig.Request(bool systemPrompt, bool tools, bool? conversation, string? ttl) -> Orkeon.Domain.SharedKernel.ValueObjects.LlmCacheConfig?
+const Orkeon.Domain.SharedKernel.ValueObjects.LlmResponseMetadataKeys.ThinkingDropped = "thinking_dropped" -> string!
