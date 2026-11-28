@@ -455,7 +455,8 @@ internal static class TuiFidelityWiring
     private static string RowName(CommandInstanceView v) =>
         string.IsNullOrEmpty(v.targetAgent) ? v.name : $"{v.name}@{v.targetAgent}";
 
-    private static bool IsRunning(CommandInstanceView v) => v.state is "running" or "dispatched";
+    // A line that waits for a slot of its command's quota is a task of the list too, shown waiting (#502).
+    private static bool IsRunning(CommandInstanceView v) => v.state is "running" or "dispatched" or "queued";
 
     private static string ComposeProgressDescription(CommandProgress progress)
     {

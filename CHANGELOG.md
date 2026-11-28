@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — a read-only agent in a crew (#500)
+
+- `agentBuilder().readOnly()` declares that an agent only reads. Every `ctx.llm.act` of its runs is held to
+  `permissionMode: "plan"`, whatever mode the act asks and whatever mode its spawner holds, and a direct `ctx.tools.*`
+  call of its body is refused before the tool runs unless the tool declares a read for that call. `spawn_agent` of an
+  agent declared read-only declares a read, so an act in `plan` can spawn it; a spawn of any other agent stays an
+  edit and is still refused in `plan`, so a read-only agent cannot spawn a writing one. `ctx.spawn` and
+  `ctx.spawnBackground` called by a script are not gated.
+
+### Added — external and declared dependencies in `package_summary` (#501)
+
+- `package_summary` takes `include_external` and `include_declared` (both off by default). `external_dependencies`
+  lists the imports no indexed package holds, by their `ext::…` FQN; `declared_dependencies` lists the packages the
+  package's manifest declares (`{ name, version?, group?, fqn? }`, from a csproj's `PackageReference` items, with
+  `Directory.Packages.props` versions, or a `package.json`), and `declared_note` says why it is empty when no manifest
+  was read. Any other manifest kind is not read. Nothing is resolved or fetched. The description now says
+  `dependencies` holds indexed packages only.
+
+### Added — an async command can queue the line its quota refuses (#502)
+
+- `defineAsyncCommand` takes `whenBusy: "queue"` (with `maxConcurrent`) and `maxQueued` (8 by default). A line typed
+  while the quota is full is kept instead of refused, and launched in the order typed when a running instance ends.
+  It has a ticket, a new instance state `queued` (`CommandInstanceState.Queued`, the `"queued"` token of
+  `commands.list` and `ps --state=queued`), a waiting row in the console's tasks list, and `cancel` drops it. `ps`
+  without a state now lists the running instances and the queued lines. The default stays `"reject"`. The queue lives
+  in the session's memory: a line still waiting when the session ends is not launched.
+
 ### Added — a shell line at the REPL prompt (#491)
 
 - A typed line that starts with `!` runs a shell command of the operator's own, without a turn of the model. Its output

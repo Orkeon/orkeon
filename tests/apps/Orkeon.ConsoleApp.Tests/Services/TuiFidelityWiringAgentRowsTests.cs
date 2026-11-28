@@ -51,6 +51,23 @@ public sealed class TuiFidelityWiringAgentRowsTests
     }
 
     [Fact]
+    [Trait("BR", "ISSUE-502")]
+    public void A_line_that_waits_for_a_slot_is_a_waiting_row_with_what_it_waits_behind()
+    {
+        var dispatch = NewDispatch();
+        var gate = new TaskCompletionSource<CommandResponse>();
+        var running = dispatch.postWork("assistant", "crew:assistant", ct => Held(gate, ct));
+        var queued = dispatch.Registry.RegisterQueued("assistant", $"queued behind {running}");
+
+        var row = TuiFidelityWiring.BuildAgentRows(dispatch).Single(r => r.Ticket == queued.Ticket);
+
+        Assert.Equal(TaskRowState.Idle, row.State);
+        Assert.Equal("assistant", row.Name);
+        Assert.Equal($"queued behind {running}", row.Description);
+        Assert.DoesNotContain(TuiFidelityWiring.BuildFinishedAgentRows(dispatch), r => r.Ticket == queued.Ticket);
+    }
+
+    [Fact]
     public async Task Work_on_the_main_thread_that_ended_is_no_finished_task()
     {
         var dispatch = NewDispatch();

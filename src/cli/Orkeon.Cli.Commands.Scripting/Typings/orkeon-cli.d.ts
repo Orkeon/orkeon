@@ -41,6 +41,19 @@ export interface AsyncCommandDescriptor<TArgs extends ArgsSchema | undefined = u
    * Omitted ⇒ unbounded (∞). Must be an integer ≥ 1 when present.
    */
   maxConcurrent?: number;
+  /**
+   * What happens to a line typed while `maxConcurrent` instances run. `"reject"` (the default) refuses it at
+   * once: `dispatch` never runs. `"queue"` keeps the line and launches it, in the order typed, when a running
+   * instance ends: it has a ticket, is listed as `queued` (`ps`, `commands.list`, the tasks list) and
+   * `cancel` drops it. Needs `maxConcurrent`. The queue lives in the session's memory: a line still waiting
+   * when the session ends is not launched.
+   */
+  whenBusy?: "reject" | "queue";
+  /**
+   * With `whenBusy: "queue"`, the most lines kept waiting (an integer ≥ 1, default 8); a line typed past it
+   * is refused.
+   */
+  maxQueued?: number;
   /** Launches the work and returns immediately (do not block). Typically returns `{ ticket }`. */
   dispatch: (args: ParsedArgs<TArgs>, ctx: CommandRuntimeContext) => unknown;
   /**
@@ -124,7 +137,7 @@ export interface CommandResponse {
   readonly state?: unknown;
 }
 
-export type CommandInstanceState = "running" | "done" | "failed" | "cancelled" | "rejected";
+export type CommandInstanceState = "running" | "done" | "failed" | "cancelled" | "rejected" | "queued";
 
 /** Read filter for `commands.list`. Any omitted field is a wildcard. */
 export interface CommandInstanceFilter {

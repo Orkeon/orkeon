@@ -37,6 +37,27 @@ public sealed class CommandInstanceRegistry
         Guid correlationId)
         => Register(name, kind, targetAgent, intent, correlationId, onMain: false);
 
+    /// <summary>
+    /// #502: registers a line that waits for a slot of its command's quota. It has a ticket, is listed as
+    /// <see cref="CommandInstanceState.Queued"/> and counts as work in flight until <see cref="Withdraw"/>
+    /// or a <c>cancel</c> ends its wait.
+    /// </summary>
+    internal CommandInstance RegisterQueued(string name, string intent)
+        => Register(name, CommandInstanceKind.Async, string.Empty, intent, Guid.Empty, onMain: false, queued: true);
+
+    /// <summary>
+    /// #502: takes a queued line out of the registry because its launch starts. False when the line no longer
+    /// waits (it was dropped): the caller then launches nothing.
+    /// </summary>
+    internal bool Withdraw(CommandInstance queued)
+    {
+        ArgumentNullException.ThrowIfNull(queued);
+        if (!queued.TryLeaveQueue()) return false;
+        _instances.TryRemove(queued.Ticket, out _);
+        EndWork();
+        return true;
+    }
+
     /// <summary>Registers a new running instance, on the main thread of the console or not.</summary>
     internal CommandInstance Register(
         string name,
@@ -44,7 +65,8 @@ public sealed class CommandInstanceRegistry
         string targetAgent,
         string intent,
         Guid correlationId,
-        bool onMain)
+        bool onMain,
+        bool queued = false)
     {
         var ticket = "t" + Interlocked.Increment(ref _ticketSeq);
         Interlocked.Increment(ref _inFlight);
@@ -68,6 +90,7 @@ public sealed class CommandInstanceRegistry
                 }
             },
         };
+        if (queued) instance.MarkQueued();
         _instances[ticket] = instance;
         EvictIfNeeded();
         InstanceRegistered?.Invoke(this, new CommandInstanceEventArgs(instance));

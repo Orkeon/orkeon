@@ -457,6 +457,7 @@ public sealed partial class CommandDispatchService
         "failed" => CommandInstanceState.Failed,
         "cancelled" or "canceled" => CommandInstanceState.Cancelled,
         "rejected" => CommandInstanceState.Rejected,
+        "queued" => CommandInstanceState.Queued,
         "all" or "" or null => null,
         _ => null,
     };

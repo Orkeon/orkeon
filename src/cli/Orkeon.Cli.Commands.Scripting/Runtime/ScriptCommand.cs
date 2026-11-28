@@ -46,6 +46,12 @@ public sealed partial class ScriptCommand : IInteractiveCommand
     // maxConcurrent; a sync command is naturally serialised by the engine lock.
     private readonly SemaphoreSlim? _admissionGate;
 
+    // #502: the lines kept while the quota is full (whenBusy: "queue"), oldest first. Only touched under the
+    // engine lock; a line dropped by cancel() stays here, terminal, until the walk reaches it.
+    private readonly Queue<QueuedLine> _queued = new();
+
+    private sealed record QueuedLine(CommandContext Context, JsValue Args, CommandInstance Placeholder);
+
     internal ScriptCommand(
         ScriptCommandBinding binding,
         ScriptCommandServices? hostServices = null)
@@ -113,6 +119,9 @@ public sealed partial class ScriptCommand : IInteractiveCommand
             // invocation (design §4.3) — under the lock, on the engine thread.
             await DrainCompletionsAsync(context.Console, cancellationToken).ConfigureAwait(false);
 
+            // A slot that drain freed goes to the oldest waiting line, before the line typed now (#502).
+            await LaunchQueuedAsync(cancellationToken).ConfigureAwait(false);
+
             // Parse args once; both sync handlers and async dispatch receive the same shape.
             if (!TryBuildArgs(context, out var argsObj, out var argsError))
                 return CommandResult.Fail($"Error: {argsError}");
@@ -166,19 +175,80 @@ public sealed partial class ScriptCommand : IInteractiveCommand
     private async Task<CommandResult> ExecuteAsyncCommand(CommandContext context, JsValue argsObj, CancellationToken ct)
     {
         // Admission (design §5): non-blocking acquire; refusal rejects immediately and the
-        // dispatch never runs.
+        // dispatch never runs, unless the command keeps the line (whenBusy: "queue", #502).
         var gateAcquired = false;
         if (_admissionGate is not null)
         {
             if (!_admissionGate.Wait(0, ct))
             {
-                var msg = $"quota of {_descriptor.MaxConcurrent} instance(s) of '{_descriptor.Name}' reached";
-                _dispatch?.Registry.Register(_descriptor.Name, CommandInstanceKind.Async, "—", "—", Guid.Empty).Reject(msg);
-                return CommandResult.Fail($"Rejected: {msg}.");
+                return _descriptor.WhenBusy == CommandBusyPolicy.Queue && _dispatch is not null
+                    ? Enqueue(context, argsObj)
+                    : Reject($"quota of {_descriptor.MaxConcurrent} instance(s) of '{_descriptor.Name}' reached");
             }
             gateAcquired = true;
         }
 
+        return await RunAdmittedAsync(context, argsObj, gateAcquired, ct).ConfigureAwait(false);
+    }
+
+    private CommandResult Reject(string msg)
+    {
+        _dispatch?.Registry.Register(_descriptor.Name, CommandInstanceKind.Async, "—", "—", Guid.Empty).Reject(msg);
+        return CommandResult.Fail($"Rejected: {msg}.");
+    }
+
+    // #502: keeps the line the quota refuses. It gets a ticket of its own, listed as queued, that cancel() drops.
+    private CommandResult Enqueue(CommandContext context, JsValue argsObj)
+    {
+        var registry = _dispatch!.Registry;
+        var waiting = _queued.Where(q => !q.Placeholder.IsTerminal).ToList();
+        if (waiting.Count >= _descriptor.MaxQueued)
+            return Reject($"queue of {_descriptor.MaxQueued} line(s) of '{_descriptor.Name}' is full");
+
+        // Behind the line queued last, else behind the oldest running instance of the command.
+        var running = registry.List(new CommandInstanceFilter(CommandInstanceState.Running, Name: _descriptor.Name));
+        var ahead = waiting.Count > 0
+            ? waiting[^1].Placeholder.Ticket
+            : running.Count > 0 ? running[^1].ticket : null;
+        var placeholder = registry.RegisterQueued(_descriptor.Name, ahead is null ? "queued" : $"queued behind {ahead}");
+        placeholder.LaunchInput = context.RawInput;
+        _queued.Enqueue(new QueuedLine(context, argsObj, placeholder));
+        return CommandResult.Continue(ahead is null ? $"Queued [{placeholder.Ticket}]." : $"Queued [{placeholder.Ticket}] behind {ahead}.");
+    }
+
+    /// <summary>
+    /// #502: launches the waiting lines the quota now admits, oldest first, each with the line and the console
+    /// it was typed on. Runs under the engine lock, after a drain released a slot. A line dropped meanwhile is skipped.
+    /// </summary>
+    private async Task LaunchQueuedAsync(CancellationToken ct)
+    {
+        while (_queued.Count > 0)
+        {
+            var next = _queued.Peek();
+            if (next.Placeholder.IsTerminal)
+            {
+                _queued.Dequeue();
+                continue;
+            }
+
+            if (!_admissionGate!.Wait(0, CancellationToken.None)) return;
+            _queued.Dequeue();
+            if (!_dispatch!.Registry.Withdraw(next.Placeholder))
+            {
+                // Dropped between the look and the launch: the slot goes to the next line.
+                _admissionGate.Release();
+                continue;
+            }
+
+            var result = await RunAdmittedAsync(next.Context, next.Args, gateAcquired: true, ct).ConfigureAwait(false);
+            if (!string.IsNullOrEmpty(result.Message))
+                next.Context.Console.WriteLine(result.Message);
+        }
+    }
+
+    // The launch of an admitted line: the one typed now, or one that waited for its slot.
+    private async Task<CommandResult> RunAdmittedAsync(CommandContext context, JsValue argsObj, bool gateAcquired, CancellationToken ct)
+    {
         var releaseGate = gateAcquired;
         var ctxObj = PushContext(context.Console, context.RawInput, ct);
         try
@@ -302,7 +372,13 @@ public sealed partial class ScriptCommand : IInteractiveCommand
         try
         {
             await _engineLock.WaitAsync().ConfigureAwait(false);
-            try { await DrainCompletionsAsync(console, _drainQueue.BeginDrain()).ConfigureAwait(false); }
+            try
+            {
+                var drain = _drainQueue.BeginDrain();
+                await DrainCompletionsAsync(console, drain).ConfigureAwait(false);
+                // The slot that drain released goes to the oldest waiting line (#502).
+                await LaunchQueuedAsync(drain).ConfigureAwait(false);
+            }
             finally
             {
                 _drainQueue.EndDrain();

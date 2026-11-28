@@ -464,6 +464,36 @@ s'exécute jamais) avec un message `Rejected: quota of N instance(s) of '<cmd>' 
 Le slot est libéré quand l'agent répond. `maxConcurrent` n'a d'effet réel que pour
 les commandes async — une commande sync tient déjà le moteur et est sérialisée.
 
+### Une ligne tapée quand le quota est plein — `whenBusy`
+
+`whenBusy: "reject"` est le défaut et le comportement ci-dessus. Avec `whenBusy: "queue"` (qui exige
+`maxConcurrent`), la commande **garde la ligne** au lieu de la refuser, et la lance quand une instance en
+cours prend fin et que son dernier `completed` est drainé, dans l'ordre où les lignes ont été tapées :
+
+```typescript
+defineAsyncCommand({
+  name: "assistant",
+  description: "One turn at a time; the next lines wait.",
+  maxConcurrent: 1,
+  whenBusy: "queue",
+  maxQueued: 4,          // optional, an integer ≥ 1; 8 when omitted
+  dispatch(args, ctx) { /* … */ },
+});
+```
+
+- La ligne en attente a son propre ticket. Le prompt répond `Queued [t2] behind t1.`, et la ligne est listée
+  avec l'état `queued` et l'intention `queued behind t1` par `ps` (qui liste les instances en cours et en
+  attente quand aucun `--state` n'est donné), par `commands.list({ state: "queued" })`, et comme ligne en
+  attente de la liste des tâches de la console.
+- `cancel --ticket=t2` (ou `commands.cancel("t2")`) l'abandonne : elle finit `cancelled` et n'est jamais lancée.
+  Interrompre le tour en cours n'abandonne pas les lignes en attente : la plus ancienne démarre alors.
+- Quand son lancement démarre, le ticket d'attente quitte le registre : les instances que son `dispatch` crée
+  reçoivent leurs propres tickets, et leur `completed` lit la ligne mise en attente dans `ctx.command.rawInput`.
+- Au-delà de `maxQueued` lignes en attente, une nouvelle est refusée :
+  `Rejected: queue of N line(s) of '<cmd>' is full.`
+- Une ligne tapée pendant que d'autres attendent passe derrière elles, même si un slot vient de se libérer.
+- La file vit dans la mémoire de la session : une ligne encore en attente à la fin de la session n'est pas lancée.
+
 ### Introspection des commandes en vol
 
 Le registre de dispatch est exposé de deux manières. Depuis un script :
@@ -480,7 +510,7 @@ pendant que le travail async tourne en arrière-plan) :
 
 | Commande                   | Effet                                                         |
 |----------------------------|---------------------------------------------------------------|
-| `ps [--state=…]`           | Liste les instances. État : `running` (défaut), `done`, `failed`, `cancelled`, `rejected`, `all`. |
+| `ps [--state=…]`           | Liste les instances. Sans état : celles en cours et les lignes en attente (`queued`). État : `running`, `queued`, `done`, `failed`, `cancelled`, `rejected`, `all`. |
 | `inspect --ticket=<t>`     | Détail complet d'une instance (état, agent, profondeur de chaîne, durée écoulée, résultat, progression). Un ticket nu fonctionne aussi : `/inspect t3`. |
 | `result --ticket=<t>`      | Imprime le payload résultat (sondage). Signale « still running » si pas terminé. |
 | `cancel --ticket=<t>`      | Demande l'annulation d'un ticket en vol.                      |

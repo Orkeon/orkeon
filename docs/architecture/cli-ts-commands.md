@@ -456,6 +456,35 @@ runs) with a `Rejected: quota of N instance(s) of '<cmd>' reached.` message. The
 slot is released when the agent responds. `maxConcurrent` only has a real effect
 for async commands — a sync command already holds the engine and is serialised.
 
+### A line typed while the quota is full — `whenBusy`
+
+`whenBusy: "reject"` is the default and the behaviour above. With `whenBusy: "queue"` (which needs
+`maxConcurrent`) the command **keeps the line** instead of refusing it, and launches it when a running
+instance ends and its last `completed` has drained, in the order the lines were typed:
+
+```typescript
+defineAsyncCommand({
+  name: "assistant",
+  description: "One turn at a time; the next lines wait.",
+  maxConcurrent: 1,
+  whenBusy: "queue",
+  maxQueued: 4,          // optional, an integer ≥ 1; 8 when omitted
+  dispatch(args, ctx) { /* … */ },
+});
+```
+
+- The waiting line has a ticket of its own. The prompt answers `Queued [t2] behind t1.`, and the line is listed
+  with the state `queued` and the intent `queued behind t1` by `ps` (which lists running and queued instances
+  when no `--state` is given), by `commands.list({ state: "queued" })`, and as a waiting row of the console's
+  tasks list.
+- `cancel --ticket=t2` (or `commands.cancel("t2")`) drops it: it ends `cancelled` and never launches. Interrupting
+  the running turn does not drop the lines that wait: the oldest one then starts.
+- When its launch starts, the waiting ticket leaves the registry: the instances its `dispatch` creates get tickets
+  of their own, and their `completed` reads the queued line in `ctx.command.rawInput`.
+- Past `maxQueued` waiting lines, a new one is refused: `Rejected: queue of N line(s) of '<cmd>' is full.`
+- A line typed while others wait goes behind them, even when a slot has just been freed.
+- The queue lives in the session's memory: a line still waiting when the session ends is not launched.
+
 ### Introspecting in-flight commands
 
 The dispatch registry is exposed two ways. From a script:
@@ -472,7 +501,7 @@ runs in the background):
 
 | Command                    | Effect                                                        |
 |----------------------------|---------------------------------------------------------------|
-| `ps [--state=…]`           | List instances. State: `running` (default), `done`, `failed`, `cancelled`, `rejected`, `all`. |
+| `ps [--state=…]`           | List instances. Without a state: the running ones and the lines that wait (`queued`). State: `running`, `queued`, `done`, `failed`, `cancelled`, `rejected`, `all`. |
 | `inspect --ticket=<t>`     | Full detail of one instance (state, agent, chain depth, elapsed, result, progress). A bare ticket works too: `/inspect t3`. |
 | `result --ticket=<t>`      | Print the result payload (poll). Reports "still running" if not done. |
 | `cancel --ticket=<t>`      | Request cancellation of an in-flight ticket.                  |

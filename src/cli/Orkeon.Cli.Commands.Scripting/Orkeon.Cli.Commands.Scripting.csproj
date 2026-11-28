@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Orkeon.Cli.Commands.Scripting.Tests" />
+    <InternalsVisibleTo Include="Orkeon.ConsoleApp.Tests" />
   </ItemGroup>
 
   <ItemGroup>

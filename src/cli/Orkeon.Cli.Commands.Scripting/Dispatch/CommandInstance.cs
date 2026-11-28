@@ -120,6 +120,30 @@ public sealed class CommandInstance
     public void Reject(string reason)
         => TransitionTerminal(CommandInstanceState.Rejected, null, reason, DateTimeOffset.UtcNow);
 
+    /// <summary>#502: makes a fresh instance a waiting line, before anybody reads it.</summary>
+    internal void MarkQueued()
+    {
+        lock (_gate)
+        {
+            if (_state == CommandInstanceState.Running) _state = CommandInstanceState.Queued;
+        }
+    }
+
+    /// <summary>
+    /// #502: ends the wait of a queued line whose launch starts. No terminal callback runs: the line did not
+    /// end, the instances its launch registers stand for it. False when it no longer waits (dropped by <c>cancel</c>).
+    /// </summary>
+    internal bool TryLeaveQueue()
+    {
+        lock (_gate)
+        {
+            if (_state != CommandInstanceState.Queued) return false;
+            _state = CommandInstanceState.Done;
+            _completedAt = DateTimeOffset.UtcNow;
+            return true;
+        }
+    }
+
     /// <summary>Publishes a progress snapshot (ignored once terminal).</summary>
     public void ReportProgress(CommandProgress progress)
     {

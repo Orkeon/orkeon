@@ -52,12 +52,16 @@ internal sealed class PsCommand(CommandInstanceRegistry registry) : IInteractive
 
     public Task<CommandResult> ExecuteAsync(CommandContext context, CancellationToken cancellationToken)
     {
-        var stateArg = DispatchBuiltinCommands.ReadOption(context.Args, "state") ?? "running";
-        var filter = stateArg.Equals("all", StringComparison.OrdinalIgnoreCase)
-            ? CommandInstanceFilter.All
-            : new CommandInstanceFilter(State: ParseState(stateArg));
+        // Without a state: what is in flight, the lines that wait for a slot among them (#502).
+        var stateArg = DispatchBuiltinCommands.ReadOption(context.Args, "state");
+        IReadOnlyList<CommandInstanceView> rows;
+        if (stateArg is null)
+            rows = registry.List().Where(v => v.state is "running" or "queued").ToList();
+        else if (stateArg.Equals("all", StringComparison.OrdinalIgnoreCase))
+            rows = registry.List();
+        else
+            rows = registry.List(new CommandInstanceFilter(State: ParseState(stateArg)));
 
-        var rows = registry.List(filter);
         if (rows.Count == 0)
         {
             context.Console.WriteLine("(no commands)");
@@ -79,6 +83,7 @@ internal sealed class PsCommand(CommandInstanceRegistry registry) : IInteractive
         "failed" => CommandInstanceState.Failed,
         "cancelled" or "canceled" => CommandInstanceState.Cancelled,
         "rejected" => CommandInstanceState.Rejected,
+        "queued" => CommandInstanceState.Queued,
         _ => null,
     };
 #pragma warning restore CA1308

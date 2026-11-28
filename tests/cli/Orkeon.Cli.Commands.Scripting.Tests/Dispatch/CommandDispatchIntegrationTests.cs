@@ -232,6 +232,157 @@ public sealed class CommandDispatchIntegrationTests : IDisposable
         gate.SetResult(); // let the first finish so background threads unwind cleanly
     }
 
+    // #502: a slow "echo" agent whose answer to each payload waits for the test to open that payload's gate.
+    private sealed class GatedEcho
+    {
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, TaskCompletionSource> _gates = new();
+        public System.Collections.Concurrent.ConcurrentQueue<string> Entered { get; } = new();
+
+        public TaskCompletionSource Gate(string payload)
+            => _gates.GetOrAdd(payload, _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+
+        public void OpenAll()
+        {
+            foreach (var payload in new[] { "a", "b", "c", "d" }) Gate(payload).TrySetResult();
+        }
+    }
+
+    private (IInteractiveCommand Askq, GatedEcho Echo) LoadQueueingCommand(CommandDispatchService service)
+    {
+        var echo = new GatedEcho();
+        var id = AgentId.Create();
+        service.Directory.Register("echo", id);
+        _disposables.Add(service.Channel.RegisterHandler(id, async (req, ct) =>
+        {
+            echo.Entered.Enqueue(req.Payload);
+            await echo.Gate(req.Payload).Task.ConfigureAwait(false);
+            return AgentChannelResponse.Ok(req.CorrelationId, id, req.Payload.ToUpperInvariant());
+        }));
+        var registry = LoadFixture("askq.cmd.ts", service);
+        return (registry.ScriptCommands.Single(c => c.Name == "askq"), echo);
+    }
+
+    private static IReadOnlyList<CommandInstanceView> InState(CommandDispatchService service, CommandInstanceState state)
+        => service.Registry.List(new CommandInstanceFilter(State: state));
+
+    [Fact]
+    [Trait("BR", "ISSUE-502")]
+    public async Task A_queueing_command_keeps_the_line_its_quota_refuses_and_launches_it_when_the_first_ends()
+    {
+        var service = NewDispatchService();
+        var (askq, echo) = LoadQueueingCommand(service);
+        var console = new ScriptedTestConsole();
+
+        await askq.ExecuteAsync(Ctx("askq a", "a", console), CancellationToken.None);
+        var running = Assert.Single(InState(service, CommandInstanceState.Running));
+        var queued = await askq.ExecuteAsync(Ctx("askq b", "b", console), CancellationToken.None);
+
+        var waiting = Assert.Single(InState(service, CommandInstanceState.Queued));
+        Assert.False(queued.Failed);
+        Assert.Equal($"Queued [{waiting.ticket}] behind {running.ticket}.", queued.Message);
+        Assert.Equal($"queued behind {running.ticket}", waiting.intent);
+        Assert.Equal("askq", waiting.name);
+        // The agent answers on its own thread: wait for it to hold "a" before reading what it was handed.
+        await WaitUntil(() => !echo.Entered.IsEmpty);
+        Assert.Equal(["a"], echo.Entered);
+        Assert.True(service.Registry.HasRunning);
+
+        echo.Gate("a").SetResult();
+        await WaitUntil(() => echo.Entered.Count == 2);
+
+        // The waiting line left the list: the instance its launch registered stands for it.
+        Assert.Equal(["a", "b"], echo.Entered);
+        Assert.Empty(InState(service, CommandInstanceState.Queued));
+        Assert.Null(service.Registry.Get(waiting.ticket));
+        Assert.Contains("done:A@askq a", console.Output, StringComparison.Ordinal);
+
+        echo.Gate("b").SetResult();
+        await WaitUntil(() => console.Output.Contains("done:B@askq b", StringComparison.Ordinal));
+
+        // completed() of the queued launch reads the line that was queued, not the one typed last.
+        Assert.Contains("done:B@askq b", console.Output, StringComparison.Ordinal);
+        await WaitUntil(() => !service.Registry.HasRunning);
+        Assert.False(service.Registry.HasRunning);
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-502")]
+    public async Task A_queueing_command_launches_its_lines_in_the_order_typed_and_refuses_past_its_bound()
+    {
+        var service = NewDispatchService();
+        var (askq, echo) = LoadQueueingCommand(service);
+        var console = new ScriptedTestConsole();
+
+        await askq.ExecuteAsync(Ctx("askq a", "a", console), CancellationToken.None);
+        var second = await askq.ExecuteAsync(Ctx("askq b", "b", console), CancellationToken.None);
+        var third = await askq.ExecuteAsync(Ctx("askq c", "c", console), CancellationToken.None);
+        var fourth = await askq.ExecuteAsync(Ctx("askq d", "d", console), CancellationToken.None);
+
+        var queued = InState(service, CommandInstanceState.Queued).OrderBy(v => v.ticket.Length).ThenBy(v => v.ticket, StringComparer.Ordinal).ToList();
+        Assert.Equal(2, queued.Count);
+        Assert.StartsWith($"Queued [{queued[0].ticket}] behind ", second.Message, StringComparison.Ordinal);
+        Assert.Equal($"Queued [{queued[1].ticket}] behind {queued[0].ticket}.", third.Message);
+        Assert.True(fourth.Failed);
+        Assert.Equal("Rejected: queue of 2 line(s) of 'askq' is full.", fourth.Message);
+
+        echo.OpenAll();
+        await WaitUntil(() => console.Output.Contains("done:C@askq c", StringComparison.Ordinal));
+
+        Assert.Equal(["a", "b", "c"], echo.Entered);
+        Assert.DoesNotContain("done:D", console.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-502")]
+    public async Task A_queued_line_dropped_by_cancel_never_launches()
+    {
+        var service = NewDispatchService();
+        var (askq, echo) = LoadQueueingCommand(service);
+        var console = new ScriptedTestConsole();
+
+        await askq.ExecuteAsync(Ctx("askq a", "a", console), CancellationToken.None);
+        await askq.ExecuteAsync(Ctx("askq b", "b", console), CancellationToken.None);
+        await askq.ExecuteAsync(Ctx("askq c", "c", console), CancellationToken.None);
+        // The line "b": the older of the two that wait.
+        var dropped = InState(service, CommandInstanceState.Queued).OrderBy(v => v.ticket.Length).ThenBy(v => v.ticket, StringComparer.Ordinal).First();
+
+        Assert.True(service.cancel(dropped.ticket));
+        Assert.Equal(CommandInstanceState.Cancelled, service.Registry.Get(dropped.ticket)!.State);
+
+        echo.OpenAll();
+        await WaitUntil(() => console.Output.Contains("done:C@askq c", StringComparison.Ordinal));
+        await WaitUntil(() => !service.Registry.HasRunning);
+
+        Assert.Equal(["a", "c"], echo.Entered);
+        Assert.DoesNotContain("done:B", console.Output, StringComparison.Ordinal);
+        Assert.False(service.Registry.HasRunning);
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-502")]
+    public async Task Builtin_ps_lists_a_queued_line_beside_the_running_one()
+    {
+        var service = NewDispatchService();
+        var (askq, echo) = LoadQueueingCommand(service);
+        var console = new ScriptedTestConsole();
+        await askq.ExecuteAsync(Ctx("askq a", "a", console), CancellationToken.None);
+        await askq.ExecuteAsync(Ctx("askq b", "b", console), CancellationToken.None);
+        var ps = Orkeon.Cli.Commands.Scripting.Dispatch.Commands.DispatchBuiltinCommands.Create(service).Single(c => c.Name == "ps");
+
+        await ps.ExecuteAsync(new CommandContext { RawInput = "ps", Args = [], Console = console, Scope = EmptyProvider.Instance }, CancellationToken.None);
+        var all = console.Output;
+        var onlyQueued = new ScriptedTestConsole();
+        await ps.ExecuteAsync(Ctx("ps --state=queued", "--state=queued", onlyQueued), CancellationToken.None);
+
+        Assert.Contains("running", all, StringComparison.Ordinal);
+        Assert.Contains("queued", all, StringComparison.Ordinal);
+        Assert.Contains("queued", onlyQueued.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("running", onlyQueued.Output, StringComparison.Ordinal);
+
+        echo.OpenAll();
+        await WaitUntil(() => !service.Registry.HasRunning);
+    }
+
     [Fact]
     public async Task Builtin_ps_inspect_and_result_report_in_flight_instances()
     {

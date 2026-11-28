@@ -6,3 +6,12 @@ Orkeon.Cli.Commands.Scripting.Dispatch.CommandResponse.ticket.get -> string?
 Orkeon.Cli.Commands.Scripting.Dispatch.CommandResponse.ticket.init -> void
 Orkeon.Cli.Commands.Scripting.DependencyInjection.ReplShellPrefixExtensions
 static Orkeon.Cli.Commands.Scripting.DependencyInjection.ReplShellPrefixExtensions.AddReplShellPrefix(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfiguration! configuration) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+Orkeon.Cli.Commands.Scripting.Dispatch.CommandInstanceState.Queued = 5 -> Orkeon.Cli.Commands.Scripting.Dispatch.CommandInstanceState
+Orkeon.Cli.Commands.Scripting.Loading.CommandBusyPolicy
+Orkeon.Cli.Commands.Scripting.Loading.CommandBusyPolicy.Queue = 1 -> Orkeon.Cli.Commands.Scripting.Loading.CommandBusyPolicy
+Orkeon.Cli.Commands.Scripting.Loading.CommandBusyPolicy.Reject = 0 -> Orkeon.Cli.Commands.Scripting.Loading.CommandBusyPolicy
+Orkeon.Cli.Commands.Scripting.Loading.CommandDescriptor.MaxQueued.get -> int
+Orkeon.Cli.Commands.Scripting.Loading.CommandDescriptor.MaxQueued.init -> void
+Orkeon.Cli.Commands.Scripting.Loading.CommandDescriptor.WhenBusy.get -> Orkeon.Cli.Commands.Scripting.Loading.CommandBusyPolicy
+Orkeon.Cli.Commands.Scripting.Loading.CommandDescriptor.WhenBusy.init -> void
+const Orkeon.Cli.Commands.Scripting.Loading.CommandDescriptor.DefaultMaxQueued = 8 -> int
