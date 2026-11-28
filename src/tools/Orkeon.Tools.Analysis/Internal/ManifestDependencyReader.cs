@@ -28,6 +28,7 @@ internal static class ManifestDependencyReader
     private static readonly string[] NpmGroups =
         ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
 
+    /// <summary>What the manifest of <paramref name="package"/> declares, or an empty list with the reason nothing was read.</summary>
     /// <param name="package">The package node, with the marker the index recorded for it.</param>
     /// <param name="readText">Reads a virtual path through the file system service; null when the tool was built without one.</param>
     /// <param name="ct">The cancellation token.</param>

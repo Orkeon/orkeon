@@ -142,7 +142,7 @@ public sealed class PackageSummaryTool : ToolBase<PackageSummaryRequest, Package
         if (npm && _readManifest is null) return declared;
 
         var byName = new Dictionary<string, List<string>>(npm ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
-        var tags = ImmutableDictionary<string, string>.Empty.Add("marker", marker);
+        var tags = new Dictionary<string, string> { ["marker"] = marker }.ToImmutableDictionary();
         for (var skip = 0; ; skip += PackagePage)
         {
             var page = await _store.QueryAsync(
