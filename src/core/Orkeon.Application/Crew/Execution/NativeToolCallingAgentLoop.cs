@@ -129,6 +129,9 @@ internal sealed class NativeToolCallingAgentLoop
                     IterationsUsed: iteration + 1, LastError: callFailure);
             }
 
+            // The provider got this answer only by sending no thinking: the history drops its own too (#498).
+            Domain.SharedKernel.ValueObjects.LlmThinkingBinding.ApplyRecovery(response, messages);
+
             // Check for tool calls in the response
             if (string.IsNullOrEmpty(response.RawResponseBody))
             {

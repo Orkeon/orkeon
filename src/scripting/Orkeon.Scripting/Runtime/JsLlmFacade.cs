@@ -1005,8 +1005,16 @@ public sealed partial class JsLlmFacade
             var system = ResolveSystem(options);
             if (system is not null)
                 Messages.Add(LlmMessage.System(system));
+            ThinkingPrefix = ThinkingPrefixOf(system ?? Config.SystemMessage, ToolSchemas);
             if (facade._instance is { } instance)
+            {
+                var seedStart = Messages.Count;
                 Messages.AddRange(instance.Seed);
+                // The seed's thinking recorded the system prompt and the tools of the run that produced it: a send
+                // under others would replay it bound to a different conversation (#498).
+                if (!string.Equals(instance.SeedPrefix, ThinkingPrefix, StringComparison.Ordinal))
+                    LlmThinkingBinding.DropFrom(Messages, seedStart);
+            }
             // The context goes in a user message of its own, before the prompt: the prompt stays the
             // last user message, the request the decision stages judge and route on (#276), and the
             // system message keeps its prompt-cache prefix while the context changes on every call.
@@ -1063,6 +1071,17 @@ public sealed partial class JsLlmFacade
         /// <summary>The provider every turn of this call goes to: the agent's, or the one its <c>llm.profile</c> names (#331).</summary>
         internal ILlmProvider? Provider { get; }
         internal IReadOnlyList<Orkeon.Domain.Tools.Protocol.ToolSchema>? ToolSchemas { get; }
+
+        /// <summary>
+        /// What the signed thinking of this call records before its messages: the system prompt and the tools offered.
+        /// An instance's transcript is kept with it, and its thinking is replayed only under the same (#498).
+        /// </summary>
+        internal string ThinkingPrefix { get; }
+
+        /// <summary>The system prompt and the tool definitions, one string a later send compares (#498).</summary>
+        private static string ThinkingPrefixOf(string? system, IReadOnlyList<Orkeon.Domain.Tools.Protocol.ToolSchema>? tools)
+            => (system ?? string.Empty) + "\u0000"
+                + (tools is null ? string.Empty : JsonSerializer.Serialize(tools.Select(t => t.ToDocument()).ToList()));
 
         /// <summary>The tools this call offers: the built-ins as they are, the script tools behind a <see cref="ScriptToolProxy"/>.</summary>
         internal List<IBaseTool> Tools { get; }
@@ -1387,7 +1406,7 @@ public sealed partial class JsLlmFacade
             // ctx.llm.interrupt(): graceful settle instead of a crash — the script keeps
             // control and can inspect { interrupted: true }. Host cancellation is excluded
             // by the filter and keeps propagating as OperationCanceledException.
-            KeepTranscript(session.Messages, interrupted: true);
+            KeepTranscript(session, interrupted: true);
             return session.Pruning?.Pruned is { } prunedSoFar
                 ? new
                 {
@@ -1410,7 +1429,7 @@ public sealed partial class JsLlmFacade
             await EndActAsync(session, enteredRunScope, ownedRunScope).ConfigureAwait(false);
         }
 
-        KeepTranscript(session.Messages, interrupted: false);
+        KeepTranscript(session, interrupted: false);
         return session.Pruning?.Pruned is { } pruned
             ? new
             {
@@ -1465,6 +1484,8 @@ public sealed partial class JsLlmFacade
         await RelievePruneAsync(session).ConfigureAwait(false);
         var resp = await SendChatAsync(messages.ToArray(), cfg, session).ConfigureAwait(false);
         RecordCallTokens(resp, session);
+        // The provider got this answer only by sending no thinking: the act's history drops its own too (#498).
+        LlmThinkingBinding.ApplyRecovery(resp, messages);
 
         var (calls, assistantTurn) = ReadToolCalls(resp);
         // A token budget this very call spent runs none of the tools it asked for: the act
@@ -1498,7 +1519,7 @@ public sealed partial class JsLlmFacade
         messages.Add(new LlmMessage { Role = "assistant", Content = answer });
         if (!session.WaitsForChildren || _background is not { HasPendingWork: true })
         {
-            KeepTranscript(messages, interrupted: false);
+            KeepTranscript(session, interrupted: false);
             return session.Pruning?.Pruned is { } pruned
                 ? new { output = answer, iterations = i + 1, reasoning = session.Reasoning, pruned }
                 : (object)new { output = answer, iterations = i + 1, reasoning = session.Reasoning };
@@ -1618,6 +1639,8 @@ public sealed partial class JsLlmFacade
             try
             {
                 resp = await SendChatAsync(messages.ToArray(), cfg, session).ConfigureAwait(false);
+                // The transcript an instance keeps drops the refused thinking too (#498).
+                LlmThinkingBinding.ApplyRecovery(resp, messages);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -1632,7 +1655,7 @@ public sealed partial class JsLlmFacade
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(spent);
 
         messages.Add(new LlmMessage { Role = "assistant", Content = answer });
-        KeepTranscript(messages, interrupted: false);
+        KeepTranscript(session, interrupted: false);
         return session.Pruning?.Pruned is { } pruned
             ? new { output = answer, iterations = iteration + 1, budgetExhausted = true, reasoning = session.Reasoning, pruned }
             : (object)new { output = answer, iterations = iteration + 1, budgetExhausted = true, reasoning = session.Reasoning };
@@ -1677,8 +1700,8 @@ public sealed partial class JsLlmFacade
             await ownedRunScope.DisposeAsync().ConfigureAwait(false);
     }
 
-    private void KeepTranscript(List<LlmMessage> messages, bool interrupted)
-        => _instance?.Registry.Keep(_instance.Id, messages, interrupted);
+    private void KeepTranscript(ActSession session, bool interrupted)
+        => _instance?.Registry.Keep(_instance.Id, session.Messages, interrupted, session.ThinkingPrefix);
 
     /// <summary>
     /// One chat turn for the tool-call loop. When the script asked for deltas (<c>onDelta</c>) —

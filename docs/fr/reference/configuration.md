@@ -2177,7 +2177,8 @@ compaction émet `agent.compacted` sur le flux d'événements du run et dans son
 `orkeon run`, `orkeon-host` et `orkeon mcp serve --crew` également. Un agent remplace `Enabled` et `TriggerShare` par sa clé YAML `compaction:` ; une crew `.ork.ts` suit
 ces réglages. La boucle à protocole texte garde sa coupe. Un fournisseur aux points de cache
 explicites (Anthropic) garde son prompt système et ses outils en cache ; un fournisseur au cache
-de préfixe automatique facture de nouveau la conversation après la coupe.
+de préfixe automatique facture de nouveau la conversation après la coupe. Sur Anthropic, une compaction retire aussi la
+pensée signée des tours qu'elle garde (#498), et le cache de la conversation manque à partir du résumé.
 
 <!-- settings:Orkeon:Compaction -->
 **Lue par** : `orkeon`, `orkeon-host`, `orkeon-repl`.
@@ -2211,7 +2212,10 @@ la compaction ouvert (trois échecs de suite), la boucle n'élague plus pour le 
 de la tâche. Un agent remplace `Enabled` par `compaction: { prune }` ; un agent qui ne compacte pas
 n'élague pas : l'élagage suit la compaction. Le `ctx.llm.act` d'un script ne compacte pas et n'élague que quand
 l'appel le demande (`prune: true` prend ces nombres, un objet les remplace dans les mêmes bornes, #461), quoi que
-dise `Enabled`.
+dise `Enabled`. Sur Anthropic, un élagage retire la pensée signée du message élagué et de chaque message suivant
+(#498), et le cache de la conversation manque à partir de ce message : élaguer les résultats les plus anciens fait
+écrire de nouveau presque toute la conversation à l'appel suivant, si bien que l'élagage paie en place dans le contexte,
+pas forcément en coût.
 
 <!-- settings:Orkeon:Compaction:Prune -->
 **Lue par** : `orkeon`, `orkeon-host`, `orkeon-repl`.
@@ -2389,8 +2393,8 @@ Les plafonds de transcription des instances d'agent d'un équipage.
 
 | Clé | Type | Défaut | Sens |
 |---|---|---|---|
-| `MaxTranscriptCharacters` | entier | `32000` | Nombre maximal de caractères (somme des contenus des messages) que garde la transcription d'une instance d'agent ; les plus anciens messages partent d'abord. Supérieur à zéro. Défaut : 32000. |
-| `MaxTranscriptMessages` | entier | `40` | Nombre maximal de messages que garde la transcription d'une instance d'agent ; les plus anciens partent d'abord. Supérieur à zéro. Défaut : 40. |
+| `MaxTranscriptCharacters` | entier | `32000` | Nombre maximal de caractères (somme des contenus des messages) que garde la transcription d'une instance d'agent ; les plus anciens messages partent d'abord ; une transcription ainsi coupée ne garde aucune pensée signée (#498). Supérieur à zéro. Défaut : 32000. |
+| `MaxTranscriptMessages` | entier | `40` | Nombre maximal de messages que garde la transcription d'une instance d'agent ; les plus anciens partent d'abord ; une transcription ainsi coupée ne garde aucune pensée signée (#498). Supérieur à zéro. Défaut : 40. |
 <!-- /settings -->
 
 ### `Orkeon:Scripting:AgentMemory`

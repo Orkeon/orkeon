@@ -71,9 +71,12 @@ public sealed partial class JsLlmFacade
     /// The characters of one message the model is sent again every turn: its text, its tool calls and its
     /// reasoning. Images and the tool schemas are not counted, so the estimate is a floor. It is not what
     /// <c>token_budget</c> reports: that tool reads the session buffer, which never sees the act loop's messages.
+    /// A turn whose thinking array holds its text blocks in order (#498) is sent that text once, from the array:
+    /// its <see cref="LlmMessage.Content"/> is then not counted again.
     /// </summary>
-    private static long MessageChars(LlmMessage m) =>
-        (long)m.Content.Length + (m.RawToolCalls?.Length ?? 0) + (m.RawThinkingBlocks?.Length ?? 0) + (m.ReasoningContent?.Length ?? 0);
+    internal static long MessageChars(LlmMessage m) =>
+        (LlmThinkingBinding.CarriesText(m.RawThinkingBlocks) ? 0L : m.Content.Length)
+        + (m.RawToolCalls?.Length ?? 0) + (m.RawThinkingBlocks?.Length ?? 0) + (m.ReasoningContent?.Length ?? 0);
 
     /// <summary>The input quoted on a pruned result's line, cut so the line stays short.</summary>
     private const int MaxQuotedInputChars = 200;
@@ -150,7 +153,11 @@ public sealed partial class JsLlmFacade
             // A verdict settles the result: kept, or a cut that would not shrink it, is never offered again either.
             record.Settled = true;
             if (pruned.Length < content.Length)
+            {
                 messages[record.Index] = messages[record.Index] with { Content = pruned };
+                // The thinking after the result recorded it as it was (#498).
+                LlmThinkingBinding.DropFrom(messages, record.Index);
+            }
         }
     }
 

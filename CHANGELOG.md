@@ -48,6 +48,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says what plan mode allows. In `default` mode the question for a call the placement rule makes an execution gives no reason: only
   `tool 'shell_command' requires approval (mode 'default').`
 
+### Fixed — a rewritten conversation no longer fails Anthropic's thinking check (#498)
+
+- On Anthropic models with preserved thinking, each `thinking` block's `signature` binds it to its prefix: after a
+  `prune` (or any rewrite of a loop's conversation) the next request sent a block whose prefix had changed, and the API
+  answered 400 "Invalid `signature` in `thinking` block. The block is bound to a different conversation", losing the
+  turn.
+- Every rewrite of a loop's conversation now drops the signed thinking of the rewritten message and of every message
+  after it, keeping the thinking before it: the pruning of older read results (`Orkeon:Compaction:Prune`, crew loops,
+  `ctx.llm.act({ prune })`), `onContextPressure`'s cut and drop, the compaction that keeps recent turns
+  (`Orkeon:Compaction`) and the native loop's message-count trim.
+- An agent instance's transcript (`crew.send`) cut by `MaxTranscriptMessages` or `MaxTranscriptCharacters` keeps no
+  thinking, and a send under another system prompt or tool list than the run that kept it drops the transcript's
+  thinking.
+- A tool-call turn whose content came in another order than thinking, one text block, then the calls
+  (`[thinking, text, thinking, tool_use]`, `[thinking, tool_use, thinking, tool_use]`, two text blocks, an empty text
+  block) is replayed in the order received, buffered or streamed alike; it used to go back as all thinking, one merged
+  text, then every call, which fails the prefix check. `LlmMessage.RawThinkingBlocks` then holds every block of the
+  turn in order: its `text` blocks, and each `tool_use` as an `{"type":"tool_use","id":…}` placeholder the provider
+  resolves against `RawToolCalls`. A consumer that read the array as thinking blocks alone must skip those two types.
+  The buffered `Content` of an Anthropic answer is now the text of all its text blocks joined, as the streamed one
+  was, instead of the first text block alone.
+- `AnthropicLlmProvider`, buffered and streamed, sends a request that carried thinking once more with every thinking
+  block removed when the API answers 400 `invalid_request_error` "bound to a different conversation", logs a warning
+  (EventId 112) and marks the answer with `LlmResponseMetadataKeys.ThinkingDropped` (`thinking_dropped`), a new
+  public metadata key; a second refusal is the call's error, any other 400 is not resent. The native loop and
+  `ctx.llm.act` then drop every thinking block of their own history once, so their later calls are neither refused
+  nor resent; a caller keeping its own history sets `RawThinkingBlocks` to null on every message of it on the flag.
+- The `thinking-binding-controls-2026-08-01` beta is not sent. The header alone only adds `input_transformations`;
+  with `prefix_mismatch_behavior: "error"` it would turn the possible silent pass of Opus, Sonnet and Haiku 5.5 and
+  Fable 5.1 into a 400 the resend handles, but the setting is a 400 whenever thinking is off, and a gateway that
+  strips the header while forwarding the body would fail every request.
+
 ### Fixed — a `shell_command` read stays inside the mounts (#497)
 
 - A `run` of a read-only command is declared Read only when the tool can state where it reads: the shell is confined

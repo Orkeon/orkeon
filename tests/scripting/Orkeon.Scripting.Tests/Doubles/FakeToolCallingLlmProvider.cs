@@ -64,6 +64,25 @@ internal sealed class FakeToolCallingLlmProvider : ILlmProvider
         };
     }
 
+    /// <summary>
+    /// When set, a scripted call is answered in the Anthropic shape with a signed thinking block first (#498), its
+    /// signature <c>sig-N</c> for the N-th turn, so the act keeps the block on its assistant turn.
+    /// </summary>
+    public bool Thinks { get; init; }
+
+    /// <summary>
+    /// The 1-based scripted turn whose answer says the provider resent the request without thinking
+    /// (<see cref="LlmResponseMetadataKeys.ThinkingDropped"/>, #498); 0 for none.
+    /// </summary>
+    public int ThinkingDroppedOnTurn { get; init; }
+
+    private static LlmResponse ThinkingToolCall(string toolName, string argumentsJson, int turn) => new()
+    {
+        Content = "",
+        RawResponseBody = "{\"content\":[{\"type\":\"thinking\",\"thinking\":\"t\",\"signature\":\"sig-" + turn + "\"},"
+            + "{\"type\":\"tool_use\",\"id\":\"c" + turn + "\",\"name\":\"" + toolName + "\",\"input\":" + argumentsJson + "}],\"stop_reason\":\"tool_use\"}",
+    };
+
     public string Name => "fake-tools";
     public LlmConfig? BaseConfig => LlmConfig.Create("fake-tools-model");
 
@@ -95,7 +114,10 @@ internal sealed class FakeToolCallingLlmProvider : ILlmProvider
             var step = _turn < _script.Count ? _script[_turn] : ScriptStep.Answer("script exhausted");
             _turn++;
             if (step is { ToolName: null, Text: null }) throw new InvalidOperationException("scripted provider failure");
-            var response = step.ToolName is null ? new LlmResponse { Content = step.Text! } : ToolCall(step.ToolName, step.ArgumentsJson!);
+            var response = step.ToolName is null ? new LlmResponse { Content = step.Text! }
+                : Thinks ? ThinkingToolCall(step.ToolName, step.ArgumentsJson!, _turn) : ToolCall(step.ToolName, step.ArgumentsJson!);
+            if (ThinkingDroppedOnTurn == _turn)
+                response = response with { Metadata = new Dictionary<string, object> { [LlmResponseMetadataKeys.ThinkingDropped] = true } };
             return TokensPerTurn > 0 ? response with { TokensUsed = TokensPerTurn } : response;
         }
         if (_turn++ == 0)
