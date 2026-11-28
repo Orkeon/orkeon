@@ -168,6 +168,9 @@ public class PackageSummaryToolTests
         Assert.Contains("indexed packages only", tool.Description, StringComparison.Ordinal);
         Assert.Contains("include_external", tool.Description, StringComparison.Ordinal);
         Assert.Contains("include_declared", tool.Description, StringComparison.Ordinal);
+        // #501 review: external names are import targets as dependency_graph names them, not package ids.
+        Assert.Contains("no indexed module", tool.Description, StringComparison.Ordinal);
+        Assert.Contains("module specifier", tool.Description, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -177,6 +180,7 @@ public class PackageSummaryToolTests
         var app = TestGraph.Package("root::App", "/src/App");
         app.TagsMutable["marker"] = "csproj";
         var shared = TestGraph.Package("root::Shared.Kit", "/src/Shared.Kit");
+        shared.TagsMutable["marker"] = "csproj";
         var files = new Orkeon.Tests.Shared.FileSystem.FakeFileSystemService()
             .AddFile("/src/App/App.csproj", """
                 <Project Sdk="Microsoft.NET.Sdk">
@@ -201,6 +205,89 @@ public class PackageSummaryToolTests
                 new PackageDeclaredDependency { Name = "Newtonsoft.Json", Version = "13.0.3" },
             ],
             resp.DeclaredDependencies);
+    }
+
+    private static Orkeon.Analysis.Abstractions.Models.RaggableNode Marked(string fqn, string directory, string marker)
+    {
+        var package = TestGraph.Package(fqn, directory);
+        package.TagsMutable["marker"] = marker;
+        return package;
+    }
+
+    private static async Task<PackageSummaryResponse> DeclaredAsync(
+        Orkeon.Tests.Shared.FileSystem.FakeFileSystemService files, string fqn, params Orkeon.Analysis.Abstractions.Models.RaggableNode[] packages)
+    {
+        using var tool = new PackageSummaryTool(TestGraph.Store(packages, []), files);
+        return await tool.ExecuteTypedForTest(
+            new PackageSummaryRequest { Fqn = fqn, IncludeDeclared = true, IncludeDependencies = false, IncludePublicExports = false },
+            CancellationToken.None);
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-501")]
+    public async Task Matches_a_csproj_dependency_ignoring_case_among_csproj_packages_only()
+    {
+        var files = new Orkeon.Tests.Shared.FileSystem.FakeFileSystemService().AddFile("/src/App/App.csproj", """
+            <Project><ItemGroup>
+              <PackageReference Include="shared.kit" Version="1.0.0" />
+              <PackageReference Include="utils" Version="1.0.0" />
+            </ItemGroup></Project>
+            """);
+
+        var resp = await DeclaredAsync(files, "root::App",
+            Marked("root::App", "/src/App", "csproj"),
+            Marked("root::Shared.Kit", "/src/Shared.Kit", "csproj"),
+            Marked("root::web::utils", "/src/web/utils", "npm"));
+
+        Assert.Equal(
+            [
+                new PackageDeclaredDependency { Name = "shared.kit", Version = "1.0.0", Fqn = "root::Shared.Kit" },
+                new PackageDeclaredDependency { Name = "utils", Version = "1.0.0" },
+            ],
+            resp.DeclaredDependencies);
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-501")]
+    public async Task Matches_an_npm_dependency_by_the_name_the_package_json_declares_not_by_its_folder()
+    {
+        var files = new Orkeon.Tests.Shared.FileSystem.FakeFileSystemService()
+            .AddFile("/src/packages/web/package.json", """
+                { "name": "@acme/web", "dependencies": { "@acme/core": "workspace:*", "react": "^19.0.0", "Utils": "1.0.0" } }
+                """)
+            .AddFile("/src/packages/core/package.json", """{ "name": "@acme/core" }""")
+            .AddFile("/src/packages/react/package.json", """{ "name": "react-shim" }""")
+            .AddFile("/src/Utils/Utils.csproj", "<Project />");
+
+        var resp = await DeclaredAsync(files, "root::web",
+            Marked("root::web", "/src/packages/web", "npm"),
+            Marked("root::core", "/src/packages/core", "npm"),
+            Marked("root::react", "/src/packages/react", "npm"),
+            Marked("root::Utils", "/src/Utils", "csproj"));
+
+        Assert.Equal(
+            [
+                new PackageDeclaredDependency { Name = "@acme/core", Version = "workspace:*", Group = "dependencies", Fqn = "root::core" },
+                new PackageDeclaredDependency { Name = "react", Version = "^19.0.0", Group = "dependencies" },
+                new PackageDeclaredDependency { Name = "Utils", Version = "1.0.0", Group = "dependencies" },
+            ],
+            resp.DeclaredDependencies);
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-501")]
+    public async Task Leaves_the_fqn_out_when_two_indexed_packages_answer_to_the_name()
+    {
+        var files = new Orkeon.Tests.Shared.FileSystem.FakeFileSystemService().AddFile("/src/App/App.csproj", """
+            <Project><ItemGroup><PackageReference Include="Kit" Version="1.0.0" /></ItemGroup></Project>
+            """);
+
+        var resp = await DeclaredAsync(files, "root::App",
+            Marked("root::App", "/src/App", "csproj"),
+            Marked("root::one::Kit", "/src/one/Kit", "csproj"),
+            Marked("root::two::kit", "/src/two/kit", "csproj"));
+
+        Assert.Equal([new PackageDeclaredDependency { Name = "Kit", Version = "1.0.0" }], resp.DeclaredDependencies);
     }
 
     [Fact]

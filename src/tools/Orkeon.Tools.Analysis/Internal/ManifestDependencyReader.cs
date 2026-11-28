@@ -14,6 +14,12 @@ internal sealed record DeclaredManifest(ImmutableArray<PackageDeclaredDependency
 /// #501: reads the packages a manifest declares — the <c>PackageReference</c> items of a csproj, with the
 /// versions a <c>Directory.Packages.props</c> above it gives, and the dependency groups of a
 /// <c>package.json</c>. Names and versions are returned as written: nothing is resolved, nothing is fetched.
+/// A manifest that cannot be read, for whatever I/O reason, gives an empty list and a note, never a failed call;
+/// a cancellation goes through. MSBuild is not evaluated: <c>Condition</c> attributes are ignored (every item
+/// group is read), items of imported files (<c>Directory.Build.props</c>, <c>GlobalPackageReference</c>) are not
+/// read, only the nearest <c>Directory.Packages.props</c> is (not a parent it imports), a property reference
+/// such as <c>$(SomeVersion)</c> is returned as written, <c>Update</c>/<c>Remove</c> items are ignored; an
+/// <c>Include</c> list (<c>A;B</c>) is several items.
 /// </summary>
 internal static class ManifestDependencyReader
 {
@@ -40,21 +46,67 @@ internal static class ManifestDependencyReader
         };
     }
 
+    /// <summary>
+    /// The <c>name</c> the <c>package.json</c> of an npm package declares, or null when it has none or cannot be read
+    /// or parsed. The index names an npm package after its folder: a dependency is matched on this name instead.
+    /// </summary>
+    public static async Task<string?> ReadPackageNameAsync(RaggableNode package, Func<string, CancellationToken, Task<string?>> readText, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(package);
+        ArgumentNullException.ThrowIfNull(readText);
+        var (json, _) = await ReadManifestAsync(readText, Combine(package.VirtualFilePath, "package.json"), ct).ConfigureAwait(false);
+        if (json is null) return null;
+        try
+        {
+            using var document = JsonDocument.Parse(json, JsonOptions);
+            var root = document.RootElement;
+            return root.ValueKind == JsonValueKind.Object
+                && root.TryGetProperty("name", out var name)
+                && name.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(name.GetString())
+                ? name.GetString()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static readonly JsonDocumentOptions JsonOptions = new() { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip };
+
     private static DeclaredManifest Nothing(string note) => new([], note);
 
     private static string Combine(string directory, string file) => directory.TrimEnd('/') + "/" + file;
 
-    // Null with a note when the manifest is absent or the mounts refuse it.
+    // Null with a note when the manifest is absent, the mounts refuse it or the read fails. The note names the
+    // virtual path only: the exception's message may carry a physical one.
     private static async Task<(string? Text, string? Note)> ReadManifestAsync(Func<string, CancellationToken, Task<string?>> readText, string path, CancellationToken ct)
+    {
+        var (text, failure) = await TryReadAsync(readText, path, ct).ConfigureAwait(false);
+        return failure switch
+        {
+            ReadFailure.Denied => (null, $"manifest {path} is not readable under the mounts"),
+            ReadFailure.Failed => (null, $"manifest {path} could not be read"),
+            _ => text is null ? (null, $"manifest {path} was not found") : (text, null),
+        };
+    }
+
+    private enum ReadFailure { None, Denied, Failed }
+
+    private static async Task<(string? Text, ReadFailure Failure)> TryReadAsync(Func<string, CancellationToken, Task<string?>> readText, string path, CancellationToken ct)
     {
         try
         {
-            var text = await readText(path, ct).ConfigureAwait(false);
-            return text is null ? (null, $"manifest {path} was not found") : (text, null);
+            return (await readText(path, ct).ConfigureAwait(false), ReadFailure.None);
         }
         catch (FileAccessDeniedException)
         {
-            return (null, $"manifest {path} is not readable under the mounts");
+            return (null, ReadFailure.Denied);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return (null, ReadFailure.Failed);
         }
     }
 
@@ -75,8 +127,9 @@ internal static class ManifestDependencyReader
         }
 
         Dictionary<string, string>? central = null;
+        string? centralNote = null;
         if (references.Exists(r => r.Version is null))
-            central = await ReadCentralVersionsAsync(package.VirtualFilePath, readText, ct).ConfigureAwait(false);
+            (central, centralNote) = await ReadCentralVersionsAsync(package.VirtualFilePath, readText, ct).ConfigureAwait(false);
 
         return new(
             [.. references.Select(r => new PackageDeclaredDependency
@@ -84,18 +137,20 @@ internal static class ManifestDependencyReader
                 Name = r.Name,
                 Version = r.Version ?? (central is not null && central.TryGetValue(r.Name, out var pinned) ? pinned : null),
             })],
-            null);
+            centralNote);
     }
 
-    // The Include and the version (attribute or child element, VersionOverride first) of each item named itemName.
+    // The Include and the version (attribute or child element, VersionOverride first) of each item named itemName;
+    // an Include list (A;B) is one item per name, with the same version.
     private static IEnumerable<(string Name, string? Version)> Items(XDocument document, string itemName)
     {
         foreach (var item in document.Descendants().Where(e => e.Name.LocalName == itemName))
         {
-            var name = ((string?)item.Attribute("Include"))?.Trim();
-            if (string.IsNullOrEmpty(name)) continue;
+            var include = (string?)item.Attribute("Include");
+            if (string.IsNullOrWhiteSpace(include)) continue;
             var version = Value(item, "VersionOverride") ?? Value(item, "Version");
-            yield return (name, version);
+            foreach (var name in include.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+                yield return (name, version);
         }
     }
 
@@ -108,23 +163,19 @@ internal static class ManifestDependencyReader
     }
 
     // The nearest Directory.Packages.props at or above the project, as MSBuild finds it; the climb stops at
-    // the first folder the mounts refuse.
-    private static async Task<Dictionary<string, string>?> ReadCentralVersionsAsync(string projectDirectory, Func<string, CancellationToken, Task<string?>> readText, CancellationToken ct)
+    // the first folder the mounts refuse (silently: a climb past the mount root is the usual end). A file found
+    // that cannot be read or parsed gives no versions and a note.
+    private static async Task<(Dictionary<string, string>? Versions, string? Note)> ReadCentralVersionsAsync(string projectDirectory, Func<string, CancellationToken, Task<string?>> readText, CancellationToken ct)
     {
         var segments = projectDirectory.Split('/', StringSplitOptions.RemoveEmptyEntries).ToList();
         while (true)
         {
             ct.ThrowIfCancellationRequested();
-            var directory = "/" + string.Join('/', segments);
-            string? xml;
-            try
-            {
-                xml = await readText(Combine(directory, CentralVersions), ct).ConfigureAwait(false);
-            }
-            catch (FileAccessDeniedException)
-            {
-                return null;
-            }
+            var path = Combine("/" + string.Join('/', segments), CentralVersions);
+            var (xml, failure) = await TryReadAsync(readText, path, ct).ConfigureAwait(false);
+            if (failure == ReadFailure.Denied) return (null, null);
+            if (failure == ReadFailure.Failed)
+                return (null, $"{path} could not be read: the versions it gives are missing");
 
             if (xml is not null)
             {
@@ -133,15 +184,15 @@ internal static class ManifestDependencyReader
                     var versions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                     foreach (var (name, version) in Items(XDocument.Parse(xml), "PackageVersion"))
                         if (version is not null) versions[name] = version;
-                    return versions;
+                    return (versions, null);
                 }
                 catch (System.Xml.XmlException)
                 {
-                    return null;
+                    return (null, $"{path} is not well-formed XML: the versions it gives are missing");
                 }
             }
 
-            if (segments.Count == 0) return null;
+            if (segments.Count == 0) return (null, null);
             segments.RemoveAt(segments.Count - 1);
         }
     }
@@ -154,7 +205,7 @@ internal static class ManifestDependencyReader
 
         try
         {
-            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+            using var document = JsonDocument.Parse(json, JsonOptions);
             if (document.RootElement.ValueKind != JsonValueKind.Object)
                 return Nothing($"manifest {path} is not a JSON object");
 

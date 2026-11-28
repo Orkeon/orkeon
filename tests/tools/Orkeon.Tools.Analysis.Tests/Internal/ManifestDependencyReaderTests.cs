@@ -134,4 +134,92 @@ public sealed class ManifestDependencyReaderTests
         Assert.Empty(read.Dependencies);
         Assert.Contains("not readable under the mounts", read.Note, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("io")]
+    [InlineData("unauthorized")]
+    [Trait("BR", "ISSUE-501")]
+    public async Task Says_the_manifest_could_not_be_read_when_the_read_fails(string failure)
+    {
+        Task<string?> Fail(string path, CancellationToken ct) => failure == "io"
+            ? throw new IOException("/physical/secret/App.csproj is locked")
+            : throw new UnauthorizedAccessException("/physical/secret/App.csproj");
+
+        foreach (var marker in new[] { "csproj", "npm" })
+        {
+            var read = await ManifestDependencyReader.ReadAsync(Package("App", "/src/App", marker), Fail, TestContext.Current.CancellationToken);
+
+            Assert.Empty(read.Dependencies);
+            Assert.Contains("could not be read", read.Note, StringComparison.Ordinal);
+            Assert.DoesNotContain("/physical", read.Note, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-501")]
+    public async Task Lets_a_cancellation_through()
+    {
+        Task<string?> Cancelled(string path, CancellationToken ct) => throw new OperationCanceledException();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(
+            () => ManifestDependencyReader.ReadAsync(Package("App", "/src/App", "csproj"), Cancelled, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-501")]
+    public async Task Keeps_the_references_and_says_so_when_the_central_file_cannot_be_read()
+    {
+        var files = new FakeFileSystemService().AddFile("/src/App/App.csproj", """
+            <Project><ItemGroup><PackageReference Include="Central" /></ItemGroup></Project>
+            """);
+        Task<string?> Read(string path, CancellationToken ct) => path.EndsWith("Directory.Packages.props", StringComparison.Ordinal)
+            ? throw new IOException("/physical/Directory.Packages.props")
+            : files.TryReadAllTextAsync(path, ct);
+
+        var read = await ManifestDependencyReader.ReadAsync(Package("App", "/src/App", "csproj"), Read, TestContext.Current.CancellationToken);
+
+        Assert.Equal([Dep("Central")], read.Dependencies);
+        Assert.Contains("could not be read", read.Note, StringComparison.Ordinal);
+        Assert.DoesNotContain("/physical", read.Note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-501")]
+    public async Task Reads_an_include_list_as_several_items()
+    {
+        var files = new FakeFileSystemService()
+            .AddFile("/src/App/App.csproj", """
+                <Project><ItemGroup>
+                  <PackageReference Include=" Alpha ; Beta;;" />
+                  <PackageReference Include="Gamma;Delta" Version="3.0.0" />
+                </ItemGroup></Project>
+                """)
+            .AddFile("/src/Directory.Packages.props", """
+                <Project><ItemGroup><PackageVersion Include="Alpha;Beta" Version="1.0.0" /></ItemGroup></Project>
+                """);
+
+        var read = await ReadAsync(Package("App", "/src/App", "csproj"), files);
+
+        Assert.Equal([Dep("Alpha", "1.0.0"), Dep("Beta", "1.0.0"), Dep("Gamma", "3.0.0"), Dep("Delta", "3.0.0")], read.Dependencies);
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-501")]
+    public async Task Reads_the_name_an_npm_package_declares_and_null_when_it_cannot()
+    {
+        var files = new FakeFileSystemService()
+            .AddFile("/src/packages/core/package.json", """{ "name": "@acme/core" }""")
+            .AddFile("/src/packages/bad/package.json", "{ \"name\": ")
+            .AddFile("/src/packages/anon/package.json", "{}");
+        Task<string?> Read(string path, CancellationToken ct) => path.StartsWith("/src/packages/locked/", StringComparison.Ordinal)
+            ? throw new IOException("locked")
+            : files.TryReadAllTextAsync(path, ct);
+        var ct = TestContext.Current.CancellationToken;
+
+        Assert.Equal("@acme/core", await ManifestDependencyReader.ReadPackageNameAsync(Package("core", "/src/packages/core", "npm"), Read, ct));
+        Assert.Null(await ManifestDependencyReader.ReadPackageNameAsync(Package("bad", "/src/packages/bad", "npm"), Read, ct));
+        Assert.Null(await ManifestDependencyReader.ReadPackageNameAsync(Package("anon", "/src/packages/anon", "npm"), Read, ct));
+        Assert.Null(await ManifestDependencyReader.ReadPackageNameAsync(Package("locked", "/src/packages/locked", "npm"), Read, ct));
+        Assert.Null(await ManifestDependencyReader.ReadPackageNameAsync(Package("gone", "/src/packages/gone", "npm"), Read, ct));
+    }
 }

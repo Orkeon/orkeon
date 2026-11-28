@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Microsoft.Extensions.Logging;
 using Orkeon.Analysis.Abstractions;
+using Orkeon.Analysis.Abstractions.DTOs.Queries;
 using Orkeon.Analysis.Abstractions.DTOs.Tools;
 using Orkeon.Analysis.Abstractions.Interfaces;
 using Orkeon.Analysis.Abstractions.Models;
@@ -37,7 +38,7 @@ public sealed class PackageSummaryTool : ToolBase<PackageSummaryRequest, Package
     }
 
     public override string Name => "package_summary";
-    public override string Description => "What is in this package? Returns the file and symbol counts of one package by FQN (an L1_Package entry of codebase_map), its entry points, its public exports and the indexed packages it depends on, at most max_exports exports (50), truncated when the list was cut. dependencies holds indexed packages only: include_external adds the imports no indexed package holds (ext::npm::…, ext::dotnet::…), and include_declared the packages its manifest declares (csproj PackageReference, package.json), name and version as written, with the FQN of the indexed package of that name when there is one. For the dependency edges between packages, dependency_graph (include_external for the external ones).";
+    public override string Description => "What is in this package? Returns the file and symbol counts of one package by FQN (an L1_Package entry of codebase_map), its entry points, its public exports and the indexed packages it depends on, at most max_exports exports (50), truncated when the list was cut. dependencies holds indexed packages only. include_external adds the import targets that resolve to no indexed module, as dependency_graph names them (ext::dotnet::…; for TypeScript ext::npm:: and the module specifier as written, such as lodash/fp, node:fs or a sibling workspace package imported by name): not package ids. For package ids and versions, include_declared: what the csproj PackageReference items or the package.json dependency groups declare, as written (MSBuild not evaluated: no Condition, no imported file), each with the FQN of the indexed package of that name in the same ecosystem when exactly one matches. For the dependency edges between packages, dependency_graph.";
 
     /// <summary>Declared access class for permission gates.</summary>
     public override ToolAccess Access => ToolAccess.Read;
@@ -100,7 +101,7 @@ public sealed class PackageSummaryTool : ToolBase<PackageSummaryRequest, Package
         if (request.IncludeDeclared)
         {
             declared = await ManifestDependencyReader.ReadAsync(package, _readManifest, cancellationToken).ConfigureAwait(false);
-            declared = declared with { Dependencies = await WithIndexedFqnAsync(declared.Dependencies, cancellationToken).ConfigureAwait(false) };
+            declared = declared with { Dependencies = await WithIndexedFqnAsync(package, declared.Dependencies, cancellationToken).ConfigureAwait(false) };
         }
 
         var entryPoints = modules
@@ -126,22 +127,42 @@ public sealed class PackageSummaryTool : ToolBase<PackageSummaryRequest, Package
         }
     }
 
-    // The indexed package a declared name stands for, when the index holds one of that name.
+    // Listing the packages of the index, a page at a time.
+    private const int PackagePage = 500;
+
+    // The indexed package a declared name stands for, in the ecosystem of the manifest that declares it: a csproj
+    // dependency is a csproj package of that name, ignoring case (NuGet ids are); a package.json dependency is an
+    // npm package whose own package.json declares that exact name (the index names an npm package after its folder).
+    // Two packages answering to one name leave the FQN out rather than pick one. One pass over the index's packages.
     private async Task<ImmutableArray<PackageDeclaredDependency>> WithIndexedFqnAsync(
-        ImmutableArray<PackageDeclaredDependency> declared, CancellationToken cancellationToken)
+        RaggableNode package, ImmutableArray<PackageDeclaredDependency> declared, CancellationToken cancellationToken)
     {
-        var resolved = ImmutableArray.CreateBuilder<PackageDeclaredDependency>(declared.Length);
-        foreach (var dependency in declared)
+        if (declared.IsEmpty || !package.Tags.TryGetValue("marker", out var marker)) return declared;
+        var npm = marker == "npm";
+        if (npm && _readManifest is null) return declared;
+
+        var byName = new Dictionary<string, List<string>>(npm ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
+        var tags = ImmutableDictionary<string, string>.Empty.Add("marker", marker);
+        for (var skip = 0; ; skip += PackagePage)
         {
-            var named = await _store.FindByLocalNameAsync(dependency.Name, cancellationToken).ConfigureAwait(false);
-            var indexed = named
-                .Where(n => n.Level == NodeLevel.L1_Package && string.Equals(n.Name, dependency.Name, StringComparison.Ordinal))
-                .Select(n => n.Fqn)
-                .Order(StringComparer.Ordinal)
-                .FirstOrDefault();
-            resolved.Add(indexed is null ? dependency : dependency with { Fqn = indexed });
+            var page = await _store.QueryAsync(
+                new NodeQuery { Level = NodeLevel.L1_Package, Tags = tags, Skip = skip, Take = PackagePage }, cancellationToken).ConfigureAwait(false);
+            foreach (var candidate in page.Where(p => p.Tags.TryGetValue("marker", out var m) && m == marker))
+            {
+                var name = npm
+                    ? await ManifestDependencyReader.ReadPackageNameAsync(candidate, _readManifest!, cancellationToken).ConfigureAwait(false)
+                    : candidate.Name;
+                if (string.IsNullOrEmpty(name)) continue;
+                if (!byName.TryGetValue(name, out var fqns)) byName[name] = fqns = [];
+                fqns.Add(candidate.Fqn);
+            }
+            if (page.Count < PackagePage) break;
         }
-        return resolved.MoveToImmutable();
+
+        return [.. declared.Select(d =>
+            byName.TryGetValue(d.Name, out var fqns) && fqns.Count == 1
+                ? d with { Fqn = fqns[0] }
+                : d)];
     }
 
     private const string ExternalPrefix = "ext::";
