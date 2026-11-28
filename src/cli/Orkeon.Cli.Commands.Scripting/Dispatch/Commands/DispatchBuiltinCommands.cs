@@ -116,7 +116,7 @@ internal sealed class InspectCommand(CommandInstanceRegistry registry) : IIntera
         c.WriteLine($"depth     : {instance.Depth}");
         c.WriteLine($"agent     : {view.targetAgent}");
         c.WriteLine($"intent    : {view.intent}");
-        c.WriteLine($"state     : {view.state}");
+        c.WriteLine(view.dropped ? $"state     : {view.state} (dropped while waiting for a slot, never ran)" : $"state     : {view.state}");
         c.WriteLine($"elapsed   : {view.elapsedMs}ms");
         c.WriteLine($"corrId    : {view.correlationId}");
         if (view.tokens > 0) c.WriteLine($"tokens    : {view.tokens}");
@@ -148,6 +148,8 @@ internal sealed class ResultCommand(CommandInstanceRegistry registry) : IInterac
         return Task.FromResult(view.state switch
         {
             "running" => CommandResult.Continue($"[{ticket}] still running ({view.elapsedMs}ms)."),
+            // #502: a line that waits for a slot of its command's quota; its intent says what it waits behind.
+            "queued" => CommandResult.Continue($"[{ticket}] {view.intent}, waiting for a slot ({view.elapsedMs}ms)."),
             "done" => CommandResult.Continue($"[{ticket}] {view.result?.payload}"),
             _ => CommandResult.Continue($"[{ticket}] {view.state}: {view.error ?? "(no detail)"}"),
         });

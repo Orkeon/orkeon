@@ -15,3 +15,4 @@ Orkeon.Cli.Commands.Scripting.Loading.CommandDescriptor.MaxQueued.init -> void
 Orkeon.Cli.Commands.Scripting.Loading.CommandDescriptor.WhenBusy.get -> Orkeon.Cli.Commands.Scripting.Loading.CommandBusyPolicy
 Orkeon.Cli.Commands.Scripting.Loading.CommandDescriptor.WhenBusy.init -> void
 const Orkeon.Cli.Commands.Scripting.Loading.CommandDescriptor.DefaultMaxQueued = 8 -> int
+Orkeon.Cli.Commands.Scripting.Dispatch.CommandInstanceView.dropped.get -> bool

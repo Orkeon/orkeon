@@ -45,13 +45,17 @@ export interface AsyncCommandDescriptor<TArgs extends ArgsSchema | undefined = u
    * What happens to a line typed while `maxConcurrent` instances run. `"reject"` (the default) refuses it at
    * once: `dispatch` never runs. `"queue"` keeps the line and launches it, in the order typed, when a running
    * instance ends: it has a ticket, is listed as `queued` (`ps`, `commands.list`, the tasks list) and
-   * `cancel` drops it. Needs `maxConcurrent`. The queue lives in the session's memory: a line still waiting
-   * when the session ends is not launched.
+   * `cancel` drops it (it ends `cancelled` with `dropped: true`, and is no finished task). Its launch writes
+   * `Launching queued [t2]: <line>` on the console it was typed on and becomes the prompt turn (Esc interrupts it,
+   * not the lines still waiting); a launch that throws or is cancelled writes `Queued [t2] was not launched:
+   * <reason>` and leaves `t2` `failed` (or `cancelled`), and the next line still gets its turn. Needs
+   * `maxConcurrent`; any other value than `"reject"` or `"queue"` is refused at load time. The queue lives in
+   * the session's memory: a line still waiting when the session ends is not launched.
    */
   whenBusy?: "reject" | "queue";
   /**
    * With `whenBusy: "queue"`, the most lines kept waiting (an integer ≥ 1, default 8); a line typed past it
-   * is refused.
+   * is refused. Refused at load time without `whenBusy: "queue"`, or when it is not an integer ≥ 1.
    */
   maxQueued?: number;
   /** Launches the work and returns immediately (do not block). Typically returns `{ ticket }`. */
@@ -137,6 +141,11 @@ export interface CommandResponse {
   readonly state?: unknown;
 }
 
+/**
+ * The lifecycle of an instance. `queued`: a line that waits for a slot of its command's quota
+ * (`whenBusy: "queue"`); nothing ran yet. It leaves the registry when its launch is made, or ends `cancelled`
+ * (dropped by `cancel`, `dropped: true`), `failed` or `cancelled` (its launch threw or was cancelled).
+ */
 export type CommandInstanceState = "running" | "done" | "failed" | "cancelled" | "rejected" | "queued";
 
 /** Read filter for `commands.list`. Any omitted field is a wildcard. */
@@ -158,6 +167,8 @@ export interface CommandInstanceView {
   readonly state: CommandInstanceState;
   /** Launched with `{ onMain: true }`: it writes on the main screen and is no task of the list. */
   readonly onMain: boolean;
+  /** A waiting line dropped by `cancel` (`state` is `cancelled`): it never ran, and is no finished task of the list. */
+  readonly dropped: boolean;
   readonly startedAt: string;
   readonly completedAt?: string;
   readonly elapsedMs: number;

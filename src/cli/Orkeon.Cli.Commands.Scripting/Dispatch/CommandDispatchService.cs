@@ -338,11 +338,16 @@ public sealed partial class CommandDispatchService
     /// <summary>Returns the full view for a ticket, or <see langword="null"/>. (<c>poll ⊂ get</c>, design §6.)</summary>
     public CommandInstanceView? get(string ticket) => _registry.Get(ticket)?.Snapshot();
 
+    /// <summary>The reason a line dropped by <c>cancel</c> while it waited for a slot ends with (#502).</summary>
+    internal const string DroppedReason = "dropped while waiting for a slot, never ran";
+
     /// <summary>Requests cancellation of an in-flight ticket. Returns false when the ticket is unknown or already terminal.</summary>
     public bool cancel(string ticket)
     {
         var instance = _registry.Get(ticket);
         if (instance is null || instance.IsTerminal) return false;
+        // A line that waits for a slot (#502) is dropped, unless its launch started meanwhile: one of the two ends it.
+        if (instance.State == CommandInstanceState.Queued) return instance.TryDrop(DroppedReason);
         instance.CancelRequested = true;
         if (_asyncCts.TryGetValue(ticket, out var cts))
         {

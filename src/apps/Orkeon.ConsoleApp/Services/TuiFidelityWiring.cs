@@ -428,11 +428,12 @@ internal static class TuiFidelityWiring
     /// The background tasks that ended and the registry still retains, oldest end first, with
     /// their final state (done, failed, cancelled) and duration: the tasks list's transcript lines
     /// read them, so a task that starts and ends between two polls is still reported, and a
-    /// failure reads as one. Sync requests, rejected launches and work on the main thread are not tasks of the list.
+    /// failure reads as one. Sync requests, rejected launches, work on the main thread and a waiting line dropped by
+    /// <c>cancel</c> before it ran (#502) are not tasks of the list.
     /// </summary>
     internal static List<AgentRowInfo> BuildFinishedAgentRows(CommandDispatchService dispatch) =>
         dispatch.list()
-            .Where(v => v.kind == "async" && !v.onMain && v.state is "done" or "failed" or "cancelled")
+            .Where(v => v.kind == "async" && !v.onMain && !v.dropped && v.state is "done" or "failed" or "cancelled")
             .OrderBy(v => v.completedAt ?? v.startedAt, StringComparer.Ordinal)
             .ThenBy(v => v.ticket.Length)
             .ThenBy(v => v.ticket, StringComparer.Ordinal)

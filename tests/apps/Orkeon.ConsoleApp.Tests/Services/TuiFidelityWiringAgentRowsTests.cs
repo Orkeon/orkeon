@@ -68,6 +68,23 @@ public sealed class TuiFidelityWiringAgentRowsTests
     }
 
     [Fact]
+    [Trait("BR", "ISSUE-502")]
+    public void A_waiting_line_dropped_by_cancel_is_no_finished_task()
+    {
+        var dispatch = NewDispatch();
+        var gate = new TaskCompletionSource<CommandResponse>();
+        var running = dispatch.postWork("assistant", "crew:assistant", ct => Held(gate, ct));
+        var queued = dispatch.Registry.RegisterQueued("assistant", $"queued behind {running}");
+
+        Assert.True(dispatch.cancel(queued.Ticket));
+
+        Assert.Equal("cancelled", dispatch.get(queued.Ticket)!.state);
+        Assert.DoesNotContain(TuiFidelityWiring.BuildFinishedAgentRows(dispatch), r => r.Ticket == queued.Ticket);
+        Assert.DoesNotContain(TuiFidelityWiring.BuildAgentRows(dispatch), r => r.Ticket == queued.Ticket);
+        dispatch.cancel(running);
+    }
+
+    [Fact]
     public async Task Work_on_the_main_thread_that_ended_is_no_finished_task()
     {
         var dispatch = NewDispatch();

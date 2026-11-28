@@ -99,26 +99,27 @@ public sealed class CommandInstance
     public CommandInstanceState State { get { lock (_gate) return _state; } }
 
     /// <summary>True once the instance reaches a terminal state.</summary>
-    public bool IsTerminal { get { lock (_gate) return _state.IsTerminal(); } }
+    /// <remarks>A queued line whose launch started (#502) counts as terminal: it no longer waits and nothing cancels it.</remarks>
+    public bool IsTerminal { get { lock (_gate) return _state.IsTerminal() || _leaving; } }
 
     /// <summary>Marks the instance done with the agent's successful response. No-op if already terminal.</summary>
     public void Complete(CommandResponse response)
     {
         ArgumentNullException.ThrowIfNull(response);
-        TransitionTerminal(CommandInstanceState.Done, response, response.error, DateTimeOffset.UtcNow);
+        _ = TransitionTerminal(CommandInstanceState.Done, response, response.error, DateTimeOffset.UtcNow);
     }
 
     /// <summary>Marks the instance failed with a reason. No-op if already terminal.</summary>
     public void Fail(string error)
-        => TransitionTerminal(CommandInstanceState.Failed, null, error, DateTimeOffset.UtcNow);
+        => _ = TransitionTerminal(CommandInstanceState.Failed, null, error, DateTimeOffset.UtcNow);
 
     /// <summary>Marks the instance cancelled. No-op if already terminal.</summary>
     public void Cancel(string? reason = null)
-        => TransitionTerminal(CommandInstanceState.Cancelled, null, reason ?? "cancelled", DateTimeOffset.UtcNow);
+        => _ = TransitionTerminal(CommandInstanceState.Cancelled, null, reason ?? "cancelled", DateTimeOffset.UtcNow);
 
     /// <summary>Marks the instance rejected by the admission quota. No-op if already terminal.</summary>
     public void Reject(string reason)
-        => TransitionTerminal(CommandInstanceState.Rejected, null, reason, DateTimeOffset.UtcNow);
+        => _ = TransitionTerminal(CommandInstanceState.Rejected, null, reason, DateTimeOffset.UtcNow);
 
     /// <summary>#502: makes a fresh instance a waiting line, before anybody reads it.</summary>
     internal void MarkQueued()
@@ -130,19 +131,47 @@ public sealed class CommandInstance
     }
 
     /// <summary>
-    /// #502: ends the wait of a queued line whose launch starts. No terminal callback runs: the line did not
-    /// end, the instances its launch registers stand for it. False when it no longer waits (dropped by <c>cancel</c>).
+    /// #502: claims a queued line whose launch starts. The state stays <see cref="CommandInstanceState.Queued"/> (a
+    /// listing never sees the line as <c>done</c>) and no terminal callback runs, but the line no longer waits:
+    /// <see cref="IsTerminal"/> is true and a <c>cancel</c> can no longer end it. Only the launcher ends it then,
+    /// through <see cref="EndUnlaunched"/> when the launch failed. False when it no longer waits (dropped by <c>cancel</c>).
     /// </summary>
     internal bool TryLeaveQueue()
     {
         lock (_gate)
         {
-            if (_state != CommandInstanceState.Queued) return false;
-            _state = CommandInstanceState.Done;
-            _completedAt = DateTimeOffset.UtcNow;
+            if (_state != CommandInstanceState.Queued || _leaving) return false;
+            _leaving = true;
             return true;
         }
     }
+
+    /// <summary>
+    /// #502: ends a queued line claimed by <see cref="TryLeaveQueue"/> whose launch threw, was cancelled or failed:
+    /// it reaches <paramref name="state"/> with <paramref name="reason"/>, like any terminal instance. No-op otherwise.
+    /// </summary>
+    internal void EndUnlaunched(CommandInstanceState state, string reason)
+        => _ = TransitionTerminal(state, null, reason, DateTimeOffset.UtcNow, byLauncher: true);
+
+    /// <summary>
+    /// #502: drops a line that waits for a slot: it ends <see cref="CommandInstanceState.Cancelled"/>, marked
+    /// <see cref="DroppedWhileQueued"/>. False when it no longer waits (its launch started, or it already ended).
+    /// </summary>
+    internal bool TryDrop(string reason)
+    {
+        lock (_gate)
+        {
+            if (_state != CommandInstanceState.Queued || _leaving) return false;
+        }
+        CancelRequested = true;
+        return TransitionTerminal(CommandInstanceState.Cancelled, null, reason, DateTimeOffset.UtcNow);
+    }
+
+    /// <summary>#502: the line was dropped while it waited for a slot: it never ran, and is no finished task.</summary>
+    internal bool DroppedWhileQueued { get { lock (_gate) return _dropped; } }
+
+    private bool _leaving;
+    private bool _dropped;
 
     /// <summary>Publishes a progress snapshot (ignored once terminal).</summary>
     public void ReportProgress(CommandProgress progress)
@@ -235,13 +264,17 @@ public sealed class CommandInstance
             callback(this);
     }
 
-    private void TransitionTerminal(CommandInstanceState target, CommandResponse? result, string? error, DateTimeOffset at)
+    private bool TransitionTerminal(CommandInstanceState target, CommandResponse? result, string? error, DateTimeOffset at, bool byLauncher = false)
     {
         Action<CommandInstance>? callback = null;
         lock (_gate)
         {
-            if (_state.IsTerminal())
-                return;
+            // A queued line whose launch started is ended by its launcher alone (#502).
+            if (_state.IsTerminal() || _leaving != byLauncher)
+                return false;
+            if (_state == CommandInstanceState.Queued && target == CommandInstanceState.Cancelled && !byLauncher)
+                _dropped = true;
+            _leaving = false;
             _state = target;
             _result = result;
             _error = error;
@@ -263,6 +296,7 @@ public sealed class CommandInstance
         {
             TerminalObserver?.Invoke(this);
         }
+        return true;
     }
 
     /// <summary>Produces an immutable JS-facing snapshot.</summary>
@@ -289,7 +323,8 @@ public sealed class CommandInstance
                     Result: _result,
                     Error: _error,
                     Progress: _progress,
-                    Tokens: Interlocked.Read(ref _tokens)));
+                    Tokens: Interlocked.Read(ref _tokens),
+                    Dropped: _dropped));
         }
     }
 }

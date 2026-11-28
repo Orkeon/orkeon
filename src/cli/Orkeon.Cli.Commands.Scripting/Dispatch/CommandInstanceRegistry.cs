@@ -39,23 +39,43 @@ public sealed class CommandInstanceRegistry
 
     /// <summary>
     /// #502: registers a line that waits for a slot of its command's quota. It has a ticket, is listed as
-    /// <see cref="CommandInstanceState.Queued"/> and counts as work in flight until <see cref="Withdraw"/>
-    /// or a <c>cancel</c> ends its wait.
+    /// <see cref="CommandInstanceState.Queued"/> and counts as work in flight until its launch is made or ends
+    /// unlaunched (<see cref="Withdraw"/>), or a <c>cancel</c> drops it.
     /// </summary>
     internal CommandInstance RegisterQueued(string name, string intent)
         => Register(name, CommandInstanceKind.Async, string.Empty, intent, Guid.Empty, onMain: false, queued: true);
 
     /// <summary>
     /// #502: takes a queued line out of the registry because its launch starts. False when the line no longer
-    /// waits (it was dropped): the caller then launches nothing.
+    /// waits (it was dropped): the caller then launches nothing. On true the line is still work in flight, and the
+    /// launcher ends it exactly once: <see cref="EndWithdrawn"/> once the launch is made, or
+    /// <see cref="ReinstateUnlaunched"/> when it threw, was cancelled or failed.
     /// </summary>
     internal bool Withdraw(CommandInstance queued)
     {
         ArgumentNullException.ThrowIfNull(queued);
         if (!queued.TryLeaveQueue()) return false;
         _instances.TryRemove(queued.Ticket, out _);
-        EndWork();
         return true;
+    }
+
+    /// <summary>#502: the launch of a withdrawn line is made: the instances it registered stand for it.</summary>
+    internal void EndWithdrawn(CommandInstance queued)
+    {
+        ArgumentNullException.ThrowIfNull(queued);
+        EndWork();
+    }
+
+    /// <summary>
+    /// #502: the launch of a withdrawn line threw, was cancelled or failed: the line comes back under its ticket, in
+    /// <paramref name="state"/> with <paramref name="reason"/>, so <c>result</c> and <c>inspect</c> still find it.
+    /// Its terminal observer ends its work in flight.
+    /// </summary>
+    internal void ReinstateUnlaunched(CommandInstance queued, CommandInstanceState state, string reason)
+    {
+        ArgumentNullException.ThrowIfNull(queued);
+        _instances[queued.Ticket] = queued;
+        queued.EndUnlaunched(state, reason);
     }
 
     /// <summary>Registers a new running instance, on the main thread of the console or not.</summary>
