@@ -48,7 +48,7 @@ internal sealed class BackgroundAgents
         _ct.ThrowIfCancellationRequested();
         var cts = CancellationTokenSource.CreateLinkedTokenSource(_ct);
         JsValue promise;
-        (AgentInstanceRegistry Registry, string Id) instance;
+        (AgentInstanceRegistry Registry, string Id, CancellationToken Stop) instance;
         try { promise = _spawn.Start(agent, input, inheritPermit: false, cts.Token, out instance); }
         catch
         {
@@ -57,10 +57,15 @@ internal sealed class BackgroundAgents
         }
 
         int id;
+        var running = new Running { Cts = cts, Owner = _acts.Count > 0 ? _acts[^1] : null, Registry = instance.Registry, InstanceId = instance.Id };
+        // The instance's own token is cancelled by crew.stop, at the moment it stops: the mark is made then, so
+        // a send that restarts the instance, or its eviction, before the rejection settles changes nothing.
+        // The callback runs under the registry's lock, so it takes no lock of its own.
+        running.StopRegistration = instance.Stop.Register(static state => ((Running)state!).MarkCancelled(), running);
         lock (_sync)
         {
             id = ++_nextTicket;
-            _running[id] = new Running { Cts = cts, Owner = _acts.Count > 0 ? _acts[^1] : null, Registry = instance.Registry, InstanceId = instance.Id };
+            _running[id] = running;
         }
 
         var onCompleted = new Action<JsValue>(output => Settle(id, $"agent {agent} completed: {(output.IsString() ? output.AsString() : output.ToString())}", rejected: false));
@@ -122,8 +127,11 @@ internal sealed class BackgroundAgents
             _acts.Remove(act);
             foreach (var running in _running.Values.Where(running => ReferenceEquals(running.Owner, act)))
             {
-                // Marked before the cancel: the rejection it causes may settle at once (#507).
-                running.Cancelled = true;
+                // Marked before the cancel, since the rejection it causes may settle at once (#507); only while
+                // the instance runs: a child that already failed on its own, whose settlement is still queued
+                // on the engine, keeps its failure.
+                if (running.Registry.IsRunning(running.InstanceId))
+                    running.MarkCancelled();
                 running.Cts.Cancel();
             }
         }
@@ -139,8 +147,9 @@ internal sealed class BackgroundAgents
         lock (_sync)
         {
             if (!_running.Remove(id, out var running)) return;
+            running.StopRegistration.Dispose();
             running.Cts.Dispose();
-            if (!(rejected && (running.Cancelled || running.Registry.IsStopped(running.InstanceId))))
+            if (!(rejected && running.Cancelled))
                 _messages.Enqueue(message);
             var settled = _changed;
             _changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -166,7 +175,15 @@ internal sealed class BackgroundAgents
         internal required AgentInstanceRegistry Registry { get; init; }
         internal required string InstanceId { get; init; }
 
-        /// <summary>Set by <see cref="EndAct"/> before it cancels the child; read and written under the owner's lock.</summary>
-        internal bool Cancelled { get; set; }
+        private volatile bool _cancelled;
+
+        /// <summary>The registration that marks the child when <c>crew.stop</c> stops its instance.</summary>
+        internal CancellationTokenRegistration StopRegistration { get; set; }
+
+        /// <summary>Whether the runtime cancelled the child: its act ended, or <c>crew.stop</c> stopped its instance.</summary>
+        internal bool Cancelled => _cancelled;
+
+        /// <summary>Marks the child cancelled by the runtime; set by <see cref="EndAct"/> or by the stop of its instance.</summary>
+        internal void MarkCancelled() => _cancelled = true;
     }
 }

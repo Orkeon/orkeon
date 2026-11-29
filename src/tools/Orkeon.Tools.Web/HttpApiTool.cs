@@ -187,8 +187,7 @@ public partial class HttpApiTool : HttpToolBase<HttpApiRequest, HttpApiResponse>
 
     // Whether the argument of that name holds null (a C# null or a JSON null), the tool's default case.
     private static bool IsNull(IReadOnlyDictionary<string, object?> arguments, string name) =>
-        arguments.Any(pair => string.Equals(pair.Key, name, StringComparison.OrdinalIgnoreCase)
-            && pair.Value is null or JsonElement { ValueKind: JsonValueKind.Null });
+        ArgumentValue(arguments, name, out _) is null or JsonElement { ValueKind: JsonValueKind.Null };
 
     /// <summary>Initializes a new instance of <see cref="HttpApiTool"/> with SSRF protection.</summary>
     /// <param name="urlValidator">URL validator for SSRF protection.</param>

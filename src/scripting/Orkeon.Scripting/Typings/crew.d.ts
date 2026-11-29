@@ -97,7 +97,10 @@ declare global {
          * (`BudgetExhaustedError`, `dimension: "spawnedAgents"`).
          */
         send(id: string, message: string): Promise<string>;
-        /** Cancels a running instance at once; `false` when none runs under `id`. */
+        /**
+         * Cancels a running instance at once; `false` when none runs under `id`. A background child
+         * (`ctx.spawnBackground`) it stops posts nothing to the next act.
+         */
         stop(id: string): boolean;
     }
 

@@ -749,7 +749,7 @@ can run first, the status line then asking it. A command passes the session's mo
 `ctx.services.get("permissions")`: `allow(tool, argument?, pattern?)`, `deny(...)`, `clear()`,
 `list()`. A rule covers every call of a tool, or the calls whose argument matches a pattern whole,
 `*` standing for any run of characters. The argument is read under every spelling the tool binds
-to it, on the call's side and on the rule's: a tool folds a key to snake case and ignores its case,
+to it, on the call's side and on the rule's: a typed tool (`ToolBase<TReq,TRes>`) folds a key to snake case and ignores its case,
 so `path`, `Path` and `PATH` are one argument, as are `filePath` and `file_path`. A call that names
 the argument twice under such spellings is refused by a deny rule and never covered by an allow
 rule. A deny rule refuses a call in every mode; an allow rule lets

@@ -573,4 +573,30 @@ public sealed class ShellCommandToolAccessTests
             Assert.True(access is ToolAccess.Read or ToolAccess.Execute, $"{command}: {access}");
         }
     }
+
+    [Fact]
+    [Trait("BR", "ISSUE-506")]
+    public void ShouldJudgeTheLastCommand_WhenTheKeyIsDoubledUnderAnotherCase()
+    {
+        // The binder keeps the last of two keys that fold to the same name: that is the command that runs.
+        Assert.Equal(ToolAccess.Execute, Access(new Dictionary<string, object?> { ["command"] = "ls", ["Command"] = "rm -rf x" }));
+        Assert.Equal(ToolAccess.Read, Access(new Dictionary<string, object?> { ["Command"] = "rm -rf x", ["command"] = "ls" }));
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-506")]
+    public void ShouldJudgeTheLastActionAndWorkingDirectory_WhenTheirKeysAreRecasedOrDoubled()
+    {
+        Assert.Equal(ToolAccess.Execute, Access(new Dictionary<string, object?> { ["command"] = "ls", ["action"] = "run", ["Action"] = "start_job" }));
+        Assert.Equal(ToolAccess.Execute, Access(new Dictionary<string, object?> { ["command"] = "ls", ["Working_Directory"] = "/home/u" }));
+        Assert.Equal(ToolAccess.Execute, Access(new Dictionary<string, object?> { ["command"] = "ls", ["workingDirectory"] = "/home/u" }));
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-506")]
+    public void ShouldJudgeARecasedCommand_AsTheLowercaseOne()
+    {
+        Assert.Equal(Access(Run("ls")), Access(new Dictionary<string, object?> { ["Command"] = "ls" }));
+        Assert.Equal(ToolAccess.Read, Access(new Dictionary<string, object?> { ["COMMAND"] = "ls" }));
+    }
 }

@@ -652,6 +652,19 @@ public sealed class SessionBufferAndToolsTests
         Assert.Equal(Orkeon.Domain.Tools.ToolAccess.Read, access);
     }
 
+    [Fact]
+    [Trait("BR", "ISSUE-506")]
+    public void ShouldJudgeTheLastOperation_WhenTheKeyIsDoubledUnderAnotherCase()
+    {
+        using var tool = new SessionStoreTool(new InMemorySessionBufferService());
+        var baseTool = (Orkeon.Domain.Tools.IBaseTool)tool;
+
+        Assert.Equal(Orkeon.Domain.Tools.ToolAccess.Edit,
+            baseTool.AccessFor(new Dictionary<string, object?> { ["operation"] = "read_messages", ["Operation"] = "append_message" }));
+        Assert.Equal(Orkeon.Domain.Tools.ToolAccess.Read,
+            baseTool.AccessFor(new Dictionary<string, object?> { ["Operation"] = "append_message", ["operation"] = "read_messages" }));
+    }
+
     [Trait("BR", "R-11")]
     [Theory]
     [InlineData("set_state")]

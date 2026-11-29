@@ -83,9 +83,9 @@ public abstract partial class ToolBase : IBaseTool
     public virtual ToolAccess AccessFor(IReadOnlyDictionary<string, object?> arguments) => Access;
 
     /// <summary>
-    /// Reads the string argument <paramref name="name"/> (key matched case-insensitively) whether it
-    /// arrived as a <see cref="string"/> or as a JSON string element; <see langword="null"/> when it is
-    /// absent, null or of another kind.
+    /// Reads the string argument <paramref name="name"/> whether it arrived as a <see cref="string"/> or as a
+    /// JSON string element; <see langword="null"/> when it is absent, null or of another kind. The key is
+    /// read as <see cref="ArgumentValue"/> reads it, the value the tool binds.
     /// </summary>
     /// <param name="arguments">Arguments the model supplied for the call.</param>
     /// <param name="name">The argument's name.</param>
@@ -93,22 +93,39 @@ public abstract partial class ToolBase : IBaseTool
     /// <returns>The argument's string value, or <see langword="null"/>.</returns>
     protected static string? StringArgument(IReadOnlyDictionary<string, object?> arguments, string name, out bool present)
     {
+        return ArgumentValue(arguments, name, out present) switch
+        {
+            string text => text,
+            System.Text.Json.JsonElement { ValueKind: System.Text.Json.JsonValueKind.String } element => element.GetString(),
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// Reads the argument <paramref name="name"/> as the tool's parameters bind it: every key that folds to
+    /// the same snake-case name without regard to case (<c>Path</c>, <c>PATH</c>, <c>filePath</c> for
+    /// <c>path</c>, <c>file_path</c>) is that argument, and the last one wins, as the deserializer keeps it.
+    /// An <see cref="AccessFor"/> that reads its arguments through it judges the value that runs (#506).
+    /// </summary>
+    /// <param name="arguments">Arguments the model supplied for the call.</param>
+    /// <param name="name">The argument's name, in snake case.</param>
+    /// <param name="present">Whether an argument of that name exists, whatever its value.</param>
+    /// <returns>The value bound to the argument, or <see langword="null"/>.</returns>
+    protected static object? ArgumentValue(IReadOnlyDictionary<string, object?> arguments, string name, out bool present)
+    {
         ArgumentNullException.ThrowIfNull(arguments);
+        ArgumentNullException.ThrowIfNull(name);
+        var wanted = System.Text.Json.JsonNamingPolicy.SnakeCaseLower.ConvertName(name);
+        object? bound = null;
+        present = false;
         foreach (var (key, value) in arguments)
         {
-            if (!string.Equals(key, name, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(System.Text.Json.JsonNamingPolicy.SnakeCaseLower.ConvertName(key), wanted, StringComparison.OrdinalIgnoreCase))
                 continue;
             present = true;
-            return value switch
-            {
-                string text => text,
-                System.Text.Json.JsonElement { ValueKind: System.Text.Json.JsonValueKind.String } element => element.GetString(),
-                _ => null,
-            };
+            bound = value;
         }
-
-        present = false;
-        return null;
+        return bound;
     }
 
     /// <summary>

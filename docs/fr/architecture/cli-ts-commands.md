@@ -779,7 +779,7 @@ mode (`IToolPermissionRules`, tenues par le REPL). Une commande les pose par
 `ctx.services.get("permissions")` : `allow(tool, argument?, pattern?)`, `deny(...)`, `clear()`,
 `list()`. Une règle couvre tous les appels d'un outil, ou ceux dont l'argument correspond en entier
 à un motif, `*` valant n'importe quelle suite de caractères. L'argument est lu sous toutes les graphies que
-l'outil y rattache, du côté de l'appel comme de la règle : un outil ramène une clé au snake case et
+l'outil y rattache, du côté de l'appel comme de la règle : un outil typé (`ToolBase<TReq,TRes>`) ramène une clé au snake case et
 ignore sa casse, si bien que `path`, `Path` et `PATH` sont un seul argument, comme `filePath` et
 `file_path`. Un appel qui nomme l'argument deux fois sous de telles graphies est refusé par une règle
 de refus et jamais couvert par une règle d'autorisation. Une règle de refus refuse l'appel dans

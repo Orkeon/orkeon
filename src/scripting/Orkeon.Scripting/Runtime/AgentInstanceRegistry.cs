@@ -113,10 +113,10 @@ internal sealed class AgentInstanceRegistry
         }
     }
 
-    /// <summary>Whether the instance <paramref name="id"/> was stopped (<c>crew.stop</c>); <c>false</c> when it is unknown or evicted.</summary>
-    internal bool IsStopped(string id)
+    /// <summary>Whether the instance <paramref name="id"/> is still running; <c>false</c> once it ended, failed, was stopped or evicted.</summary>
+    internal bool IsRunning(string id)
     {
-        lock (_sync) return Find(id) is { State: State.Stopped };
+        lock (_sync) return Find(id) is { State: State.Running };
     }
 
     /// <summary>
