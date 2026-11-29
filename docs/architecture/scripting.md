@@ -276,9 +276,31 @@ error, and the act goes on.
   posts nothing: its ticket only stops counting as running. A child that completed or failed on its
   own is delivered, a completion that raced the cancellation included.
 - **`waitFor: "children"`** (option of `act`): when the model answers while background children are
-  still running, the loop waits for them and feeds their messages back. Children still running when
-  the `act` ends are cancelled, and a later `act` reads nothing from them; children started outside
-  any `act` are not cancelled.
+  still running, the loop waits for them and feeds their messages back, handing the spawner's crew
+  permit back while it waits. Children still running when the `act` ends are cancelled, and a later
+  `act` reads nothing from them; children started outside any `act` are not cancelled.
+- **`ctx.waitForChildren()`** resolves once no background child of the context is running (at once
+  when none is) and rejects when the run is cancelled. While it waits the context hands its crew permit
+  back, as `waitFor: "children"` does, and takes it again before it resolves: an orchestrator child that
+  awaits its own children outside any `act` holds no slot they need, so two of them under
+  `concurrency(2)` both finish instead of deadlocking (a background child takes a permit of its own,
+  a blocking `spawn_agent` child uses its spawner's). The completion messages stay in the inbox: the
+  next `act` reads them.
+- **One instance per agent.** An agent runs one instance at a time (an instance semaphore per agent,
+  taken after the crew permit; `agentBuilder().concurrency(n)` refuses `n > 1`). Two children of one
+  agent, whether from `spawn_agent` or `ctx.spawnBackground`, run one after the other: a fan-out meant
+  to overlap names distinct agents.
+- **Spawn budget, per spawner.** Each spawn charges the spawner's own allowance (`spawnedAgents`,
+  default 3 when no budget is named, `AgentExecutionBudget`), and a child's allowance is what its
+  spawner had left when it started it. With the default, a fan-out of 4 from one agent is refused at
+  the 4th spawn: give the run a `budget({ spawnedAgents: n })`. A crew-wide count exists only with a
+  declared `crewBuilder().budget({...})`: the top-level bodies of the crew run then share that one
+  budget.
+- **Who cancels a background child.** The end of an `act` cancels the background children started
+  while it was the innermost act. A child started outside any `act` has no owner: nothing cancels it
+  when the body returns, and it runs on until it finishes or the crew run is cancelled. Every child's
+  token is linked to the run's, so the cancellation of the run (or of a parent run, which reaches it
+  through that token) reaches every child.
 - **`crew.concurrency(n)`** bounds the children running at once (default 4, `n` >= 1). The slot is
   acquired before the per-agent semaphore.
 

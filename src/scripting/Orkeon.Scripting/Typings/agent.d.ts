@@ -109,7 +109,8 @@ declare global {
          * the global `tools` refuses such a call while any read-only agent runs. Its run never starts or
          * adds an agent that is not read-only too (`spawn_agent`, `ctx.spawnBackground`,
          * `ctx.delegate`, `ctx.spawn` refuse it). `spawn_agent` of this agent declares a read, so an act
-         * in `plan` can spawn it. Procedural shape only: a declarative crew (`globalThis.crew = crew`)
+         * in `plan` can spawn it, and the read-only spawns of one model response run together; one agent
+         * still runs one instance at a time, so spawns that should overlap name distinct agents. Procedural shape only: a declarative crew (`globalThis.crew = crew`)
          * holding a read-only agent is refused at load.
          */
         readOnly(): this;

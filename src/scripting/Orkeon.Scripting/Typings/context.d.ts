@@ -560,8 +560,29 @@ declare global {
          * (`agent <name> failed: <reason>` when it fails). A child the runtime cancelled (the end of the act
          * that started it, or `crew.stop`) posts nothing. At most `crew.concurrency(n)` children run at once.
          * The ticket's `id` counts this context's tickets; the instance id (`crew.instances()`) is the crew's.
+         *
+         * One agent runs one instance at a time: two children of the same agent run one after the other,
+         * so a parallel fan-out needs distinct agents.
+         *
+         * Each spawn charges this run's own spawn allowance (`spawnedAgents`, default 3 when no budget is
+         * named): a fan-out of 4 from one body throws `BudgetExhaustedError` at the 4th spawn unless a
+         * `budget({ spawnedAgents })` raises it. A child's allowance is what its spawner had left when it
+         * started; a crew `budget({...})` makes the crew run's top-level bodies share one count.
+         *
+         * Cancellation: the end of the act that was the innermost one when the child started cancels it.
+         * A child started outside any act has no owner: it runs on after the body returns, until it finishes
+         * or the crew run is cancelled (the run's token reaches every child).
          */
         spawnBackground(agent: string, input: string): { readonly id: number; readonly agent: string };
+        /**
+         * Resolves once no background child of this context (`spawnBackground`) is running; at once when
+         * none is. While it waits, the context hands its crew permit back, so an orchestrator awaiting its
+         * own children outside any act never holds a slot they need (two of them under
+         * `crew.concurrency(2)` both finish); the permit is taken again before it resolves. The children's
+         * completion messages stay in the inbox: the next `ctx.llm.act` reads them. Rejects when the run
+         * is cancelled.
+         */
+        waitForChildren(): Promise<void>;
         /** The id (`a1`…) of the agent instance this body runs as (`crew.instances()`); `undefined` outside one. */
         readonly instanceId: string | undefined;
         /**

@@ -111,6 +111,40 @@ internal sealed class BackgroundAgents
         }
     }
 
+    /// <summary>
+    /// Waits until no child is left running (<c>ctx.waitForChildren</c>, #504), the permit handed back
+    /// meanwhile so the children can take it, and taken again before it returns. The completions stay in
+    /// the inbox. Cancelled by <paramref name="cancellationToken"/>; a re-take cancelled after the wait
+    /// failed never hides that failure.
+    /// </summary>
+    internal async Task WaitForChildrenAsync(CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            Task changed;
+            lock (_sync)
+            {
+                if (_running.Count == 0) return;
+                changed = _changed.Task;
+            }
+            _permit?.Lend();
+            try { await changed.WaitAsync(cancellationToken).ConfigureAwait(false); }
+            catch (OperationCanceledException)
+            {
+                if (_permit is not null)
+                {
+                    try { await _permit.ReclaimAsync(cancellationToken).ConfigureAwait(false); }
+                    catch (OperationCanceledException)
+                    {
+                        // The re-take is cancelled by the same token: the wait's own cancellation is reported.
+                    }
+                }
+                throw;
+            }
+            if (_permit is not null) await _permit.ReclaimAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>Opens an act: children started until it ends, while it is the innermost one, belong to it.</summary>
     internal object BeginAct()
     {

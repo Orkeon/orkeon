@@ -608,4 +608,105 @@ public sealed class ActBackgroundAgentsTests
         Assert.Equal(2, concurrently);
         Assert.Equal(2, provider.MaxActive);
     }
+
+    // #504: an orchestrator whose body awaits its children outside any act.
+    private const string TwoOrchestrators = """
+        const kid = (n) => agentBuilder().name(n).role("R").goal("G")
+            .body(async (input, ctx) => (await ctx.llm.act(String(input), { permissionMode: "bypassPermissions" })).output)
+            .build();
+        const orchestrator = (n, k) => agentBuilder().name(n).role("R").goal("G")
+            .body(async (input, ctx) => {
+                ctx.spawnBackground(k, "child-" + k);
+                await ctx.waitForChildren();
+                return n + " done";
+            }).build();
+        const root = agentBuilder().name("root").role("R").goal("G")
+            .body(async (input, ctx) => {
+                ctx.spawnBackground("o1", "go");
+                ctx.spawnBackground("o2", "go");
+                await ctx.waitForChildren();
+                return "root done";
+            }).build();
+        const c = crewBuilder().name("c").concurrency(2)
+            .withAgent(root).withAgent(orchestrator("o1", "k1")).withAgent(orchestrator("o2", "k2"))
+            .withAgent(kid("k1")).withAgent(kid("k2")).build();
+        c;
+        """;
+
+    [Fact]
+    [Trait("BR", "ISSUE-504")]
+    public async Task ShouldFinishTwoOrchestrators_WhenEachWaitsForItsChildrenAtConcurrencyTwo()
+    {
+        var provider = new SlowLlmProvider();
+        var engine = new JsEngineFactory(llmProvider: provider).Create();
+        var crew = (JsCrew)(await engine.EvaluateAsync(TwoOrchestrators, null, TestContext.Current.CancellationToken)).ToObject()!;
+
+        var result = await crew.RunAsync(null, TestContext.Current.CancellationToken)
+            .WaitAsync(HangGuards.EnginePromise, TestContext.Current.CancellationToken);
+
+        Assert.Equal("root done", result.tasks[0].output!.ToString());
+        Assert.Contains(provider.Chats, c => c.Any(m => m.Role == "user" && m.Content == "child-k1"));
+        Assert.Contains(provider.Chats, c => c.Any(m => m.Role == "user" && m.Content == "child-k2"));
+        Assert.Equal(2, crew.ConcurrencyGate.CurrentCount);
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-504")]
+    public async Task ShouldResolveAtOnce_WhenWaitForChildrenHasNoChild()
+    {
+        var provider = new SlowLlmProvider();
+
+        var run = await StartBodyAsync(provider, """
+            await ctx.waitForChildren();
+            return (await ctx.llm.act("orchestrate", { permissionMode: "bypassPermissions" })).output;
+            """);
+        await run.WaitAsync(HangGuards.EnginePromise, TestContext.Current.CancellationToken);
+
+        Assert.Single(Orchestrator(provider));
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-504")]
+    public async Task ShouldKeepCompletionForNextAct_WhenWaitForChildrenReturns()
+    {
+        var provider = new SlowLlmProvider();
+
+        var run = await StartBodyAsync(provider, """
+            ctx.spawnBackground("a", "child-a");
+            await ctx.waitForChildren();
+            return (await ctx.llm.act("orchestrate", { permissionMode: "bypassPermissions" })).output;
+            """);
+        await run.WaitAsync(HangGuards.EnginePromise, TestContext.Current.CancellationToken);
+
+        Assert.Contains("agent a completed: R:child-a", UserMessages(Orchestrator(provider)[0]));
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-504")]
+    public async Task ShouldRejectWaitForChildren_WhenRunIsCancelled()
+    {
+        var provider = new SlowLlmProvider();
+        provider.Hold("child-a");
+        var outcome = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var js = KidAgent + """
+            const root = agentBuilder().name("root").role("R").goal("G").body(async (input, ctx) => {
+                ctx.spawnBackground("a", "child-a");
+                try { await ctx.waitForChildren(); record("resolved"); }
+                catch (e) { record("rejected"); throw e; }
+                return "root done";
+            }).build();
+            crewBuilder().name("c").withAgent(root).withAgent(kid("a")).build();
+            """;
+        var engine = new JsEngineFactory(llmProvider: provider).Create();
+        engine.SetValue("record", new Action<string>(o => outcome.TrySetResult(o)));
+        var crew = (JsCrew)(await engine.EvaluateAsync(js, null, TestContext.Current.CancellationToken)).ToObject()!;
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var run = crew.RunAsync(null, cts.Token);
+
+        await AwaitSignalsAsync(run, provider.Entered("child-a"));
+        await cts.CancelAsync();
+
+        Assert.Equal("rejected", await outcome.Task.WaitAsync(HangGuards.EnginePromise, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAnyAsync<Exception>(() => run.WaitAsync(HangGuards.EnginePromise, TestContext.Current.CancellationToken));
+    }
 }

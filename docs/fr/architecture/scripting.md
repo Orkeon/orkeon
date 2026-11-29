@@ -296,9 +296,34 @@ d'enfants épuisé n'est pas vérifié à la garde : il refuse seulement le lanc
   comme actif. Un enfant qui s'est terminé ou a échoué de lui-même est livré, y compris une
   complétion arrivée en même temps que l'annulation.
 - **`waitFor: "children"`** (option d'`act`) : quand le modèle répond alors que des enfants en
-  arrière-plan tournent encore, la boucle les attend et réinjecte leurs messages. Les enfants encore
-  actifs à la fin d'`act` sont annulés, et un `act` ultérieur ne lit rien d'eux ; les enfants
-  démarrés hors de tout `act` ne sont pas annulés.
+  arrière-plan tournent encore, la boucle les attend et réinjecte leurs messages, en rendant le jeton
+  de la porte de la crew du lanceur pendant l'attente. Les enfants encore actifs à la fin d'`act` sont
+  annulés, et un `act` ultérieur ne lit rien d'eux ; les enfants démarrés hors de tout `act` ne sont
+  pas annulés.
+- **`ctx.waitForChildren()`** se résout dès qu'aucun enfant en arrière-plan du contexte ne tourne
+  (aussitôt s'il n'y en a aucun) et se rejette quand le run est annulé. Pendant l'attente, le contexte
+  rend son jeton de la porte de la crew, comme `waitFor: "children"`, et le reprend avant de se
+  résoudre : un enfant orchestrateur qui attend ses propres enfants hors de tout `act` ne garde aucun
+  créneau dont ils ont besoin, si bien que deux d'entre eux sous `concurrency(2)` se terminent tous
+  les deux au lieu de se bloquer (un enfant en arrière-plan prend son propre jeton, un enfant de
+  `spawn_agent` bloquant utilise celui de son lanceur). Les messages de complétion restent dans la
+  boîte de réception : l'`act` suivant les lit.
+- **Une instance par agent.** Un agent tourne une instance à la fois (un sémaphore d'instance par
+  agent, pris après le jeton de la crew ; `agentBuilder().concurrency(n)` refuse `n > 1`). Deux enfants
+  d'un même agent, qu'ils viennent de `spawn_agent` ou de `ctx.spawnBackground`, s'exécutent l'un après
+  l'autre : une répartition censée se chevaucher nomme des agents distincts.
+- **Budget de spawn, par lanceur.** Chaque lancement est imputé à l'allocation du lanceur lui-même
+  (`spawnedAgents`, 3 par défaut quand aucun budget n'est nommé, `AgentExecutionBudget`), et
+  l'allocation d'un enfant est ce qui restait à son lanceur quand il l'a démarré. Avec la valeur par
+  défaut, une répartition de 4 depuis un même agent est refusée au 4e lancement : donner au run un
+  `budget({ spawnedAgents: n })`. Un compte à l'échelle de la crew n'existe qu'avec un
+  `crewBuilder().budget({...})` déclaré : les corps de premier niveau du run de la crew partagent alors
+  ce seul budget.
+- **Qui annule un enfant en arrière-plan.** La fin d'un `act` annule les enfants en arrière-plan
+  démarrés pendant qu'il était l'`act` le plus interne. Un enfant démarré hors de tout `act` n'a pas de
+  propriétaire : rien ne l'annule quand le corps se termine, et il continue jusqu'à sa fin ou jusqu'à
+  l'annulation du run de la crew. Le jeton de chaque enfant est lié à celui du run, si bien que
+  l'annulation du run (ou d'un run parent, qui l'atteint par ce jeton) atteint chaque enfant.
 - **`crew.concurrency(n)`** borne le nombre d'enfants simultanés (4 par défaut, `n` >= 1). Le créneau
   est acquis avant le sémaphore par agent.
 
