@@ -322,11 +322,11 @@ public sealed class ActBackgroundAgentsTests
         var provider = new SlowLlmProvider();
         provider.FailOn("child-a");
 
-        // The act that owns the child waits for it: it ends only once the failure has settled.
+        // The child is started first, so the act sees it whatever the order: a failure that settled before
+        // the act's first turn is drained into it, one that settles later is waited for.
         var (_, run) = await StartCrewBodyAsync(provider, """
-            const pending = ctx.llm.act("q1", { permissionMode: "bypassPermissions", waitFor: "children", maxIterations: 20 });
             ctx.spawnBackground("a", "child-a");
-            return (await pending).output;
+            return (await ctx.llm.act("q1", { permissionMode: "bypassPermissions", waitFor: "children", maxIterations: 20 })).output;
             """);
         await run.WaitAsync(HangGuards.EnginePromise, TestContext.Current.CancellationToken);
 
