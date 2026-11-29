@@ -23,6 +23,7 @@ internal sealed class BackgroundAgents
     private readonly Dictionary<int, Running> _running = new();
     private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly List<object> _acts = [];
+    private int _waiting;
     private int _nextTicket;
 
     internal BackgroundAgents(Engine engine, SpawnAgentScriptTool spawn, GatePermit? permit, CancellationToken ct)
@@ -119,29 +120,48 @@ internal sealed class BackgroundAgents
     /// </summary>
     internal async Task WaitForChildrenAsync(CancellationToken cancellationToken)
     {
-        while (true)
+        lock (_sync)
         {
-            Task changed;
-            lock (_sync)
+            // An act's model turns run on the permit: lent away for this wait, they would run past the crew's
+            // concurrency(n). The two never overlap in one context; BeginAct refuses the other way round.
+            if (_acts.Count > 0)
+                throw new InvalidOperationException("ctx.waitForChildren() cannot wait while an act of this context is running: await the act first.");
+            if (_running.Count == 0) return;
+            _waiting++;
+        }
+
+        // Lent once for the whole wait and taken back once, not between two children.
+        _permit?.Lend();
+        var failed = false;
+        try
+        {
+            while (true)
             {
-                if (_running.Count == 0) return;
-                changed = _changed.Task;
-            }
-            _permit?.Lend();
-            try { await changed.WaitAsync(cancellationToken).ConfigureAwait(false); }
-            catch (OperationCanceledException)
-            {
-                if (_permit is not null)
+                Task changed;
+                lock (_sync)
                 {
-                    try { await _permit.ReclaimAsync(cancellationToken).ConfigureAwait(false); }
-                    catch (OperationCanceledException)
-                    {
-                        // The re-take is cancelled by the same token: the wait's own cancellation is reported.
-                    }
+                    if (_running.Count == 0) return;
+                    changed = _changed.Task;
                 }
-                throw;
+                await changed.WaitAsync(cancellationToken).ConfigureAwait(false);
             }
-            if (_permit is not null) await _permit.ReclaimAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            failed = true;
+            throw;
+        }
+        finally
+        {
+            lock (_sync) _waiting--;
+            if (_permit is not null)
+            {
+                try { await _permit.ReclaimAsync(cancellationToken).ConfigureAwait(false); }
+                catch (OperationCanceledException) when (failed)
+                {
+                    // The re-take is cancelled by the same token: the wait's own failure is reported.
+                }
+            }
         }
     }
 
@@ -149,7 +169,12 @@ internal sealed class BackgroundAgents
     internal object BeginAct()
     {
         var act = new object();
-        lock (_sync) _acts.Add(act);
+        lock (_sync)
+        {
+            if (_waiting > 0)
+                throw new InvalidOperationException("an act cannot start while ctx.waitForChildren() of this context waits: await it first.");
+            _acts.Add(act);
+        }
         return act;
     }
 

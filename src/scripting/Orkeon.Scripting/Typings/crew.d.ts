@@ -234,8 +234,9 @@ declare global {
          * is refused. `spawn_agent` returns a tool error the model reads, and the act goes on with the
          * reports it holds; `ctx.spawnBackground` throws, and `crew.send` rejects with,
          * `BudgetExhaustedError` (`dimension: "spawnedAgents"`), which ends the run only if uncaught.
-         * Counted per spawner: without a budget each agent run may spawn 3; with one, the crew run's
-         * top-level bodies share this count, and a child's allowance is what its spawner had left.
+         * Counted per spawner: without a budget each agent run may spawn 3; with a `crewBuilder().budget(...)`,
+         * the crew run's top-level bodies share this count (a `ctx.delegate`/`runAgent` budget is that run's
+         * own), and a child's allowance is what its spawner had left.
          */
         readonly spawnedAgents?: number;
     }

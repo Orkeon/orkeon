@@ -285,7 +285,9 @@ error, and the act goes on.
   awaits its own children outside any `act` holds no slot they need, so two of them under
   `concurrency(2)` both finish instead of deadlocking (a background child takes a permit of its own,
   a blocking `spawn_agent` child uses its spawner's). The completion messages stay in the inbox: the
-  next `act` reads them.
+  next `act` reads them. It never overlaps an `act` of the same context, whose model turns run on the
+  permit: called while an act runs it rejects, and an act started while it waits throws. Any other wait
+  (polling `crew.instances()`, a timer) keeps the permit.
 - **One instance per agent.** An agent runs one instance at a time (an instance semaphore per agent,
   taken after the crew permit; `agentBuilder().concurrency(n)` refuses `n > 1`). Two children of one
   agent, whether from `spawn_agent` or `ctx.spawnBackground`, run one after the other: a fan-out meant

@@ -307,7 +307,10 @@ d'enfants épuisé n'est pas vérifié à la garde : il refuse seulement le lanc
   créneau dont ils ont besoin, si bien que deux d'entre eux sous `concurrency(2)` se terminent tous
   les deux au lieu de se bloquer (un enfant en arrière-plan prend son propre jeton, un enfant de
   `spawn_agent` bloquant utilise celui de son lanceur). Les messages de complétion restent dans la
-  boîte de réception : l'`act` suivant les lit.
+  boîte de réception : l'`act` suivant les lit. Elle ne chevauche jamais un `act` du même contexte, dont les
+  tours de modèle tournent sur le jeton : appelée pendant un act, elle se rejette, et un act lancé
+  pendant l'attente lève une erreur. Toute autre attente (sonder `crew.instances()`, une minuterie)
+  garde le jeton.
 - **Une instance par agent.** Un agent tourne une instance à la fois (un sémaphore d'instance par
   agent, pris après le jeton de la crew ; `agentBuilder().concurrency(n)` refuse `n > 1`). Deux enfants
   d'un même agent, qu'ils viennent de `spawn_agent` ou de `ctx.spawnBackground`, s'exécutent l'un après

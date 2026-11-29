@@ -709,4 +709,63 @@ public sealed class ActBackgroundAgentsTests
         Assert.Equal("rejected", await outcome.Task.WaitAsync(HangGuards.EnginePromise, TestContext.Current.CancellationToken));
         await Assert.ThrowsAnyAsync<Exception>(() => run.WaitAsync(HangGuards.EnginePromise, TestContext.Current.CancellationToken));
     }
+
+    /// <summary>Runs a root body with <c>record(string)</c> bound to the returned outcome.</summary>
+    private static async Task<(Task<string> Outcome, Task Run)> StartRecordingBodyAsync(SlowLlmProvider provider, string rootBody)
+    {
+        var outcome = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var js = KidAgent + "const root = agentBuilder().name(\"root\").role(\"R\").goal(\"G\").body(async (input, ctx) => {"
+            + rootBody + "}).build(); crewBuilder().name(\"c\").withAgent(root).withAgent(kid(\"a\")).build();";
+        var engine = new JsEngineFactory(llmProvider: provider).Create();
+        engine.SetValue("record", new Action<string>(o => outcome.TrySetResult(o)));
+        var crew = (JsCrew)(await engine.EvaluateAsync(js, null, TestContext.Current.CancellationToken)).ToObject()!;
+        return (outcome.Task, crew.RunAsync(null, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-504")]
+    public async Task ShouldRejectWaitForChildren_WhenAnActOfTheContextIsRunning()
+    {
+        var provider = new SlowLlmProvider();
+        provider.Hold("q1");
+
+        var (outcome, run) = await StartRecordingBodyAsync(provider, """
+            ctx.spawnBackground("a", "child-a");
+            const pending = ctx.llm.act("q1", { permissionMode: "bypassPermissions" });
+            try { await ctx.waitForChildren(); record("resolved"); }
+            catch (e) { record("rejected: " + String(e && e.message ? e.message : e)); }
+            await pending;
+            return "root done";
+            """);
+        var recorded = await outcome.WaitAsync(HangGuards.EnginePromise, TestContext.Current.CancellationToken);
+        provider.Release("q1");
+        await run.WaitAsync(HangGuards.EnginePromise, TestContext.Current.CancellationToken);
+
+        Assert.StartsWith("rejected: ", recorded, StringComparison.Ordinal);
+        Assert.Contains("an act of this context is running", recorded, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-504")]
+    public async Task ShouldRefuseAct_WhenWaitForChildrenOfTheContextWaits()
+    {
+        var provider = new SlowLlmProvider();
+        provider.Hold("child-a");
+
+        var (outcome, run) = await StartRecordingBodyAsync(provider, """
+            ctx.spawnBackground("a", "child-a");
+            const waiting = ctx.waitForChildren();
+            try { await ctx.llm.act("q1", { permissionMode: "bypassPermissions" }); record("started"); }
+            catch (e) { record("refused: " + String(e && e.message ? e.message : e)); }
+            await waiting;
+            return "root done";
+            """);
+        var recorded = await outcome.WaitAsync(HangGuards.EnginePromise, TestContext.Current.CancellationToken);
+        provider.Release("child-a");
+        await run.WaitAsync(HangGuards.EnginePromise, TestContext.Current.CancellationToken);
+
+        Assert.StartsWith("refused: ", recorded, StringComparison.Ordinal);
+        Assert.Contains("ctx.waitForChildren() of this context waits", recorded, StringComparison.Ordinal);
+        Assert.DoesNotContain(provider.Chats, c => c.Any(m => m.Role == "user" && m.Content == "q1"));
+    }
 }

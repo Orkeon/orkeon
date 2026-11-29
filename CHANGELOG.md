@@ -13,7 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   running, at once when none is, and rejects when the run is cancelled. While it waits the context hands its crew
   permit back and takes it again before it resolves, so an orchestrator child that awaits its own children outside
   any act no longer holds the slot they need: two such orchestrators under `concurrency(2)` used to deadlock, and
-  now both finish. The children's completion messages stay in the inbox for the next `act`. The docs and typings now
+  now both finish. The children's completion messages stay in the inbox for the next `act`. It never overlaps an act of the same
+  context, whose model turns run on the permit: called while an act runs it rejects, and an act started while it
+  waits throws. The docs and typings now
   state that one agent runs one instance at a time (parallel spawns need distinct agents), that the spawn budget
   is counted per spawner (default 3, a child's allowance being what its spawner had left; a fan-out of 4 from one
   agent needs a `budget({...})`), and which children the end of an act cancels: those started while it was the
@@ -22,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed — a session rule reads its argument under every spelling the tool binds (#506)
 
-- An allow or deny rule of `IToolPermissionRules` (`ToolPermissionRule.Matches`) found its argument only under the exact key it named, while a typed tool (`ToolBase<TReq,TRes>`) folds a key to snake case and binds it without regard to case. `{"Path":"src/a.ts"}` escaped `deny file_write path=src/*`, and `{"command":"npm test","Command":"rm x"}` passed `allow shell_command command=npm test*` while the tool ran `rm x`. The rule now folds the call's keys and its own argument the same way (`Path`, `PATH`, `filePath` → `path`, `file_path`), on every loop that reaches the permission gate. A call naming the argument twice under such spellings is covered by a deny rule and never by an allow rule. The arguments the tool receives are unchanged. The access a tool declares for a call (`AccessFor`, through `ToolBase.ArgumentValue`, new) reads its argument the same way and judges the value the tool binds, the last of a doubled key: `{"command":"ls","Command":"rm -rf x"}` is no longer a read of `shell_command`, nor `{"method":"GET","Method":"DELETE"}` of `http_api`; `github`, `firefox` and `session_store` likewise.
+- An allow or deny rule of `IToolPermissionRules` (`ToolPermissionRule.Matches`) found its argument only under the exact key it named, while a typed tool (`ToolBase<TReq,TRes>`) folds a key to snake case and binds it without regard to case. `{"Path":"src/a.ts"}` escaped `deny file_write path=src/*`, and `{"command":"npm test","Command":"rm x"}` passed `allow shell_command command=npm test*` while the tool ran `rm x`. The rule now folds the call's keys and its own argument the same way (`Path`, `PATH`, `filePath` → `path`, `file_path`), on every loop that reaches the permission gate. A call naming the argument twice under such spellings is covered by a deny rule and never by an allow rule. The arguments the tool receives are unchanged. The access a tool declares for a call (`AccessFor`, through `ToolBase.ArgumentValue`, new) reads its argument the same way and judges the value the tool binds, as the binder reads it (a null value dropped, the last of a doubled key kept): `{"command":"ls","Command":"rm -rf x"}` is no longer a read of `shell_command`, nor `{"method":"GET","Method":"DELETE"}` of `http_api`; `github`, `firefox` and `session_store` likewise.
 
 ### Fixed — cancelled background children no longer reach the next act (#507)
 

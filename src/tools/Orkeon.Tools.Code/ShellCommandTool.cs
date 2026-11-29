@@ -623,7 +623,7 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
     protected override ValidationResult ValidateParameters(Dictionary<string, object?> parameters)
     {
         ArgumentNullException.ThrowIfNull(parameters);
-        if (parameters.TryGetValue("action", out var raw) && ActionName(raw) is JobStatusAction or JobTailAction && !parameters.ContainsKey("command"))
+        if (ActionName(ArgumentValue(parameters, "action", out _)) is JobStatusAction or JobTailAction && ArgumentValue(parameters, "command", out _) is null)
             parameters = new Dictionary<string, object?>(parameters) { ["command"] = "" };
         return base.ValidateParameters(parameters);
     }

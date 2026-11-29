@@ -287,8 +287,8 @@ declare global {
         /**
          * `"children"`: when the model answers while background children (`ctx.spawnBackground`) are
          * out, wait for their completions and take another turn, until every child has settled or
-         * `maxIterations` is reached. The end of the call cancels the children it started that are still
-         * running; a cancelled child posts nothing to a later call.
+         * `maxIterations` is reached. The end of the call cancels the children started while it was the
+         * innermost act that are still running; a cancelled child posts nothing to a later call.
          */
         waitFor?: "children";
         /**
@@ -558,7 +558,7 @@ declare global {
          * Starts a crew agent as a child in the background and returns its ticket at once. Its
          * completion reaches the next `ctx.llm.act` turn as a user message, `agent <name> completed: <text>`
          * (`agent <name> failed: <reason>` when it fails). A child the runtime cancelled (the end of the act
-         * that started it, or `crew.stop`) posts nothing. At most `crew.concurrency(n)` children run at once.
+         * that was the innermost one when it started, or `crew.stop`) posts nothing. At most `crew.concurrency(n)` children run at once.
          * The ticket's `id` counts this context's tickets; the instance id (`crew.instances()`) is the crew's.
          *
          * One agent runs one instance at a time: two children of the same agent run one after the other,
@@ -580,7 +580,9 @@ declare global {
          * own children outside any act never holds a slot they need (two of them under
          * `crew.concurrency(2)` both finish); the permit is taken again before it resolves. The children's
          * completion messages stay in the inbox: the next `ctx.llm.act` reads them. Rejects when the run
-         * is cancelled.
+         * is cancelled. It never overlaps an act of this context: called while an act runs it rejects, and
+         * an act started while it waits throws; await one before the other. Any other wait (polling
+         * `crew.instances()`, a timer) keeps the permit.
          */
         waitForChildren(): Promise<void>;
         /** The id (`a1`…) of the agent instance this body runs as (`crew.instances()`); `undefined` outside one. */

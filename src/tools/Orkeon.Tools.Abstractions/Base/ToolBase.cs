@@ -89,7 +89,7 @@ public abstract partial class ToolBase : IBaseTool
     /// </summary>
     /// <param name="arguments">Arguments the model supplied for the call.</param>
     /// <param name="name">The argument's name.</param>
-    /// <param name="present">Whether an argument of that name exists, whatever its value.</param>
+    /// <param name="present">Whether the argument is bound to a value that is not null, of whatever kind.</param>
     /// <returns>The argument's string value, or <see langword="null"/>.</returns>
     protected static string? StringArgument(IReadOnlyDictionary<string, object?> arguments, string name, out bool present)
     {
@@ -102,30 +102,50 @@ public abstract partial class ToolBase : IBaseTool
     }
 
     /// <summary>
-    /// Reads the argument <paramref name="name"/> as the tool's parameters bind it: every key that folds to
-    /// the same snake-case name without regard to case (<c>Path</c>, <c>PATH</c>, <c>filePath</c> for
-    /// <c>path</c>, <c>file_path</c>) is that argument, and the last one wins, as the deserializer keeps it.
-    /// An <see cref="AccessFor"/> that reads its arguments through it judges the value that runs (#506).
+    /// Reads the argument <paramref name="name"/> as the tool's parameters bind it (#506), in the binder's two
+    /// passes: a null value is dropped and the last of the keys equal without regard to case wins, each keeping
+    /// the place of its first spelling; then a camel- or Pascal-case key is renamed to snake case
+    /// (<c>filePath</c>, <c>FilePath</c> to <c>file_path</c>) and, compared without regard to case, the last
+    /// key wins again. An <see cref="AccessFor"/> that reads its arguments through it judges the value that runs.
     /// </summary>
     /// <param name="arguments">Arguments the model supplied for the call.</param>
     /// <param name="name">The argument's name, in snake case.</param>
-    /// <param name="present">Whether an argument of that name exists, whatever its value.</param>
+    /// <param name="present">Whether the argument is bound to a value that is not null.</param>
     /// <returns>The value bound to the argument, or <see langword="null"/>.</returns>
     protected static object? ArgumentValue(IReadOnlyDictionary<string, object?> arguments, string name, out bool present)
     {
         ArgumentNullException.ThrowIfNull(arguments);
         ArgumentNullException.ThrowIfNull(name);
-        var wanted = System.Text.Json.JsonNamingPolicy.SnakeCaseLower.ConvertName(name);
-        object? bound = null;
-        present = false;
+        var merged = new Dictionary<string, object>(arguments.Count, StringComparer.OrdinalIgnoreCase);
+        var spellings = new List<string>(arguments.Count);
         foreach (var (key, value) in arguments)
         {
-            if (!string.Equals(System.Text.Json.JsonNamingPolicy.SnakeCaseLower.ConvertName(key), wanted, StringComparison.OrdinalIgnoreCase))
+            if (value is null or System.Text.Json.JsonElement { ValueKind: System.Text.Json.JsonValueKind.Null })
                 continue;
-            present = true;
-            bound = value;
+            if (!merged.ContainsKey(key))
+                spellings.Add(key);
+            merged[key] = value;
         }
+
+        object? bound = null;
+        foreach (var key in spellings)
+        {
+            if (string.Equals(SnakeCaseKey(key), name, StringComparison.OrdinalIgnoreCase))
+                bound = merged[key];
+        }
+        present = bound is not null;
         return bound;
+    }
+
+    // The binder's key renaming (JsonComponentSerializer.NormalizeKeyToSnakeCase): only a camel-case key, or a
+    // Pascal-case one without an underscore, is renamed; any other is kept as written.
+    private static string SnakeCaseKey(string key)
+    {
+        if (key.Length <= 1)
+            return key;
+        var camel = char.IsLower(key[0]) && key.Any(char.IsUpper);
+        var pascal = char.IsUpper(key[0]) && key.Any(char.IsLower) && !key.Contains('_', StringComparison.Ordinal);
+        return camel || pascal ? System.Text.Json.JsonNamingPolicy.SnakeCaseLower.ConvertName(key) : key;
     }
 
     /// <summary>
