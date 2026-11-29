@@ -1732,7 +1732,7 @@ public sealed partial class JsLlmFacade
     }
 
     private void KeepTranscript(ActSession session, bool interrupted)
-        => _instance?.Registry.Keep(_instance.Id, session.Messages, interrupted, session.ThinkingPrefix);
+        => _instance?.Registry.Keep(_instance.Id, session.Messages, interrupted, session.ThinkingPrefix, _instance.Generation);
 
     /// <summary>
     /// One chat turn for the tool-call loop. When the script asked for deltas (<c>onDelta</c>) —

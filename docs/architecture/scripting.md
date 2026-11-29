@@ -324,6 +324,11 @@ its own from 1. The ids are script-side only: the response of the `spawn_agent` 
   count it rejects with `BudgetExhaustedError` (`dimension: "spawnedAgents"`); the run goes on.
 - **`crew.stop(id)`** cancels a running instance at once and returns `true` (`false` for a finished
   or unknown id). The gate slot is freed when the act settles, after the tool calls in flight end.
+  A `crew.send` to the stopped instance may follow at once: it waits for the stopped run to let go of
+  the agent, and the stopped run's end never changes the state of the run the send started. A send is
+  refused as recursive (`RecursiveAgentInvocationError`) before the instance changes state when the
+  most recent live run of the crew is of the same agent: the runtime cannot tell which body called
+  `crew.send`, so a send from the root while another instance of that agent runs is refused too.
 - **Bounds**: `crew.maxInstances(n)` (default 32) keeps at most `n` instances,
   evicting the oldest finished one, never a running one; each transcript is capped in messages and in
   total characters, the oldest messages dropped first; a transcript the caps cut keeps no signed

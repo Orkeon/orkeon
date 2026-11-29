@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed — crew.send right after crew.stop runs instead of being refused as recursive (#508, #509)
+
+- The re-entrance check of `crew.runAgent` and `crew.send` no longer counts a run that was cancelled: a
+  stopped instance's attempt stays open until its body unwinds, and a `crew.send` to it right after
+  `crew.stop` was refused with `RecursiveAgentInvocationError`. A send refused as recursive is now refused
+  before the instance is marked running, so it leaves the instance's state and its sends left unchanged
+  (it used to leave it `failed`), and it is judged once: an attempt opened while the send waits for the
+  crew gate no longer refuses it after it started. A body calling its own agent is still refused. The check
+  stays crew-wide: a send to an instance of an agent while another instance of that agent runs is still
+  refused, since the runtime cannot tell which body called it.
+- Each run of an instance carries a number: the stopped run's end no longer marks the run a `crew.send`
+  restarted as `failed`, nor drops the cancellation `crew.stop` needs to stop it, and a transcript it keeps
+  late no longer overwrites the new run's. The send's run is no longer opened under the stopped run, whose
+  cancelled token cancelled it from the start.
+
 ### Added — ctx.waitForChildren() hands the crew permit back while it waits (#504)
 
 - `ctx.waitForChildren()` resolves once no background child of the script context (`ctx.spawnBackground`) is

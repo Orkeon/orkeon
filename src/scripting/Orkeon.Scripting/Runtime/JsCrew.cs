@@ -614,6 +614,24 @@ public sealed partial class JsCrew
     private readonly Lock _attributionSync = new();
 
     /// <summary>
+    /// #508: the agent of the most recently opened attempt whose run is not cancelled, the re-entrance check's
+    /// reading. A stopped instance's attempt stays open until its body unwinds; it no longer runs the agent's
+    /// body forward, so a send to it right after <c>crew.stop</c> is not a recursive call.
+    /// </summary>
+    internal string? LiveAttributedAgentId()
+    {
+        lock (_attributionSync)
+        {
+            for (var i = _attributions.Count - 1; i >= 0; i--)
+            {
+                if (!_attributions[i].Ct.IsCancellationRequested)
+                    return _attributions[i].AgentId;
+            }
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Attributes what happens next to <paramref name="agent"/> — <see cref="JsEventTopic.subscribe"/>
     /// records the subscriber, <c>stateGraph.run()</c> and a topic handler's <c>ev.lock</c> pick up
     /// the ambient token — for as long as the attempt is open, and registers the attempt on the engine

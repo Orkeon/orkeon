@@ -7,11 +7,18 @@ using Orkeon.Scripting.Configuration;
 namespace Orkeon.Scripting.Runtime;
 
 /// <summary>What one run of an agent instance carries into its context: the registry, its id and the transcript it resumes from.</summary>
-internal sealed record AgentInstanceRun(AgentInstanceRegistry Registry, string Id, IReadOnlyList<LlmMessage> Seed, string? SeedPrefix = null);
+internal sealed record AgentInstanceRun(AgentInstanceRegistry Registry, string Id, IReadOnlyList<LlmMessage> Seed, string? SeedPrefix = null)
+{
+    /// <summary>#509: the run of the instance this is; a transcript it keeps after a later run began is dropped.</summary>
+    internal int Generation { get; init; } = AgentInstanceRegistry.FirstRun;
+}
 
 /// <summary>What <see cref="AgentInstanceRegistry.BeginSend"/> hands the follow-up run: the agent, its token, its fresh child budget and its context binding.</summary>
 internal sealed record AgentInstanceSend(JsAgent Agent, AgentExecutionBudget Budget, AgentInstanceRun Run, string? InheritedRoot, CancellationToken Signal)
 {
+    /// <summary>#509: the number of this run of the instance; only its own <see cref="AgentInstanceRegistry.Finish"/> ends it.</summary>
+    internal int Generation { get; init; }
+
     /// <summary>SEC-7: the mode of the act that spawned the instance; its sends stay held to it.</summary>
     internal string? PermissionFloor { get; init; }
 
@@ -34,6 +41,9 @@ internal sealed class AgentInstanceRegistry
     private readonly int _maxTranscriptMessages;
     private readonly int _maxTranscriptCharacters;
     private int _last;
+
+    /// <summary>The generation of an instance's first run, the one <see cref="Register"/> starts.</summary>
+    internal const int FirstRun = 1;
 
     /// <summary>Builds the registry; <paramref name="options"/> (validated here, once) sets the transcript caps, the defaults when null.</summary>
     internal AgentInstanceRegistry(int maxInstances, ScriptAgentInstanceOptions? options = null)
@@ -86,12 +96,16 @@ internal sealed class AgentInstanceRegistry
         }
     }
 
-    /// <summary>Ends a running instance as completed or failed; a stopped, ended or unknown one is left as it is.</summary>
-    internal void Finish(string id, bool succeeded)
+    /// <summary>
+    /// Ends run <paramref name="generation"/> of a running instance as completed or failed; a stopped, ended or
+    /// unknown one is left as it is, and so is a later run (#509): a stopped run that settles after a send
+    /// restarted the instance leaves the new run's state and cancellation alone.
+    /// </summary>
+    internal void Finish(string id, bool succeeded, int generation = FirstRun)
     {
         lock (_sync)
         {
-            if (Find(id) is not { State: State.Running } entry) return;
+            if (Find(id) is not { State: State.Running } entry || entry.Generation != generation) return;
             entry.State = succeeded ? State.Completed : State.Failed;
             entry.Cancellation?.Dispose();
             entry.Cancellation = null;
@@ -113,10 +127,13 @@ internal sealed class AgentInstanceRegistry
         }
     }
 
-    /// <summary>Whether the instance <paramref name="id"/> is still running; <c>false</c> once it ended, failed, was stopped or evicted.</summary>
-    internal bool IsRunning(string id)
+    /// <summary>
+    /// Whether run <paramref name="generation"/> of instance <paramref name="id"/> is still running; <c>false</c> once
+    /// it ended, failed, was stopped or evicted, or a send started a later run (#509).
+    /// </summary>
+    internal bool IsRunning(string id, int generation = FirstRun)
     {
-        lock (_sync) return Find(id) is { State: State.Running };
+        lock (_sync) return Find(id) is { State: State.Running } entry && entry.Generation == generation;
     }
 
     /// <summary>
@@ -138,10 +155,11 @@ internal sealed class AgentInstanceRegistry
                     + "Carry on with the results you hold.");
             var budget = entry.Budget.CreateChildBudget();
             entry.SendsLeft--;
+            entry.Generation++;
             entry.State = State.Running;
             entry.Cancellation = new CancellationTokenSource();
-            return new AgentInstanceSend(entry.Agent, budget, new AgentInstanceRun(this, id, entry.Transcript, entry.TranscriptPrefix), entry.InheritedRoot, entry.Cancellation.Token)
-                { PermissionFloor = entry.PermissionFloor, InheritedFileSystem = entry.InheritedFileSystem };
+            return new AgentInstanceSend(entry.Agent, budget, new AgentInstanceRun(this, id, entry.Transcript, entry.TranscriptPrefix) { Generation = entry.Generation }, entry.InheritedRoot, entry.Cancellation.Token)
+                { Generation = entry.Generation, PermissionFloor = entry.PermissionFloor, InheritedFileSystem = entry.InheritedFileSystem };
         }
     }
 
@@ -151,14 +169,16 @@ internal sealed class AgentInstanceRegistry
     /// ended by an interrupt loses its trailing assistant turn: the tool calls it made have no results. That turn is
     /// the newest, so the thinking before it stays valid: only an earlier change invalidates a block.
     /// </summary>
-    internal void Keep(string id, IReadOnlyList<LlmMessage> messages, bool interrupted, string? prefix = null)
+    /// <remarks>#509: a transcript kept by run <paramref name="generation"/> once a later run began is dropped, so a
+    /// stopped run that ends late never overwrites what the send that restarted the instance keeps.</remarks>
+    internal void Keep(string id, IReadOnlyList<LlmMessage> messages, bool interrupted, string? prefix = null, int generation = FirstRun)
     {
         var transcript = messages.Where(m => m.Role != "system").ToList();
         if (interrupted && transcript is [.., { Role: "assistant", RawToolCalls: not null }])
             transcript.RemoveAt(transcript.Count - 1);
         lock (_sync)
         {
-            if (Find(id) is { } entry)
+            if (Find(id) is { } entry && entry.Generation == generation)
             {
                 entry.Transcript = BoundTranscript(transcript, _maxTranscriptMessages, _maxTranscriptCharacters);
                 entry.TranscriptPrefix = prefix;
@@ -179,6 +199,12 @@ internal sealed class AgentInstanceRegistry
                 _ => "stopped",
             }))];
         }
+    }
+
+    /// <summary>#508: the agent instance <paramref name="id"/> runs, or <see langword="null"/> when there is none under that id.</summary>
+    internal JsAgent? AgentOf(string id)
+    {
+        lock (_sync) return Find(id)?.Agent;
     }
 
     private Entry? Find(string id) => _entries.Find(e => string.Equals(e.Id, id, StringComparison.Ordinal));
@@ -215,6 +241,8 @@ internal sealed class AgentInstanceRegistry
         internal AgentExecutionBudget Budget { get; }
         /// <summary>The sends this instance may still take; read and written under the registry's lock.</summary>
         internal int SendsLeft { get; set; }
+        /// <summary>The number of the instance's current run: <see cref="FirstRun"/>, then one more per send.</summary>
+        internal int Generation { get; set; } = FirstRun;
         internal State State { get; set; }
         internal CancellationTokenSource? Cancellation { get; set; }
         internal string? InheritedRoot { get; init; }

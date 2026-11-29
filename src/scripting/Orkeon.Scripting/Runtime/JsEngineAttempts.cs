@@ -35,6 +35,36 @@ internal static class JsEngineAttempts
         lock (registry.Sync) registry.Entries.Remove(attempt);
     }
 
+    /// <summary>
+    /// #508: the most recently opened attempt still open on <paramref name="engine"/> that does not belong to a
+    /// stopped earlier run of instance <paramref name="instanceId"/> (that run's own attempt, or one nested
+    /// under it): a send right after <c>crew.stop</c> must not be parented to the run it replaces, whose
+    /// cancelled token would cancel it from the start.
+    /// </summary>
+    internal static BrokerAttribution? InnermostOutside(Engine engine, string instanceId)
+    {
+        if (!Registries.TryGetValue(engine, out var registry)) return null;
+        lock (registry.Sync)
+        {
+            for (var i = registry.Entries.Count - 1; i >= 0; i--)
+            {
+                if (!IsUnder(registry.Entries[i].Scope, instanceId))
+                    return registry.Entries[i];
+            }
+            return null;
+        }
+    }
+
+    private static bool IsUnder(CrewRunScope? scope, string instanceId)
+    {
+        for (; scope is not null; scope = scope.Parent)
+        {
+            if (scope.IsCancelled && string.Equals(scope.Instance?.Id, instanceId, StringComparison.Ordinal))
+                return true;
+        }
+        return false;
+    }
+
     /// <summary>The most recently opened attempt still open on <paramref name="engine"/>, or none.</summary>
     internal static BrokerAttribution? Innermost(Engine engine)
     {

@@ -465,4 +465,193 @@ public sealed class AgentInstanceRegistryTests
 
         new ScriptAgentInstanceOptions().Validate();
     }
+
+    [Fact]
+    [Trait("BR", "ISSUE-508")]
+    public async Task ShouldRunTheSend_WhenSentRightAfterStop()
+    {
+        // #508: the stopped run's attribution is still open when the send comes; it is not a recursive call.
+        // #509: the stopped run may settle before or after the send began (this test does not force the
+        // order); either way the instance ends with the send's outcome.
+        var provider = new SlowLlmProvider();
+        provider.Hold("child-a");
+        provider.Hold("p1");
+        var (_, run) = await StartAsync(provider, Script(
+            "ctx.spawnBackground(\"a\", \"child-a\"); await ctx.llm.act(\"p1\", " + Act + ");"
+            + " const stopped = c.stop(\"a1\"); const s1 = c.instances().map(i => i.state);"
+            + " let sent; try { sent = await c.send(\"a1\", \"more\"); } catch (e) { sent = \"ERR \" + String(e); }"
+            + " return JSON.stringify({ stopped, s1, sent, final: c.instances().map(i => i.state) });"));
+        await SignalsAsync(run, provider.Entered("child-a"), provider.Entered("p1"));
+        provider.Release("p1");
+        // The first run's model call is cancelled by the stop; opening its gate afterwards only lets a send
+        // that replays "child-a" first go through.
+        await SignalsAsync(run, provider.Cancelled("child-a"));
+        provider.Release("child-a");
+
+        using var doc = JsonDocument.Parse(await run.WaitAsync(Safety, TestContext.Current.CancellationToken));
+        var r = doc.RootElement;
+        Assert.True(r.GetProperty("stopped").GetBoolean());
+        Assert.Equal(["stopped"], r.GetProperty("s1").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal("R:more", r.GetProperty("sent").GetString());
+        Assert.Equal(["completed"], r.GetProperty("final").EnumerateArray().Select(e => e.GetString()));
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-508")]
+    public async Task ShouldRefuseASendFromTheAgentsOwnBody_AndLeaveTheTargetUnchanged()
+    {
+        // #508: a body of agent "a" sending to another instance of "a" is still a recursive call; the refusal
+        // comes before the target is marked running, so a1 stays completed and keeps both its sends.
+        var output = await RunAsync(new SlowLlmProvider(), Script(
+            FinishedA + " ctx.spawnBackground(\"a\", \"recurse\"); await ctx.llm.act(\"w2\", " + Wait + ");"
+            + " const afterRefusal = c.instances().map(i => i.id + \":\" + i.state);"
+            + " const r1 = await c.send(\"a1\", \"m1\"); const r2 = await c.send(\"a1\", \"m2\");"
+            + " return JSON.stringify({ inner: seen[0], afterRefusal, r1, r2 });",
+            "",
+            "const seen = []; const ka = agentBuilder().name(\"a\").role(\"R\").goal(\"G\").body(async (input, ctx) => {"
+                + " if (input === \"recurse\") { try { await c.send(\"a1\", \"x\"); seen.push(\"sent\"); }"
+                + " catch (e) { seen.push(e instanceof RecursiveAgentInvocationError ? \"recursive\" : \"other \" + String(e)); } return \"done\"; }"
+                + " return (await ctx.llm.act(String(input), " + Act + ")).output; }).build();",
+            ".withAgent(ka)"));
+
+        using var doc = JsonDocument.Parse(output);
+        var r = doc.RootElement;
+        Assert.Equal("recursive", r.GetProperty("inner").GetString());
+        Assert.Equal(["a1:completed", "a2:completed"], r.GetProperty("afterRefusal").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal("R:m1", r.GetProperty("r1").GetString());
+        Assert.Equal("R:m2", r.GetProperty("r2").GetString());
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-509")]
+    public void ShouldLeaveTheSendRunning_WhenTheStoppedFirstRunSettlesAfterIt()
+    {
+        // Arrange: an instance stopped, then restarted by a send.
+        var engine = new JsEngineFactory().Create();
+        var agent = (Orkeon.Scripting.Builders.JsAgent)engine
+            .Evaluate("agentBuilder().name(\"a\").role(\"R\").goal(\"G\").body(async () => \"x\").build()").ToObject()!;
+        var registry = new AgentInstanceRegistry(maxInstances: 8);
+        var budget = new Orkeon.Domain.Autonomous.AgentExecutionBudget { MaxSpawnedAgents = 3 };
+        using var cancellation = new CancellationTokenSource();
+        var id = registry.Register(agent, budget, cancellation);
+        Assert.True(registry.Stop(id));
+        var send = registry.BeginSend(id);
+
+        // Act: the stopped first run settles now.
+        registry.Finish(id, succeeded: false);
+
+        // Assert: the send still runs and can still be stopped.
+        Assert.Equal("running", registry.List().Single().State);
+        Assert.False(send.Signal.IsCancellationRequested);
+        Assert.True(registry.Stop(id));
+        Assert.True(send.Signal.IsCancellationRequested);
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-509")]
+    public void ShouldEndTheSendWithItsOwnOutcome_WhenTheStoppedFirstRunSettledBefore()
+    {
+        var engine = new JsEngineFactory().Create();
+        var agent = (Orkeon.Scripting.Builders.JsAgent)engine
+            .Evaluate("agentBuilder().name(\"a\").role(\"R\").goal(\"G\").body(async () => \"x\").build()").ToObject()!;
+        var registry = new AgentInstanceRegistry(maxInstances: 8);
+        var budget = new Orkeon.Domain.Autonomous.AgentExecutionBudget { MaxSpawnedAgents = 3 };
+        using var cancellation = new CancellationTokenSource();
+        var id = registry.Register(agent, budget, cancellation);
+        registry.Stop(id);
+        var send = registry.BeginSend(id);
+        registry.Finish(id, succeeded: false);
+
+        registry.Finish(id, succeeded: true, send.Generation);
+
+        Assert.Equal("completed", registry.List().Single().State);
+        Assert.False(registry.Stop(id));
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-509")]
+    public async Task ShouldCancelTheSend_WhenStopCalledWhileTheSendRuns()
+    {
+        // #509: stop, send, then stop again while the send's model call is held: the second stop cancels the
+        // send, not a run that already ended, and the instance ends stopped.
+        var provider = new SlowLlmProvider();
+        foreach (var k in new[] { "child-a", "p1", "more", "p2" }) provider.Hold(k);
+        var (_, run) = await StartAsync(provider, Script(
+            "ctx.spawnBackground(\"a\", \"child-a\"); await ctx.llm.act(\"p1\", " + Act + "); c.stop(\"a1\");"
+            + " let sent = null; const pending = c.send(\"a1\", \"more\").then(v => { sent = \"OK \" + v; }, e => { sent = \"ERR \" + String(e); });"
+            + " await ctx.llm.act(\"p2\", " + Act + ");"
+            + " const during = c.instances().map(i => i.state); const stopped = c.stop(\"a1\"); await pending;"
+            + " return JSON.stringify({ during, stopped, sent, final: c.instances().map(i => i.state) });"));
+        await SignalsAsync(run, provider.Entered("child-a"), provider.Entered("p1"));
+        provider.Release("p1");
+        await SignalsAsync(run, provider.Cancelled("child-a"), provider.Entered("more"), provider.Entered("p2"));
+        provider.Release("p2");
+        await SignalsAsync(run, provider.Cancelled("more"));
+
+        using var doc = JsonDocument.Parse(await run.WaitAsync(Safety, TestContext.Current.CancellationToken));
+        var r = doc.RootElement;
+        Assert.Equal(["running"], r.GetProperty("during").EnumerateArray().Select(e => e.GetString()));
+        Assert.True(r.GetProperty("stopped").GetBoolean());
+        Assert.StartsWith("ERR ", r.GetProperty("sent").GetString(), StringComparison.Ordinal);
+        Assert.Equal(["stopped"], r.GetProperty("final").EnumerateArray().Select(e => e.GetString()));
+    }
+
+    private static (AgentInstanceRegistry Registry, string Id, AgentInstanceSend Send) StoppedThenSent(CancellationTokenSource first)
+    {
+        var engine = new JsEngineFactory().Create();
+        var agent = (Orkeon.Scripting.Builders.JsAgent)engine
+            .Evaluate("agentBuilder().name(\"a\").role(\"R\").goal(\"G\").body(async () => \"x\").build()").ToObject()!;
+        var registry = new AgentInstanceRegistry(maxInstances: 8);
+        var id = registry.Register(agent, new Orkeon.Domain.Autonomous.AgentExecutionBudget { MaxSpawnedAgents = 3 }, first);
+        registry.Stop(id);
+        return (registry, id, registry.BeginSend(id));
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-509")]
+    public void ShouldDropTheTranscript_WhenTheStoppedFirstRunKeepsItAfterASendBegan()
+    {
+        using var first = new CancellationTokenSource();
+        var (registry, id, _) = StoppedThenSent(first);
+
+        registry.Keep(id, [LlmMessage.User("stale")], interrupted: true);
+        registry.Stop(id);
+        var next = registry.BeginSend(id);
+
+        Assert.DoesNotContain(next.Run.Seed, m => m.Content == "stale");
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-509")]
+    public void ShouldStoreTheTranscript_WhenTheCurrentSendKeepsIt()
+    {
+        using var first = new CancellationTokenSource();
+        var (registry, id, send) = StoppedThenSent(first);
+
+        registry.Keep(id, [LlmMessage.User("fresh")], interrupted: false, generation: send.Run.Generation);
+        registry.Stop(id);
+        var next = registry.BeginSend(id);
+
+        Assert.Contains(next.Run.Seed, m => m.Content == "fresh");
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-509")]
+    public void ShouldNotReportTheFirstRunRunning_WhenASendRestartedTheInstance()
+    {
+        using var first = new CancellationTokenSource();
+        var (registry, id, _) = StoppedThenSent(first);
+
+        Assert.False(registry.IsRunning(id));
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-509")]
+    public void ShouldReportTheSendRunning_WhenAskedWithItsGeneration()
+    {
+        using var first = new CancellationTokenSource();
+        var (registry, id, send) = StoppedThenSent(first);
+
+        Assert.True(registry.IsRunning(id, send.Generation));
+    }
 }

@@ -351,7 +351,12 @@ ne sont visibles que du script : la réponse de l'outil `spawn_agent` ne change 
   `BudgetExhaustedError` (`dimension: "spawnedAgents"`) ; l'exécution continue.
 - **`crew.stop(id)`** annule aussitôt une instance en cours et renvoie `true` (`false` pour un
   identifiant terminé ou inconnu). Le créneau de la porte est libéré quand l'`act` s'achève, après la
-  fin des appels d'outils en vol.
+  fin des appels d'outils en vol. Un `crew.send` à l'instance arrêtée peut suivre aussitôt : il attend
+  que le run arrêté ait rendu l'agent, et la fin du run arrêté ne change jamais l'état du run que
+  l'envoi a lancé. Un envoi est refusé comme récursif (`RecursiveAgentInvocationError`) avant que
+  l'instance ne change d'état quand le run vivant le plus récent du crew est du même agent : le runtime
+  ne sait pas quel corps a appelé `crew.send`, si bien qu'un envoi depuis la racine pendant qu'une autre
+  instance de cet agent tourne est refusé lui aussi.
 - **Bornes** : `crew.maxInstances(n)` (32 par défaut) garde au plus `n`
   instances, en évinçant la plus ancienne terminée, jamais une instance en cours ; chaque
   transcription est plafonnée en nombre de messages et en nombre total de caractères, les plus anciens

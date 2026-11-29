@@ -218,10 +218,10 @@ public sealed partial class JsCrew
                     const begun = beginSend(id);
                     try {
                         const reply = await api.runChild(begun.agent, message, begun);
-                        finishInstance(id, true);
+                        finishInstance(id, true, begun.generation);
                         return reply;
                     } catch (err) {
-                        finishInstance(id, false);
+                        finishInstance(id, false, begun.generation);
                         throw err;
                     }
                 },
@@ -312,12 +312,12 @@ public sealed partial class JsCrew
         displayMessage = err => JsHostError.Guard(_engine, () => DisplayMessage(err)),
         logHookFailure = (scope, hookName, err) => JsHostError.Guard(_engine,
             () => LogCrewHookFailed(_logger, name, hookName, DisplayMessage(err))),
-        resolveAgent = (scope, value) => JsHostError.Guard(_engine, () => ResolveAgent(value)),
+        resolveAgent = (scope, value) => JsHostError.Guard(_engine, () => ResolveAgent(value, reentranceChecked: scope.IsSend)),
         openPermit = () => new GatePermit(ConcurrencyGate),
         gateAcquire = (permit, options) => AcquireGateAsync(permit, CrewRunOptions.From(options).Signal),
         gateRelease = permit => JsHostError.Guard(_engine, permit.Close),
         beginSend = id => JsHostError.Guard(_engine, () => BeginSendOptions(id)),
-        finishInstance = (id, succeeded) => JsHostError.Guard(_engine, () => Instances.Finish(id, succeeded)),
+        finishInstance = (id, succeeded, generation) => JsHostError.Guard(_engine, () => Instances.Finish(id, succeeded, generation)),
     };
 
     /// <summary>
@@ -346,8 +346,13 @@ public sealed partial class JsCrew
             ? inherited.FileSystem
             : JsEngineAttempts.FileSystemForCode(_engine, kind switch { "agent" => "crew.runAgent", "stream" => "crew.runStream", _ => "crew.run" },
                 "Call ctx.delegate(agent, input) from the agent's body, which hands its own scope down.");
+        // A send's run (#508) is never parented to the stopped run of the same instance it replaces.
+        var sentInstance = bag?.Get("instance").ToObject() as AgentInstanceRun;
+        var parent = sentInstance is not null && bag!.Get("generation").IsNumber()
+            ? JsEngineAttempts.InnermostOutside(_engine, sentInstance.Id)
+            : JsEngineAttempts.Innermost(_engine);
         var scope = new CrewRunScope(this, ParseKind(kind), signal, timeout, ownedByHost: false,
-            CancellationToken.None, JsEngineAttempts.Innermost(_engine)?.Scope);
+            CancellationToken.None, parent?.Scope) { IsSend = sentInstance is not null && bag!.Get("generation").IsNumber() };
         // A child spawned by the spawn_agent tool runs under the budget its parent derived for it.
         var budget = bag?.Get("budget") ?? JsValue.Undefined;
         if (budget.ToObject() is Orkeon.Domain.Autonomous.AgentExecutionBudget childBudget)
@@ -392,6 +397,10 @@ public sealed partial class JsCrew
     /// <summary>Begins the follow-up run of instance <paramref name="id"/>: the options its run is opened with.</summary>
     private Jint.Native.JsObject BeginSendOptions(string id)
     {
+        // #508: a recursive send is refused before the instance is marked running, so the refusal changes
+        // neither its state nor its sends left.
+        if (Instances.AgentOf(id) is { } target)
+            ResolveAgent(JsValue.FromObject(_engine, target));
         var begun = Instances.BeginSend(id);
         var options = new Jint.Native.JsObject(_engine);
         options.Set("agent", JsValue.FromObject(_engine, begun.Agent));
@@ -399,6 +408,7 @@ public sealed partial class JsCrew
         options.Set("budget", JsValue.FromObject(_engine, begun.Budget));
         options.Set("instance", JsValue.FromObject(_engine, begun.Run));
         options.Set("bare", true);
+        options.Set("generation", begun.Generation);
         // Always handed, even empty: what the instance inherited is all it runs under (#349).
         options.Set("root", JsValue.FromObject(_engine, new InheritedWorkingRoot(begun.InheritedRoot, begun.InheritedFileSystem)));
         if (begun.PermissionFloor is { } floor)
@@ -511,9 +521,11 @@ public sealed partial class JsCrew
     /// the agent whose body is executing — chapter 05 forbids re-entrance, and failing loudly beats
     /// waiting on the semaphore that body already holds. The attribution is one crew-wide value, so under
     /// two interleaved runs of one crew this check is best-effort: a false positive is loud, the
-    /// alternative is silent.
+    /// alternative is silent. A cancelled attempt is not counted (#508): a stopped instance's body only
+    /// unwinds, so a send to it right after <c>crew.stop</c> is not a re-entrance. A send is judged once, before
+    /// the instance is marked running: an attempt opened while it waits for the gate does not refuse it later.
     /// </summary>
-    private JsAgent ResolveAgent(JsValue value)
+    private JsAgent ResolveAgent(JsValue value, bool reentranceChecked = false)
     {
         var agent = value.ToObject() as JsAgent;
         if (agent is null && value.IsString())
@@ -522,7 +534,7 @@ public sealed partial class JsCrew
             throw new InvalidScriptException("crew.runAgent(agent, input) expects an Agent or an agent name.");
         if (!has(agent))
             throw new AgentNotInThisCrewException(agent.name, name);
-        if (string.Equals(_eventBroker?.CurrentAgentId, agent.id, StringComparison.Ordinal))
+        if (!reentranceChecked && string.Equals(LiveAttributedAgentId(), agent.id, StringComparison.Ordinal))
             throw new RecursiveAgentInvocationException(agent.name);
         return agent;
     }

@@ -55,7 +55,7 @@ declare global {
         readonly clr?: unknown;
     }
 
-    /** Thrown when an agent runs itself (`crew.runAgent`, `ctx.delegate`) or spawns its own name. */
+    /** Thrown when an agent runs itself (`crew.runAgent`, `ctx.delegate`, `crew.send` to one of its instances) or spawns its own name. */
     class RecursiveAgentInvocationError extends Error implements HostError {
         readonly agentName: string;
         readonly clrType?: string;
