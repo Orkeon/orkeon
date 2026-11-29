@@ -143,6 +143,14 @@ internal sealed class SpawnAgentScriptTool : ToolBase<SpawnAgentScriptRequest, S
     /// run's own floor when null), as a crew delegation is.
     /// </summary>
     internal JsValue Start(string agentName, string input, bool inheritPermit, CancellationToken signal, string? spawnerMode = null)
+        => Start(agentName, input, inheritPermit, signal, out _, spawnerMode);
+
+    /// <summary>
+    /// As <see cref="Start(string, string, bool, CancellationToken, string?)"/>, handing back the agent instance the child
+    /// was registered as: its crew's registry and its id (#507: a background spawn reads whether <c>crew.stop</c> ended it).
+    /// </summary>
+    internal JsValue Start(string agentName, string input, bool inheritPermit, CancellationToken signal,
+        out (AgentInstanceRegistry Registry, string Id) instance, string? spawnerMode = null)
     {
         var crew = _environment.Crew;
         var agent = crew.Resolve(agentName);
@@ -169,6 +177,7 @@ internal sealed class SpawnAgentScriptTool : ToolBase<SpawnAgentScriptRequest, S
         var floor = spawnerMode ?? _environment.PermissionFloor;
         var inheritedFileSystem = _environment.FileSystem;
         var instanceId = instances.Register(agent, childBudget, stop, inheritedRoot, floor, inheritedFileSystem);
+        instance = (instances, instanceId);
         ReportSpawn(agent);
         var options = new Jint.Native.JsObject(engine);
         options.Set("signal", JsValue.FromObject(engine, stop.Token));

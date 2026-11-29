@@ -11,6 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - An allow or deny rule of `IToolPermissionRules` (`ToolPermissionRule.Matches`) found its argument only under the exact key it named, while a tool folds a key to snake case and binds it without regard to case. `{"Path":"src/a.ts"}` escaped `deny file_write path=src/*`, and `{"command":"npm test","Command":"rm x"}` passed `allow shell_command command=npm test*` while the tool ran `rm x`. The rule now folds the call's keys and its own argument the same way (`Path`, `PATH`, `filePath` → `path`, `file_path`), on every loop that reaches the permission gate. A call naming the argument twice under such spellings is covered by a deny rule and never by an allow rule. The arguments the tool receives are unchanged.
 
+### Fixed — cancelled background children no longer reach the next act (#507)
+
+- A `ctx.spawnBackground` child the runtime cancelled, because the act that owns it ended or `crew.stop` stopped its
+  instance, no longer posts `agent <name> failed: ...` to the script context's inbox, so a later `act` of the same
+  body no longer reads it. A child that completed or failed on its own is still delivered, a success that raced the
+  cancellation included; children started outside any act are unaffected. `waitFor: "children"` stops waiting for a
+  cancelled child as soon as its cancellation lands. The docs no longer say an instance id is `a<ticket>`: it comes
+  from the crew's own counter.
+
 ### Changed — read-only spawns of one response run together (#504)
 
 - The `spawn_agent` calls of one model response that start agents declared `readOnly()` now run concurrently, with

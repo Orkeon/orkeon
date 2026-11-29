@@ -287,7 +287,8 @@ declare global {
         /**
          * `"children"`: when the model answers while background children (`ctx.spawnBackground`) are
          * out, wait for their completions and take another turn, until every child has settled or
-         * `maxIterations` is reached. The end of the call cancels the children still running.
+         * `maxIterations` is reached. The end of the call cancels the children it started that are still
+         * running; a cancelled child posts nothing to a later call.
          */
         waitFor?: "children";
         /**
@@ -556,7 +557,9 @@ declare global {
         /**
          * Starts a crew agent as a child in the background and returns its ticket at once. Its
          * completion reaches the next `ctx.llm.act` turn as a user message, `agent <name> completed: <text>`
-         * (`agent <name> failed: <reason>` when it fails). At most `crew.concurrency(n)` children run at once.
+         * (`agent <name> failed: <reason>` when it fails). A child the runtime cancelled (the end of the act
+         * that started it, or `crew.stop`) posts nothing. At most `crew.concurrency(n)` children run at once.
+         * The ticket's `id` counts this context's tickets; the instance id (`crew.instances()`) is the crew's.
          */
         spawnBackground(agent: string, input: string): { readonly id: number; readonly agent: string };
         /** The id (`a1`…) of the agent instance this body runs as (`crew.instances()`); `undefined` outside one. */

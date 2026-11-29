@@ -8,7 +8,9 @@ namespace Orkeon.Scripting.Runtime;
 /// The background children one script context started (<c>ctx.spawnBackground</c>) and the inbox
 /// their completions land in. Owned by the script context, not by an <c>act</c> call: a ticket made
 /// before an <c>act</c> counts for it, and two acts in sequence read the same inbox. Each completion
-/// is a user-role message, delivered once (<see cref="Drain"/>).
+/// is a user-role message, delivered once (<see cref="Drain"/>). A child the runtime cancelled (the end
+/// of the act that owns it, or <c>crew.stop</c> on its instance) posts nothing (#507): its rejection
+/// only takes its ticket off the running ones. A success that raced the cancellation is still delivered.
 /// </summary>
 internal sealed class BackgroundAgents
 {
@@ -18,7 +20,7 @@ internal sealed class BackgroundAgents
     private readonly GatePermit? _permit;
     private readonly Lock _sync = new();
     private readonly Queue<string> _messages = new();
-    private readonly Dictionary<int, (CancellationTokenSource Cts, object? Owner)> _running = new();
+    private readonly Dictionary<int, Running> _running = new();
     private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly List<object> _acts = [];
     private int _nextTicket;
@@ -46,7 +48,8 @@ internal sealed class BackgroundAgents
         _ct.ThrowIfCancellationRequested();
         var cts = CancellationTokenSource.CreateLinkedTokenSource(_ct);
         JsValue promise;
-        try { promise = _spawn.Start(agent, input, inheritPermit: false, cts.Token); }
+        (AgentInstanceRegistry Registry, string Id) instance;
+        try { promise = _spawn.Start(agent, input, inheritPermit: false, cts.Token, out instance); }
         catch
         {
             cts.Dispose();
@@ -57,11 +60,11 @@ internal sealed class BackgroundAgents
         lock (_sync)
         {
             id = ++_nextTicket;
-            _running[id] = (cts, _acts.Count > 0 ? _acts[^1] : null);
+            _running[id] = new Running { Cts = cts, Owner = _acts.Count > 0 ? _acts[^1] : null, Registry = instance.Registry, InstanceId = instance.Id };
         }
 
-        var onCompleted = new Action<JsValue>(output => Settle(id, $"agent {agent} completed: {(output.IsString() ? output.AsString() : output.ToString())}"));
-        var onFailed = new Action<JsValue>(error => Settle(id, $"agent {agent} failed: {FailureMessage(error)}"));
+        var onCompleted = new Action<JsValue>(output => Settle(id, $"agent {agent} completed: {(output.IsString() ? output.AsString() : output.ToString())}", rejected: false));
+        var onFailed = new Action<JsValue>(error => Settle(id, $"agent {agent} failed: {FailureMessage(error)}", rejected: true));
         _engine.Invoke(promise.Get("then"), promise, [JsValue.FromObject(_engine, onCompleted), JsValue.FromObject(_engine, onFailed)]);
 
         var ticket = new Jint.Native.JsObject(_engine);
@@ -118,17 +121,27 @@ internal sealed class BackgroundAgents
         {
             _acts.Remove(act);
             foreach (var running in _running.Values.Where(running => ReferenceEquals(running.Owner, act)))
+            {
+                // Marked before the cancel: the rejection it causes may settle at once (#507).
+                running.Cancelled = true;
                 running.Cts.Cancel();
+            }
         }
     }
 
-    private void Settle(int id, string message)
+    /// <summary>
+    /// Takes ticket <paramref name="id"/> off the running ones and posts <paramref name="message"/>, unless the
+    /// settlement is the rejection of a child the runtime cancelled (#507): its act ended, or <c>crew.stop</c>
+    /// stopped its instance. Waiters wake either way: one child fewer is running.
+    /// </summary>
+    private void Settle(int id, string message, bool rejected)
     {
         lock (_sync)
         {
             if (!_running.Remove(id, out var running)) return;
             running.Cts.Dispose();
-            _messages.Enqueue(message);
+            if (!(rejected && (running.Cancelled || running.Registry.IsStopped(running.InstanceId))))
+                _messages.Enqueue(message);
             var settled = _changed;
             _changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             settled.TrySetResult();
@@ -143,5 +156,17 @@ internal sealed class BackgroundAgents
         if (error.IsObject() && error.AsObject().Get("message") is { } message && message.IsString())
             return message.AsString();
         return error.ToString();
+    }
+
+    /// <summary>A running child: its token source, the act that owns it (null outside any act) and its agent instance.</summary>
+    private sealed class Running
+    {
+        internal required CancellationTokenSource Cts { get; init; }
+        internal required object? Owner { get; init; }
+        internal required AgentInstanceRegistry Registry { get; init; }
+        internal required string InstanceId { get; init; }
+
+        /// <summary>Set by <see cref="EndAct"/> before it cancels the child; read and written under the owner's lock.</summary>
+        internal bool Cancelled { get; set; }
     }
 }

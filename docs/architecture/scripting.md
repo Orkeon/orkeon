@@ -272,17 +272,23 @@ error, and the act goes on.
 - **`ctx.spawnBackground(agent, input)`** starts a crew agent in the background and returns its ticket
   (`{ id, agent }`) at once. Its completion reaches the script-context inbox, and the next `act` turn
   reads it as a user message: `agent <name> completed: <text>`, or `agent <name> failed: <reason>`.
+  A child the runtime cancelled (the end of the act that owns it, or `crew.stop` on its instance)
+  posts nothing: its ticket only stops counting as running. A child that completed or failed on its
+  own is delivered, a completion that raced the cancellation included.
 - **`waitFor: "children"`** (option of `act`): when the model answers while background children are
   still running, the loop waits for them and feeds their messages back. Children still running when
-  the `act` ends are cancelled.
+  the `act` ends are cancelled, and a later `act` reads nothing from them; children started outside
+  any `act` are not cancelled.
 - **`crew.concurrency(n)`** bounds the children running at once (default 4, `n` >= 1). The slot is
   acquired before the per-agent semaphore.
 
 ### Agent instances: `crew.instances`, `crew.send`, `crew.stop`
 
-Each background ticket and each `spawn_agent` call is an **agent instance** of its crew, with the id
-`a<ticket>` (`a1`, `a2`, ...). The ids are script-side only: the response of the `spawn_agent` tool
-is unchanged.
+Each background ticket and each `spawn_agent` call is an **agent instance** of its crew. Its id
+(`a1`, `a2`, ...) comes from one counter of the crew, shared by the background tickets and the
+`spawn_agent` calls of every context of that crew, in the order they start; a `crew.send` reuses
+the id of the instance it runs. It is not the ticket's `id`, a number each script context counts on
+its own from 1. The ids are script-side only: the response of the `spawn_agent` tool is unchanged.
 
 - **`crew.instances()`** lists `{ id, agent, state }` rows; `state` is `running`, `completed`,
   `failed` or `stopped`. `ctx.instanceId` is the id of the instance a child body runs as.

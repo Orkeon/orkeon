@@ -113,6 +113,12 @@ internal sealed class AgentInstanceRegistry
         }
     }
 
+    /// <summary>Whether the instance <paramref name="id"/> was stopped (<c>crew.stop</c>); <c>false</c> when it is unknown or evicted.</summary>
+    internal bool IsStopped(string id)
+    {
+        lock (_sync) return Find(id) is { State: State.Stopped };
+    }
+
     /// <summary>
     /// Starts a follow-up run of an ended instance: draws a spawn and a child budget from the one it runs under
     /// (refused past <see cref="AgentExecutionBudget.MaxSpawnedAgents"/>) and marks it running, which

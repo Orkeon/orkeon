@@ -1,6 +1,7 @@
 using Orkeon.Domain.SharedKernel.ValueObjects;
 using Orkeon.Scripting.Runtime;
 using Orkeon.Scripting.Tests.Doubles;
+using Orkeon.Tests.Shared.Timing;
 
 namespace Orkeon.Scripting.Tests.Runtime;
 
@@ -257,6 +258,124 @@ public sealed class ActBackgroundAgentsTests
         await run.WaitAsync(Safety, TestContext.Current.CancellationToken);
 
         Assert.True(provider.Cancelled("child-a").IsCompletedSuccessfully);
+    }
+
+    /// <summary>As <see cref="StartBodyAsync"/>, the crew bound to <c>c</c> in the body and handed back (#507).</summary>
+    private static async Task<(JsCrew Crew, Task Run)> StartCrewBodyAsync(SlowLlmProvider provider, string rootBody)
+    {
+        var js = KidAgent + "const root = agentBuilder().name(\"root\").role(\"R\").goal(\"G\").body(async (input, ctx) => {"
+            + rootBody + "}).build(); const c = crewBuilder().name(\"c\").withAgent(root).withAgent(kid(\"a\")).build(); c;";
+        var engine = new JsEngineFactory(llmProvider: provider).Create();
+        var crew = (JsCrew)(await engine.EvaluateAsync(js, null, TestContext.Current.CancellationToken)).ToObject()!;
+        return (crew, crew.RunAsync(null, TestContext.Current.CancellationToken));
+    }
+
+    private static List<string> OrchestratorMessages(SlowLlmProvider provider)
+        => Orchestrator(provider).SelectMany(UserMessages).ToList();
+
+    // A body whose first act owns child "a": the second act reads what the child posted.
+    private const string ChildOwnedByFirstAct = """
+        const pending = ctx.llm.act("q1", { permissionMode: "bypassPermissions" });
+        ctx.spawnBackground("a", "child-a");
+        await pending;
+        return (await ctx.llm.act("orchestrate", { permissionMode: "bypassPermissions", waitFor: "children", maxIterations: 20 })).output;
+        """;
+
+    [Fact]
+    [Trait("BR", "ISSUE-507")]
+    public async Task ShouldPostNothingToNextAct_WhenChildCancelledByTheEndOfItsAct()
+    {
+        var provider = new SlowLlmProvider();
+        provider.Hold("child-a");
+        provider.Hold("q1");
+
+        var (_, run) = await StartCrewBodyAsync(provider, ChildOwnedByFirstAct);
+        await AwaitSignalsAsync(run, provider.Entered("child-a"));
+        provider.Release("q1");
+        await AwaitSignalsAsync(run, provider.Cancelled("child-a"));
+        await run.WaitAsync(HangGuards.EnginePromise, TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain(OrchestratorMessages(provider), m => m.StartsWith("agent a", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-507")]
+    public async Task ShouldDeliverToNextAct_WhenChildCompletedBeforeItsActEnded()
+    {
+        var provider = new SlowLlmProvider();
+        provider.Hold("q1");
+
+        var (crew, run) = await StartCrewBodyAsync(provider, ChildOwnedByFirstAct);
+        await AwaitSignalsAsync(run, provider.Entered("q1"));
+        await Polling.WaitUntilAsync(() => crew.Instances.List().Any(i => i.State == "completed"), HangGuards.EnginePromise);
+        provider.Release("q1");
+        await run.WaitAsync(HangGuards.EnginePromise, TestContext.Current.CancellationToken);
+
+        Assert.Single(OrchestratorMessages(provider).Distinct(), m => m.StartsWith("agent a", StringComparison.Ordinal));
+        Assert.Contains("agent a completed: R:child-a", OrchestratorMessages(provider));
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-507")]
+    public async Task ShouldDeliverFailure_WhenChildFailsOnItsOwn()
+    {
+        var provider = new SlowLlmProvider();
+        provider.Hold("q1");
+        provider.FailOn("child-a");
+
+        var (crew, run) = await StartCrewBodyAsync(provider, ChildOwnedByFirstAct);
+        await AwaitSignalsAsync(run, provider.Entered("q1"));
+        await Polling.WaitUntilAsync(() => crew.Instances.List().Any(i => i.State == "failed"), HangGuards.EnginePromise);
+        provider.Release("q1");
+        await run.WaitAsync(HangGuards.EnginePromise, TestContext.Current.CancellationToken);
+
+        Assert.Contains("agent a failed: boom child-a", OrchestratorMessages(provider));
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-507")]
+    public async Task ShouldPostNothingToNextAct_WhenCrewStopEndsABackgroundChild()
+    {
+        var provider = new SlowLlmProvider();
+        provider.Hold("child-a");
+        provider.Hold("p1");
+
+        var (crew, run) = await StartCrewBodyAsync(provider, """
+            ctx.spawnBackground("a", "child-a");
+            await ctx.llm.act("p1", { permissionMode: "bypassPermissions" });
+            if (!c.stop(c.instances()[0].id)) throw new Error("not stopped");
+            return (await ctx.llm.act("orchestrate", { permissionMode: "bypassPermissions", waitFor: "children", maxIterations: 20 })).output;
+            """);
+        await AwaitSignalsAsync(run, provider.Entered("child-a"), provider.Entered("p1"));
+        provider.Release("p1");
+        await run.WaitAsync(HangGuards.EnginePromise, TestContext.Current.CancellationToken);
+
+        Assert.True(provider.Cancelled("child-a").IsCompletedSuccessfully);
+        Assert.Equal(["stopped"], crew.Instances.List().Select(i => i.State));
+        Assert.DoesNotContain(OrchestratorMessages(provider), m => m.StartsWith("agent a", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-507")]
+    public async Task ShouldDeliverFailure_WhenChildStartedOutsideAnyActFailsAfterAnActEnded()
+    {
+        var provider = new SlowLlmProvider();
+        provider.Hold("child-a");
+        provider.FailOn("child-a");
+        provider.Hold("orchestrate");
+
+        var (_, run) = await StartCrewBodyAsync(provider, """
+            ctx.spawnBackground("a", "child-a");
+            await ctx.llm.act("q1", { permissionMode: "bypassPermissions" });
+            return (await ctx.llm.act("orchestrate", { permissionMode: "bypassPermissions", waitFor: "children", maxIterations: 20 })).output;
+            """);
+        await AwaitSignalsAsync(run, provider.Entered("child-a"), provider.Entered("orchestrate"));
+        provider.Release("child-a");
+        provider.Release("orchestrate");
+        await run.WaitAsync(HangGuards.EnginePromise, TestContext.Current.CancellationToken);
+
+        Assert.False(provider.Cancelled("child-a").IsCompleted);
+        Assert.Contains("agent a failed: boom child-a", OrchestratorMessages(provider));
     }
 
     /// <summary>Runs a crew whose background child hands its context over, and returns the permit that child held.</summary>

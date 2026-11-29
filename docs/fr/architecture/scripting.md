@@ -291,18 +291,25 @@ d'enfants épuisé n'est pas vérifié à la garde : il refuse seulement le lanc
 - **`ctx.spawnBackground(agent, input)`** démarre un agent de la crew en arrière-plan et renvoie son
   ticket (`{ id, agent }`) aussitôt. Sa complétion arrive dans la boîte de réception du contexte de
   script, et le tour suivant d'`act` la lit comme un message utilisateur : `agent <name> completed: <text>`
-  ou `agent <name> failed: <reason>`.
+  ou `agent <name> failed: <reason>`. Un enfant que le runtime a annulé (la fin de l'`act` qui le
+  possède, ou `crew.stop` sur son instance) ne poste rien : son ticket cesse seulement de compter
+  comme actif. Un enfant qui s'est terminé ou a échoué de lui-même est livré, y compris une
+  complétion arrivée en même temps que l'annulation.
 - **`waitFor: "children"`** (option d'`act`) : quand le modèle répond alors que des enfants en
   arrière-plan tournent encore, la boucle les attend et réinjecte leurs messages. Les enfants encore
-  actifs à la fin d'`act` sont annulés.
+  actifs à la fin d'`act` sont annulés, et un `act` ultérieur ne lit rien d'eux ; les enfants
+  démarrés hors de tout `act` ne sont pas annulés.
 - **`crew.concurrency(n)`** borne le nombre d'enfants simultanés (4 par défaut, `n` >= 1). Le créneau
   est acquis avant le sémaphore par agent.
 
 ### Instances d'agents : `crew.instances`, `crew.send`, `crew.stop`
 
-Chaque ticket d'arrière-plan et chaque appel à `spawn_agent` est une **instance d'agent** de sa crew,
-d'identifiant `a<ticket>` (`a1`, `a2`, ...). Les identifiants ne sont visibles que du script : la
-réponse de l'outil `spawn_agent` ne change pas.
+Chaque ticket d'arrière-plan et chaque appel à `spawn_agent` est une **instance d'agent** de sa crew.
+Son identifiant (`a1`, `a2`, ...) vient d'un compteur unique de la crew, partagé par les tickets
+d'arrière-plan et les appels à `spawn_agent` de tous les contextes de cette crew, dans l'ordre où ils
+démarrent ; un `crew.send` reprend l'identifiant de l'instance qu'il exécute. Ce n'est pas l'`id` du
+ticket, un nombre que chaque contexte de script compte de son côté à partir de 1. Les identifiants
+ne sont visibles que du script : la réponse de l'outil `spawn_agent` ne change pas.
 
 - **`crew.instances()`** liste des lignes `{ id, agent, state }` ; `state` vaut `running`,
   `completed`, `failed` ou `stopped`. `ctx.instanceId` est l'identifiant de l'instance dont le corps
