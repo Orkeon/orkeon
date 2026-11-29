@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed — a session rule reads its argument under every spelling the tool binds (#506)
+
+- An allow or deny rule of `IToolPermissionRules` (`ToolPermissionRule.Matches`) found its argument only under the exact key it named, while a tool folds a key to snake case and binds it without regard to case. `{"Path":"src/a.ts"}` escaped `deny file_write path=src/*`, and `{"command":"npm test","Command":"rm x"}` passed `allow shell_command command=npm test*` while the tool ran `rm x`. The rule now folds the call's keys and its own argument the same way (`Path`, `PATH`, `filePath` → `path`, `file_path`), on every loop that reaches the permission gate. A call naming the argument twice under such spellings is covered by a deny rule and never by an allow rule. The arguments the tool receives are unchanged.
+
 ### Changed — read-only spawns of one response run together (#504)
 
 - The `spawn_agent` calls of one model response that start agents declared `readOnly()` now run concurrently, with

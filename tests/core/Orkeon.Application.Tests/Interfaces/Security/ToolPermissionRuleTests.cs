@@ -71,4 +71,48 @@ public sealed class ToolPermissionRuleTests
             "deny file_write path=*",
             new ToolPermissionRule { Effect = ToolPermissionEffect.Deny, ToolName = "file_write", Argument = "path" }.ToString());
     }
+
+    private static ToolPermissionRule Deny(string tool, string argument, string pattern)
+        => new() { Effect = ToolPermissionEffect.Deny, ToolName = tool, Argument = argument, Pattern = pattern };
+
+    // #506: the tool folds a key to snake case and ignores case, so the rule reads every spelling it binds.
+    [Theory]
+    [Trait("BR", "ISSUE-506")]
+    [InlineData("path")]
+    [InlineData("Path")]
+    [InlineData("PATH")]
+    public void ShouldReadTheArgument_UnderEverySpellingTheToolBinds(string key)
+    {
+        Assert.True(Deny("file_write", "path", "src/*").Matches("file_write", new Dictionary<string, object?> { [key] = "src/a.ts" }));
+    }
+
+    [Theory]
+    [Trait("BR", "ISSUE-506")]
+    [InlineData("file_path", "filePath")]
+    [InlineData("file_path", "FilePath")]
+    [InlineData("file_path", "FILE_PATH")]
+    [InlineData("filePath", "file_path")]
+    public void ShouldFoldTheRulesArgumentAndTheCallsKeyAlike(string ruleArgument, string callKey)
+    {
+        Assert.True(Deny("file_read", ruleArgument, "/secret/*").Matches("file_read", new Dictionary<string, object?> { [callKey] = "/secret/k" }));
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-506")]
+    public void ShouldCoverADoubledArgumentForADenyRuleAndNeverForAnAllowRule()
+    {
+        var doubled = new Dictionary<string, object?> { ["command"] = "npm test", ["Command"] = "rm x" };
+
+        Assert.False(Rule(argument: "command", pattern: "npm test*").Matches("shell_command", doubled));
+        Assert.True(Deny("shell_command", "command", "never*").Matches("shell_command", doubled));
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-506")]
+    public void ShouldStillMatchOnTheValue_WhenTheKeyIsSpelledOtherwise()
+    {
+        var call = new Dictionary<string, object?> { ["Path"] = "docs/a.md" };
+
+        Assert.False(Deny("file_write", "path", "src/*").Matches("file_write", call));
+    }
 }

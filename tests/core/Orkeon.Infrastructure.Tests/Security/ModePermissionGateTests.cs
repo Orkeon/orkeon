@@ -1,5 +1,9 @@
+using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
+using Orkeon.Application.Interfaces.LLM;
 using Orkeon.Application.Interfaces.Security;
 using Orkeon.Domain.Tools;
+using Orkeon.Infrastructure.LLMs.ToolCalling;
 using Orkeon.Infrastructure.Security;
 using Orkeon.Infrastructure.Tests.Doubles;
 
@@ -340,5 +344,106 @@ public class ModePermissionGateTests
 
         Assert.Equal(PermissionAction.Deny, verdict.Action);
         Assert.Contains("plan mode", verdict.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // ── #506: a rule reads the argument under every spelling the tool binds ──
+
+    [Theory]
+    [Trait("BR", "ISSUE-506")]
+    [InlineData("Path")]
+    [InlineData("PATH")]
+    [InlineData("path")]
+    public async Task A_deny_rule_refuses_the_argument_whatever_its_key_case(string key)
+    {
+        var gate = new ModePermissionGate(isInteractive: false)
+        {
+            Rules = new StubToolPermissionRules().Deny("file_write", "path", "src/*"),
+        };
+
+        var verdict = await gate.CheckAsync("file_write", new Dictionary<string, object?> { [key] = "src/a.ts", ["content"] = "x" },
+            "bypassPermissions", cancellationToken: Ct);
+
+        Assert.Equal(PermissionAction.Deny, verdict.Action);
+        Assert.Equal("tool 'file_write' is denied by the session rule 'deny file_write path=src/*'.", verdict.Message);
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-506")]
+    public async Task An_allow_rule_does_not_cover_a_call_that_names_its_argument_twice()
+    {
+        var channel = new StubToolApprovalChannel { Decision = ToolApprovalDecision.Deny };
+        var gate = new ModePermissionGate(channel)
+        {
+            Rules = new StubToolPermissionRules().Allow("shell_command", "command", "npm test*"),
+        };
+
+        var verdict = await gate.CheckAsync("shell_command",
+            new Dictionary<string, object?> { ["command"] = "npm test", ["Command"] = "rm -rf x" }, "default", cancellationToken: Ct);
+
+        Assert.Equal(PermissionAction.Deny, verdict.Action);
+        Assert.Single(channel.Requests);
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-506")]
+    public async Task A_deny_rule_on_a_snake_case_argument_refuses_its_camel_case_spelling()
+    {
+        var gate = new ModePermissionGate(isInteractive: false)
+        {
+            Rules = new StubToolPermissionRules().Deny("file_read", "file_path", "/secret/*"),
+        };
+
+        var verdict = await gate.CheckAsync("file_read", new Dictionary<string, object?> { ["filePath"] = "/secret/key" },
+            "bypassPermissions", cancellationToken: Ct);
+
+        Assert.Equal(PermissionAction.Deny, verdict.Action);
+    }
+
+    // Whatever the provider's wire, the parsed call keeps the model's key, and the rule still reads it.
+    public static TheoryData<string> ParsedWires => ["anthropic", "openai", "text"];
+
+    [Theory]
+    [Trait("BR", "ISSUE-506")]
+    [MemberData(nameof(ParsedWires))]
+    public async Task A_deny_rule_refuses_a_parsed_call_whose_key_is_capitalised(string wire)
+    {
+        var call = Assert.Single(ParseWire(wire));
+        Assert.True(call.Arguments.ContainsKey("Path"));
+        var gate = new ModePermissionGate(isInteractive: false)
+        {
+            Rules = new StubToolPermissionRules().Deny("file_write", "path", "src/*"),
+        };
+
+        var verdict = await gate.CheckAsync(call.ToolName, call.Arguments, "bypassPermissions", cancellationToken: Ct);
+
+        Assert.Equal(PermissionAction.Deny, verdict.Action);
+    }
+
+    private static IReadOnlyList<ParsedToolCall> ParseWire(string wire)
+    {
+        static JsonElement Json(string json)
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.Clone();
+        }
+        static JsonElement OpenAiMessage(object message)
+            => Json(JsonSerializer.Serialize(new { choices = new[] { new { message } } }));
+
+        return wire switch
+        {
+            "anthropic" => new AnthropicToolCallParser().ParseToolCalls(Json("""
+                { "content": [ { "type": "tool_use", "id": "toolu_1", "name": "file_write", "input": { "Path": "src/a.ts", "content": "x" } } ] }
+                """)),
+            "openai" => new OpenAIToolCallParser(NullLogger<OpenAIToolCallParser>.Instance).ParseToolCalls(OpenAiMessage(new
+            {
+                role = "assistant",
+                tool_calls = new[] { new { id = "call_1", type = "function", function = new { name = "file_write", arguments = "{\"Path\":\"src/a.ts\",\"content\":\"x\"}" } } },
+            })),
+            _ => new TextFallbackToolCallParser(NullLogger<TextFallbackToolCallParser>.Instance).ParseToolCalls(OpenAiMessage(new
+            {
+                role = "assistant",
+                content = "[TOOL_CALL]{tool => \"file_write\", args => {--Path \"src/a.ts\" --content \"x\"}}[/TOOL_CALL]",
+            })),
+        };
     }
 }
