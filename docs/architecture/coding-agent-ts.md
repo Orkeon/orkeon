@@ -103,7 +103,9 @@ tool declares `Access` `Read` **and** its name is on the explicit allow-list (`f
 `directory_read`, `directory_search`, `count_pattern`, `glob`, `grep`, `rag_search`, `codebase_*`,
 `symbol_*`, `index_status`, `node_outline`, `node_read`; the shell session is not on it) — run
 concurrently, bounded by `MaxParallelToolCalls` (default 4) of
-[`Orkeon:Tools:ResultLimits`](../reference/configuration.md#orkeontoolsresultlimits). A write call, or one whose access is `Unspecified`, is a
+[`Orkeon:Tools:ResultLimits`](../reference/configuration.md#orkeontoolsresultlimits). In a scripted
+act, a `spawn_agent` of an agent declared `readOnly()` joins the same group
+([child agents](scripting.md#child-agents-spawn_agent-and-ctxspawnbackground)). A write call, or one whose access is `Unspecified`, is a
 barrier: a read after it waits for it and sees its effect. The results, and the tool messages sent
 back to the model, keep the call order. Hooks: for each parallel group, `onToolCall` runs for every
 read first (sequentially, in call order, on the engine thread), then the executions, then

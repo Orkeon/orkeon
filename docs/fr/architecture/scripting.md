@@ -269,8 +269,22 @@ d'enfants épuisé n'est pas vérifié à la garde : il refuse seulement le lanc
   délégation de crew ; sous plan ou dontAsk le lancement lui-même, une écriture, est refusé, sauf le
   lancement d'un agent déclaré `readOnly()`, qui est une lecture : les acts de cet enfant tournent en
   `plan` quel que soit le mode de son lanceur, et un act en `plan` ne démarre jamais un agent qui n'est
-  pas en lecture seule, porte ou pas. Plusieurs appels `spawn_agent` d'un même message du modèle
-  s'exécutent l'un après l'autre. Ce qu'un
+  pas en lecture seule, porte ou pas. Les appels `spawn_agent` d'un même message du modèle qui lancent
+  des agents déclarés `readOnly()` (ce qui se décide sur les arguments de l'appel) rejoignent le groupe
+  parallèle de ce message avec ses lectures autorisées, et s'exécutent ensemble (au plus
+  `MaxParallelToolCalls` à la fois, 4 par défaut, et dans la `concurrency(n)` de la crew). Quand un groupe
+  lance deux enfants ou plus, chaque enfant prend son propre jeton de la porte de la crew et le lanceur
+  rend le sien pendant le groupe, pour le reprendre ensuite ; plusieurs attentes d'un même run qui le
+  rendent en même temps le partagent, et le jeton est repris quand la dernière d'entre elles se termine.
+  Ainsi `concurrency(1)` les exécute l'un après l'autre sans blocage. Un groupe qui ne compte qu'un
+  lancement (à côté d'un `file_read`, par exemple) exécute cet enfant sous le jeton du lanceur, comme
+  avant. Les résultats reviennent dans l'ordre des appels. Tout autre lancement est une barrière et
+  s'exécute seul. Quand un `onToolCall` réécrit un appel d'un groupe parallèle de sorte qu'il n'y a plus
+  droit, tout le groupe s'exécute un appel après l'autre. Deux lancements du même agent s'exécutent
+  toujours l'un après l'autre, car un agent tourne une instance à la fois : le second enfant prend son
+  jeton de la porte avant d'attendre l'agent, si bien qu'il détient un jeton pendant qu'il attend. Des enfants du
+  fournisseur `agent-cli` tournent en parallèle sur un même abonnement : baisser `MaxParallelToolCalls`
+  ou `concurrency(n)` si ses limites de débit refusent. Ce qu'un
   enfant lancé démarre par `ctx.spawnBackground`, et un `crew.send` ultérieur, gardent ce plancher.
   L'exécution est du travail du moteur : elle passe par la pompe racine, comme les outils de script
   (voir le modèle de threading ci-dessous).

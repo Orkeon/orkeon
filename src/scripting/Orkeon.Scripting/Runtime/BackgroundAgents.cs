@@ -94,11 +94,11 @@ internal sealed class BackgroundAgents
             }
             // The permit is handed back for the wait, so the children it waits for can take it, and
             // taken again before the next model turn.
-            _permit?.Release();
+            _permit?.Lend();
             try { await changed.WaitAsync(cancellationToken).ConfigureAwait(false); }
             finally
             {
-                if (_permit is not null) await _permit.AcquireAsync(cancellationToken).ConfigureAwait(false);
+                if (_permit is not null) await _permit.ReclaimAsync(cancellationToken).ConfigureAwait(false);
             }
         }
     }

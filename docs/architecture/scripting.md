@@ -254,7 +254,19 @@ error, and the act goes on.
   a crew delegation does; under plan or dontAsk the spawn itself, an edit, is refused, except the spawn
   of an agent declared `readOnly()`, which is a read: that child's acts run in `plan` whatever mode its
   spawner holds, and an act in `plan` never starts an agent that is not read-only, gate or no gate.
-  Several `spawn_agent` calls of one model message run one after another. What a spawned
+  The `spawn_agent` calls of one model message that start agents declared `readOnly()` (decided from the
+  call's arguments) join the parallel group of that message with its allow-listed reads, and run together
+  (at most `MaxParallelToolCalls` at once, default 4, and within the crew's `concurrency(n)`). When a group
+  starts two children or more, each child takes a crew-gate permit of its own and the spawner hands its
+  permit back for the group, taking it again after; several waits of one run that hand it back at once
+  share it, and the permit is taken again when the last of them ends. So `concurrency(1)` runs them one
+  after another without hanging. A group with a single spawn (beside a `file_read`, say) runs that child
+  under the spawner's permit, as before. Results come back in call order. Any other spawn is a barrier
+  and runs alone. When an `onToolCall` rewrites a call of a parallel group so that it no longer
+  qualifies, the whole group runs one call at a time. Two spawns of the same agent still run one after
+  another, as an agent runs one instance at a time: the second child takes its gate permit before it
+  waits for the agent, so it holds a permit while it waits. Children of the `agent-cli` provider run in parallel against one
+  subscription: lower `MaxParallelToolCalls` or `concurrency(n)` if its rate limits refuse. What a spawned
   run starts with `ctx.spawnBackground`, and a later `crew.send` to it, keep that floor. The run is
   engine work: it goes through the root pump, like script tools (see the threading model below).
 - **`ctx.spawnBackground(agent, input)`** starts a crew agent in the background and returns its ticket

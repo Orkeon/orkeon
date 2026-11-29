@@ -895,23 +895,28 @@ public sealed partial class JsLlmFacade
                     catch (e) { s.abort(); throw e; }
                 })()
                 : null;
+            // #504: each request is settled from its own promise and the pump keeps draining, so the
+            // calls of a parallel group (read-only spawns) overlap; the loop bounds how many run at once.
+            const handle = async (id) => {
+                try {
+                    const kind = s.kindOf(id);
+                    s.settleTool(id, true, kind === "onToolCall"
+                        ? JSON.stringify(await onToolCall(JSON.parse(s.argumentsOf(id))))
+                        : kind === "onToolResult"
+                            ? JSON.stringify(await onToolResult(...(a => [a.call, a.result])(JSON.parse(s.argumentsOf(id)))))
+                            : kind === "onContextPressure"
+                                ? JSON.stringify((await onContextPressure(JSON.parse(s.argumentsOf(id)))) ?? null)
+                            : kind === "spawn"
+                                ? await s.spawn(id)
+                                : await s.toolOf(id).execute(JSON.parse(s.argumentsOf(id))));
+                }
+                catch (e) { s.settleTool(id, false, e); }
+            };
             const tools = s.hasPumpWork
                 ? (async () => {
-                    for await (const id of s.toolRequests) {
-                        try {
-                            const kind = s.kindOf(id);
-                            s.settleTool(id, true, kind === "onToolCall"
-                                ? JSON.stringify(await onToolCall(JSON.parse(s.argumentsOf(id))))
-                                : kind === "onToolResult"
-                                    ? JSON.stringify(await onToolResult(...(a => [a.call, a.result])(JSON.parse(s.argumentsOf(id)))))
-                                    : kind === "onContextPressure"
-                                        ? JSON.stringify((await onContextPressure(JSON.parse(s.argumentsOf(id)))) ?? null)
-                                    : kind === "spawn"
-                                        ? await s.spawn(s.argumentsOf(id))
-                                        : await s.toolOf(id).execute(JSON.parse(s.argumentsOf(id))));
-                        }
-                        catch (e) { s.settleTool(id, false, e); }
-                    }
+                    const inflight = [];
+                    for await (const id of s.toolRequests) inflight.push(handle(id));
+                    await Promise.all(inflight);
                 })()
                 : null;
             try { return await s.run(); }
@@ -1212,13 +1217,26 @@ public sealed partial class JsLlmFacade
         /// <summary>Starts the child of a <c>spawn_agent</c> call, on the engine thread; returns its promise.</summary>
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S1144:Unused private types or members should be removed",
             Justification = "Called by the act trampoline (ActFactorySource) through Jint. The type is private so the script sees nothing else.")]
-        public JsValue spawn(string argumentsJson) =>
-            JsHostError.Guard(_facade._engine, () => Tools.OfType<SpawnToolProxy>().Single().Tool.Start(argumentsJson, PermissionMode));
+        public JsValue spawn(string id)
+        {
+            return JsHostError.Guard(_facade._engine, () =>
+            {
+                var call = _pending[id];
+                return SpawnTool!.Start(call.ArgumentsJson, PermissionMode, inheritPermit: !call.Parallel);
+            });
+        }
 
-        /// <summary>Posts one <c>spawn_agent</c> call to the JS pump and awaits the child's output.</summary>
+        /// <summary>The <c>spawn_agent</c> this act offers; null when it offers none.</summary>
+        internal SpawnAgentScriptTool? SpawnTool => Tools.OfType<SpawnToolProxy>().SingleOrDefault()?.Tool;
+
+        /// <summary>
+        /// Posts one <c>spawn_agent</c> call to the JS pump and awaits the child's output. #504: a call of a
+        /// parallel group (<paramref name="parallel"/>) starts its child under a permit of its own, while the
+        /// loop hands the parent's back for the group; any other runs under the permit its caller holds.
+        /// </summary>
         internal Task<Orkeon.Domain.Tools.Protocol.ToolCallResponse> CallSpawnAsync(
-            IReadOnlyDictionary<string, object?> arguments, CancellationToken cancellationToken)
-            => PostAsync(new PendingScriptToolCall("spawn", null, JsonSerializer.Serialize(arguments)), cancellationToken);
+            IReadOnlyDictionary<string, object?> arguments, bool parallel, CancellationToken cancellationToken)
+            => PostAsync(new PendingScriptToolCall("spawn", null, JsonSerializer.Serialize(arguments)) { Parallel = parallel }, cancellationToken);
 
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S1144:Unused private types or members should be removed",
             Justification = "Called by the act trampoline (ActFactorySource) through Jint. The type is private so the script sees nothing else.")]
@@ -1315,7 +1333,7 @@ public sealed partial class JsLlmFacade
         public Task<Orkeon.Domain.Tools.Protocol.ToolCallResponse> CallAsync(ProtocolToolCallRequest request, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(request);
-            return _session.CallSpawnAsync(request.Parameters, cancellationToken);
+            return _session.CallSpawnAsync(request.Parameters, s_inParallelGroup.Value, cancellationToken);
         }
 
         public async Task<ToolResult> ExecuteAsync(string input, CancellationToken cancellationToken = default)
@@ -1334,6 +1352,9 @@ public sealed partial class JsLlmFacade
 
     private sealed record PendingScriptToolCall(string Kind, JsTool? Tool, string ArgumentsJson)
     {
+        /// <summary>#504: a <c>spawn_agent</c> call of a parallel group; its child takes a permit of its own.</summary>
+        public bool Parallel { get; init; }
+
         public TaskCompletionSource<Orkeon.Domain.Tools.Protocol.ToolCallResponse> Completion { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
@@ -1750,8 +1771,7 @@ public sealed partial class JsLlmFacade
         ActSession session, IReadOnlyList<Orkeon.Application.Interfaces.LLM.ParsedToolCall> calls,
         List<LlmMessage> messages, System.Diagnostics.Activity? activity)
     {
-        var groups = ToolCallScheduler.Partition(
-            calls, c => ToolCallScheduler.IsParallelRead(c.ToolName, FindTool(session, c.ToolName)?.Access ?? ToolAccess.Unspecified));
+        var groups = ToolCallScheduler.Partition(calls, c => IsParallelCall(FindTool(session, c.ToolName), c.ToolName, c.Arguments));
         foreach (var group in groups)
         {
             System.Runtime.ExceptionServices.ExceptionDispatchInfo? fault = null;
@@ -1771,10 +1791,39 @@ public sealed partial class JsLlmFacade
             }
 
             var toRun = prepared.Where(p => p.Refusal is null).ToList();
-            var outputs = await ToolCallScheduler.RunAsync(
-                toRun, _ => group.IsParallel,
-                (p, _) => ExecuteToolAsync(p.Tool, p.Call.ToolName, p.Arguments, session.PermissionMode, p.Ask),
-                ToolLimits.MaxParallelToolCalls, _ct).ConfigureAwait(false);
+            // #504: an onToolCall may have rewritten a call out of the reads: the group then runs one by one.
+            var parallel = group.IsParallel && toRun.TrueForAll(p => IsParallelCall(p.Tool, p.Call.ToolName, p.Arguments));
+            var spawns = parallel ? toRun.Count(p => p.Tool is SpawnToolProxy) : 0;
+            // Several children at once each take a permit of their own: the parent's is handed back for the
+            // group, so a crew gate of one still lets them run one after another, and taken again after.
+            var permit = spawns > 1 ? session.SpawnTool?.Permit : null;
+            permit?.Lend();
+            IReadOnlyList<string> outputs;
+            var failed = false;
+            try
+            {
+                outputs = await ToolCallScheduler.RunAsync(
+                    toRun, _ => parallel,
+                    (p, _) => parallel && spawns > 1 && p.Tool is SpawnToolProxy
+                        ? ExecuteInParallelGroupAsync(p, session.PermissionMode)
+                        : ExecuteToolAsync(p.Tool, p.Call.ToolName, p.Arguments, session.PermissionMode, p.Ask),
+                    ToolLimits.MaxParallelToolCalls, _ct).ConfigureAwait(false);
+            }
+            catch
+            {
+                failed = true;
+                throw;
+            }
+            finally
+            {
+                // A cancelled re-take never hides the failure of the group: the permit is then not held,
+                // and its owner's final release has nothing to hand back.
+                if (permit is not null)
+                {
+                    try { await permit.ReclaimAsync(_ct).ConfigureAwait(false); }
+                    catch (OperationCanceledException) when (failed) { /* the group's own failure propagates */ }
+                }
+            }
 
             var executed = 0;
             foreach (var p in prepared)
@@ -1798,6 +1847,24 @@ public sealed partial class JsLlmFacade
 
             fault?.Throw();
         }
+    }
+
+    /// <summary>Marks a <c>spawn_agent</c> call as one of a parallel group, down to <see cref="SpawnToolProxy.CallAsync"/>.</summary>
+    private static readonly AsyncLocal<bool> s_inParallelGroup = new();
+
+    /// <summary>
+    /// #504: a call that may run with the other reads of its turn: an allow-listed read, or a
+    /// <c>spawn_agent</c> of an agent declared read-only (decided from this call's arguments).
+    /// </summary>
+    private static bool IsParallelCall(IBaseTool? tool, string toolName, IReadOnlyDictionary<string, object?> arguments)
+        => tool is SpawnToolProxy spawn
+            ? spawn.AccessFor(arguments) == ToolAccess.Read
+            : ToolCallScheduler.IsParallelRead(toolName, tool?.Access ?? ToolAccess.Unspecified);
+
+    private async Task<string> ExecuteInParallelGroupAsync(PreparedToolCall p, string permissionMode)
+    {
+        s_inParallelGroup.Value = true;
+        return await ExecuteToolAsync(p.Tool, p.Call.ToolName, p.Arguments, permissionMode, p.Ask).ConfigureAwait(false);
     }
 
     /// <summary>

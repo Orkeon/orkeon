@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed — read-only spawns of one response run together (#504)
+
+- The `spawn_agent` calls of one model response that start agents declared `readOnly()` now run concurrently, with
+  the other parallel reads of that response, bounded by `MaxParallelToolCalls` and the crew's `concurrency(n)`;
+  results come back in call order. A spawn of any other agent stays a barrier. When a group starts two children or
+  more, each child takes a crew-gate permit of its own and the spawner hands its permit back for the group, taking it
+  again after (several waits of one run that hand it back at once share it: the permit is taken again when the last
+  of them ends), so a gate of one does not hang; a group with a single spawn runs that child under the spawner's
+  permit, as before. When an `onToolCall` rewrites a call of a group so it no longer qualifies, the whole group runs
+  one call at a time. The act's tool pump no longer waits for one request before taking the next. Two spawns of the
+  same agent still run one after another (one instance per agent at a time); the second child holds its gate permit
+  while it waits for the agent.
+
 ### Added — a read-only agent in a crew (#500)
 
 - `agentBuilder().readOnly()` declares that an agent only reads. Every `ctx.llm.act` of its runs is held to

@@ -107,7 +107,9 @@ d'autorisation explicite (`file_read`, `directory_read`, `directory_search`, `co
 `glob`, `grep`, `rag_search`, `codebase_*`, `symbol_*`, `index_status`, `node_outline`,
 `node_read` ; la session shell n'y figure pas) — s'exécutent en parallèle, dans la limite de
 `MaxParallelToolCalls` (4 par défaut) de
-[`Orkeon:Tools:ResultLimits`](../reference/configuration.md#orkeontoolsresultlimits). Un appel d'écriture, ou dont l'accès est `Unspecified`, est une
+[`Orkeon:Tools:ResultLimits`](../reference/configuration.md#orkeontoolsresultlimits). Dans un act
+scripté, un `spawn_agent` d'un agent déclaré `readOnly()` rejoint le même groupe
+([agents enfants](scripting.md#agents-enfants--spawn_agent-et-ctxspawnbackground)). Un appel d'écriture, ou dont l'accès est `Unspecified`, est une
 barrière : une lecture placée après lui l'attend et voit son effet. Les résultats, et les messages
 d'outil renvoyés au modèle, gardent l'ordre des appels. Hooks : pour chaque groupe parallèle,
 `onToolCall` s'exécute d'abord pour toutes les lectures (séquentiellement, dans l'ordre des

@@ -56,4 +56,40 @@ public sealed class GatePermitTests
         permit.Release();
         Assert.Equal(1, gate.CurrentCount);
     }
+
+    [Fact]
+    [Trait("BR", "ISSUE-504")]
+    public async Task ShouldKeepTheSlotHandedBack_UntilTheLastOverlappingWaitEnds()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var gate = new SemaphoreSlim(1, 1);
+        var permit = new GatePermit(gate);
+        await permit.AcquireAsync(ct).WaitAsync(Bound, ct);
+
+        permit.Lend();
+        permit.Lend();
+        Assert.Equal(1, gate.CurrentCount);
+
+        await permit.ReclaimAsync(ct).WaitAsync(Bound, ct);
+        Assert.Equal(1, gate.CurrentCount);
+
+        await permit.ReclaimAsync(ct).WaitAsync(Bound, ct);
+        Assert.Equal(0, gate.CurrentCount);
+        permit.Close();
+        Assert.Equal(1, gate.CurrentCount);
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-504")]
+    public async Task ShouldTakeNoSlot_WhenThePermitWasNotHeldAtTheHandBack()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var gate = new SemaphoreSlim(1, 1);
+        var permit = new GatePermit(gate);
+
+        permit.Lend();
+        await permit.ReclaimAsync(ct).WaitAsync(Bound, ct);
+
+        Assert.Equal(1, gate.CurrentCount);
+    }
 }

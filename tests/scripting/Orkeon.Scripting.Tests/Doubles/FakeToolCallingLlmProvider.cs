@@ -42,6 +42,13 @@ internal sealed class FakeToolCallingLlmProvider : ILlmProvider
 
         /// <summary>A turn whose chat call throws.</summary>
         public static ScriptStep Fail() => new(null, null, null);
+
+        /// <summary>One turn answering several tool calls at once, in this order (#504).</summary>
+        public static ScriptStep Calls(params (string ToolName, string ArgumentsJson)[] calls)
+            => new(calls[0].ToolName, calls[0].ArgumentsJson, null) { Batch = calls };
+
+        /// <summary>The calls of a <see cref="Calls"/> turn; null for a single call.</summary>
+        public IReadOnlyList<(string ToolName, string ArgumentsJson)>? Batch { get; init; }
     }
 
     /// <summary>Called with the turn's index (from 0, in call order) before each scripted turn answers.</summary>
@@ -52,6 +59,14 @@ internal sealed class FakeToolCallingLlmProvider : ILlmProvider
 
     /// <summary>The content of every tool-result message received, in order.</summary>
     public List<string> ToolResults { get; } = new();
+
+    private static LlmResponse ToolCalls(IReadOnlyList<(string ToolName, string ArgumentsJson)> calls) => new()
+    {
+        Content = "",
+        RawResponseBody = "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[" +
+            string.Join(",", calls.Select((c, i) => "{\"id\":\"c" + (i + 1) + "\",\"type\":\"function\",\"function\":{\"name\":\"" +
+                c.ToolName + "\",\"arguments\":" + System.Text.Json.JsonSerializer.Serialize(c.ArgumentsJson) + "}}")) + "]}}]}",
+    };
 
     private static LlmResponse ToolCall(string toolName, string argumentsJson)
     {
@@ -115,6 +130,7 @@ internal sealed class FakeToolCallingLlmProvider : ILlmProvider
             _turn++;
             if (step is { ToolName: null, Text: null }) throw new InvalidOperationException("scripted provider failure");
             var response = step.ToolName is null ? new LlmResponse { Content = step.Text! }
+                : step.Batch is { } batch ? ToolCalls(batch)
                 : Thinks ? ThinkingToolCall(step.ToolName, step.ArgumentsJson!, _turn) : ToolCall(step.ToolName, step.ArgumentsJson!);
             if (ThinkingDroppedOnTurn == _turn)
                 response = response with { Metadata = new Dictionary<string, object> { [LlmResponseMetadataKeys.ThinkingDropped] = true } };
