@@ -513,7 +513,9 @@ appels. Dans un conteneur, montez le dossier et nommez-le par `CredentialsDirect
 - **Le cloud de Chine est refusé** : les pages officielles de Microsoft ne s'accordent pas sur ses
   hôtes. Les clouds gouvernementaux sont acceptés et n'ont pas été essayés.
 - **Cartes adaptatives.** Leur contenu n'est pas rendu : un message fait d'une carte se lit sans elle.
-- **Aucun fichier** n'est chargé ni téléchargé. `MaxPerHour` est compté par processus, et oublié à sa
+- **Aucun fichier** n'est chargé ni téléchargé par ces comptes. Les fichiers d'une conversation avec `orkeon-host`, et
+  `chat_attach`, qui lui envoie des fichiers, relèvent de l'hôte
+  ([service host](../architecture/service-host.md#files--les-dossiers-dune-conversation)). `MaxPerHour` est compté par processus, et oublié à sa
   fin.
 - **Pas de tenant d'essai** : la forge retire les outils chat d'un crew forgé.
 - Le filtre signale, et une injection paraphrasée passe. La frontière, ce sont les droits et les deux

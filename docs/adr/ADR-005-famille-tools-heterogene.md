@@ -67,7 +67,7 @@ detector; `Tools.Embeddings.Local` matches the "abstractions-only" profile
 
 ## Amendment (2026-11-06)
 
-`Tools.Web` references the concrete `Orkeon.Analysis` as well: the `firefox` tool reads a page as a semantic graph, in an `InMemoryRaggableStore` of its own per page (never the code index of the host), and the projection of a page outline lives in `Orkeon.Analysis` (`PageOutlineMapper`), beside the other mappers, because the mutators of a graph node are internal to it. `Orkeon.Analysis` is already part of the `Orkeon` package: the closure of the packages is unchanged.
+`Tools.Web` references the concrete `Orkeon.Analysis` as well: the `browser` tool (named `firefox` when this was decided) reads a page as a semantic graph, in an `InMemoryRaggableStore` of its own per page (never the code index of the host), and the projection of a page outline lives in `Orkeon.Analysis` (`PageOutlineMapper`), beside the other mappers, because the mutators of a graph node are internal to it. `Orkeon.Analysis` is already part of the `Orkeon` package: the closure of the packages is unchanged.
 
 ## Amendment (2026-11-23)
 

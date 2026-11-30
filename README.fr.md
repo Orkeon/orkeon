@@ -147,7 +147,7 @@ L'équipe que vous forgez à partir d'une phrase est le YAML que le CLI exécute
 
 ## Ce qu'il y a dans la boîte
 
-135 outils intégrés (mail en IMAP, SMTP et Microsoft Graph ; Google Drive et OneDrive ; Microsoft Teams ; web, HTTP, bases de données, Office et PDF, exécution de code sécurisée, analyse sémantique de code) · 16 fournisseurs LLM (14 éditeurs, 2 agrégateurs), modèles locaux compris (Ollama, Docker Model Runner, llama.cpp embarqué) · 6 fournisseurs de mémoire · 6 stratégies d'orchestration, de la simple séquence au graphe ou à l'équipe autonome sous budget · un pipeline RAG par étapes · points de reprise · plugins dans des contextes de chargement isolés · 104 exemples exécutables. Chaque nombre de cette page est recalculé par la CI à chaque changement — un README qui s'en écarte fait échouer le build.
+135 outils intégrés (mail en IMAP, SMTP et Microsoft Graph ; Google Drive et OneDrive ; Microsoft Teams ; un navigateur — Firefox, Chrome, Edge, Brave ou Safari ; web, HTTP, bases de données, Office et PDF, exécution de code sécurisée, analyse sémantique de code) · 16 fournisseurs LLM (14 éditeurs, 2 agrégateurs), modèles locaux compris (Ollama, Docker Model Runner, llama.cpp embarqué) · 6 fournisseurs de mémoire · 6 stratégies d'orchestration, de la simple séquence au graphe ou à l'équipe autonome sous budget · un pipeline RAG par étapes · points de reprise · plugins dans des contextes de chargement isolés · 104 exemples exécutables. Chaque nombre de cette page est recalculé par la CI à chaque changement — un README qui s'en écarte fait échouer le build.
 
 ## Installer
 

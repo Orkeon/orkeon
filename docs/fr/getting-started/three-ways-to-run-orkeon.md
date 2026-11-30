@@ -146,7 +146,7 @@ L'archive multi-apps est la seule à embarquer plus que le CLI :
 | `orkeon` | **Le CLI principal et le point d'entrée par défaut** — `orkeon run <config.yaml>` pour tout crew YAML, ou `orkeon run script.ork.ts` pour le DSL de scripting | autonome |
 | `orkeon-slim` | Le même CLI, dépendant du framework et bien plus petit | requiert .NET 10 |
 | `orkeon-repl` | Console REPL interactive complète (tous les outils intégrés, analyse de code, embeddings locaux) | autonome |
-| `orkeon-host` | Le daemon d'hébergement — enregistre des crews et les sert en continu (unité systemd, service Windows via le script embarqué ou son MSI par machine dédié, passerelle de chat, canal Discord ; voir [le service host](../architecture/service-host.md)) | autonome |
+| `orkeon-host` | Le daemon d'hébergement — enregistre des crews et les sert en continu (unité systemd, service Windows via le script embarqué ou son MSI par machine dédié, passerelle de chat, canaux Discord et Microsoft Teams ; voir [le service host](../architecture/service-host.md)) | autonome |
 
 > **Le prérequis runtime, en une ligne.** Les paquets CLI (zip, MSI, `.deb`), les
 > lanceur `orkeon` et le REPL embarquent leur propre runtime et n'exigent aucune

@@ -732,3 +732,4 @@ override Orkeon.Tools.Analysis.NodeReadTool.UsesFileSystem.get -> bool
 override Orkeon.Tools.Analysis.StructuralSearchTool.UsesFileSystem.get -> bool
 override Orkeon.Tools.Analysis.IncrementalReindexTool.UsesFileSystem.get -> bool
 override Orkeon.Tools.Analysis.IndexCodebaseTool.UsesFileSystem.get -> bool
+Orkeon.Tools.Analysis.PackageSummaryTool.PackageSummaryTool(Orkeon.Analysis.Abstractions.Interfaces.IRaggableStore! store, Orkeon.Domain.FileSystem.IFileSystemService! fileSystem, Microsoft.Extensions.Logging.ILogger<Orkeon.Tools.Analysis.PackageSummaryTool!>? logger = null) -> void

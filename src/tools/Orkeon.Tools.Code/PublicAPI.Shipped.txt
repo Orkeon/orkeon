@@ -101,3 +101,12 @@ static Orkeon.Tools.Code.ShellCommandTool.ParseCommand(string! command) -> (stri
 static Orkeon.Tools.Code.ShellCommandTool.RewriteOutboundPaths(string! output, System.Collections.Generic.IReadOnlyList<(string! PhysicalBase, string! VirtualPrefix)>! replacements) -> string!
 static Orkeon.Tools.Code.ShellCommandTool.TokenizeCommand(string! command) -> System.Collections.Generic.IReadOnlyList<string!>!
 override Orkeon.Tools.Code.ShellCommandTool.UsesFileSystem.get -> bool
+override Orkeon.Tools.Code.ShellCommandTool.AccessFor(System.Collections.Generic.IReadOnlyDictionary<string!, object?>! arguments) -> Orkeon.Domain.Tools.ToolAccess
+Orkeon.Tools.Code.ShellCommandResponse.StdoutTruncated.get -> bool
+Orkeon.Tools.Code.ShellCommandResponse.StdoutTruncated.init -> void
+Orkeon.Tools.Code.ShellCommandResponse.StderrTruncated.get -> bool
+Orkeon.Tools.Code.ShellCommandResponse.StderrTruncated.init -> void
+Orkeon.Tools.Code.ShellCommandResponse.StdoutTotalChars.get -> long
+Orkeon.Tools.Code.ShellCommandResponse.StdoutTotalChars.init -> void
+Orkeon.Tools.Code.ShellCommandResponse.StderrTotalChars.get -> long
+Orkeon.Tools.Code.ShellCommandResponse.StderrTotalChars.init -> void

@@ -334,7 +334,7 @@ knowing before you are surprised by them:
 | `stateGraph '…' has an invalid topology: … Graph has no path from START to END.` | No static route; add one or use a conditional edge. |
 | `StateMutationOutsideWithException` | `ctx.state.x = …` instead of `ctx.state.with(...)`. |
 | `.concurrency must be positive` / `.concurrency(1) is the only value accepted` | `.concurrency(n)` with n ≤ 0 or n > 1: an agent's concurrency is a mutex. |
-| `RecursiveAgentInvocationException` | `ctx.spawn` of an agent with the caller's own name, or `ctx.delegate` / `crew.runAgent` of the calling agent itself. |
+| `RecursiveAgentInvocationError` (`RecursiveAgentInvocationException` in .NET) | `ctx.spawn` of an agent with the caller's own name, or `ctx.delegate` / `crew.runAgent` / `crew.send` of the calling agent itself. |
 | `.llm(...) takes an LlmConfig` | A model name or a `{ provider, model }` literal handed to `.llm(...)`. Write `.llm(llm.model("…"))`; the provider is the host's. |
 | `.withAutonomousTool(tool) takes what toolBuilder()…build() returns` | A name or a plain object. Built-ins go in `.tools([...])`. |
 | A retry that never happens | `onError` returning a string instead of `ErrorAction.retry({...})`. |
@@ -343,7 +343,8 @@ knowing before you are surprised by them:
 
 On the declarative path `globalThis.inputs` is never planted, and `budget()` bounds the crew
 only under `.process("autonomous")` — any other process refuses the crew; `.body()` does
-nothing there either. There is no conditional-inclusion method — guard the `withAgent`/`withTask`
+nothing there either, and a crew holding an agent declared `readOnly()` (it only reads) is refused at
+load: that declaration is held by the procedural shape alone. There is no conditional-inclusion method — guard the `withAgent`/`withTask`
 call with an `if` instead. `ctx.llm.embed` returns a stub vector. The full list, with what
 each one actually does, is in
 [Design limits](../reference/scripting-dsl.md#design-limits).

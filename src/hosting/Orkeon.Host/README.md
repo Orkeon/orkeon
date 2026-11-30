@@ -3,8 +3,10 @@
 Part of [Orkeon](https://github.com/Orkeon/orkeon) — build and orchestrate AI agent teams in .NET, described in declarative YAML, programmatic TypeScript (`.ork.ts`) or pure C#.
 
 **Orkeon.Host** is the service host daemon: a long-running process that holds a crew
-registry, exposes a chat gateway, drives channels (Discord today) and, when
-`Orkeon:Host:A2A` turns it on, serves the crews it exposes to other agents over A2A. Its
+registry, exposes a chat gateway, drives channels (Discord, `Orkeon:Host:Discord`, and
+Microsoft Teams, `Orkeon:Host:Teams`; `Orkeon:Host:Files` gives each conversation its
+`/inbox` and `/outbox` folders) and, when `Orkeon:Host:A2A` turns it on, serves the crews
+it exposes to other agents over A2A. Its
 assembly — and the launcher in the archives — is named `orkeon-host`.
 
 ## Distribution
@@ -18,6 +20,7 @@ registers the `Orkeon` service under `NT SERVICE\Orkeon`. See the
 
 ## Documentation
 
+- [Service host — channels, files, A2A](https://github.com/Orkeon/orkeon/blob/main/docs/architecture/service-host.md)
 - [Hosting reference](https://github.com/Orkeon/orkeon/blob/main/docs/reference/hosting.md)
 - [Repository & getting started](https://github.com/Orkeon/orkeon)
 
