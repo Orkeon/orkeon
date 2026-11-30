@@ -12,3 +12,9 @@ Orkeon.Cli.TerminalGui.Layout.GlyphSet.Warning.get -> string!
 Orkeon.Cli.TerminalGui.Layout.GlyphSet.Warning.init -> void
 Orkeon.Cli.TerminalGui.Layout.ReplPaneView.AskFormAsync(Orkeon.Cli.Abstractions.Console.ConsoleFormRequest! request, System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Orkeon.Cli.Abstractions.Console.ConsoleFormAnswer!>?>!
 Orkeon.Cli.TerminalGui.Console.TerminalGuiConsoleAdapter.CanAskForms.get -> bool
+Orkeon.Cli.TerminalGui.Layout.GlyphSet.Caret.get -> string!
+Orkeon.Cli.TerminalGui.Layout.GlyphSet.Caret.init -> void
+Orkeon.Cli.TerminalGui.Layout.GlyphSet.MoreAfter.get -> string!
+Orkeon.Cli.TerminalGui.Layout.GlyphSet.MoreAfter.init -> void
+Orkeon.Cli.TerminalGui.Layout.GlyphSet.MoreBefore.get -> string!
+Orkeon.Cli.TerminalGui.Layout.GlyphSet.MoreBefore.init -> void

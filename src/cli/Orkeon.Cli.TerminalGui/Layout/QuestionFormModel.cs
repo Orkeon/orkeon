@@ -108,35 +108,43 @@ internal sealed class QuestionFormModel : IPanelRows
         return _tabs[Tab].SelectNumber(number);
     }
 
-    /// <summary>Space: checks or unchecks the option under the cursor of a question that takes several.</summary>
-    /// <returns>True when it checked or unchecked an option; false leaves the key to the free answer.</returns>
+    /// <summary>
+    /// Space: checks or unchecks the option under the cursor of a question that takes several, picks the option
+    /// under the cursor of a single choice (without showing the next tab, as Enter does).
+    /// </summary>
+    /// <returns>True when it checked, unchecked or picked an option; false leaves the key to the free answer.</returns>
     public bool Toggle()
     {
-        if (OnReview || !_tabs[Tab].Question.Multi || _tabs[Tab].OnOther) return false;
-        _tabs[Tab].Toggle();
+        if (OnReview || _tabs[Tab].OnOther) return false;
+        var tab = _tabs[Tab];
+        if (tab.Question.Multi) tab.Toggle();
+        else tab.Pick();
         return true;
     }
 
     /// <summary>
-    /// Text typed: on the free answer it is written there; elsewhere a digit moves the cursor, and other text moves
-    /// to the free answer when the question takes one and is written there.
+    /// Text typed. On the review a number moves the cursor. On the free answer every text is written there, digits
+    /// included. Elsewhere a number some row carries moves the cursor to it; any other text (a number out of range,
+    /// a word) moves to the free answer when the question takes one and is written there, and is dropped otherwise.
     /// </summary>
     public void Type(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        if (OnReview || text.Length == 0) return;
+        if (text.Length == 0) return;
+        int? number = int.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
+        if (OnReview)
+        {
+            if (number is { } choice) SelectNumber(choice);
+            return;
+        }
         var tab = _tabs[Tab];
         if (!tab.OnOther)
         {
-            if (int.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n))
-            {
-                tab.SelectNumber(n);
-                return;
-            }
+            if (number is { } row && tab.SelectNumber(row)) return;
             if (!tab.Question.AllowOther) return;
             tab.Cursor = tab.OtherRow;
         }
-        tab.Other += text;
+        tab.SetOther(tab.Other + text);
     }
 
     /// <summary>Backspace: removes the last character of the free answer under the cursor.</summary>
@@ -144,7 +152,7 @@ internal sealed class QuestionFormModel : IPanelRows
     {
         if (!OnOther) return;
         var tab = _tabs[Tab];
-        if (tab.Other.Length > 0) tab.Other = tab.Other[..^1];
+        if (tab.Other.Length > 0) tab.SetOther(tab.Other[..^1]);
     }
 
     /// <summary>
@@ -172,13 +180,26 @@ internal sealed class QuestionFormModel : IPanelRows
         var rows = Build(width, descriptions: true);
         if (rows.Count > maxRows) rows = Build(width, descriptions: false);
         if (rows.Count <= maxRows) return rows;
-        // Too short even without the descriptions: the rows around the cursor, the row of tabs first when it fits.
-        var head = Tabbed && maxRows > 2 ? 1 : 0;
-        var tabRow = string.IsNullOrEmpty(_request.Title) ? 1 : 2;
-        var keep = maxRows - head;
-        var top = Math.Clamp(_cursorRow - (keep / 2), 0, rows.Count - keep);
-        var window = rows.Skip(top).Take(keep);
-        return head == 1 ? [rows[tabRow], .. window] : [.. window];
+        // Too short even without the descriptions: the rows around the cursor, between the row of tabs (when three
+        // rows fit) and the keys (when two do). Both leave the rows the window walks, so neither shows twice.
+        var tabRow = -1;
+        if (Tabbed && maxRows > 2) tabRow = string.IsNullOrEmpty(_request.Title) ? 1 : 2;
+        var keysRow = maxRows > 1 ? rows.Count - 1 : -1;
+        var body = new List<IReadOnlyList<RowSegment>>(rows.Count);
+        var cursor = 0;
+        for (var i = 0; i < rows.Count; i++)
+        {
+            if (i == tabRow || i == keysRow) continue;
+            if (i == _cursorRow) cursor = body.Count;
+            body.Add(rows[i]);
+        }
+        var keep = maxRows - (tabRow >= 0 ? 1 : 0) - (keysRow >= 0 ? 1 : 0);
+        var top = Math.Clamp(cursor - (keep / 2), 0, Math.Max(0, body.Count - keep));
+        var window = new List<IReadOnlyList<RowSegment>>(maxRows);
+        if (tabRow >= 0) window.Add(rows[tabRow]);
+        window.AddRange(body.Skip(top).Take(keep));
+        if (keysRow >= 0) window.Add(rows[keysRow]);
+        return window;
     }
 
     // The index of the row the cursor stands on, set by the last Build.
@@ -194,27 +215,66 @@ internal sealed class QuestionFormModel : IPanelRows
             rows.Add([new RowSegment(TerminalText.Truncate(_request.Title, width, _glyphs.Ellipsis), PaletteRole.Accent, Bold: true)]);
         if (Tabbed)
         {
-            rows.Add(TabRow());
+            rows.Add(TabRow(width));
             AddBlank(rows);
         }
         if (OnReview) AddReview(rows, width);
         else AddQuestion(rows, width, _tabs[Tab], descriptions);
         AddBlank(rows);
-        rows.Add([new RowSegment(Keys(), PaletteRole.Dim)]);
+        rows.Add([new RowSegment(TerminalText.Truncate(Keys(), width, _glyphs.Ellipsis), PaletteRole.Dim)]);
         return rows;
     }
 
-    private RowSegment[] TabRow()
+    // The row of tabs fitted to the width: the tab shown and Submit always, as many neighbours as fit around the tab
+    // shown, and a mark counting the tabs hidden on each side.
+    private RowSegment[] TabRow(int width)
     {
-        var row = new List<RowSegment> { new($"{_glyphs.Left}  ", PaletteRole.Dim) };
-        for (var i = 0; i < _tabs.Length; i++)
+        var lead = $"{_glyphs.Left}  ";
+        var room = width - TerminalText.Columns(lead) - TerminalText.Columns(_glyphs.Right);
+        var submit = $"{_glyphs.Check} Submit";
+        var cap = Math.Max(4, (room / 3) - 3);
+        var labels = _tabs
+            .Select(t => TerminalText.Truncate($"{(t.Answer.Answered ? _glyphs.Check : _glyphs.BoxEmpty)} {t.Question.Header}", cap, _glyphs.Ellipsis))
+            .ToArray();
+        var count = labels.Length;
+        var (first, last) = OnReview ? (count, count - 1) : (Tab, Tab);
+        var grown = true;
+        while (grown)
         {
-            var mark = _tabs[i].Answer.Answered ? _glyphs.Check : _glyphs.BoxEmpty;
-            AddTab(row, $"{mark} {_tabs[i].Question.Header}", i == Tab);
+            grown = false;
+            if (last < count - 1 && TabsColumns(labels, submit, first, last + 1) <= room)
+            {
+                last++;
+                grown = true;
+            }
+            if (first > 0 && TabsColumns(labels, submit, first - 1, last) <= room)
+            {
+                first--;
+                grown = true;
+            }
         }
-        AddTab(row, $"{_glyphs.Check} Submit", OnReview);
+
+        var row = new List<RowSegment> { new(lead, PaletteRole.Dim) };
+        if (first > 0) row.Add(new RowSegment(MoreBefore(first), PaletteRole.Dim));
+        for (var i = first; i <= last; i++) AddTab(row, labels[i], i == Tab);
+        if (last < count - 1) row.Add(new RowSegment(MoreAfter(count - 1 - last), PaletteRole.Dim));
+        AddTab(row, submit, OnReview);
         row.Add(new RowSegment(_glyphs.Right, PaletteRole.Dim));
         return [.. row];
+    }
+
+    private string MoreBefore(int hidden) => $"{_glyphs.MoreBefore}{hidden.ToString(System.Globalization.CultureInfo.InvariantCulture)} ";
+
+    private string MoreAfter(int hidden) => $"{hidden.ToString(System.Globalization.CultureInfo.InvariantCulture)}{_glyphs.MoreAfter} ";
+
+    // The columns the tabs first..last take with Submit and the marks of the tabs left out.
+    private int TabsColumns(string[] labels, string submit, int first, int last)
+    {
+        var columns = TerminalText.Columns(submit) + 3;
+        for (var i = first; i <= last; i++) columns += TerminalText.Columns(labels[i]) + 3;
+        if (first > 0) columns += TerminalText.Columns(MoreBefore(first));
+        if (last < labels.Length - 1) columns += TerminalText.Columns(MoreAfter(labels.Length - 1 - last));
+        return columns;
     }
 
     private static void AddTab(List<RowSegment> row, string text, bool shown)
@@ -245,51 +305,81 @@ internal sealed class QuestionFormModel : IPanelRows
         {
             var under = tab.Cursor == i;
             if (under) _cursorRow = rows.Count;
-            rows.Add(OptionRow(tab, i, numberColumns, under));
+            rows.Add(OptionRow(tab, i, numberColumns, under, width));
             if (descriptions && !string.IsNullOrEmpty(options[i].Description))
             {
-                foreach (var line in Wrap(options[i].Description!, Math.Max(1, width - indent.Length)).Take(2))
+                var room = Math.Max(1, width - indent.Length);
+                var lines = Wrap(options[i].Description!, room);
+                if (lines.Count > 2) lines = [lines[0], TerminalText.Truncate(string.Concat(lines.Skip(1)), room, _glyphs.Ellipsis)];
+                foreach (var line in lines)
                     rows.Add([new RowSegment(indent + line, PaletteRole.Dim)]);
             }
         }
         if (!tab.Question.AllowOther) return;
         if (tab.OnOther) _cursorRow = rows.Count;
-        rows.Add(OtherRow(tab, numberColumns));
+        rows.Add(OtherRow(tab, numberColumns, width));
     }
 
-    private RowSegment[] OptionRow(TabState tab, int index, int numberColumns, bool under)
+    private RowSegment[] OptionRow(TabState tab, int index, int numberColumns, bool under, int width)
     {
         var option = tab.Question.Options[index];
         var number = (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture).PadLeft(numberColumns);
-        var row = new List<RowSegment>
-        {
-            new($"{(under ? _glyphs.Prompt : " ")} {number}. ", under ? PaletteRole.Accent : PaletteRole.Dim),
-        };
-        if (tab.Question.Multi)
-            row.Add(new RowSegment($"{(tab.Checked[index] ? _glyphs.BoxChecked : _glyphs.BoxEmpty)} ", tab.Checked[index] ? PaletteRole.Ok : PaletteRole.Dim));
+        var lead = $"{(under ? _glyphs.Prompt : " ")} {number}. ";
+        var box = tab.Question.Multi ? $"{(tab.Checked[index] ? _glyphs.BoxChecked : _glyphs.BoxEmpty)} " : string.Empty;
+        var check = !tab.Question.Multi && tab.Picked == index ? $" {_glyphs.Check}" : string.Empty;
         var recommended = tab.Question.Recommended == index ? " (Recommended)" : string.Empty;
-        row.Add(new RowSegment(option.Label + recommended, under ? PaletteRole.Accent : PaletteRole.Normal, Bold: under));
-        if (!tab.Question.Multi && tab.Picked == index)
-            row.Add(new RowSegment($" {_glyphs.Check}", PaletteRole.Ok));
+        var room = width - TerminalText.Columns(lead) - TerminalText.Columns(box) - TerminalText.Columns(check);
+        var label = TerminalText.Truncate(option.Label, Math.Max(1, room - TerminalText.Columns(recommended)), _glyphs.Ellipsis) + recommended;
+
+        var row = new List<RowSegment> { new(lead, under ? PaletteRole.Accent : PaletteRole.Dim) };
+        if (box.Length > 0)
+            row.Add(new RowSegment(box, tab.Checked[index] ? PaletteRole.Ok : PaletteRole.Dim));
+        row.Add(new RowSegment(label, under ? PaletteRole.Accent : PaletteRole.Normal, Bold: under));
+        if (check.Length > 0) row.Add(new RowSegment(check, PaletteRole.Ok));
         return [.. row];
     }
 
-    private RowSegment[] OtherRow(TabState tab, int numberColumns)
+    private RowSegment[] OtherRow(TabState tab, int numberColumns, int width)
     {
         var under = tab.OnOther;
         var number = (tab.OtherRow + 1).ToString(System.Globalization.CultureInfo.InvariantCulture).PadLeft(numberColumns);
-        var row = new List<RowSegment>
-        {
-            new($"{(under ? _glyphs.Prompt : " ")} {number}. ", under ? PaletteRole.Accent : PaletteRole.Dim),
-        };
+        var lead = $"{(under ? _glyphs.Prompt : " ")} {number}. ";
+        var caret = under ? _glyphs.Caret : string.Empty;
+        var check = !tab.Question.Multi && tab.Picked == TabState.PickedOther ? $" {_glyphs.Check}" : string.Empty;
+        var room = Math.Max(1, width - TerminalText.Columns(lead) - TerminalText.Columns(caret) - TerminalText.Columns(check));
+
+        var row = new List<RowSegment> { new(lead, under ? PaletteRole.Accent : PaletteRole.Dim) };
         if (tab.Other.Length == 0)
-            row.Add(new RowSegment(OtherPlaceholder, PaletteRole.Dim, Italic: true));
+            row.Add(new RowSegment(TerminalText.Truncate(OtherPlaceholder, room, _glyphs.Ellipsis), PaletteRole.Dim, Italic: true));
         else
-            row.Add(new RowSegment(tab.Other, under ? PaletteRole.Accent : PaletteRole.Normal, Bold: under));
-        if (under) row.Add(new RowSegment("▏", PaletteRole.Accent));
-        if (!tab.Question.Multi && tab.Picked == TabState.PickedOther)
-            row.Add(new RowSegment($" {_glyphs.Check}", PaletteRole.Ok));
+            row.Add(new RowSegment(Tail(tab.Other, room), under ? PaletteRole.Accent : PaletteRole.Normal, Bold: under));
+        if (caret.Length > 0) row.Add(new RowSegment(caret, PaletteRole.Accent));
+        if (check.Length > 0) row.Add(new RowSegment(check, PaletteRole.Ok));
         return [.. row];
+    }
+
+    // The end of a text being typed that fits in max columns, an ellipsis before it when its start is cut: the
+    // caret after it stays in sight.
+    private string Tail(string text, int max)
+    {
+        if (TerminalText.Columns(text) <= max) return text;
+        var keep = max - TerminalText.Columns(_glyphs.Ellipsis);
+        return keep <= 0 ? TakeLastColumns(text, max) : _glyphs.Ellipsis + TakeLastColumns(text, keep);
+    }
+
+    private static string TakeLastColumns(string text, int max)
+    {
+        var graphemes = TerminalText.Graphemes(text);
+        var columns = 0;
+        var start = graphemes.Count;
+        while (start > 0)
+        {
+            var width = TerminalText.Columns(graphemes[start - 1]);
+            if (columns + width > max) break;
+            columns += width;
+            start--;
+        }
+        return string.Concat(graphemes.Skip(start));
     }
 
     private void AddReview(List<IReadOnlyList<RowSegment>> rows, int width)
@@ -375,7 +465,13 @@ internal sealed class QuestionFormModel : IPanelRows
         {
             Question = question;
             Checked = new bool[question.Options.Count];
-            Cursor = question.Recommended is { } r && r >= 0 && r < question.Options.Count ? r : 0;
+            // The recommended option is selected on opening: a tab never shown answers with it.
+            if (question.Recommended is { } r && r >= 0 && r < question.Options.Count)
+            {
+                Cursor = r;
+                if (question.Multi) Checked[r] = true;
+                else Picked = r;
+            }
         }
 
         public ConsoleFormQuestion Question { get; }
@@ -384,7 +480,7 @@ internal sealed class QuestionFormModel : IPanelRows
 
         public int Cursor { get; set; }
 
-        public string Other { get; set; } = string.Empty;
+        public string Other { get; private set; } = string.Empty;
 
         /// <summary>The option picked by a single choice, <see cref="PickedOther"/> for the free answer.</summary>
         public int Picked { get; private set; } = PickedNone;
@@ -428,6 +524,15 @@ internal sealed class QuestionFormModel : IPanelRows
         }
 
         public void Toggle() => Checked[Cursor] = !Checked[Cursor];
+
+        public void Pick() => Picked = Cursor;
+
+        /// <summary>Writes the free answer: a single choice takes it as its answer as soon as it holds a text.</summary>
+        public void SetOther(string value)
+        {
+            Other = value;
+            if (!Question.Multi && value.Trim().Length > 0) Picked = PickedOther;
+        }
 
         /// <summary>Enter on this tab; false when there is nothing to confirm (an empty free answer).</summary>
         public bool Confirm()

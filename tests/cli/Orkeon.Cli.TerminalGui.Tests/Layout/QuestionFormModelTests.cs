@@ -347,4 +347,298 @@ public sealed class QuestionFormModelTests
         // Assert
         Assert.Equal(5, rows.Count);
     }
+
+    [Fact]
+    public void The_recommended_option_is_picked_on_opening()
+    {
+        // Arrange
+        var multi = Multi() with { Recommended = 2 };
+
+        // Act
+        var model = Model(Single(recommended: 1), multi);
+
+        // Assert
+        Assert.Equal(["postgres"], model.Answers[0].Values);
+        Assert.Equal(["docs"], model.Answers[1].Values);
+    }
+
+    [Fact]
+    public void A_tab_never_shown_submits_its_recommended_answer()
+    {
+        // Arrange
+        var model = Model(Single("db"), Single("os", recommended: 2));
+        model.Enter();
+        model.MoveTab(1);
+
+        // Act
+        var step = model.Enter();
+
+        // Assert
+        Assert.Equal(FormStep.Submitted, step);
+        Assert.Equal(["mysql"], model.Answers[1].Values);
+        Assert.Empty(model.Unanswered);
+    }
+
+    [Fact]
+    public void Space_on_a_single_choice_picks_the_row_under_the_cursor_and_stays_on_the_tab()
+    {
+        // Arrange
+        var model = Model(Single(), Multi());
+        model.Move(1);
+
+        // Act
+        var handled = model.Toggle();
+
+        // Assert
+        Assert.True(handled);
+        Assert.Equal(["postgres"], model.Answers[0].Values);
+        Assert.Equal(0, model.Tab);
+    }
+
+    [Fact]
+    public void Space_on_the_free_answer_is_left_to_the_text()
+    {
+        // Arrange
+        var model = Model(Single(), Multi());
+        model.Move(-1);
+
+        // Act
+        var handled = model.Toggle();
+
+        // Assert
+        Assert.False(handled);
+    }
+
+    [Fact]
+    public void A_free_answer_typed_answers_a_single_choice_without_enter()
+    {
+        // Arrange
+        var model = Model(Single(recommended: 0), Multi());
+
+        // Act
+        model.Type("oracle");
+
+        // Assert
+        Assert.Equal(("oracle", 0), (model.Answers[0].Other, model.Answers[0].Values.Count));
+    }
+
+    [Fact]
+    public void A_free_answer_typed_answers_a_multi_question_without_enter()
+    {
+        // Arrange
+        var model = Model(Multi(), Single());
+
+        // Act
+        model.Type("oracle");
+
+        // Assert
+        Assert.Equal("oracle", model.Answers[0].Other);
+        Assert.True(model.Answers[0].Answered);
+    }
+
+    [Fact]
+    public void A_free_answer_erased_answers_nothing()
+    {
+        // Arrange
+        var model = Model(Single(), Multi());
+        model.Type("x");
+
+        // Act
+        model.Backspace();
+
+        // Assert
+        Assert.False(model.Answers[0].Answered);
+    }
+
+    [Fact]
+    public void A_digit_out_of_range_is_written_in_the_free_answer()
+    {
+        // Arrange
+        var model = Model(Single(), Multi());
+
+        // Act
+        model.Type("9");
+
+        // Assert
+        Assert.True(model.OnOther);
+        Assert.Equal("9", model.Answers[0].Other);
+    }
+
+    [Fact]
+    public void A_digit_out_of_range_is_dropped_by_a_question_without_a_free_answer()
+    {
+        // Arrange
+        var model = Model(Single() with { AllowOther = false }, Multi());
+
+        // Act
+        model.Type("9");
+
+        // Assert
+        Assert.Equal((0, false), (model.Cursor, model.Answers[0].Answered));
+    }
+
+    [Fact]
+    public void Digits_typed_in_the_free_answer_are_text()
+    {
+        // Arrange
+        var model = Model(Single(), Multi());
+        model.Move(-1);
+
+        // Act
+        foreach (var c in "3 weeks") model.Type(c.ToString());
+
+        // Assert
+        Assert.Equal("3 weeks", model.Answers[0].Other);
+    }
+
+    [Fact]
+    public void A_text_starting_with_a_digit_goes_to_the_free_answer_whole()
+    {
+        // Arrange
+        var model = Model(Single(), Multi());
+
+        // Act
+        model.Type("3 weeks");
+
+        // Assert
+        Assert.Equal("3 weeks", model.Answers[0].Other);
+    }
+
+    [Fact]
+    public void A_digit_on_the_review_moves_its_cursor()
+    {
+        // Arrange
+        var model = Model(Single(), Multi());
+        model.MoveTab(2);
+
+        // Act
+        model.Type("2");
+
+        // Assert
+        Assert.Equal(1, model.Cursor);
+        Assert.Equal(FormStep.Cancelled, model.Enter());
+    }
+
+    [Theory]
+    [InlineData(40)]
+    [InlineData(80)]
+    public void The_row_of_tabs_fits_the_width_and_keeps_the_tab_shown_and_submit(int width)
+    {
+        // Arrange
+        var questions = Enumerable.Range(1, 12)
+            .Select(i => new ConsoleFormQuestion($"q{i}", $"Header number {i} with a long label", $"Question {i}?") { Options = [new("yes"), new("no")] })
+            .ToArray();
+        var model = new QuestionFormModel(new ConsoleFormRequest { Questions = questions }, GlyphSet.Unicode);
+        model.MoveTab(6);
+
+        // Act
+        var tabRow = model.Rows(width, 60)[1];
+
+        // Assert
+        var text = RowSegment.Concat(tabRow);
+        Assert.True(TerminalText.Columns(text) <= width, text);
+        Assert.Contains(tabRow, s => s.Role == PaletteRole.UserBar && s.Text.Contains("Header", StringComparison.Ordinal));
+        Assert.Contains("Submit", text, StringComparison.Ordinal);
+        Assert.Contains(GlyphSet.Unicode.MoreBefore, text, StringComparison.Ordinal);
+        Assert.Contains(GlyphSet.Unicode.MoreAfter, text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_row_of_tabs_on_the_review_keeps_submit_shown()
+    {
+        // Arrange
+        var questions = Enumerable.Range(1, 12)
+            .Select(i => new ConsoleFormQuestion($"q{i}", $"Header number {i} with a long label", $"Question {i}?") { Options = [new("yes")] })
+            .ToArray();
+        var model = new QuestionFormModel(new ConsoleFormRequest { Questions = questions }, GlyphSet.Unicode);
+        model.MoveTab(12);
+
+        // Act
+        var tabRow = model.Rows(40, 60)[1];
+
+        // Assert
+        Assert.True(TerminalText.Columns(RowSegment.Concat(tabRow)) <= 40);
+        Assert.Contains(tabRow, s => s.Role == PaletteRole.UserBar && s.Text.Contains("Submit", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Long_labels_and_descriptions_are_cut_to_the_width()
+    {
+        // Arrange
+        var question = new ConsoleFormQuestion("db", "DB", "Which db?")
+        {
+            Options = [new(new string('a', 120)) { Description = new string('d', 300) }, new("short")],
+            Recommended = 0,
+        };
+        var model = Model(question, Multi());
+
+        // Act
+        var rows = Texts(model, width: 40);
+
+        // Assert
+        Assert.All(rows, r => Assert.True(TerminalText.Columns(r) <= 40, r));
+        Assert.Contains(rows, r => r.Contains("(Recommended)", StringComparison.Ordinal));
+        Assert.Contains(rows, r => r.EndsWith("d...", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_long_free_answer_shows_its_end_and_the_caret()
+    {
+        // Arrange
+        var model = Model(Single(), Multi());
+        model.Type(new string('x', 100) + "END");
+
+        // Act
+        var rows = Texts(model, width: 40);
+
+        // Assert
+        var other = Assert.Single(rows, r => r.Contains("END", StringComparison.Ordinal));
+        Assert.Contains("END|", other, StringComparison.Ordinal);
+        Assert.True(TerminalText.Columns(other) <= 40, other);
+    }
+
+    [Fact]
+    public void The_ascii_glyphs_paint_no_character_outside_ascii()
+    {
+        // Arrange
+        var question = new ConsoleFormQuestion("db", "DB", "Which db?")
+        {
+            Detail = "Something to know.",
+            Options = [new("sqlite") { Description = "a file" }, new("postgres")],
+            Recommended = 0,
+        };
+        var model = new QuestionFormModel(
+            new ConsoleFormRequest { Title = "Asked by main", Questions = [question, Multi() with { Recommended = 1 }, Single("os")] },
+            GlyphSet.Ascii);
+        model.Type("free");
+        var painted = new List<string>();
+
+        // Act
+        for (var tab = 0; tab <= 3; tab++)
+        {
+            painted.AddRange(Texts(model, width: 40));
+            painted.AddRange(Texts(model, width: 40, maxRows: 6));
+            model.MoveTab(1);
+        }
+
+        // Assert
+        Assert.All(painted, r => Assert.True(r.All(c => c < 128), r));
+    }
+
+    [Fact]
+    public void A_window_with_a_title_shows_the_row_of_tabs_once_and_the_keys_last()
+    {
+        // Arrange
+        var model = new QuestionFormModel(new ConsoleFormRequest { Title = "Asked by main", Questions = [Single(), Multi()] }, GlyphSet.Ascii);
+        var full = model.Rows(80, 60).Count;
+        var tabRow = RowSegment.Concat(model.Rows(80, 60)[2]);
+
+        // Act
+        var rows = Texts(model, maxRows: full - 2);
+
+        // Assert
+        Assert.Equal(full - 2, rows.Count);
+        Assert.Single(rows, r => r == tabRow);
+        Assert.Contains("Esc to cancel", rows[^1], StringComparison.Ordinal);
+    }
 }

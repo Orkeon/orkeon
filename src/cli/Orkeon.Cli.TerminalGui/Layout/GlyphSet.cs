@@ -104,6 +104,15 @@ public sealed record GlyphSet
     /// <summary>The mark before a warning (`⚠`).</summary>
     public string Warning { get; init; } = "⚠";
 
+    /// <summary>The caret after a text being typed in a panel (`▏`).</summary>
+    public string Caret { get; init; } = "▏";
+
+    /// <summary>The mark of tabs hidden before those a row of tabs shows (`«`).</summary>
+    public string MoreBefore { get; init; } = "«";
+
+    /// <summary>The mark of tabs hidden after those a row of tabs shows (`»`).</summary>
+    public string MoreAfter { get; init; } = "»";
+
     /// <summary>The Unicode variant — what the reference captures show.</summary>
     public static GlyphSet Unicode { get; } = new()
     {
@@ -159,6 +168,9 @@ public sealed record GlyphSet
         Left = "<",
         Right = ">",
         Warning = "!",
+        Caret = "|",
+        MoreBefore = "<<",
+        MoreAfter = ">>",
     };
 
     /// <summary>Resolves the set for a mode and an observed UTF-8 capability.</summary>

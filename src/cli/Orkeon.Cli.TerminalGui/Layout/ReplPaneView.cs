@@ -859,16 +859,40 @@ public sealed class ReplPaneView : View, ITaskListNavigator, IToolActivityObserv
     /// null when Esc left it or <paramref name="ct"/> closed it. The draft, the history and the tasks list wait
     /// behind it. Several may be open: the newest has the keys, and a tool approval passes before them all.
     /// </summary>
+    /// <remarks>A request the panel cannot show faults the task returned; nothing is thrown from the call.</remarks>
     public Task<ConsoleChoiceAnswer?> ChooseAsync(ConsoleChoiceRequest request, CancellationToken ct)
-        => OpenAsync<ConsoleChoiceAnswer>(new InlinePanelModel(request, _glyphs), ct);
+    {
+        InlinePanelModel model;
+        try
+        {
+            model = new InlinePanelModel(request, _glyphs);
+        }
+        catch (ArgumentException error)
+        {
+            return Task.FromException<ConsoleChoiceAnswer?>(error);
+        }
+        return OpenAsync<ConsoleChoiceAnswer>(model, ct);
+    }
 
     /// <summary>
     /// Asks the questions of <paramref name="request"/> with a form in place of the prompt rows, one tab per
     /// question. Completes with one answer per question, or with null when Esc left it or <paramref name="ct"/>
     /// closed it. It waits behind a tool approval as a choice panel does.
     /// </summary>
+    /// <remarks>A request the form cannot show faults the task returned; nothing is thrown from the call.</remarks>
     public Task<IReadOnlyList<ConsoleFormAnswer>?> AskFormAsync(ConsoleFormRequest request, CancellationToken ct)
-        => OpenAsync<IReadOnlyList<ConsoleFormAnswer>>(new QuestionFormModel(request, _glyphs), ct);
+    {
+        QuestionFormModel model;
+        try
+        {
+            model = new QuestionFormModel(request, _glyphs);
+        }
+        catch (ArgumentException error)
+        {
+            return Task.FromException<IReadOnlyList<ConsoleFormAnswer>?>(error);
+        }
+        return OpenAsync<IReadOnlyList<ConsoleFormAnswer>>(model, ct);
+    }
 
     private async Task<T?> OpenAsync<T>(IPanelRows model, CancellationToken ct)
         where T : class
@@ -1077,7 +1101,8 @@ public sealed class ReplPaneView : View, ITaskListNavigator, IToolActivityObserv
             : choice.SelectShortcut(text);
     }
 
-    // A form's keys: the side arrows and Tab walk the tabs, Space checks, text goes to the free answer.
+    // A form's keys: the side arrows, Tab and Shift+Tab walk the tabs, Space checks (several) or picks (one), a
+    // number moves the cursor, other text goes to the free answer.
     private void HandleFormKey(OpenPanel panel, QuestionFormModel form, Key key)
     {
         switch (key.KeyCode)
