@@ -34,10 +34,27 @@ internal sealed class FakeChoiceConsole : IConsoleAdapter, IChoiceConsole
     /// <summary>What a form answers; null leaves it.</summary>
     public IReadOnlyList<ConsoleFormAnswer>? FormAnswers { get; set; }
 
-    public Task<IReadOnlyList<ConsoleFormAnswer>?> AskFormAsync(ConsoleFormRequest request, CancellationToken cancellationToken)
+    /// <summary>
+    /// When set, a form stays open until its token cancels, then completes with null, as the REPL's panel does.
+    /// </summary>
+    public bool WaitsForCancellation { get; set; }
+
+    /// <summary>Completes once a form is open.</summary>
+    public TaskCompletionSource FormOpened { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public async Task<IReadOnlyList<ConsoleFormAnswer>?> AskFormAsync(ConsoleFormRequest request, CancellationToken cancellationToken)
     {
         FormRequest = request;
-        return Task.FromResult(FormAnswers);
+        if (!WaitsForCancellation)
+        {
+            FormOpened.TrySetResult();
+            return FormAnswers;
+        }
+
+        var closed = new TaskCompletionSource<IReadOnlyList<ConsoleFormAnswer>?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var registration = cancellationToken.Register(() => closed.TrySetResult(null));
+        FormOpened.TrySetResult();
+        return await closed.Task.ConfigureAwait(false);
     }
 
     /// <summary>The lines written.</summary>

@@ -133,7 +133,7 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
         if (Panels() is { } panels && context.Options.Count > 0)
         {
             var answer = await AskOneInPanelAsync(panels, context, multi: false, cancellationToken).ConfigureAwait(false);
-            return answer is { Values: [var picked, ..] } ? picked : Recommended(context) ?? context.DefaultValue ?? string.Empty;
+            return answer is { Values: [var picked, ..] } ? picked : LeftChoice(context);
         }
 
         return await TypedChoiceAsync(context, cancellationToken).ConfigureAwait(false);
@@ -143,7 +143,7 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
         => AskAsync(
             context,
             static (c, a) => Resolve(c, a) is { } v ? (v, null) : (string.Empty, "Pick a number or a value from the list."),
-            static c => Recommended(c) ?? c.DefaultValue ?? string.Empty,
+            LeftChoice,
             options: true,
             cancellationToken);
 
@@ -153,7 +153,7 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
         if (Panels() is { } panels && context.Options.Count > 0)
         {
             var answer = await AskOneInPanelAsync(panels, context, multi: true, cancellationToken).ConfigureAwait(false);
-            return answer?.Values ?? (Recommended(context) is { } r ? [r] : []);
+            return answer?.Values ?? LeftMulti(context);
         }
 
         return await TypedMultiChoiceAsync(context, cancellationToken).ConfigureAwait(false);
@@ -174,7 +174,7 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
 
                 return (picked, null);
             },
-            static c => Recommended(c) is { } r ? [r] : [],
+            LeftMulti,
             options: true,
             cancellationToken);
 
@@ -182,7 +182,7 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
 
     /// <summary>
     /// Asks the questions together in a form, one tab each, when the console shows panels; otherwise one after the
-    /// other as numbered lines, where an empty line leaves the question unanswered.
+    /// other as numbered lines, where an empty line takes the recommended option or leaves the question unanswered.
     /// </summary>
     public async Task<HumanInputFormResult> GetFormAsync(HumanInputContext context, CancellationToken cancellationToken = default)
     {
@@ -247,7 +247,12 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
         await WaitTurnAsync(origin, cancellationToken).ConfigureAwait(false);
         try
         {
-            return await panels.AskFormAsync(request, cancellationToken).ConfigureAwait(false);
+            var answers = await panels.AskFormAsync(request, cancellationToken).ConfigureAwait(false);
+
+            // A panel closed by the token completes with null, as Esc does: the withdrawal is not an answer.
+            if (answers is null)
+                cancellationToken.ThrowIfCancellationRequested();
+            return answers;
         }
         catch (OperationCanceledException) when (origin is { } task && cancellationToken.IsCancellationRequested)
         {
@@ -270,7 +275,8 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
     }
 
     // A question of a form asked as numbered lines: numbers (comma-separated when several may be picked), a value,
-    // or a free answer; an empty line leaves it unanswered.
+    // or a free answer (ReplForms.Parse); an empty line takes the recommended option, as the panel preselects it, and
+    // leaves the question unanswered when there is none.
     private Task<HumanInputAnswer> AskTypedAsync(HumanInputQuestion question, CancellationToken cancellationToken)
     {
         var context = new HumanInputContext
@@ -283,10 +289,19 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
         return AskAsync(
             context,
             (c, a) => ReplForms.Parse(question, c, a),
-            _ => new HumanInputAnswer(question.Id),
+            c => Recommended(c) is { } r ? new HumanInputAnswer(question.Id) { Values = [r] } : new HumanInputAnswer(question.Id),
             options: context.Options.Count > 0,
             cancellationToken);
     }
+
+    // A choice left (Esc, an empty line): a default the caller set wins, since it may be its "no answer" sentinel and
+    // no option is taken on the person's behalf; without one, the recommended option.
+    private static string LeftChoice(HumanInputContext c)
+        => !string.IsNullOrEmpty(c.DefaultValue) ? c.DefaultValue : Recommended(c) ?? string.Empty;
+
+    // A multiple choice left: nothing when the caller set a default, the recommended option otherwise.
+    private static IReadOnlyList<string> LeftMulti(HumanInputContext c)
+        => !string.IsNullOrEmpty(c.DefaultValue) ? [] : Recommended(c) is { } r ? [r] : [];
 
     private static string? Recommended(HumanInputContext c)
         => c.Recommended is { } i && i >= 0 && i < c.Options.Count ? c.Options[i] : null;

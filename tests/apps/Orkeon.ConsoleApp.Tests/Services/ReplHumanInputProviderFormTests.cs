@@ -24,12 +24,13 @@ public sealed class ReplHumanInputProviderFormTests
     private static HumanInputContext Form(params HumanInputQuestion[] questions)
         => new() { Prompt = "A few questions", InputType = "form", Questions = questions };
 
-    private static HumanInputContext Choice() => new()
+    private static HumanInputContext Choice(string? defaultValue = null) => new()
     {
         Prompt = "Which database?",
         InputType = "choice",
         Options = ["sqlite", "postgres", "mysql"],
         Recommended = 1,
+        DefaultValue = defaultValue,
     };
 
     [Fact]
@@ -163,5 +164,212 @@ public sealed class ReplHumanInputProviderFormTests
         // Assert
         var result = await form.WaitAsync(Polling.DefaultTimeout, Ct);
         Assert.Equal("oracle", Assert.Single(result.Answers).Other);
+    }
+
+    public static TheoryData<string> Panels => ["choice", "multi", "form"];
+
+    private static Task Ask(ReplHumanInputProvider provider, string kind, CancellationToken cancellationToken) => kind switch
+    {
+        "choice" => provider.GetChoiceAsync(Choice(), cancellationToken),
+        "multi" => provider.GetMultiChoiceAsync(Choice(), cancellationToken),
+        _ => provider.GetFormAsync(Form(Db()), cancellationToken),
+    };
+
+    [Theory]
+    [MemberData(nameof(Panels))]
+    public async Task A_panel_withdrawn_by_its_token_throws_instead_of_answering(string kind)
+    {
+        // Arrange
+        var console = new FakeChoiceConsole { WaitsForCancellation = true };
+        var provider = new ReplHumanInputProvider(() => console);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var asked = Ask(provider, kind, cts.Token);
+        await console.FormOpened.Task.WaitAsync(Polling.DefaultTimeout, Ct);
+
+        // Act
+        await cts.CancelAsync();
+
+        // Assert
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => asked.WaitAsync(Polling.DefaultTimeout, Ct));
+        Assert.Empty(console.Lines);
+    }
+
+    [Fact]
+    public async Task A_panel_withdrawn_for_a_background_task_says_so()
+    {
+        // Arrange
+        var console = new FakeChoiceConsole { WaitsForCancellation = true };
+        var provider = new ReplHumanInputProvider(() => console, () => ("t1", "job"));
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var asked = provider.GetChoiceAsync(Choice(), cts.Token);
+        await console.FormOpened.Task.WaitAsync(Polling.DefaultTimeout, Ct);
+
+        // Act
+        await cts.CancelAsync();
+
+        // Assert
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => asked.WaitAsync(Polling.DefaultTimeout, Ct));
+        Assert.Equal(["[t1] question withdrawn"], console.Lines);
+    }
+
+    [Fact]
+    public async Task A_multiple_choice_left_in_the_panel_answers_the_recommended_option()
+    {
+        // Arrange
+        var console = new FakeChoiceConsole { FormAnswers = null };
+        var provider = new ReplHumanInputProvider(() => console);
+
+        // Act
+        var answer = await provider.GetMultiChoiceAsync(Choice(), Ct);
+
+        // Assert
+        Assert.Equal(["postgres"], answer);
+    }
+
+    [Fact]
+    public async Task A_choice_left_in_the_panel_answers_the_default_value_over_the_recommended_option()
+    {
+        // Arrange
+        var console = new FakeChoiceConsole { FormAnswers = null };
+        var provider = new ReplHumanInputProvider(() => console);
+
+        // Act
+        var answer = await provider.GetChoiceAsync(Choice("__none__"), Ct);
+
+        // Assert
+        Assert.Equal("__none__", answer);
+    }
+
+    [Fact]
+    public async Task A_multiple_choice_left_in_the_panel_with_a_default_value_answers_nothing()
+    {
+        // Arrange
+        var console = new FakeChoiceConsole { FormAnswers = null };
+        var provider = new ReplHumanInputProvider(() => console);
+
+        // Act
+        var answer = await provider.GetMultiChoiceAsync(Choice("__none__"), Ct);
+
+        // Assert
+        Assert.Empty(answer);
+    }
+
+    [Fact]
+    public async Task An_empty_typed_line_answers_the_default_value_over_the_recommended_option()
+    {
+        // Arrange
+        var console = new FakeChoiceConsole { CanChoose = false };
+        var provider = new ReplHumanInputProvider(() => console);
+        var choice = provider.GetChoiceAsync(Choice("__none__"), Ct);
+        await Polling.WaitUntilAsync(() => provider.TryConsume(""));
+        var multi = provider.GetMultiChoiceAsync(Choice("__none__"), Ct);
+
+        // Act
+        await Polling.WaitUntilAsync(() => provider.TryConsume(""));
+
+        // Assert
+        Assert.Equal("__none__", await choice.WaitAsync(Polling.DefaultTimeout, Ct));
+        Assert.Empty(await multi.WaitAsync(Polling.DefaultTimeout, Ct));
+    }
+
+    [Fact]
+    public async Task A_console_with_choices_but_no_forms_asks_a_choice_a_multi_and_a_form_as_lines()
+    {
+        // Arrange
+        var console = new FakeChoiceConsole { CanChoose = true, CanAskForms = false };
+        var provider = new ReplHumanInputProvider(() => console);
+        var choice = provider.GetChoiceAsync(Choice(), Ct);
+        await Polling.WaitUntilAsync(() => provider.TryConsume("3"));
+        var multi = provider.GetMultiChoiceAsync(Choice(), Ct);
+        await Polling.WaitUntilAsync(() => provider.TryConsume("1, mysql"));
+        var form = provider.GetFormAsync(Form(Db()), Ct);
+
+        // Act
+        await Polling.WaitUntilAsync(() => provider.TryConsume("postgres"));
+
+        // Assert
+        Assert.Equal("mysql", await choice.WaitAsync(Polling.DefaultTimeout, Ct));
+        Assert.Equal(["sqlite", "mysql"], await multi.WaitAsync(Polling.DefaultTimeout, Ct));
+        Assert.Equal(["postgres"], (await form.WaitAsync(Polling.DefaultTimeout, Ct)).Answers[0].Values);
+        Assert.Null(console.FormRequest);
+    }
+
+    [Fact]
+    public async Task An_empty_typed_line_takes_the_recommended_option_of_a_form_question()
+    {
+        // Arrange
+        var console = new FakeChoiceConsole { CanChoose = false };
+        var provider = new ReplHumanInputProvider(() => console);
+        var form = provider.GetFormAsync(Form(Db() with { Recommended = 2 }, Db(multi: true) with { Id = "dbs", Recommended = 0 }), Ct);
+        await Polling.WaitUntilAsync(() => provider.TryConsume(""));
+
+        // Act
+        await Polling.WaitUntilAsync(() => provider.TryConsume(""));
+
+        // Assert
+        var result = await form.WaitAsync(Polling.DefaultTimeout, Ct);
+        Assert.Equal(["mysql"], result.Answers[0].Values);
+        Assert.Equal(["sqlite"], result.Answers[1].Values);
+    }
+
+    [Theory]
+    [InlineData(false, "2", new[] { "postgres" }, null)]
+    [InlineData(false, "MySQL", new[] { "mysql" }, null)]
+    [InlineData(false, "Paris, France", new string[0], "Paris, France")]
+    [InlineData(false, "9", new string[0], "9")]
+    [InlineData(true, "Paris, France", new string[0], "Paris, France")]
+    [InlineData(true, "1, other text", new[] { "sqlite" }, "other text")]
+    [InlineData(true, "mysql, 1, 1", new[] { "sqlite", "mysql" }, null)]
+    public void A_typed_line_picks_options_and_keeps_the_rest_as_the_free_answer(bool multi, string line, string[] values, string? other)
+    {
+        // Arrange
+        var question = Db(multi);
+        var context = new HumanInputContext { Prompt = "p", Options = [.. question.Options.Select(o => o.Label)] };
+
+        // Act
+        var (answer, problem) = ReplForms.Parse(question, context, line);
+
+        // Assert
+        Assert.Null(problem);
+        Assert.Equal(values, answer.Values);
+        Assert.Equal(other, answer.Other);
+    }
+
+    [Theory]
+    [InlineData(false, "oracle")]
+    [InlineData(true, "1, oracle")]
+    public void A_typed_line_without_a_free_answer_must_name_options(bool multi, string line)
+    {
+        // Arrange
+        var question = Db(multi) with { AllowOther = false };
+        var context = new HumanInputContext { Prompt = "p", Options = [.. question.Options.Select(o => o.Label)] };
+
+        // Act
+        var (answer, problem) = ReplForms.Parse(question, context, line);
+
+        // Assert
+        Assert.NotNull(problem);
+        Assert.False(answer.Answered);
+    }
+
+    [Fact]
+    public void Panel_answers_keep_only_the_options_of_the_question()
+    {
+        // Arrange
+        HumanInputQuestion[] questions = [Db() with { AllowOther = false }, Db(multi: true) with { Id = "dbs" }];
+        ConsoleFormAnswer[] answers =
+        [
+            new("db", ["oracle", "mysql", "sqlite"], "free"),
+            new("dbs", ["mysql", "oracle", "sqlite", "mysql"], " free "),
+        ];
+
+        // Act
+        var result = ReplForms.Answers(questions, answers);
+
+        // Assert
+        Assert.Equal(["mysql"], result[0].Values);
+        Assert.Null(result[0].Other);
+        Assert.Equal(["sqlite", "mysql"], result[1].Values);
+        Assert.Equal("free", result[1].Other);
     }
 }

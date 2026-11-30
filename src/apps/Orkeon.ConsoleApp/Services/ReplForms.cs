@@ -23,19 +23,31 @@ internal static class ReplForms
         })],
     };
 
-    /// <summary>One answer per question, in the order of the questions; a question the panel left out answers nothing.</summary>
+    /// <summary>
+    /// One answer per question, in the order of the questions; a question the panel left out answers nothing. Only
+    /// the option labels of the question are kept, one at most on a single question, and a free answer only where the
+    /// question takes one.
+    /// </summary>
     internal static IReadOnlyList<HumanInputAnswer> Answers(IReadOnlyList<HumanInputQuestion> questions, IReadOnlyList<ConsoleFormAnswer> answers)
     {
         var byId = new Dictionary<string, ConsoleFormAnswer>(StringComparer.Ordinal);
         foreach (var answer in answers)
             byId.TryAdd(answer.Id, answer);
-        return [.. questions.Select(q => byId.TryGetValue(q.Id, out var a)
-            ? new HumanInputAnswer(q.Id)
-            {
-                Values = [.. a.Values],
-                Other = string.IsNullOrWhiteSpace(a.Other) ? null : a.Other.Trim(),
-            }
-            : new HumanInputAnswer(q.Id))];
+        return [.. questions.Select(q => byId.TryGetValue(q.Id, out var a) ? Kept(q, a) : new HumanInputAnswer(q.Id))];
+    }
+
+    private static HumanInputAnswer Kept(HumanInputQuestion question, ConsoleFormAnswer answer)
+    {
+        var labels = question.Options.Select(o => o.Label).ToList();
+        var values = labels.Where(l => answer.Values.Contains(l, StringComparer.Ordinal)).ToList();
+        if (!question.Multi && values.Count > 1)
+            values = [answer.Values.First(v => values.Contains(v, StringComparer.Ordinal))];
+        var allowOther = question.AllowOther || question.Options.Count == 0;
+        return new HumanInputAnswer(question.Id)
+        {
+            Values = values,
+            Other = !allowOther || string.IsNullOrWhiteSpace(answer.Other) ? null : answer.Other.Trim(),
+        };
     }
 
     /// <summary>What an answer reads as in the scrollback.</summary>
@@ -50,33 +62,49 @@ internal static class ReplForms
     }
 
     /// <summary>
-    /// A typed line answering <paramref name="question"/>: option numbers or values (comma-separated when several
-    /// may be picked), or a free answer when the question takes one.
+    /// A typed line answering <paramref name="question"/>. A single question: the whole line as an option number in
+    /// range, else an option label, else the free answer when the question takes one. A multiple question: the
+    /// comma-separated items that are option numbers or labels are picked; the other items, joined back with ", ",
+    /// are the free answer when the question takes one ("Paris, France" stays whole).
     /// </summary>
     internal static (HumanInputAnswer Answer, string? Problem) Parse(HumanInputQuestion question, HumanInputContext context, string line)
     {
         if (context.Options.Count == 0)
             return (new HumanInputAnswer(question.Id) { Other = line }, null);
 
-        var parts = question.Multi
-            ? line.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            : [line];
-        var picked = new List<string>();
-        foreach (var part in parts)
+        if (!question.Multi)
         {
-            if (ReplHumanInputProvider.Resolve(context, part) is not { } value)
+            if (ReplHumanInputProvider.Resolve(context, line) is { } value)
+                return (new HumanInputAnswer(question.Id) { Values = [value] }, null);
+            return question.AllowOther
+                ? (new HumanInputAnswer(question.Id) { Other = line }, null)
+                : (new HumanInputAnswer(question.Id), "Pick a number or a value from the list.");
+        }
+
+        var picked = new List<string>();
+        var rest = new List<string>();
+        foreach (var part in line.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (ReplHumanInputProvider.Resolve(context, part) is { } value)
             {
-                if (question.AllowOther && parts.Length == 1)
-                    return (new HumanInputAnswer(question.Id) { Other = line }, null);
-                return (new HumanInputAnswer(question.Id), question.Multi
-                    ? $"'{part}' is not in the list: pick numbers or values, comma-separated."
-                    : "Pick a number or a value from the list.");
+                if (!picked.Contains(value, StringComparer.Ordinal))
+                    picked.Add(value);
             }
-            if (!picked.Contains(value, StringComparer.Ordinal))
-                picked.Add(value);
+            else if (question.AllowOther)
+            {
+                rest.Add(part);
+            }
+            else
+            {
+                return (new HumanInputAnswer(question.Id), $"'{part}' is not in the list: pick numbers or values, comma-separated.");
+            }
         }
 
         var ordered = context.Options.Where(picked.Contains).ToList();
-        return (new HumanInputAnswer(question.Id) { Values = ordered }, null);
+        return (new HumanInputAnswer(question.Id)
+        {
+            Values = ordered,
+            Other = rest.Count == 0 ? null : string.Join(", ", rest),
+        }, null);
     }
 }
