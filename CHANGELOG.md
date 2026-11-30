@@ -25,6 +25,16 @@ the migration:
 - Anthropic: a config caching `system` or `tools` now caches the conversation of a tool loop too (#490).
 - `RawThinkingBlocks` holds the assistant turn in order, `text` blocks and `tool_use` placeholders included (#498).
 
+### Fixed — two spawns of one agent from the same caller are no longer refused as a recursion (#512)
+
+- `spawn_agent`, `ctx.spawnBackground` and `ctx.delegate` judge re-entrance against the caller's own chain (the
+  agent that spawns or delegates and the agents that started it), not the crew's most recent live run. Two
+  `spawn_agent` calls of one read-only agent in one response, or a spawn of an agent whose other run is open
+  elsewhere in the crew, now run one after the other under the agent's one-instance lock instead of failing,
+  depending on timing, with `RecursiveAgentInvocationError`. A child that spawns or delegates to its own agent,
+  or to one of the agents above it (A → B → A, which used to wait on A forever), is refused. `crew.runAgent`
+  and `crew.send` keep the crew-wide check.
+
 ### Fixed — crew.send right after crew.stop runs instead of being refused as recursive (#508, #509)
 
 - The re-entrance check of `crew.runAgent` and `crew.send` no longer counts a run that was cancelled: a

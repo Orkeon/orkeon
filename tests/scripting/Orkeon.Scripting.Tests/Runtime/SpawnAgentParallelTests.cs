@@ -126,6 +126,52 @@ public sealed class SpawnAgentParallelTests
         Assert.Equal(4, ToolResults(run.Provider, 1).Count);
     }
 
+    // #512: two spawns of one read-only agent in one response are siblings, not a recursion: the second waits for
+    // the agent's instance and both results come back.
+    [Fact]
+    [Trait("BR", "ISSUE-512")]
+    public async Task ShouldRunBothSpawns_WhenOneResponseSpawnsTheSameReadOnlyAgentTwice()
+    {
+        using var guard = HangGuard();
+        var run = await RunAsync(Crew(1, ""), guard.Token, null,
+            ScriptStep.Calls(Spawn("e1"), Spawn("e1")),
+            ScriptStep.Answer("root-done"));
+
+        var results = ToolResults(run.Provider, 1);
+        Assert.Equal(2, results.Count);
+        Assert.All(results, r => Assert.Contains("out-e1", r, StringComparison.Ordinal));
+        Assert.DoesNotContain(results, r => r.Contains("Recursive", StringComparison.Ordinal));
+    }
+
+    // #512: a child that spawns its own agent is still a recursion.
+    [Fact]
+    [Trait("BR", "ISSUE-512")]
+    public async Task ShouldRefuseTheSpawn_WhenAChildSpawnsItsOwnAgent()
+    {
+        const string js = """
+            const self = agentBuilder().name("self").role("R").goal("G").readOnly()
+                .body(async (input, ctx) => {
+                    if (input !== "go") return "plain";
+                    await ctx.llm.act("again", { permissionMode: "plan" });
+                    return "child-done";
+                }).build();
+            const root = agentBuilder().name("root").role("R").goal("G")
+                .body(async (input, ctx) => { await ctx.llm.act("go", { permissionMode: "plan" }); return "[]"; })
+                .build();
+            crewBuilder().name("c").withAgent(root).withAgent(self).build();
+            """;
+        using var guard = HangGuard();
+        var run = await RunAsync(js, guard.Token, null,
+            ScriptStep.Calls(Spawn("self")),
+            ScriptStep.Calls(Spawn("self")),
+            ScriptStep.Answer("child-answer"),
+            ScriptStep.Answer("root-done"));
+
+        var childResults = ToolResults(run.Provider, 2);
+        Assert.Single(childResults);
+        Assert.Contains("Recursive invocation of agent 'self'", childResults[0], StringComparison.Ordinal);
+    }
+
     // x takes the only permit of the gate, then spawns two read-only children at once: it hands its
     // permit back for them, or they would wait for it forever.
     [Fact]
