@@ -13,8 +13,8 @@ public sealed class PromptDispatcherFormTests : IDisposable
 {
     private const string TwoQuestions =
         "{type:'form',message:'A few questions',questions:["
-        + "{id:'db',header:'DB',question:'Which database?',options:['sqlite',{label:'postgres',description:'a server'}],recommended:1},"
-        + "{id:'mods',question:'Which modules?',options:['core','cli','docs'],multi:true}]}";
+        + "{id:'db',header:'DB',prompt:'Which database?',options:['sqlite',{label:'postgres',description:'a server'}],recommended:1},"
+        + "{id:'mods',prompt:'Which modules?',options:['core','cli','docs'],multi:true}]}";
 
     private readonly Engine _engine = new(opt =>
     {
@@ -112,35 +112,172 @@ public sealed class PromptDispatcherFormTests : IDisposable
     }
 
     [Fact]
-    public async Task A_typed_line_that_names_no_option_of_a_multi_question_throws()
+    public async Task Items_of_a_multi_question_that_name_no_option_are_joined_into_the_free_answer()
     {
         // Arrange
         var console = new ScriptedTestConsole();
         console.EnqueueLine("1");
-        console.EnqueueLine("1, nope");
+        console.EnqueueLine("cli, Paris, 1, France");
 
         // Act
-        var error = await Record.ExceptionAsync(() => Run(console, TwoQuestions));
+        var result = await Run(console, TwoQuestions);
 
         // Assert
-        Assert.IsType<InvalidOperationException>(error);
+        Assert.Equal(
+            """[{"id":"db","values":["sqlite"],"other":null,"answered":true},{"id":"mods","values":["core","cli"],"other":"Paris, France","answered":true}]""",
+            Json(result));
     }
 
-    public static TheoryData<string, string> InvalidSpecs => new()
+    [Fact]
+    public async Task A_number_outside_the_options_of_a_single_question_is_its_free_answer()
     {
-        { "no questions", "{type:'form',questions:[]}" },
-        { "questions not an array", "{type:'form',questions:'a'}" },
-        { "a question that is not an object", "{type:'form',questions:['a']}" },
-        { "a repeated id", "{type:'form',questions:[{id:'a',question:'A?'},{id:'a',question:'B?'}]}" },
-        { "a question without its text", "{type:'form',questions:[{id:'a'}]}" },
-        { "no options and no free answer", "{type:'form',questions:[{id:'a',question:'A?',allowOther:false}]}" },
-        { "a recommended index outside the options", "{type:'form',questions:[{id:'a',question:'A?',options:['x'],recommended:3}]}" },
-        { "an option without a label", "{type:'form',questions:[{id:'a',question:'A?',options:[{description:'d'}]}]}" },
+        // Arrange
+        var console = new ScriptedTestConsole();
+        console.EnqueueLine("42");
+        console.EnqueueLine("");
+
+        // Act
+        var result = await Run(console, TwoQuestions);
+
+        // Assert
+        Assert.Equal(
+            """[{"id":"db","values":[],"other":"42","answered":true},{"id":"mods","values":[],"other":null,"answered":false}]""",
+            Json(result));
+    }
+
+    [Fact]
+    public async Task An_empty_line_answers_the_recommended_option()
+    {
+        // Arrange
+        var console = new ScriptedTestConsole();
+        console.EnqueueLine("");
+        console.EnqueueLine("");
+
+        // Act
+        var result = await Run(console, TwoQuestions);
+
+        // Assert
+        Assert.Equal(
+            """[{"id":"db","values":["postgres"],"other":null,"answered":true},{"id":"mods","values":[],"other":null,"answered":false}]""",
+            Json(result));
+    }
+
+    [Fact]
+    public async Task A_line_that_names_no_option_without_a_free_answer_asks_again_and_keeps_the_answers_typed()
+    {
+        // Arrange
+        const string literal =
+            "{type:'form',questions:[{id:'a',prompt:'A?'},"
+            + "{id:'b',prompt:'B?',options:['x','y'],allowOther:false},"
+            + "{id:'c',prompt:'C?',options:['p','q'],multi:true,allowOther:false}]}";
+        var console = new ScriptedTestConsole();
+        console.EnqueueLine("first");
+        console.EnqueueLine("z");
+        console.EnqueueLine("3");
+        console.EnqueueLine("Y");
+        console.EnqueueLine("p, nope");
+        console.EnqueueLine("2, 1");
+
+        // Act
+        var result = await Run(console, literal);
+
+        // Assert
+        Assert.Equal(
+            """[{"id":"a","values":[],"other":"first","answered":true},{"id":"b","values":["y"],"other":null,"answered":true},{"id":"c","values":["p","q"],"other":null,"answered":true}]""",
+            Json(result));
+        Assert.Contains("'z' is not an option", console.Output, StringComparison.Ordinal);
+        Assert.Contains("'nope' names no option", console.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Numeric_options_are_their_text()
+    {
+        // Arrange
+        var console = new FakeChoiceConsole { FormAnswers = [] };
+
+        // Act
+        await Run(console, "{type:'form',questions:[{id:'n',prompt:'How many?',options:[1,2.5,'3']}]}");
+
+        // Assert
+        Assert.Equal(["1", "2.5", "3"], console.FormRequest!.Questions[0].Options.Select(o => o.Label));
+    }
+
+    [Fact]
+    public async Task A_blank_header_falls_back_to_the_question_number()
+    {
+        // Arrange
+        var console = new FakeChoiceConsole { FormAnswers = [] };
+
+        // Act
+        await Run(console, "{type:'form',questions:[{id:'a',header:'  ',prompt:'A?'}]}");
+
+        // Assert
+        Assert.Equal("Question 1", console.FormRequest!.Questions[0].Header);
+    }
+
+    [Fact]
+    public async Task A_cancelled_form_is_seen_as_a_cancellation()
+    {
+        // Arrange
+        var console = new FakeChoiceConsole { FormAnswers = [] };
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        // Act
+        var error = await Record.ExceptionAsync(() => PromptDispatcher.RunAsync(_engine, console, Spec(TwoQuestions), cts.Token));
+
+        // Assert
+        Assert.IsType<OperationCanceledException>(error, exactMatch: false);
+        Assert.NotNull(console.FormRequest);
+    }
+
+    [Fact]
+    public async Task A_console_with_panels_but_no_form_reads_the_typed_lines()
+    {
+        // Arrange
+        var console = new FakeChoiceConsole { CanAskForms = false, Line = "1", FormAnswers = [] };
+
+        // Act
+        var result = await Run(console, TwoQuestions);
+
+        // Assert
+        Assert.Null(console.FormRequest);
+        Assert.Equal(
+            """[{"id":"db","values":["sqlite"],"other":null,"answered":true},{"id":"mods","values":["core"],"other":null,"answered":true}]""",
+            Json(result));
+    }
+
+    public static TheoryData<string, string, string> InvalidSpecs => new()
+    {
+        { "no questions", "{type:'form',questions:[]}", "'questions'" },
+        { "questions not an array", "{type:'form',questions:'a'}", "'questions'" },
+        { "a question that is not an object", "{type:'form',questions:['a']}", "questions[0]" },
+        { "a repeated id", "{type:'form',questions:[{id:'a',prompt:'A?'},{id:'a',prompt:'B?'}]}", "questions[1]" },
+        { "a question without its text", "{type:'form',questions:[{id:'a'}]}", "questions[0]" },
+        { "the former question field", "{type:'form',questions:[{id:'a',question:'A?'}]}", "questions[0]" },
+        { "a blank prompt", "{type:'form',questions:[{id:'a',prompt:'  '}]}", "questions[0]" },
+        { "a prompt that is not a string", "{type:'form',questions:[{id:'a',prompt:3}]}", "questions[0].prompt" },
+        { "no options and no free answer", "{type:'form',questions:[{id:'a',prompt:'A?',allowOther:false}]}", "questions[0]" },
+        { "multi without options", "{type:'form',questions:[{id:'a',prompt:'A?',multi:true}]}", "questions[0]" },
+        { "a recommended index outside the options", "{type:'form',questions:[{id:'a',prompt:'A?',options:['x'],recommended:3}]}", "questions[0].recommended" },
+        { "a negative recommended index", "{type:'form',questions:[{id:'a',prompt:'A?',options:['x'],recommended:-0.5}]}", "questions[0].recommended" },
+        { "a fractional recommended index", "{type:'form',questions:[{id:'a',prompt:'A?',options:['x','y'],recommended:1.7}]}", "questions[0].recommended" },
+        { "a NaN recommended index", "{type:'form',questions:[{id:'a',prompt:'A?',options:['x'],recommended:NaN}]}", "questions[0].recommended" },
+        { "a recommended index that is a string", "{type:'form',questions:[{id:'a',prompt:'A?',options:['x'],recommended:'0'}]}", "questions[0].recommended" },
+        { "an option without a label", "{type:'form',questions:[{id:'a',prompt:'A?',options:[{description:'d'}]}]}", "questions[0].options[0]" },
+        { "a blank option label", "{type:'form',questions:[{id:'a',prompt:'A?',options:['x',' ']}]}", "questions[0].options[1]" },
+        { "a repeated option label", "{type:'form',questions:[{id:'a',prompt:'A?',options:['x',{label:'X'}]}]}", "questions[0].options[1]" },
+        { "options not an array", "{type:'form',questions:[{id:'a',prompt:'A?',options:'x'}]}", "questions[0].options" },
+        { "multi not a boolean", "{type:'form',questions:[{id:'a',prompt:'A?',options:['x'],multi:'yes'}]}", "questions[0].multi" },
+        { "allowOther not a boolean", "{type:'form',questions:[{id:'a',prompt:'A?',allowOther:0}]}", "questions[0].allowOther" },
+        { "header not a string", "{type:'form',questions:[{id:'a',prompt:'A?',header:1}]}", "questions[0].header" },
+        { "detail not a string", "{type:'form',questions:[{id:'a',prompt:'A?',detail:{}}]}", "questions[0].detail" },
+        { "cancellable not a boolean", "{type:'form',cancellable:'no',questions:[{id:'a',prompt:'A?'}]}", "cancellable" },
     };
 
     [Theory]
     [MemberData(nameof(InvalidSpecs))]
-    public async Task An_invalid_form_spec_throws(string _, string literal)
+    public async Task An_invalid_form_spec_throws(string _, string literal, string named)
     {
         // Arrange
         var console = new FakeChoiceConsole { FormAnswers = [] };
@@ -150,6 +287,7 @@ public sealed class PromptDispatcherFormTests : IDisposable
 
         // Assert
         Assert.IsType<ArgumentException>(error);
+        Assert.Contains(named, error.Message, StringComparison.Ordinal);
         Assert.Null(console.FormRequest);
     }
 }

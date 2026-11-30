@@ -45,10 +45,11 @@ internal sealed class FakeChoiceConsole : IConsoleAdapter, IChoiceConsole
     /// <summary>What a form answers; null leaves it.</summary>
     public IReadOnlyList<ConsoleFormAnswer>? FormAnswers { get; set; }
 
+    /// <summary>A cancelled token closes the form without an answer, as the REPL pane does.</summary>
     public Task<IReadOnlyList<ConsoleFormAnswer>?> AskFormAsync(ConsoleFormRequest request, CancellationToken cancellationToken)
     {
         FormRequest = request;
-        return Task.FromResult(FormAnswers);
+        return Task.FromResult(cancellationToken.IsCancellationRequested ? null : FormAnswers);
     }
 
     public Task<string?> ReadLineAsync(CancellationToken cancellationToken = default)
