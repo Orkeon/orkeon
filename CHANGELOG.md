@@ -11,17 +11,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `human_input` takes `input_type: "form"` with `questions[]` (`id`, `header`, `prompt`, `detail`, `options` of
   `{ label, description }`, `multi`, `recommended`, `allow_other`) and answers `answers[]` (`id`, `values`,
-  `other`, `answered`), `cancelled` and `was_default`. In the REPL the questions open together in a panel, one tab
-  each: arrows and Tab move, Space checks the options of a `multi` question, typing fills a free answer, and a last
-  tab reviews the answers and names the questions left without one before they are submitted. A question left
-  aside answers nothing. A provider without a form (the auto-approver, the event stream, a replay) asks the
-  questions one after the other; inside a checkpointed task each is a durable question of its own.
-- `IHumanInputProvider.GetFormAsync`, with a default that asks one question at a time
-  (`HumanInputForms.AskOneByOneAsync`), and `IChoiceConsole.AskFormAsync`.
-- `ctx.prompt({ type: "form", questions })` in a script command, answered with one entry per question, or `null`
-  when the form was left.
-- In the REPL, `choice` and `multi` questions open a panel too: `multi` has checkboxes in place of typed
-  comma-separated numbers.
+  `other`, `answered`), `cancelled` and `was_default`. The call's `prompt` stays required and titles the form. The
+  tool refuses an empty `questions[]`, a missing or duplicate `id`, a blank question `prompt`, a blank or duplicate
+  option label, a `multi` question without options, a question with no options and `allow_other: false`, and a
+  `recommended` out of range.
+- In the REPL the questions open together in a panel, one tab each, the recommended option preselected: arrows
+  move, Tab and Shift+Tab change tab, Space checks a `multi` option and picks a single one, a digit picks option N
+  when it is in range and no free answer is being typed, typing fills the free answer, and a last tab reviews the
+  answers and names the questions left without one before they are submitted. A question left aside answers
+  nothing. Esc leaves a cancellable form: `cancelled: true`, empty `answers`. Cancelling the run while a panel is
+  open (a crew stopped, a task cancelled, the REPL closing) withdraws the question; it is never answered.
+- Without a panel the REPL reads typed lines: a number in range or a label picks an option, a `multi` question
+  takes several separated by commas, any other text is the free answer, an empty line takes the recommended option
+  or leaves the question unanswered, and an invalid line asks again.
+- The auto-approver asks nobody: it gives each question its `recommended` option when in range, none when the
+  context sets a default value, honours `HeadlessPolicy.Refuse`, and answers `was_default: true`.
+- `IHumanInputProvider.GetFormAsync`, with a default that asks the questions one after the other
+  (`HumanInputForms.AskOneByOneAsync`): the console provider, the event stream (`orkeon run --events`), a replay and
+  any custom provider ask them that way, each question carrying the form's title and its header; a question with
+  `allow_other` gets an extra `Other...` option and, when it is picked, a follow-up free-text question; nothing
+  checked on a `multi` question leaves it unanswered. When the form sets a default value, the one-by-one questions
+  carry no recommended option. Such a form answers `was_default: true` only when the provider asks nobody (the
+  auto-approver): a person who leaves every question open gets `cancelled: false`, `was_default: false` and every
+  answer unanswered, as in the panel. Inside a checkpointed task each question is a durable
+  question of its own, with its own `request_id`; under the `Suspend` pause policy the run suspends once per
+  question, and a resume does not ask again the questions already answered. A provider that decorates another
+  must forward `GetFormAsync` (`DeadlinePausingHumanInputProvider` and `DurableHumanInputProvider` do): otherwise
+  the inner provider's panel is skipped and the questions are asked one by one.
+- `IChoiceConsole.CanAskForms` (default `false`) and `IChoiceConsole.AskFormAsync`, whose default body faults with
+  `NotSupportedException`: an existing implementation keeps compiling and working, not a breaking change. A caller
+  uses the form only when `CanChoose` and `CanAskForms` are both true, typed lines otherwise.
+  `TerminalGuiConsoleAdapter` answers true; a replay answers false while it runs.
+- `ctx.prompt({ type: "form", questions, cancellable })` in a script command: each question takes `id`, `prompt`
+  and optionally `header` (`Question N` by default), `detail`, `options` (strings or `{ label, description }`),
+  `multi`, `recommended` and `allowOther`; a field of the wrong type throws. It answers one entry per question
+  (`id`, `values`, `other`, `answered`), in question order, or `null` when the form was left; `cancellable: false`
+  keeps Esc from leaving it.
+
+### Changed — REPL choice and multi questions open a panel
+
+- In the REPL's split-pane console, a `human_input` `choice` or `multi` question opens a question panel instead of
+  a typed line: a `multi` question has checkboxes in place of typed comma-separated numbers. Esc on such a panel
+  answers the context's default value when one is set (nothing on a `multi` question), the recommended option
+  otherwise.
 
 ## [1.5.0] - 2026-11-30
 

@@ -51,6 +51,23 @@ See the [publication matrix](https://github.com/Orkeon/orkeon/blob/main/docs/ref
 | `Home` / `End`, `Ctrl+Home` / `Ctrl+End` (prompt) | Start / end of the line, of the text |
 | `Ctrl+Q` | Quit (with confirmation dialog if a command or the prompt's turn is running) |
 
+### Question panel and form tabs
+
+A `human_input` `choice` or `multi` question, a `form`, and a script's `ctx.prompt` form open a question
+panel in place of the prompt rows, the recommended option preselected.
+
+| Shortcut | Action |
+|---|---|
+| `↑` / `↓` | Move between the options |
+| `←` / `→`, `Tab` / `Shift+Tab` (form) | Change tab; the tab row scrolls to keep the current tab visible |
+| `Space` | Check or uncheck a `multi` option; pick a single option |
+| digit | On an option row, move to option N when it is in range; out of range, typed into the free answer when the question takes one. On the free-answer row, typed text. On the review tab, pick Submit or Cancel |
+| printable key / `Backspace` | Type / delete the free answer |
+| `Enter` | Confirm and move to the next tab; on the last review tab, which names the questions left unanswered, submit |
+| `Esc` | Single `choice` / `multi` panel: answer the context's default value when one is set (nothing on a `multi`), the recommended option otherwise. Form: leave it when cancellable (`cancelled: true`, empty `answers`) |
+
+Cancelling the turn, the task or the REPL while a panel is open withdraws the question; it is never answered.
+
 The active log level is shown in the Logs pane title in real time
 (`Logs — Level: Information`).
 
