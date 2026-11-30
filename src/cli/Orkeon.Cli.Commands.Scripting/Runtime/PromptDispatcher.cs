@@ -50,7 +50,7 @@ internal static class PromptDispatcher
 
     /// <summary>The console's panels, when it can ask one right now.</summary>
     public static IChoiceConsole? PanelsOf(IConsoleAdapter console)
-        => console is IChoiceConsole { CanChoose: true } panels ? panels : null;
+        => console is IChoiceConsole { CanChoose: true, CanAskForms: true } panels ? panels : null;
 
     private static async Task<JsValue> RunCoreAsync(Engine engine, IConsoleAdapter console, JsValue spec, CancellationToken ct)
     {

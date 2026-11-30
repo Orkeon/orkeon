@@ -208,7 +208,7 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
     }
 
     // The console's panels, when it can show one now: a replay answers from its lines instead.
-    private IChoiceConsole? Panels() => _console.Value is IChoiceConsole { CanChoose: true } panels ? panels : null;
+    private IChoiceConsole? Panels() => _console.Value is IChoiceConsole { CanChoose: true, CanAskForms: true } panels ? panels : null;
 
     private static string? Title((string Ticket, string Name)? origin)
         => origin is { } task ? $"[{task.Ticket}] {task.Name} asks" : null;

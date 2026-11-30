@@ -266,6 +266,9 @@ internal sealed class ReplayConsoleAdapter : IConsoleAdapter, IThreadedConsole, 
     }
 
     /// <inheritdoc />
+    public bool CanAskForms => CanChoose && _inner is IChoiceConsole { CanAskForms: true };
+
+    /// <inheritdoc />
     public Task<ConsoleChoiceAnswer?> ChooseAsync(ConsoleChoiceRequest request, CancellationToken cancellationToken)
         => _inner is IChoiceConsole panels
             ? panels.ChooseAsync(request, cancellationToken)
@@ -275,7 +278,7 @@ internal sealed class ReplayConsoleAdapter : IConsoleAdapter, IThreadedConsole, 
     public Task<IReadOnlyList<ConsoleFormAnswer>?> AskFormAsync(ConsoleFormRequest request, CancellationToken cancellationToken)
         => _inner is IChoiceConsole panels
             ? panels.AskFormAsync(request, cancellationToken)
-            : throw new InvalidOperationException("The console wrapped has no panels: read CanChoose first.");
+            : throw new InvalidOperationException("The console wrapped has no forms: read CanAskForms first.");
 
     /// <inheritdoc />
     public bool HasPalette => _inner is IThemeConsole { HasPalette: true };

@@ -7,6 +7,8 @@ internal sealed class FakeChoiceConsole : IConsoleAdapter, IChoiceConsole
 {
     public bool CanChoose { get; set; } = true;
 
+    public bool CanAskForms { get; set; } = true;
+
     /// <summary>What the panel answers; null is Esc.</summary>
     public ConsoleChoiceAnswer? Answer { get; set; }
 

@@ -72,3 +72,4 @@ static Orkeon.Cli.Abstractions.Console.ConsoleFormQuestion.operator !=(Orkeon.Cl
 static Orkeon.Cli.Abstractions.Console.ConsoleFormQuestion.operator ==(Orkeon.Cli.Abstractions.Console.ConsoleFormQuestion? left, Orkeon.Cli.Abstractions.Console.ConsoleFormQuestion? right) -> bool
 static Orkeon.Cli.Abstractions.Console.ConsoleFormRequest.operator !=(Orkeon.Cli.Abstractions.Console.ConsoleFormRequest? left, Orkeon.Cli.Abstractions.Console.ConsoleFormRequest? right) -> bool
 static Orkeon.Cli.Abstractions.Console.ConsoleFormRequest.operator ==(Orkeon.Cli.Abstractions.Console.ConsoleFormRequest? left, Orkeon.Cli.Abstractions.Console.ConsoleFormRequest? right) -> bool
+Orkeon.Cli.Abstractions.Console.IChoiceConsole.CanAskForms.get -> bool
