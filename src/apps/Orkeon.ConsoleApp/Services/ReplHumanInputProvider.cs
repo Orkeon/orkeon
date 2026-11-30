@@ -194,11 +194,11 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
         {
             var typed = new List<HumanInputAnswer>(context.Questions.Count);
             foreach (var question in context.Questions)
-                typed.Add(await AskTypedAsync(question, cancellationToken).ConfigureAwait(false));
+                typed.Add(await AskTypedAsync(Recommends(context) ? question : question with { Recommended = null }, cancellationToken).ConfigureAwait(false));
             return new HumanInputFormResult { Answers = typed };
         }
 
-        var answers = await InPanelAsync(panels, ReplForms.Request(context.Questions, FormTitle(_origin(), context.Prompt)), cancellationToken).ConfigureAwait(false);
+        var answers = await InPanelAsync(panels, ReplForms.Request(context.Questions, FormTitle(_origin(), context.Prompt), Recommends(context)), cancellationToken).ConfigureAwait(false);
         if (answers is null)
             return new HumanInputFormResult { Cancelled = true };
 
@@ -206,6 +206,10 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
         Echo(context.Questions, result);
         return new HumanInputFormResult { Answers = result };
     }
+
+    // A default value the caller set is its "no answer" sentinel: no option is then preselected or taken on an empty
+    // line on the person's behalf.
+    private static bool Recommends(HumanInputContext context) => string.IsNullOrEmpty(context.DefaultValue);
 
     // The console's panels, when it can show one now: a replay answers from its lines instead.
     private IChoiceConsole? Panels() => _console.Value is IChoiceConsole { CanChoose: true, CanAskForms: true } panels ? panels : null;
@@ -229,7 +233,7 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
             Prompt = context.Prompt,
             Options = [.. context.Options.Select(o => new HumanInputOption(o))],
             Multi = multi,
-            Recommended = context.Recommended,
+            Recommended = Recommends(context) ? context.Recommended : null,
             AllowOther = false,
         };
         var answers = await InPanelAsync(panels, ReplForms.Request([question], Title(_origin())), cancellationToken).ConfigureAwait(false);

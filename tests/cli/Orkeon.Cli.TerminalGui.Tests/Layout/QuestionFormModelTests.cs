@@ -641,4 +641,77 @@ public sealed class QuestionFormModelTests
         Assert.Single(rows, r => r == tabRow);
         Assert.Contains("Esc to cancel", rows[^1], StringComparison.Ordinal);
     }
+    [Fact]
+    public void Enter_on_a_multi_row_moved_to_takes_that_row_instead_of_the_recommended_one()
+    {
+        // Arrange
+        var model = Model(Multi() with { Recommended = 0 });
+        model.Move(1);
+
+        // Act
+        var step = model.Enter();
+
+        // Assert
+        Assert.Equal(FormStep.Submitted, step);
+        Assert.Equal(["cli"], model.Answers[0].Values);
+    }
+
+    [Fact]
+    public void Enter_on_a_multi_tab_moved_to_another_row_takes_that_row()
+    {
+        // Arrange
+        var model = Model(Multi() with { Recommended = 0 }, Single());
+        model.Move(2);
+
+        // Act
+        model.Enter();
+
+        // Assert
+        Assert.Equal(1, model.Tab);
+        Assert.Equal(["docs"], model.Answers[0].Values);
+    }
+
+    [Fact]
+    public void Enter_on_a_multi_row_keeps_the_options_the_person_checked()
+    {
+        // Arrange
+        var model = Model(Multi() with { Recommended = 0 });
+        model.Move(1);
+        model.Toggle();
+        model.Move(1);
+
+        // Act
+        model.Enter();
+
+        // Assert
+        Assert.Equal(["core", "cli"], model.Answers[0].Values);
+    }
+
+    [Fact]
+    public void Enter_on_the_recommended_multi_row_keeps_it()
+    {
+        // Arrange
+        var model = Model(Multi() with { Recommended = 1 });
+
+        // Act
+        model.Enter();
+
+        // Assert
+        Assert.Equal(["cli"], model.Answers[0].Values);
+    }
+
+    [Fact]
+    public void A_free_answer_erased_gives_back_the_option_picked_before()
+    {
+        // Arrange
+        var model = Model(Single(recommended: 1), Multi());
+        model.Type("x");
+
+        // Act
+        model.Backspace();
+
+        // Assert
+        Assert.Equal(["postgres"], model.Answers[0].Values);
+        Assert.Null(model.Answers[0].Other);
+    }
 }

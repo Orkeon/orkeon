@@ -199,4 +199,18 @@ public class AutoApproveHumanInputProviderTests
         // Assert
         Assert.IsType<HumanInputRefusedException>(error);
     }
+    [Fact]
+    public async Task ShouldThrow_WhenAFormIsAskedWithACancelledToken()
+    {
+        // Arrange
+        IHumanInputProvider provider = new AutoApproveHumanInputProvider();
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        // Act
+        var error = await Record.ExceptionAsync(() => provider.GetFormAsync(Form(), cts.Token));
+
+        // Assert
+        Assert.IsType<OperationCanceledException>(error, exactMatch: false);
+    }
 }

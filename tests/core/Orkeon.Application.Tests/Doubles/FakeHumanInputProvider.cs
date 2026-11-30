@@ -18,24 +18,30 @@ internal sealed class FakeHumanInputProvider : IHumanInputProvider
     /// <summary>When set, a choice reply that is none of the options becomes the first option, as a durable provider does.</summary>
     public bool ChoiceKeepsToOptions { get; set; }
 
+    /// <summary>Run after each call is recorded, to act between two questions.</summary>
+    public Action? OnCall { get; set; }
+
     /// <summary>The calls received, in order: the method's kind ("input", "choice", "multi") and its context.</summary>
     public List<(string Kind, HumanInputContext Context)> Calls { get; } = [];
 
     public System.Threading.Tasks.Task<string> GetInputAsync(HumanInputContext context, CancellationToken cancellationToken = default)
     {
         Calls.Add(("input", context));
+        OnCall?.Invoke();
         return System.Threading.Tasks.Task.FromResult(InputReply);
     }
 
     public System.Threading.Tasks.Task<bool> GetConfirmationAsync(HumanInputContext context, CancellationToken cancellationToken = default)
     {
         Calls.Add(("confirm", context));
+        OnCall?.Invoke();
         return System.Threading.Tasks.Task.FromResult(true);
     }
 
     public System.Threading.Tasks.Task<string> GetChoiceAsync(HumanInputContext context, CancellationToken cancellationToken = default)
     {
         Calls.Add(("choice", context));
+        OnCall?.Invoke();
         var reply = ChoiceKeepsToOptions && !context.Options.Contains(ChoiceReply, StringComparer.Ordinal) ? context.Options[0] : ChoiceReply;
         return System.Threading.Tasks.Task.FromResult(reply);
     }
@@ -43,6 +49,7 @@ internal sealed class FakeHumanInputProvider : IHumanInputProvider
     public System.Threading.Tasks.Task<IReadOnlyList<string>> GetMultiChoiceAsync(HumanInputContext context, CancellationToken cancellationToken = default)
     {
         Calls.Add(("multi", context));
+        OnCall?.Invoke();
         return System.Threading.Tasks.Task.FromResult(MultiChoiceReply);
     }
 

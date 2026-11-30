@@ -272,6 +272,7 @@ public sealed class PromptDispatcherFormTests : IDisposable
         { "allowOther not a boolean", "{type:'form',questions:[{id:'a',prompt:'A?',allowOther:0}]}", "questions[0].allowOther" },
         { "header not a string", "{type:'form',questions:[{id:'a',prompt:'A?',header:1}]}", "questions[0].header" },
         { "detail not a string", "{type:'form',questions:[{id:'a',prompt:'A?',detail:{}}]}", "questions[0].detail" },
+        { "a boolean option", "{type:'form',questions:[{id:'a',prompt:'A?',options:['x',true]}]}", "questions[0].options[1]" },
         { "cancellable not a boolean", "{type:'form',cancellable:'no',questions:[{id:'a',prompt:'A?'}]}", "cancellable" },
     };
 
@@ -289,5 +290,44 @@ public sealed class PromptDispatcherFormTests : IDisposable
         Assert.IsType<ArgumentException>(error);
         Assert.Contains(named, error.Message, StringComparison.Ordinal);
         Assert.Null(console.FormRequest);
+    }
+    [Fact]
+    public async Task A_multi_line_naming_a_label_that_holds_a_comma_picks_that_option_whole()
+    {
+        // Arrange
+        var console = new ScriptedTestConsole();
+        console.EnqueueLine("Paris, France");
+        const string literal = "{type:'form',questions:[{id:'c',prompt:'Where?',options:['Paris, France','Lyon'],multi:true,allowOther:false}]}";
+
+        // Act
+        var result = await Run(console, literal);
+
+        // Assert
+        Assert.Equal("""[{"id":"c","values":["Paris, France"],"other":null,"answered":true}]""", Json(result));
+    }
+
+    [Fact]
+    public async Task A_panel_answer_is_held_to_the_question()
+    {
+        // Arrange
+        var console = new FakeChoiceConsole
+        {
+            FormAnswers =
+            [
+                new ConsoleFormAnswer("db", ["SQLITE", "postgres", "mysql"], null),
+                new ConsoleFormAnswer("mods", ["docs", "nope", "core"], "free"),
+            ],
+        };
+        const string literal =
+            "{type:'form',questions:[{id:'db',prompt:'DB?',options:['sqlite','postgres']},"
+            + "{id:'mods',prompt:'Mods?',options:['core','cli','docs'],multi:true,allowOther:false}]}";
+
+        // Act
+        var result = await Run(console, literal);
+
+        // Assert
+        Assert.Equal(
+            """[{"id":"db","values":["sqlite"],"other":null,"answered":true},{"id":"mods","values":["core","docs"],"other":null,"answered":true}]""",
+            Json(result));
     }
 }

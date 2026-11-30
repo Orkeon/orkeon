@@ -258,19 +258,22 @@ onglet relit les réponses. L'option recommandée est sélectionnée à l'ouvert
 d'un onglet à l'autre, `↑`/`↓` se déplacent dans un onglet, Espace coche une option d'une question `multi` et
 retient l'option d'une question simple, un chiffre sur une ligne d'option va à l'option N quand elle existe (hors
 bornes, il va à la réponse libre quand il y en a une), toute touche sur la ligne de réponse libre est du texte tapé, la frappe remplit la réponse libre (« Type something. ») et
-Retour arrière efface, et Entrée confirme et passe à l'onglet suivant. L'onglet de relecture nomme les questions
+Retour arrière efface (une réponse libre effacée rend à une question simple l'option qu'elle retenait avant), et
+Entrée confirme et passe à l'onglet suivant : sur une question `multi` qui ne tient encore que son option
+recommandée présélectionnée, Entrée sur une autre ligne prend cette ligne à sa place. L'onglet de relecture nomme les questions
 restées sans réponse (un chiffre y choisit Submit ou Cancel) et les envoie ; la rangée d'onglets défile pour garder
 l'onglet courant visible. Échap quitte le formulaire sauf si `cancellable` vaut `false` (il vaut `true` par
 défaut). Une question seule n'affiche pas d'onglets et Entrée y répond.
 
 Chaque question prend `id` (unique dans le formulaire) et `prompt`, et en option `header` (le libellé de l'onglet,
-`Question N` par défaut, N son rang à partir de 1), `detail`, `options` (des chaînes ou `{ label, description }`),
+`Question N` par défaut, N son rang à partir de 1), `detail`, `options` (des chaînes, des nombres ou `{ label, description }` ; un booléen lève une erreur),
 `multi`, `recommended` (l'index d'une option) et `allowOther` (une réponse libre, `true` par défaut). La spec est
 vérifiée strictement : un champ d'un mauvais type lève une erreur. La réponse est une entrée par question,
 `{ id, values, other, answered }`, dans l'ordre des questions, ou `null` quand le formulaire a été quitté ; une
 question laissée de côté revient avec `answered: false`. Sur des lignes tapées (la console simple, un rejeu), chaque
-question est une liste numérotée : un nombre dans les bornes retient cette option, un libellé la retient, une
-question `multi` en prend plusieurs séparées par des virgules, tout autre texte devient la réponse libre (virgules
+question est une liste numérotée : un nombre dans les bornes retient cette option, un libellé la retient, une ligne entière qui nomme
+une option la retient (un libellé qui contient une virgule compris), sinon une question `multi` en prend plusieurs
+séparées par des virgules, tout autre texte devient la réponse libre (virgules
 permises), une ligne vide prend l'option recommandée ou laisse la question sans réponse, et une ligne invalide
 repose la question.
 

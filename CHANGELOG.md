@@ -15,23 +15,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tool refuses an empty `questions[]`, a missing or duplicate `id`, a blank question `prompt`, a blank or duplicate
   option label, a `multi` question without options, a question with no options and `allow_other: false`, and a
   `recommended` out of range.
-- In the REPL the questions open together in a panel, one tab each, the recommended option preselected: arrows
-  move, Tab and Shift+Tab change tab, Space checks a `multi` option and picks a single one, a digit picks option N
-  when it is in range and no free answer is being typed, typing fills the free answer, and a last tab reviews the
+- In the REPL the questions open together in a panel, one tab each, the recommended option preselected (none when
+  the context sets a default value): arrows move, Tab and Shift+Tab change tab, Space checks a `multi` option and
+  picks a single one, a digit moves the cursor to option N when it is in range and no free answer is being typed,
+  typing fills the free answer (erased, it gives a single question back the option it had picked), Enter on a
+  `multi` row the person moved to takes that row in place of the preselected recommended option unless the
+  person checked or unchecked one, and a last tab reviews the
   answers and names the questions left without one before they are submitted. A question left aside answers
   nothing. Esc leaves a cancellable form: `cancelled: true`, empty `answers`. Cancelling the run while a panel is
   open (a crew stopped, a task cancelled, the REPL closing) withdraws the question; it is never answered.
-- Without a panel the REPL reads typed lines: a number in range or a label picks an option, a `multi` question
-  takes several separated by commas, any other text is the free answer, an empty line takes the recommended option
-  or leaves the question unanswered, and an invalid line asks again.
+- Without a panel (the plain console, a replay) the REPL reads typed lines: a number in range or a label picks an
+  option, a whole line naming an option picks it, otherwise a `multi` question takes several separated by commas,
+  any other text is the free answer, an empty line takes the recommended option (none when the context sets a
+  default value) or leaves the question unanswered, and an invalid line asks again.
 - The auto-approver asks nobody: it gives each question its `recommended` option when in range, none when the
   context sets a default value, honours `HeadlessPolicy.Refuse`, and answers `was_default: true`.
 - `IHumanInputProvider.GetFormAsync`, with a default that asks the questions one after the other
-  (`HumanInputForms.AskOneByOneAsync`): the console provider, the event stream (`orkeon run --events`), a replay and
-  any custom provider ask them that way, each question carrying the form's title and its header; a question with
+  (`HumanInputForms.AskOneByOneAsync`): the console provider, the event stream (`orkeon run --events`) and any
+  custom provider ask them that way, each question carrying the form's title and its header; a question with
   `allow_other` gets an extra `Other...` option and, when it is picked, a follow-up free-text question; nothing
-  checked on a `multi` question leaves it unanswered. When the form sets a default value, the one-by-one questions
-  carry no recommended option. Such a form answers `was_default: true` only when the provider asks nobody (the
+  checked on a `multi` question leaves it unanswered. Labels match whatever their case and answer as the options spell them. When the form sets a
+  default value, the one-by-one questions carry no recommended option. Such a form answers `was_default: true` only when the provider asks nobody (the
   auto-approver): a person who leaves every question open gets `cancelled: false`, `was_default: false` and every
   answer unanswered, as in the panel. Inside a checkpointed task each question is a durable
   question of its own, with its own `request_id`; under the `Suspend` pause policy the run suspends once per
@@ -40,11 +44,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the inner provider's panel is skipped and the questions are asked one by one.
 - `IChoiceConsole.CanAskForms` (default `false`) and `IChoiceConsole.AskFormAsync`, whose default body faults with
   `NotSupportedException`: an existing implementation keeps compiling and working, not a breaking change. A caller
-  uses the form only when `CanChoose` and `CanAskForms` are both true, typed lines otherwise.
+  uses the form only when `CanChoose` and `CanAskForms` are both true, typed lines otherwise; a script's
+  `select` and `confirm` panels, and `ctx.interactive`, still need `CanChoose` alone.
   `TerminalGuiConsoleAdapter` answers true; a replay answers false while it runs.
 - `ctx.prompt({ type: "form", questions, cancellable })` in a script command: each question takes `id`, `prompt`
   and optionally `header` (`Question N` by default), `detail`, `options` (strings or `{ label, description }`),
-  `multi`, `recommended` and `allowOther`; a field of the wrong type throws. It answers one entry per question
+  `multi`, `recommended` and `allowOther`; a field of the wrong type throws (an option is a string, a number or an
+  object: a boolean throws). A typed line naming an option whole picks it before it is split on commas, and a
+  panel's answers are held to the question (its labels, one on a single choice, a free answer only where allowed). It answers one entry per question
   (`id`, `values`, `other`, `answered`), in question order, or `null` when the form was left; `cancellable: false`
   keeps Esc from leaving it.
 
@@ -53,7 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the REPL's split-pane console, a `human_input` `choice` or `multi` question opens a question panel instead of
   a typed line: a `multi` question has checkboxes in place of typed comma-separated numbers. Esc on such a panel
   answers the context's default value when one is set (nothing on a `multi` question), the recommended option
-  otherwise.
+  otherwise; a default value also leaves the recommended option unselected when the panel opens.
 
 ## [1.5.0] - 2026-11-30
 

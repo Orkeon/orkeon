@@ -377,4 +377,41 @@ public sealed class DurableHumanInputProviderTests
         Assert.Equal(0, fx.Inner.GetInputCallCount);
         Assert.Equal(1, fx.Notices.Count(n => n.Request.RequestId == "ask#1.1"));
     }
+    [Fact]
+    [Trait("BR", "FWK-23")]
+    public async System.Threading.Tasks.Task ShouldNotAskTheFreeAnswerAgain_WhenAFormResumesAfterItsOtherFollowUpWasStored()
+    {
+        // Arrange: Q1 asked as a choice and answered "Other...", its free answer asked next, then Q2
+        var form = new Orkeon.Domain.HumanInput.HumanInputContext
+        {
+            Prompt = "Form",
+            InputType = "form",
+            Questions =
+            [
+                new Orkeon.Domain.HumanInput.HumanInputQuestion { Id = "db", Prompt = "Which?", Options = [new("sqlite"), new("postgres")] },
+                new Orkeon.Domain.HumanInput.HumanInputQuestion { Id = "why", Prompt = "Why?" },
+            ],
+        };
+        using var fx = new DurableHumanInputFixture(HumanInputPause.Suspend);
+        var asked = new List<string>();
+        foreach (var answer in new[] { "Other...", "oracle", "speed" })
+        {
+            fx.EnterRun(startSession: true);
+            await Assert.ThrowsAsync<RunSuspendedException>(() => fx.Provider.GetFormAsync(form, Ct));
+            asked.Add((await fx.StateAsync())!.PendingInput!.RequestId);
+            await fx.Manager.AnswerAsync(fx.Id.ToString(), null, answer, Ct);
+            fx.LeaveRun();
+        }
+        fx.EnterRun(startSession: true);
+
+        // Act
+        var result = await fx.Provider.GetFormAsync(form, Ct);
+
+        // Assert
+        Assert.Equal(["ask#1.1", "ask#1.2", "ask#1.3"], asked);
+        Assert.Equal(("oracle", "speed"), (result.Answers[0].Other, result.Answers[1].Other));
+        Assert.Empty(result.Answers[0].Values);
+        Assert.Equal((0, 0), (fx.Inner.GetInputCallCount, fx.Inner.GetChoiceCallCount));
+        Assert.Equal(1, fx.Notices.Count(n => n.Request.RequestId == "ask#1.2" && n.Kind == HumanInputNoticeKind.Needed));
+    }
 }

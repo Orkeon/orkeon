@@ -10,7 +10,11 @@ internal static class ReplForms
     internal static string HeaderOf(HumanInputQuestion question, int index)
         => string.IsNullOrWhiteSpace(question.Header) ? $"Question {index + 1}" : question.Header;
 
-    internal static ConsoleFormRequest Request(IReadOnlyList<HumanInputQuestion> questions, string? title) => new()
+    /// <summary>
+    /// The panel request of <paramref name="questions"/>. With <paramref name="recommend"/> false (the caller set a
+    /// default value, its "no answer" sentinel) no question carries its recommended option, so none is preselected.
+    /// </summary>
+    internal static ConsoleFormRequest Request(IReadOnlyList<HumanInputQuestion> questions, string? title, bool recommend = true) => new()
     {
         Title = title,
         Questions = [.. questions.Select((q, i) => new ConsoleFormQuestion(q.Id, HeaderOf(q, i), q.Prompt)
@@ -18,7 +22,7 @@ internal static class ReplForms
             Detail = q.Detail,
             Options = [.. q.Options.Select(o => new ConsoleFormOption(o.Label) { Description = o.Description })],
             Multi = q.Multi,
-            Recommended = q.Recommended is { } r && r >= 0 && r < q.Options.Count ? r : null,
+            Recommended = recommend && q.Recommended is { } r && r >= 0 && r < q.Options.Count ? r : null,
             AllowOther = q.AllowOther || q.Options.Count == 0,
         })],
     };
@@ -63,9 +67,10 @@ internal static class ReplForms
 
     /// <summary>
     /// A typed line answering <paramref name="question"/>. A single question: the whole line as an option number in
-    /// range, else an option label, else the free answer when the question takes one. A multiple question: the
-    /// comma-separated items that are option numbers or labels are picked; the other items, joined back with ", ",
-    /// are the free answer when the question takes one ("Paris, France" stays whole).
+    /// range, else an option label, else the free answer when the question takes one. A multiple question: the whole
+    /// line naming an option picks it (a label holding a comma stays whole); otherwise the comma-separated items that
+    /// are option numbers or labels are picked, and the other items, joined back with ", ", are the free answer when
+    /// the question takes one ("Paris, France" stays whole).
     /// </summary>
     internal static (HumanInputAnswer Answer, string? Problem) Parse(HumanInputQuestion question, HumanInputContext context, string line)
     {
@@ -80,6 +85,9 @@ internal static class ReplForms
                 ? (new HumanInputAnswer(question.Id) { Other = line }, null)
                 : (new HumanInputAnswer(question.Id), "Pick a number or a value from the list.");
         }
+
+        if (ReplHumanInputProvider.Resolve(context, line) is { } whole)
+            return (new HumanInputAnswer(question.Id) { Values = [whole] }, null);
 
         var picked = new List<string>();
         var rest = new List<string>();

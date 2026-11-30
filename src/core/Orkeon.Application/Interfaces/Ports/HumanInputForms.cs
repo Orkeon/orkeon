@@ -27,10 +27,12 @@ public static class HumanInputForms
     {
         ArgumentNullException.ThrowIfNull(provider);
         ArgumentNullException.ThrowIfNull(context);
+        cancellationToken.ThrowIfCancellationRequested();
         var answers = new List<HumanInputAnswer>(context.Questions.Count);
         var defaulted = 0;
         foreach (var question in context.Questions)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var (answer, wasDefault) = await AskAsync(provider, context, question, cancellationToken).ConfigureAwait(false);
             answers.Add(answer);
             if (wasDefault) defaulted++;
@@ -59,8 +61,9 @@ public static class HumanInputForms
         if (question.Multi)
         {
             var values = await provider.GetMultiChoiceAsync(One(form, prompt, HumanInputDefaults.MultiInputType, question, asked), ct).ConfigureAwait(false);
-            var picked = labels.Where(values.Contains).ToList();
-            var freeText = other is not null && values.Contains(other)
+            // A label matches whatever its case, as a typed line or a panel matches it, and is kept as the option names it.
+            var picked = labels.Where(l => values.Contains(l, StringComparer.OrdinalIgnoreCase)).ToList();
+            var freeText = other is not null && values.Contains(other, StringComparer.OrdinalIgnoreCase)
                 ? await AskOtherAsync(provider, form, prompt, question, ct).ConfigureAwait(false)
                 : null;
             // Nothing checked is an answer a person gives: it answers nothing, but it is not the default.
@@ -68,13 +71,13 @@ public static class HumanInputForms
         }
 
         var choice = await provider.GetChoiceAsync(One(form, prompt, HumanInputDefaults.ChoiceInputType, question, asked), ct).ConfigureAwait(false);
-        if (other is not null && string.Equals(choice, other, StringComparison.Ordinal))
+        if (other is not null && string.Equals(choice, other, StringComparison.OrdinalIgnoreCase))
         {
             var text = await AskOtherAsync(provider, form, prompt, question, ct).ConfigureAwait(false);
             return Typed(question, text, defaultValue);
         }
-        if (labels.Contains(choice, StringComparer.Ordinal))
-            return (new HumanInputAnswer(question.Id) { Values = [choice] }, false);
+        if (labels.FirstOrDefault(l => string.Equals(l, choice, StringComparison.OrdinalIgnoreCase)) is { } label)
+            return (new HumanInputAnswer(question.Id) { Values = [label] }, false);
         return Typed(question, choice, defaultValue);
     }
 
@@ -82,11 +85,11 @@ public static class HumanInputForms
         IHumanInputProvider provider, HumanInputContext form, string prompt, HumanInputQuestion question, CancellationToken ct)
         => provider.GetInputAsync(One(form, prompt, HumanInputDefaults.TextInputType, question with { Multi = false, Recommended = null }, []), ct);
 
-    // The added option's label: one no real option of the question carries.
+    // The added option's label: one no real option of the question carries, whatever its case.
     private static string OtherLabelFor(List<string> labels)
     {
         var label = OtherLabel;
-        for (var n = 2; labels.Contains(label, StringComparer.Ordinal); n++)
+        for (var n = 2; labels.Contains(label, StringComparer.OrdinalIgnoreCase); n++)
             label = $"{OtherLabel} ({n})";
         return label;
     }

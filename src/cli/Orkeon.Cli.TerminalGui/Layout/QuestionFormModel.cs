@@ -157,7 +157,8 @@ internal sealed class QuestionFormModel : IPanelRows
 
     /// <summary>
     /// Enter. On a question, a single choice picks the row under the cursor, several choices check it when none is
-    /// checked yet, and the next tab is shown (a form of one question is then answered). On the review, the row
+    /// checked yet, or when only the recommended option the tab opened with is (the row under the cursor then
+    /// replaces it), and the next tab is shown (a form of one question is then answered). On the review, the row
     /// under the cursor gives the answers or leaves the form.
     /// </summary>
     public FormStep Enter()
@@ -469,10 +470,24 @@ internal sealed class QuestionFormModel : IPanelRows
             if (question.Recommended is { } r && r >= 0 && r < question.Options.Count)
             {
                 Cursor = r;
-                if (question.Multi) Checked[r] = true;
-                else Picked = r;
+                if (question.Multi)
+                {
+                    Checked[r] = true;
+                    _preselected = r;
+                }
+                else
+                {
+                    Picked = r;
+                }
             }
         }
+
+        // The recommended option a multiple choice opened checked, while the person has checked or unchecked nothing:
+        // Enter on another row then takes that row instead of it.
+        private int? _preselected;
+
+        // What a single choice had picked before its free answer took over: an emptied free answer gives it back.
+        private int _pickedBeforeOther = PickedNone;
 
         public ConsoleFormQuestion Question { get; }
 
@@ -523,15 +538,31 @@ internal sealed class QuestionFormModel : IPanelRows
             return true;
         }
 
-        public void Toggle() => Checked[Cursor] = !Checked[Cursor];
+        public void Toggle()
+        {
+            Checked[Cursor] = !Checked[Cursor];
+            _preselected = null;
+        }
 
         public void Pick() => Picked = Cursor;
 
-        /// <summary>Writes the free answer: a single choice takes it as its answer as soon as it holds a text.</summary>
+        /// <summary>
+        /// Writes the free answer: a single choice takes it as its answer as soon as it holds a text, and gets back
+        /// what it had picked before once the text is emptied.
+        /// </summary>
         public void SetOther(string value)
         {
             Other = value;
-            if (!Question.Multi && value.Trim().Length > 0) Picked = PickedOther;
+            if (Question.Multi) return;
+            if (value.Trim().Length > 0)
+            {
+                if (Picked != PickedOther) _pickedBeforeOther = Picked;
+                Picked = PickedOther;
+            }
+            else if (Picked == PickedOther)
+            {
+                Picked = _pickedBeforeOther;
+            }
         }
 
         /// <summary>Enter on this tab; false when there is nothing to confirm (an empty free answer).</summary>
@@ -545,7 +576,9 @@ internal sealed class QuestionFormModel : IPanelRows
             }
             if (Question.Multi)
             {
+                if (_preselected is { } r && r != Cursor) Checked[r] = false;
                 if (!Checked.Any(c => c)) Checked[Cursor] = true;
+                _preselected = null;
                 return true;
             }
             Picked = Cursor;

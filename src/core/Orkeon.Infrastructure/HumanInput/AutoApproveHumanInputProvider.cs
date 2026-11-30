@@ -103,6 +103,7 @@ public sealed partial class AutoApproveHumanInputProvider : IHumanInputProvider
     public Task<HumanInputFormResult> GetFormAsync(HumanInputContext context, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
+        cancellationToken.ThrowIfCancellationRequested();
         ThrowIfRefusing();
         // Nobody is asked: no question gets more than its recommended option, and a caller that set a default value
         // to tell nobody's answer from a person's gets none at all.

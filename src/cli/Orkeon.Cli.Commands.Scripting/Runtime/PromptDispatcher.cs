@@ -50,6 +50,10 @@ internal static class PromptDispatcher
 
     /// <summary>The console's panels, when it can ask one right now.</summary>
     public static IChoiceConsole? PanelsOf(IConsoleAdapter console)
+        => console is IChoiceConsole { CanChoose: true } panels ? panels : null;
+
+    /// <summary>The console's panels, when it can ask a whole form in one right now.</summary>
+    public static IChoiceConsole? FormPanelsOf(IConsoleAdapter console)
         => console is IChoiceConsole { CanChoose: true, CanAskForms: true } panels ? panels : null;
 
     private static async Task<JsValue> RunCoreAsync(Engine engine, IConsoleAdapter console, JsValue spec, CancellationToken ct)
@@ -212,7 +216,7 @@ internal static class PromptDispatcher
         var questions = ReadQuestions(spec);
         var cancellable = ReadOptionalBool(spec, "cancellable", "cancellable") ?? true;
         IReadOnlyList<ConsoleFormAnswer>? answers;
-        if (PanelsOf(console) is { } panels)
+        if (FormPanelsOf(console) is { } panels)
         {
             var request = new ConsoleFormRequest
             {
@@ -220,8 +224,9 @@ internal static class PromptDispatcher
                 Cancellable = cancellable,
                 Questions = questions,
             };
-            answers = await panels.AskFormAsync(request, ct).ConfigureAwait(false);
+            var given = await panels.AskFormAsync(request, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
+            answers = given is null ? null : [.. questions.Select(q => Kept(q, given.FirstOrDefault(a => a.Id == q.Id)))];
         }
         else
         {
@@ -247,6 +252,26 @@ internal static class PromptDispatcher
             items[i] = item;
         }
         return new JsArray(engine, items);
+    }
+
+    // What a panel answered, held to the question: only its option labels (as the options spell them), one at most on
+    // a single choice, and a free answer only where the question takes one.
+    private static ConsoleFormAnswer Kept(ConsoleFormQuestion question, ConsoleFormAnswer? answer)
+    {
+        if (answer is null) return new ConsoleFormAnswer(question.Id, [], null);
+        var values = new List<string>();
+        foreach (var value in answer.Values)
+        {
+            var label = question.Options.FirstOrDefault(o => string.Equals(o.Label, value, StringComparison.OrdinalIgnoreCase))?.Label;
+            if (label is not null && !values.Contains(label, StringComparer.Ordinal))
+                values.Add(label);
+        }
+        if (!question.Multi && values.Count > 1)
+            values = [values[0]];
+        else if (question.Multi)
+            values = [.. question.Options.Select(o => o.Label).Where(l => values.Contains(l, StringComparer.Ordinal))];
+        var other = question.AllowOther && !string.IsNullOrWhiteSpace(answer.Other) ? answer.Other : null;
+        return new ConsoleFormAnswer(question.Id, values, other);
     }
 
     // A question of a form on numbered lines. A line that answers nothing valid is said so and the question is asked
@@ -406,9 +431,9 @@ internal static class PromptDispatcher
             var element = array.Get(i);
             var where = $"{at}.options[{i}]";
             ConsoleFormOption option;
-            if (element.IsString() || element.IsNumber() || element.IsBoolean())
+            if (element.IsString() || element.IsNumber())
             {
-                // A number or a boolean is its text, as a select's choice is.
+                // A number is its text, as a select's choice is.
                 option = new ConsoleFormOption(element.IsString() ? element.AsString() : element.ToString());
             }
             else if (element.IsObject() && !element.IsArray())
@@ -421,7 +446,7 @@ internal static class PromptDispatcher
             }
             else
             {
-                throw FormError($"{where} is a string or an object with a string 'label'.");
+                throw FormError($"{where} is a string, a number or an object with a string 'label'.");
             }
 
             if (string.IsNullOrWhiteSpace(option.Label))

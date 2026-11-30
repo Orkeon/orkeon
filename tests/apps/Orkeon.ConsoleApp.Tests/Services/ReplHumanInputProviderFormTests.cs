@@ -372,4 +372,71 @@ public sealed class ReplHumanInputProviderFormTests
         Assert.Equal(["sqlite", "mysql"], result[1].Values);
         Assert.Equal("free", result[1].Other);
     }
+    [Fact]
+    public async Task A_form_with_a_default_value_preselects_no_recommended_option_in_the_panel()
+    {
+        // Arrange
+        var console = new FakeChoiceConsole { FormAnswers = [] };
+        var provider = new ReplHumanInputProvider(() => console);
+        var context = new HumanInputContext { Prompt = "A few questions", InputType = "form", Questions = [Db() with { Recommended = 1 }], DefaultValue = "__none__" };
+
+        // Act
+        await provider.GetFormAsync(context, Ct);
+
+        // Assert
+        Assert.Null(console.FormRequest!.Questions[0].Recommended);
+    }
+
+    [Fact]
+    public async Task A_choice_with_a_default_value_preselects_no_recommended_option_in_the_panel()
+    {
+        // Arrange
+        var console = new FakeChoiceConsole { FormAnswers = null };
+        var provider = new ReplHumanInputProvider(() => console);
+
+        // Act
+        await provider.GetMultiChoiceAsync(Choice("__none__"), Ct);
+
+        // Assert
+        Assert.Null(console.FormRequest!.Questions[0].Recommended);
+    }
+
+    [Fact]
+    public async Task An_empty_typed_line_of_a_form_with_a_default_value_leaves_the_question_unanswered()
+    {
+        // Arrange
+        var console = new FakeChoiceConsole { CanChoose = false };
+        var provider = new ReplHumanInputProvider(() => console);
+        var context = new HumanInputContext { Prompt = "A few questions", InputType = "form", Questions = [Db() with { Recommended = 2 }], DefaultValue = "__none__" };
+        var form = provider.GetFormAsync(context, Ct);
+
+        // Act
+        await Polling.WaitUntilAsync(() => provider.TryConsume(""));
+
+        // Assert
+        var result = await form.WaitAsync(Polling.DefaultTimeout, Ct);
+        Assert.False(result.Answers[0].Answered);
+    }
+
+    [Fact]
+    public void A_typed_multi_line_naming_a_label_that_holds_a_comma_picks_it_whole()
+    {
+        // Arrange
+        var question = new HumanInputQuestion
+        {
+            Id = "c",
+            Prompt = "Where?",
+            Options = [new("Paris, France"), new("Lyon")],
+            Multi = true,
+        };
+        var context = new HumanInputContext { Prompt = "p", Options = ["Paris, France", "Lyon"] };
+
+        // Act
+        var (answer, problem) = ReplForms.Parse(question, context, "paris, france");
+
+        // Assert
+        Assert.Null(problem);
+        Assert.Equal(["Paris, France"], answer.Values);
+        Assert.Null(answer.Other);
+    }
 }

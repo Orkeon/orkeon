@@ -257,18 +257,21 @@ answers. The recommended option is selected on opening. `←`/`→`, Tab or Shif
 move in a tab, Space checks an option of a `multi` question and picks the option of a single one, a digit on an
 option row moves to option N when it is in range (out of range it goes to the free answer, when there is one), every
 key on the free-answer row is typed text, typing fills the free
-answer ("Type something.") and Backspace deletes, and Enter confirms and goes to the next tab. The review tab names
+answer ("Type something.") and Backspace deletes (a free answer erased gives a single question back the option it
+had picked before), and Enter confirms and goes to the next tab: on a `multi` question still holding only its
+preselected recommended option, Enter on another row takes that row instead. The review tab names
 the questions left without an answer (a digit picks Submit or Cancel there) and submits; the tab row scrolls to keep the
 current tab visible. Esc leaves the form unless `cancellable` is `false` (it is `true` by default). A single
 question shows no tabs and Enter answers it.
 
 Each question takes `id` (unique in the form) and `prompt`, and optionally `header` (the tab's label, `Question N`
-by default, N its rank from 1), `detail`, `options` (strings or `{ label, description }`), `multi`, `recommended`
+by default, N its rank from 1), `detail`, `options` (strings, numbers or `{ label, description }`; a boolean throws), `multi`, `recommended`
 (an option's index) and `allowOther` (a free answer, `true` by default). The spec is checked strictly: a field of
 the wrong type throws. The answer is one entry per question, `{ id, values, other, answered }`, in the order of the
 questions, or `null` when the form was left; a question left aside comes back with `answered: false`. On typed
 lines (the plain console, a replay) each question is a numbered list: a number in range picks that option, a label
-picks it, a `multi` question takes several separated by commas, any other text becomes the free answer (commas
+picks it, a whole line naming an option picks it (a label holding a comma included), otherwise a `multi`
+question takes several separated by commas, any other text becomes the free answer (commas
 allowed), an empty line takes the recommended option or leaves the question unanswered, and an invalid line asks
 again.
 

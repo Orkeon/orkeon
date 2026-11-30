@@ -314,4 +314,79 @@ public sealed class HumanInputFormsTests
         // Assert
         Assert.Equal(1, Assert.Single(provider.Calls).Context.Recommended);
     }
+    [Fact]
+    public async System.Threading.Tasks.Task A_label_typed_in_another_case_picks_the_option_as_it_is_spelled()
+    {
+        // Arrange
+        var question = new HumanInputQuestion { Id = "q", Prompt = "Which?", Options = [new("Postgres"), new("Sqlite")] };
+        var provider = new FakeHumanInputProvider { ChoiceReply = "postgres" };
+
+        // Act
+        var result = await HumanInputForms.AskOneByOneAsync(provider, Form(null, question), Ct);
+
+        // Assert
+        Assert.Equal(["Postgres"], Assert.Single(result.Answers).Values);
+        Assert.Null(result.Answers[0].Other);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task Labels_checked_in_another_case_pick_the_options_as_they_are_spelled()
+    {
+        // Arrange
+        var question = new HumanInputQuestion { Id = "q", Prompt = "Which?", Options = [new("Postgres"), new("Sqlite")], Multi = true };
+        var provider = new FakeHumanInputProvider { MultiChoiceReply = ["sqlite", "POSTGRES"] };
+
+        // Act
+        var result = await HumanInputForms.AskOneByOneAsync(provider, Form(null, question), Ct);
+
+        // Assert
+        Assert.Equal(["Postgres", "Sqlite"], Assert.Single(result.Answers).Values);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task The_other_option_never_takes_the_label_of_a_real_option_in_another_case()
+    {
+        // Arrange
+        var question = new HumanInputQuestion { Id = "q", Prompt = "Which?", Options = [new("OTHER..."), new("b")] };
+        var provider = new FakeHumanInputProvider { ChoiceReply = "OTHER..." };
+
+        // Act
+        var result = await HumanInputForms.AskOneByOneAsync(provider, Form(null, question), Ct);
+
+        // Assert
+        var options = Assert.Single(provider.Calls).Context.Options;
+        Assert.Equal("Other... (2)", options[^1]);
+        Assert.Equal(["OTHER..."], Assert.Single(result.Answers).Values);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task A_cancelled_token_asks_nothing()
+    {
+        // Arrange
+        var provider = new FakeHumanInputProvider { ChoiceReply = "postgres" };
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        // Act
+        var error = await Record.ExceptionAsync(() => HumanInputForms.AskOneByOneAsync(provider, Form(null, Choice(), Text()), cts.Token));
+
+        // Assert
+        Assert.IsType<OperationCanceledException>(error, exactMatch: false);
+        Assert.Empty(provider.Calls);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task A_token_cancelled_between_questions_asks_no_further_question()
+    {
+        // Arrange
+        using var cts = new CancellationTokenSource();
+        var provider = new FakeHumanInputProvider { ChoiceReply = "postgres", OnCall = cts.Cancel };
+
+        // Act
+        var error = await Record.ExceptionAsync(() => HumanInputForms.AskOneByOneAsync(provider, Form(null, Choice(), Text()), cts.Token));
+
+        // Assert
+        Assert.IsType<OperationCanceledException>(error, exactMatch: false);
+        Assert.Equal("choice", Assert.Single(provider.Calls).Kind);
+    }
 }
