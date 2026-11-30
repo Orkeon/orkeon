@@ -115,6 +115,8 @@ public sealed partial class DurableHumanInputProvider : IHumanInputProvider
     /// <remarks>
     /// Outside a checkpointed task the form goes to the inner provider whole. Inside one, each question is a durable
     /// question of its own, asked one after the other, so that a run resumed later finds every answer already given.
+    /// A <see cref="HumanInputPause.Suspend"/> policy therefore suspends the run once per question: each resume asks
+    /// the next question not answered yet.
     /// </remarks>
     public System.Threading.Tasks.Task<HumanInputFormResult> GetFormAsync(HumanInputContext context, CancellationToken cancellationToken = default)
     {

@@ -7,10 +7,17 @@ namespace Orkeon.Application.Interfaces.Ports;
 public static class HumanInputForms
 {
     /// <summary>
+    /// The label of the option added to a question that takes a free answer: picking it asks for the free text next.
+    /// </summary>
+    private const string OtherLabel = "Other...";
+
+    /// <summary>
     /// Asks each question of <paramref name="context"/> through <paramref name="provider"/>'s own methods: a free text
-    /// for a question without options, a multiple choice for one that takes several, a choice otherwise. The
-    /// context's <see cref="HumanInputContext.DefaultValue"/> is each question's default: an answer equal to it
-    /// answers nothing, and a form where every question got it was answered by nobody.
+    /// for a question without options, a multiple choice for one that takes several, a choice otherwise. A question
+    /// that takes a free answer gets one more option, picked to type that answer as a text asked next: a free answer
+    /// never goes through a choice, which a provider may replace by one of its options. The context's
+    /// <see cref="HumanInputContext.DefaultValue"/> (an empty one is none) is each question's default: an answer equal
+    /// to it answers nothing, and a form where every question got it was answered by nobody.
     /// </summary>
     public static async System.Threading.Tasks.Task<HumanInputFormResult> AskOneByOneAsync(
         IHumanInputProvider provider, HumanInputContext context, CancellationToken cancellationToken = default)
@@ -28,7 +35,7 @@ public static class HumanInputForms
         return new HumanInputFormResult
         {
             Answers = answers,
-            WasDefault = context.DefaultValue is not null && answers.Count > 0 && defaulted == answers.Count,
+            WasDefault = !string.IsNullOrEmpty(context.DefaultValue) && answers.Count > 0 && defaulted == answers.Count,
         };
     }
 
@@ -36,29 +43,71 @@ public static class HumanInputForms
         IHumanInputProvider provider, HumanInputContext form, HumanInputQuestion question, CancellationToken ct)
     {
         var labels = question.Options.Select(o => o.Label).ToList();
-        var prompt = string.IsNullOrWhiteSpace(question.Detail) ? question.Prompt : $"{question.Prompt}\n{question.Detail}";
+        var prompt = PromptOf(form, question);
+        var defaultValue = string.IsNullOrEmpty(form.DefaultValue) ? null : form.DefaultValue;
         if (labels.Count == 0)
         {
             var text = await provider.GetInputAsync(One(form, prompt, HumanInputDefaults.TextInputType, question, []), ct).ConfigureAwait(false);
-            return Typed(question, text, form.DefaultValue);
+            return Typed(question, text, defaultValue);
         }
+
+        var other = question.AllowOther ? OtherLabelFor(labels) : null;
+        var asked = other is null ? labels : [.. labels, other];
         if (question.Multi)
         {
-            var values = await provider.GetMultiChoiceAsync(One(form, prompt, HumanInputDefaults.MultiInputType, question, labels), ct).ConfigureAwait(false);
+            var values = await provider.GetMultiChoiceAsync(One(form, prompt, HumanInputDefaults.MultiInputType, question, asked), ct).ConfigureAwait(false);
             var picked = labels.Where(values.Contains).ToList();
-            return (new HumanInputAnswer(question.Id) { Values = picked }, picked.Count == 0);
+            var freeText = other is not null && values.Contains(other)
+                ? await AskOtherAsync(provider, form, prompt, question, ct).ConfigureAwait(false)
+                : null;
+            // Nothing checked is an answer a person gives: it answers nothing, but it is not the default.
+            return (new HumanInputAnswer(question.Id) { Values = picked, Other = Free(freeText, defaultValue) }, false);
         }
-        var choice = await provider.GetChoiceAsync(One(form, prompt, HumanInputDefaults.ChoiceInputType, question, labels), ct).ConfigureAwait(false);
+
+        var choice = await provider.GetChoiceAsync(One(form, prompt, HumanInputDefaults.ChoiceInputType, question, asked), ct).ConfigureAwait(false);
+        if (other is not null && string.Equals(choice, other, StringComparison.Ordinal))
+        {
+            var text = await AskOtherAsync(provider, form, prompt, question, ct).ConfigureAwait(false);
+            return Typed(question, text, defaultValue);
+        }
         if (labels.Contains(choice, StringComparer.Ordinal))
             return (new HumanInputAnswer(question.Id) { Values = [choice] }, false);
-        return Typed(question, choice, form.DefaultValue);
+        return Typed(question, choice, defaultValue);
+    }
+
+    private static System.Threading.Tasks.Task<string> AskOtherAsync(
+        IHumanInputProvider provider, HumanInputContext form, string prompt, HumanInputQuestion question, CancellationToken ct)
+        => provider.GetInputAsync(One(form, prompt, HumanInputDefaults.TextInputType, question with { Multi = false, Recommended = null }, []), ct);
+
+    // The added option's label: one no real option of the question carries.
+    private static string OtherLabelFor(List<string> labels)
+    {
+        var label = OtherLabel;
+        for (var n = 2; labels.Contains(label, StringComparer.Ordinal); n++)
+            label = $"{OtherLabel} ({n})";
+        return label;
+    }
+
+    // The form's title and the question's header lead each question, which is asked alone.
+    private static string PromptOf(HumanInputContext form, HumanInputQuestion question)
+    {
+        var text = string.IsNullOrWhiteSpace(question.Detail) ? question.Prompt : $"{question.Prompt}\n{question.Detail}";
+        if (!string.IsNullOrWhiteSpace(question.Header))
+            text = $"{question.Header.Trim()}: {text}";
+        return string.IsNullOrWhiteSpace(form.Prompt) ? text : $"{form.Prompt.Trim()} - {text}";
+    }
+
+    private static string? Free(string? text, string? defaultValue)
+    {
+        var value = (text ?? string.Empty).Trim();
+        return value.Length == 0 || string.Equals(value, defaultValue, StringComparison.Ordinal) ? null : value;
     }
 
     // A text typed: the default (or nothing) answers nothing, and a question that takes no free answer drops it.
     private static (HumanInputAnswer, bool) Typed(HumanInputQuestion question, string? text, string? defaultValue)
     {
-        var value = (text ?? string.Empty).Trim();
-        if (value.Length == 0 || string.Equals(value, defaultValue, StringComparison.Ordinal))
+        var value = Free(text, defaultValue);
+        if (value is null)
             return (new HumanInputAnswer(question.Id), true);
         return (question.AllowOther ? new HumanInputAnswer(question.Id) { Other = value } : new HumanInputAnswer(question.Id), false);
     }
@@ -74,7 +123,7 @@ public static class HumanInputForms
         Options = options,
         Recommended = question.Recommended,
         Multi = question.Multi,
-        DefaultValue = form.DefaultValue,
+        DefaultValue = string.IsNullOrEmpty(form.DefaultValue) ? null : form.DefaultValue,
         Timeout = form.Timeout,
         IsRequired = form.IsRequired,
     };

@@ -350,4 +350,31 @@ public sealed class DurableHumanInputProviderTests
         Assert.Equal("typed", state!.AnsweredInputs["ask#1.1"].Answer);
         Assert.Equal("typed", state.AnsweredInputs["ask#1.2"].Answer);
     }
+
+    [Fact]
+    [Trait("BR", "FWK-23")]
+    public async System.Threading.Tasks.Task ShouldUseTheStoredAnswerAndAskOnlyTheNextQuestion_WhenAHalfAnsweredFormResumes()
+    {
+        // Arrange: the first question answered, the run resumed and stopped on the second
+        using var fx = new DurableHumanInputFixture(HumanInputPause.Suspend);
+        fx.EnterRun();
+        await Assert.ThrowsAsync<RunSuspendedException>(() => fx.Provider.GetFormAsync(TwoTextQuestions(), Ct));
+        await fx.Manager.AnswerAsync(fx.Id.ToString(), null, "first", Ct);
+        fx.LeaveRun();
+        fx.EnterRun(startSession: true);
+        await Assert.ThrowsAsync<RunSuspendedException>(() => fx.Provider.GetFormAsync(TwoTextQuestions(), Ct));
+        var pending = (await fx.StateAsync())!.PendingInput!;
+        await fx.Manager.AnswerAsync(fx.Id.ToString(), null, "second", Ct);
+        fx.LeaveRun();
+        fx.EnterRun(startSession: true);
+
+        // Act
+        var result = await fx.Provider.GetFormAsync(TwoTextQuestions(), Ct);
+
+        // Assert
+        Assert.Equal(("ask#1.2", "Form - Two?"), (pending.RequestId, pending.Prompt));
+        Assert.Equal(["first", "second"], result.Answers.Select(a => a.Other));
+        Assert.Equal(0, fx.Inner.GetInputCallCount);
+        Assert.Equal(1, fx.Notices.Count(n => n.Request.RequestId == "ask#1.1"));
+    }
 }

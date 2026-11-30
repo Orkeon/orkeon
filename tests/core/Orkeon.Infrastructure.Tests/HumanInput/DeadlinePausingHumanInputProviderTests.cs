@@ -108,4 +108,31 @@ public sealed class DeadlinePausingHumanInputProviderTests
         Assert.Same(expected, answer);
         Assert.Same(context, inner.LastGetFormContext);
     }
+
+    [Fact]
+    [Trait("BR", "CH-01")]
+    public async System.Threading.Tasks.Task ShouldPauseTheDeadline_WhileTheFormIsOpen()
+    {
+        // Arrange
+        var clock = new ManualTimeProvider();
+        using var deadline = TaskDeadline.Begin(Limit, clock, Ct);
+        bool? expiredInside = null;
+        var inner = new MockHumanInputProvider
+        {
+            FormResult = new HumanInputFormResult(),
+            OnGetForm = _ =>
+            {
+                clock.Advance(Limit * 10);
+                expiredInside = deadline.HasExpired;
+            },
+        };
+        IHumanInputProvider provider = new DeadlinePausingHumanInputProvider(inner);
+
+        // Act
+        await provider.GetFormAsync(NewContext(), Ct);
+
+        // Assert
+        Assert.False(expiredInside);
+        Assert.False(deadline.HasExpired);
+    }
 }

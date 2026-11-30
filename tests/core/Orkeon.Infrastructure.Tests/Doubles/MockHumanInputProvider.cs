@@ -40,6 +40,9 @@ public class MockHumanInputProvider : IHumanInputProvider
     /// <summary>What GetFormAsync answers; null asks the questions one by one through the other methods.</summary>
     public HumanInputFormResult? FormResult { get; set; }
 
+    /// <summary>Run inside GetFormAsync, before it answers: what a test checks while the form is open.</summary>
+    public Action<HumanInputContext>? OnGetForm { get; set; }
+
     public int IsAvailableCallCount { get; private set; }
 
     /// <summary>What the mock answers to <see cref="IHumanInputProvider.AsksAPerson"/>: a double answers on its own unless a test says otherwise.</summary>
@@ -96,6 +99,7 @@ public class MockHumanInputProvider : IHumanInputProvider
     {
         GetFormCallCount++;
         LastGetFormContext = context;
+        OnGetForm?.Invoke(context);
         return FormResult is { } result
             ? Task.FromResult(result)
             : HumanInputForms.AskOneByOneAsync(this, context, cancellationToken);

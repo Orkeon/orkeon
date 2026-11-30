@@ -48,7 +48,8 @@ public sealed class HumanInputFormsTests
 
         // Assert
         var call = Assert.Single(provider.Calls);
-        Assert.Equal(("choice", 3), (call.Kind, call.Context.Options.Count));
+        Assert.Equal(("choice", 4), (call.Kind, call.Context.Options.Count));
+        Assert.Equal("Other...", call.Context.Options[^1]);
         Assert.Equal(["postgres"], Assert.Single(result.Answers).Values);
     }
 
@@ -147,5 +148,125 @@ public sealed class HumanInputFormsTests
         // Assert
         Assert.Equal(["one", "two"], result.Answers.Select(a => a.Id));
         Assert.Equal(2, ((FakeHumanInputProvider)provider).Calls.Count);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task A_question_that_takes_no_free_answer_offers_no_other_option()
+    {
+        // Arrange
+        var provider = new FakeHumanInputProvider { ChoiceReply = "postgres" };
+
+        // Act
+        await HumanInputForms.AskOneByOneAsync(provider, Form(null, Choice(allowOther: false)), Ct);
+
+        // Assert
+        Assert.Equal(["sqlite", "postgres", "mysql"], Assert.Single(provider.Calls).Context.Options);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task A_free_answer_through_a_provider_that_keeps_to_its_options_is_the_free_answer_not_the_first_option()
+    {
+        // Arrange
+        var provider = new FakeHumanInputProvider { ChoiceKeepsToOptions = true, ChoiceReply = "Other...", InputReply = "oracle" };
+
+        // Act
+        var result = await HumanInputForms.AskOneByOneAsync(provider, Form(null, Choice()), Ct);
+
+        // Assert
+        var answer = Assert.Single(result.Answers);
+        Assert.Equal("oracle", answer.Other);
+        Assert.Empty(answer.Values);
+        Assert.Equal(["choice", "input"], provider.Calls.Select(c => c.Kind));
+        Assert.Empty(provider.Calls[1].Context.Options);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task A_free_text_typed_in_a_choice_never_becomes_an_option()
+    {
+        // Arrange
+        var provider = new FakeHumanInputProvider { ChoiceKeepsToOptions = true, ChoiceReply = "oracle" };
+
+        // Act
+        var result = await HumanInputForms.AskOneByOneAsync(provider, Form(null, Choice()), Ct);
+
+        // Assert: the provider replaced the free text by its first option, which is what was picked
+        Assert.Equal(["sqlite"], Assert.Single(result.Answers).Values);
+        Assert.Single(provider.Calls);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task The_other_option_checked_in_a_multi_asks_the_free_answer_and_is_not_a_value()
+    {
+        // Arrange
+        var provider = new FakeHumanInputProvider { MultiChoiceReply = ["Other...", "postgres"], InputReply = "oracle" };
+
+        // Act
+        var result = await HumanInputForms.AskOneByOneAsync(provider, Form(null, Choice(multi: true)), Ct);
+
+        // Assert
+        var answer = Assert.Single(result.Answers);
+        Assert.Equal(["postgres"], answer.Values);
+        Assert.Equal("oracle", answer.Other);
+        Assert.Equal(["multi", "input"], provider.Calls.Select(c => c.Kind));
+        Assert.Equal("Other...", provider.Calls[0].Context.Options[^1]);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task A_multi_with_nothing_checked_answers_nothing_but_is_not_the_default()
+    {
+        // Arrange
+        var provider = new FakeHumanInputProvider { MultiChoiceReply = [] };
+
+        // Act
+        var result = await HumanInputForms.AskOneByOneAsync(provider, Form("none", Choice(multi: true)), Ct);
+
+        // Assert
+        Assert.False(Assert.Single(result.Answers).Answered);
+        Assert.False(result.WasDefault);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task The_other_option_never_takes_the_label_of_a_real_option()
+    {
+        // Arrange
+        var question = new HumanInputQuestion { Id = "q", Prompt = "Which?", Options = [new("Other..."), new("b")] };
+        var provider = new FakeHumanInputProvider { ChoiceReply = "Other..." };
+
+        // Act
+        var result = await HumanInputForms.AskOneByOneAsync(provider, Form(null, question), Ct);
+
+        // Assert
+        var options = Assert.Single(provider.Calls).Context.Options;
+        Assert.Equal(3, options.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(["Other..."], Assert.Single(result.Answers).Values);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task Each_question_asked_alone_carries_the_form_title_and_its_header()
+    {
+        // Arrange
+        var provider = new FakeHumanInputProvider { InputReply = "a" };
+        var question = new HumanInputQuestion { Id = "q", Header = "Scope", Prompt = "Why?" };
+
+        // Act
+        await HumanInputForms.AskOneByOneAsync(provider, Form(null, question, Text("bare")), Ct);
+
+        // Assert
+        Assert.Equal("Form - Scope: Why?", provider.Calls[0].Context.Prompt);
+        Assert.Equal("Form - Why?", provider.Calls[1].Context.Prompt);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task An_empty_default_value_is_no_default()
+    {
+        // Arrange
+        var provider = new FakeHumanInputProvider { InputReply = string.Empty };
+
+        // Act
+        var result = await HumanInputForms.AskOneByOneAsync(provider, Form(string.Empty, Text()), Ct);
+
+        // Assert
+        Assert.False(result.WasDefault);
+        Assert.Null(Assert.Single(provider.Calls).Context.DefaultValue);
     }
 }

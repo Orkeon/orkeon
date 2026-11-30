@@ -25,6 +25,18 @@ public sealed class HumanInputToolFormTests
         return question;
     }
 
+    private static Dictionary<string, object?> Multi(Dictionary<string, object?> question)
+    {
+        question["multi"] = true;
+        return question;
+    }
+
+    private static Dictionary<string, object?> Twice(Dictionary<string, object?> question)
+    {
+        question["options"] = new List<Dictionary<string, object?>> { new() { ["label"] = "sqlite" }, new() { ["label"] = "sqlite" } };
+        return question;
+    }
+
     private static ProtocolToolCallRequest Form(params Dictionary<string, object?>[] questions) => new("human_input", new Dictionary<string, object?>
     {
         ["prompt"] = "A few questions",
@@ -39,6 +51,8 @@ public sealed class HumanInputToolFormTests
         { "a question without a prompt", [Question("a", prompt: "")], "needs a prompt" },
         { "a recommended index outside the options", [Question("a", recommended: 2)], "recommended" },
         { "no options and no free answer", [Question("a", allowOther: false, options: false)], "no options" },
+        { "a multi question without options", [Multi(Question("a", options: false))], "is multi but has no options" },
+        { "a repeated option label", [Twice(Question("a"))], "repeats the option label 'sqlite'" },
     };
 
     [Theory]
@@ -131,6 +145,46 @@ public sealed class HumanInputToolFormTests
         // Assert
         var dict = (Dictionary<string, object?>)result.Result!;
         Assert.True(Convert.ToBoolean(dict["was_default"]));
+    }
+
+    [Fact]
+    public async Task ShouldAnswerOnlyTheRecommendedOptionsAndSayWasDefault_WhenTheAutoApproverAnswersTheForm()
+    {
+        // Arrange
+        using var tool = new Infrastructure.Tools.HumanInput.HumanInputTool(new Orkeon.Infrastructure.HumanInput.AutoApproveHumanInputProvider());
+
+        // Act
+        var result = await tool.CallAsync(Form(Question("db", recommended: 1), Question("why", options: false)), Ct);
+
+        // Assert
+        Assert.True(result.Success, result.Error);
+        var dict = (Dictionary<string, object?>)result.Result!;
+        Assert.Equal("db: postgres", dict["response"]);
+        Assert.True(Convert.ToBoolean(dict["was_default"]));
+        var answers = ((System.Collections.IEnumerable)dict["answers"]!).Cast<object?>().ToList();
+        Assert.Equal(["true", "false"], answers.Select(a => Field(a, "answered")));
+    }
+
+    [Fact]
+    public async Task ShouldReturnTheFreeAnswer_WhenADurableTaskPicksTheOtherOption()
+    {
+        // Arrange
+        using var fx = new Orkeon.Infrastructure.Tests.HumanInput.DurableHumanInputFixture(Orkeon.Infrastructure.HumanInput.HumanInputPause.Hold);
+        fx.Inner.AsksAPerson = true;
+        fx.Inner.SetChoiceResult("Other...");
+        fx.Inner.SetInputResult("oracle");
+        fx.EnterRun();
+        using var tool = new Infrastructure.Tools.HumanInput.HumanInputTool(fx.Provider);
+
+        // Act
+        var result = await tool.CallAsync(Form(Question("db")), Ct);
+
+        // Assert
+        Assert.True(result.Success, result.Error);
+        var dict = (Dictionary<string, object?>)result.Result!;
+        Assert.Equal("db: oracle", dict["response"]);
+        Assert.Equal((1, 1), (fx.Inner.GetChoiceCallCount, fx.Inner.GetInputCallCount));
+        Assert.Equal(["sqlite", "postgres", "Other..."], fx.Inner.LastGetChoiceContext!.Options);
     }
 
     // A field of a serialized answer, whatever shape the response serializer gives it.
