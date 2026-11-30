@@ -17,7 +17,10 @@ public static class HumanInputForms
     /// that takes a free answer gets one more option, picked to type that answer as a text asked next: a free answer
     /// never goes through a choice, which a provider may replace by one of its options. The context's
     /// <see cref="HumanInputContext.DefaultValue"/> (an empty one is none) is each question's default: an answer equal
-    /// to it answers nothing, and a form where every question got it was answered by nobody.
+    /// to it answers nothing, and no question then carries its recommended option, so that a provider falling back on
+    /// it cannot answer on the person's behalf. A form where every question got the default was answered by nobody
+    /// only when the provider asks no person (<see cref="IHumanInputProvider.AsksAPerson"/>): a person who leaves
+    /// every question open answered the form, with nothing.
     /// </summary>
     public static async System.Threading.Tasks.Task<HumanInputFormResult> AskOneByOneAsync(
         IHumanInputProvider provider, HumanInputContext context, CancellationToken cancellationToken = default)
@@ -35,7 +38,7 @@ public static class HumanInputForms
         return new HumanInputFormResult
         {
             Answers = answers,
-            WasDefault = !string.IsNullOrEmpty(context.DefaultValue) && answers.Count > 0 && defaulted == answers.Count,
+            WasDefault = !provider.AsksAPerson && !string.IsNullOrEmpty(context.DefaultValue) && answers.Count > 0 && defaulted == answers.Count,
         };
     }
 
@@ -121,7 +124,7 @@ public static class HumanInputForms
         Prompt = prompt,
         InputType = type,
         Options = options,
-        Recommended = question.Recommended,
+        Recommended = string.IsNullOrEmpty(form.DefaultValue) ? question.Recommended : null,
         Multi = question.Multi,
         DefaultValue = string.IsNullOrEmpty(form.DefaultValue) ? null : form.DefaultValue,
         Timeout = form.Timeout,

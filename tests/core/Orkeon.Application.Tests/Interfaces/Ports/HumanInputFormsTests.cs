@@ -113,7 +113,7 @@ public sealed class HumanInputFormsTests
     public async System.Threading.Tasks.Task A_form_where_every_answer_is_the_default_was_answered_by_nobody()
     {
         // Arrange
-        var provider = new FakeHumanInputProvider { InputReply = "none", ChoiceReply = "none" };
+        var provider = new FakeHumanInputProvider { InputReply = "none", ChoiceReply = "none", AsksAPerson = false };
 
         // Act
         var result = await HumanInputForms.AskOneByOneAsync(provider, Form("none", Text(), Choice()), Ct);
@@ -268,5 +268,50 @@ public sealed class HumanInputFormsTests
         // Assert
         Assert.False(result.WasDefault);
         Assert.Null(Assert.Single(provider.Calls).Context.DefaultValue);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task A_person_who_leaves_every_question_open_answered_the_form_with_nothing()
+    {
+        // Arrange
+        var provider = new FakeHumanInputProvider { InputReply = "none", ChoiceReply = "none", MultiChoiceReply = ["none"] };
+
+        // Act
+        var result = await HumanInputForms.AskOneByOneAsync(provider, Form("none", Text(), Choice(), Choice("m", multi: true)), Ct);
+
+        // Assert
+        Assert.False(result.Cancelled);
+        Assert.False(result.WasDefault);
+        Assert.Equal(3, result.Answers.Count);
+        Assert.All(result.Answers, a => Assert.False(a.Answered));
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task A_form_with_a_default_value_carries_no_recommended_option_to_a_question_asked_alone()
+    {
+        // Arrange
+        var provider = new FakeHumanInputProvider { ChoiceReply = "none", MultiChoiceReply = [] };
+        var choice = Choice() with { Recommended = 1 };
+        var multi = Choice("m", multi: true) with { Recommended = 1 };
+
+        // Act
+        await HumanInputForms.AskOneByOneAsync(provider, Form("none", choice, multi), Ct);
+
+        // Assert
+        Assert.Equal(2, provider.Calls.Count);
+        Assert.All(provider.Calls, c => Assert.Null(c.Context.Recommended));
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task A_form_without_a_default_value_carries_the_recommended_option()
+    {
+        // Arrange
+        var provider = new FakeHumanInputProvider { ChoiceReply = "postgres" };
+
+        // Act
+        await HumanInputForms.AskOneByOneAsync(provider, Form(null, Choice() with { Recommended = 1 }), Ct);
+
+        // Assert
+        Assert.Equal(1, Assert.Single(provider.Calls).Context.Recommended);
     }
 }

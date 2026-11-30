@@ -12,6 +12,9 @@ internal sealed class FakeHumanInputProvider : IHumanInputProvider
 
     public IReadOnlyList<string> MultiChoiceReply { get; set; } = [];
 
+    /// <summary>Whether a person answers; false plays an unattended provider.</summary>
+    public bool AsksAPerson { get; set; } = true;
+
     /// <summary>When set, a choice reply that is none of the options becomes the first option, as a durable provider does.</summary>
     public bool ChoiceKeepsToOptions { get; set; }
 

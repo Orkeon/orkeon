@@ -221,8 +221,8 @@ public partial class HumanInputTool : ToolBase<HumanInputRequest, HumanInputResp
                 return $"questions[{i}] has no options and takes no free answer";
             if (q.Multi && q.Options.Count == 0)
                 return $"questions[{i}] is multi but has no options";
-            if (q.Options.GroupBy(o => o.Label, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1) is { } twice)
-                return $"questions[{i}] repeats the option label '{twice.Key}'";
+            if (q.Options.GroupBy(o => o.Label, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice)
+                return $"questions[{i}] repeats the option label '{twice.Key}' (labels are matched ignoring case)";
             if (q.Recommended is { } rec && (rec < 0 || rec >= q.Options.Count))
                 return $"questions[{i}].recommended index {rec} is outside its options";
         }

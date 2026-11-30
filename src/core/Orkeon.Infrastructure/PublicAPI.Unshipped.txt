@@ -72,3 +72,4 @@ virtual Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.EqualityCo
 virtual Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.Equals(Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion? other) -> bool
 virtual Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.PrintMembers(System.Text.StringBuilder! builder) -> bool
 Orkeon.Infrastructure.HumanInput.AutoApproveHumanInputProvider.GetFormAsync(Orkeon.Domain.HumanInput.HumanInputContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Orkeon.Domain.HumanInput.HumanInputFormResult!>!
+Orkeon.Infrastructure.HumanInput.DeadlinePausingHumanInputProvider.AsksAPerson.get -> bool

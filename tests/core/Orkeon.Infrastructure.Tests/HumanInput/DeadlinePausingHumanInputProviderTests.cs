@@ -135,4 +135,19 @@ public sealed class DeadlinePausingHumanInputProviderTests
         Assert.False(expiredInside);
         Assert.False(deadline.HasExpired);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ShouldSayWhetherAPersonIsAsked_AsTheInnerProviderSays(bool asksAPerson)
+    {
+        // Arrange
+        IHumanInputProvider provider = new DeadlinePausingHumanInputProvider(new MockHumanInputProvider { AsksAPerson = asksAPerson });
+
+        // Act
+        var asks = provider.AsksAPerson;
+
+        // Assert
+        Assert.Equal(asksAPerson, asks);
+    }
 }

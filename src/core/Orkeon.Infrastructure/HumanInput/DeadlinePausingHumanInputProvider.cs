@@ -17,6 +17,9 @@ public sealed class DeadlinePausingHumanInputProvider : IHumanInputProvider
     }
 
     /// <inheritdoc />
+    public bool AsksAPerson => _inner.AsksAPerson;
+
+    /// <inheritdoc />
     public async System.Threading.Tasks.Task<string> GetInputAsync(HumanInputContext context, CancellationToken cancellationToken = default)
     {
         using (TaskDeadline.PauseCurrent())

@@ -31,9 +31,9 @@ public sealed class HumanInputToolFormTests
         return question;
     }
 
-    private static Dictionary<string, object?> Twice(Dictionary<string, object?> question)
+    private static Dictionary<string, object?> Twice(Dictionary<string, object?> question, string second = "sqlite")
     {
-        question["options"] = new List<Dictionary<string, object?>> { new() { ["label"] = "sqlite" }, new() { ["label"] = "sqlite" } };
+        question["options"] = new List<Dictionary<string, object?>> { new() { ["label"] = "sqlite" }, new() { ["label"] = second } };
         return question;
     }
 
@@ -53,6 +53,7 @@ public sealed class HumanInputToolFormTests
         { "no options and no free answer", [Question("a", allowOther: false, options: false)], "no options" },
         { "a multi question without options", [Multi(Question("a", options: false))], "is multi but has no options" },
         { "a repeated option label", [Twice(Question("a"))], "repeats the option label 'sqlite'" },
+        { "an option label repeated in another case", [Twice(Question("a"), "SQLite")], "repeats the option label" },
     };
 
     [Theory]
