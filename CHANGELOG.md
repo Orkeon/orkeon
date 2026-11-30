@@ -7,6 +7,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed — crew.send right after crew.stop runs instead of being refused as recursive (#508, #509)
+
+- The re-entrance check of `crew.runAgent` and `crew.send` no longer counts a run that was cancelled: a
+  stopped instance's attempt stays open until its body unwinds, and a `crew.send` to it right after
+  `crew.stop` was refused with `RecursiveAgentInvocationError`. A send refused as recursive is now refused
+  before the instance is marked running, so it leaves the instance's state and its sends left unchanged
+  (it used to leave it `failed`), and it is judged once: an attempt opened while the send waits for the
+  crew gate no longer refuses it after it started. A body calling its own agent is still refused. The check
+  stays crew-wide: a send to an instance of an agent while another instance of that agent runs is still
+  refused, since the runtime cannot tell which body called it.
+- Each run of an instance carries a number: the stopped run's end no longer marks the run a `crew.send`
+  restarted as `failed`, nor drops the cancellation `crew.stop` needs to stop it, and a transcript it keeps
+  late no longer overwrites the new run's. The send's run is no longer opened under the stopped run, whose
+  cancelled token cancelled it from the start.
+
+### Added — ctx.waitForChildren() hands the crew permit back while it waits (#504)
+
+- `ctx.waitForChildren()` resolves once no background child of the script context (`ctx.spawnBackground`) is
+  running, at once when none is, and rejects when the run is cancelled. While it waits the context hands its crew
+  permit back and takes it again before it resolves, so an orchestrator child that awaits its own children outside
+  any act no longer holds the slot they need: two such orchestrators under `concurrency(2)` used to deadlock, and
+  now both finish. The children's completion messages stay in the inbox for the next `act`. It never overlaps an act of the same
+  context, whose model turns run on the permit: called while an act runs it rejects, and an act started while it
+  waits throws. The docs and typings now
+  state that one agent runs one instance at a time (parallel spawns need distinct agents), that the spawn budget
+  is counted per spawner (default 3, a child's allowance being what its spawner had left; a fan-out of 4 from one
+  agent needs a `budget({...})`), and which children the end of an act cancels: those started while it was the
+  innermost act; children started outside any act run on after the body returns, until they finish or the crew run
+  is cancelled.
+
+### Fixed — a session rule reads its argument under every spelling the tool binds (#506)
+
+- An allow or deny rule of `IToolPermissionRules` (`ToolPermissionRule.Matches`) found its argument only under the exact key it named, while a typed tool (`ToolBase<TReq,TRes>`) folds a key to snake case and binds it without regard to case. `{"Path":"src/a.ts"}` escaped `deny file_write path=src/*`, and `{"command":"npm test","Command":"rm x"}` passed `allow shell_command command=npm test*` while the tool ran `rm x`. The rule now folds the call's keys and its own argument the same way (`Path`, `PATH`, `filePath` → `path`, `file_path`), on every loop that reaches the permission gate. A call naming the argument twice under such spellings is covered by a deny rule and never by an allow rule. The arguments the tool receives are unchanged. The access a tool declares for a call (`AccessFor`, through `ToolBase.ArgumentValue`, new) reads its argument the same way and judges the value the tool binds, as the binder reads it (a null value dropped, the last of a doubled key kept): `{"command":"ls","Command":"rm -rf x"}` is no longer a read of `shell_command`, nor `{"method":"GET","Method":"DELETE"}` of `http_api`; `github`, `firefox` and `session_store` likewise.
+
+### Fixed — cancelled background children no longer reach the next act (#507)
+
+- A `ctx.spawnBackground` child the runtime cancelled, because the act that owns it ended or `crew.stop` stopped its
+  instance, no longer posts `agent <name> failed: ...` to the script context's inbox, so a later `act` of the same
+  body no longer reads it. A child that completed or failed on its own is still delivered, a success that raced the
+  cancellation included; children started outside any act are unaffected. `waitFor: "children"` stops waiting for a
+  cancelled child as soon as its cancellation lands. The docs no longer say an instance id is `a<ticket>`: it comes
+  from the crew's own counter.
+
+### Changed — read-only spawns of one response run together (#504)
+
+- The `spawn_agent` calls of one model response that start agents declared `readOnly()` now run concurrently, with
+  the other parallel reads of that response, bounded by `MaxParallelToolCalls` and the crew's `concurrency(n)`;
+  results come back in call order. A spawn of any other agent stays a barrier. When a group starts two children or
+  more, each child takes a crew-gate permit of its own and the spawner hands its permit back for the group, taking it
+  again after (several waits of one run that hand it back at once share it: the permit is taken again when the last
+  of them ends), so a gate of one does not hang; a group with a single spawn runs that child under the spawner's
+  permit, as before. When an `onToolCall` rewrites a call of a group so it no longer qualifies, the whole group runs
+  one call at a time. The act's tool pump no longer waits for one request before taking the next. Two spawns of the
+  same agent still run one after another (one instance per agent at a time); the second child holds its gate permit
+  while it waits for the agent.
+
 ### Added — a read-only agent in a crew (#500)
 
 - `agentBuilder().readOnly()` declares that an agent only reads. Every `ctx.llm.act` of its runs is held to

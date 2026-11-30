@@ -1,1 +1,2 @@
 #nullable enable
+static Orkeon.Tools.Abstractions.Base.ToolBase.ArgumentValue(System.Collections.Generic.IReadOnlyDictionary<string!, object?>! arguments, string! name, out bool present) -> object?

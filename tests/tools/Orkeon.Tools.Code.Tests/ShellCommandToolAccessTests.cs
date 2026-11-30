@@ -573,4 +573,100 @@ public sealed class ShellCommandToolAccessTests
             Assert.True(access is ToolAccess.Read or ToolAccess.Execute, $"{command}: {access}");
         }
     }
+
+    [Fact]
+    [Trait("BR", "ISSUE-506")]
+    public void ShouldJudgeTheLastCommand_WhenTheKeyIsDoubledUnderAnotherCase()
+    {
+        // The binder keeps the last of two keys that fold to the same name: that is the command that runs.
+        Assert.Equal(ToolAccess.Execute, Access(new Dictionary<string, object?> { ["command"] = "ls", ["Command"] = "rm -rf x" }));
+        Assert.Equal(ToolAccess.Read, Access(new Dictionary<string, object?> { ["Command"] = "rm -rf x", ["command"] = "ls" }));
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-506")]
+    public void ShouldJudgeTheLastActionAndWorkingDirectory_WhenTheirKeysAreRecasedOrDoubled()
+    {
+        Assert.Equal(ToolAccess.Execute, Access(new Dictionary<string, object?> { ["command"] = "ls", ["action"] = "run", ["Action"] = "start_job" }));
+        Assert.Equal(ToolAccess.Execute, Access(new Dictionary<string, object?> { ["command"] = "ls", ["Working_Directory"] = "/home/u" }));
+        Assert.Equal(ToolAccess.Execute, Access(new Dictionary<string, object?> { ["command"] = "ls", ["workingDirectory"] = "/home/u" }));
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-506")]
+    public void ShouldJudgeARecasedCommand_AsTheLowercaseOne()
+    {
+        Assert.Equal(Access(Run("ls")), Access(new Dictionary<string, object?> { ["Command"] = "ls" }));
+        Assert.Equal(ToolAccess.Read, Access(new Dictionary<string, object?> { ["COMMAND"] = "ls" }));
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-506")]
+    public void ShouldJudgeTheWorkingDirectoryThatBinds_WhenADoubledKeyIsNull()
+    {
+        // The binder drops a null value: the directory the command runs in is /home/u.
+        Assert.Equal(ToolAccess.Execute, Access(new Dictionary<string, object?> { ["command"] = "ls", ["working_directory"] = "/home/u", ["Working_Directory"] = null }));
+        Assert.Equal(ToolAccess.Execute, Access(new Dictionary<string, object?>
+        {
+            ["command"] = "ls",
+            ["working_directory"] = "/home/u",
+            ["Working_Directory"] = System.Text.Json.JsonSerializer.SerializeToElement<string?>(null),
+        }));
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-506")]
+    public void ShouldJudgeTheWorkingDirectoryInTheBindersOrder_WhenThreeSpellingsAreGiven()
+    {
+        // First pass: workingDirectory and WorkingDirectory merge (C wins, first slot kept); second pass renames
+        // it to working_directory, which the later working_directory (B) overrides.
+        Assert.Equal(ToolAccess.Read, Access(new Dictionary<string, object?>
+        {
+            ["command"] = "ls", ["workingDirectory"] = "/home/u", ["working_directory"] = "/workspace", ["WorkingDirectory"] = "/home/u",
+        }));
+        Assert.Equal(ToolAccess.Execute, Access(new Dictionary<string, object?>
+        {
+            ["command"] = "ls", ["workingDirectory"] = "/workspace", ["working_directory"] = "/home/u", ["WorkingDirectory"] = "/workspace",
+        }));
+    }
+
+    public static TheoryData<int> BinderCases() => new(Enumerable.Range(0, s_binderCases.Length));
+
+    private static readonly Dictionary<string, object?>[] s_binderCases =
+    [
+        new() { ["command"] = "ls", ["working_directory"] = "/a" },
+        new() { ["Command"] = "ls", ["WorkingDirectory"] = "/a" },
+        new() { ["command"] = "ls", ["Command"] = "rm x", ["workingDirectory"] = "/a", ["working_directory"] = "/b" },
+        new() { ["Command"] = "rm x", ["command"] = "ls", ["working_directory"] = "/b", ["workingDirectory"] = "/a" },
+        new() { ["command"] = "ls", ["COMMAND"] = null, ["working_directory"] = "/a", ["Working_Directory"] = null },
+        new() { ["workingDirectory"] = "/a", ["working_directory"] = "/b", ["WorkingDirectory"] = "/c", ["command"] = "ls" },
+        new() { ["working_directory"] = "/b", ["WorkingDirectory"] = "/c", ["workingDirectory"] = "/a" },
+        new() { ["WORKING_DIRECTORY"] = "/a", ["workingDirectory"] = "/b", ["Working_Directory"] = "/c" },
+        new() { ["command"] = "ls", ["Working_Directory"] = System.Text.Json.JsonSerializer.SerializeToElement<string?>(null), ["working_directory"] = "/a" },
+    ];
+
+    [Theory]
+    [Trait("BR", "ISSUE-506")]
+    [MemberData(nameof(BinderCases))]
+    public void ShouldReadTheValueTheBinderBinds_ForEveryArgumentDictionary(int index)
+    {
+        var arguments = s_binderCases[index];
+        var bound = new Orkeon.Infrastructure.Serialization.JsonComponentSerializer().Deserialize<ShellCommandRequest>(new Dictionary<string, object?>(arguments));
+
+        Assert.Equal(bound.Command, ArgumentProbe.Read(arguments, "command") ?? "");
+        Assert.Equal(bound.WorkingDirectory, ArgumentProbe.Read(arguments, "working_directory") ?? "");
+    }
+
+    // Reaches the protected ToolBase.ArgumentValue; never instantiated.
+    private abstract class ArgumentProbe : ShellCommandTool
+    {
+        protected ArgumentProbe() : base(new FakeFileSystemService()) { }
+
+        internal static string? Read(Dictionary<string, object?> arguments, string name) => ArgumentValue(arguments, name, out _) switch
+        {
+            null => null,
+            System.Text.Json.JsonElement element => element.GetString(),
+            var value => value.ToString(),
+        };
+    }
 }

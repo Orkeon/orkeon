@@ -269,26 +269,75 @@ d'enfants épuisé n'est pas vérifié à la garde : il refuse seulement le lanc
   délégation de crew ; sous plan ou dontAsk le lancement lui-même, une écriture, est refusé, sauf le
   lancement d'un agent déclaré `readOnly()`, qui est une lecture : les acts de cet enfant tournent en
   `plan` quel que soit le mode de son lanceur, et un act en `plan` ne démarre jamais un agent qui n'est
-  pas en lecture seule, porte ou pas. Plusieurs appels `spawn_agent` d'un même message du modèle
-  s'exécutent l'un après l'autre. Ce qu'un
+  pas en lecture seule, porte ou pas. Les appels `spawn_agent` d'un même message du modèle qui lancent
+  des agents déclarés `readOnly()` (ce qui se décide sur les arguments de l'appel) rejoignent le groupe
+  parallèle de ce message avec ses lectures autorisées, et s'exécutent ensemble (au plus
+  `MaxParallelToolCalls` à la fois, 4 par défaut, et dans la `concurrency(n)` de la crew). Quand un groupe
+  lance deux enfants ou plus, chaque enfant prend son propre jeton de la porte de la crew et le lanceur
+  rend le sien pendant le groupe, pour le reprendre ensuite ; plusieurs attentes d'un même run qui le
+  rendent en même temps le partagent, et le jeton est repris quand la dernière d'entre elles se termine.
+  Ainsi `concurrency(1)` les exécute l'un après l'autre sans blocage. Un groupe qui ne compte qu'un
+  lancement (à côté d'un `file_read`, par exemple) exécute cet enfant sous le jeton du lanceur, comme
+  avant. Les résultats reviennent dans l'ordre des appels. Tout autre lancement est une barrière et
+  s'exécute seul. Quand un `onToolCall` réécrit un appel d'un groupe parallèle de sorte qu'il n'y a plus
+  droit, tout le groupe s'exécute un appel après l'autre. Deux lancements du même agent s'exécutent
+  toujours l'un après l'autre, car un agent tourne une instance à la fois : le second enfant prend son
+  jeton de la porte avant d'attendre l'agent, si bien qu'il détient un jeton pendant qu'il attend. Des enfants du
+  fournisseur `agent-cli` tournent en parallèle sur un même abonnement : baisser `MaxParallelToolCalls`
+  ou `concurrency(n)` si ses limites de débit refusent. Ce qu'un
   enfant lancé démarre par `ctx.spawnBackground`, et un `crew.send` ultérieur, gardent ce plancher.
   L'exécution est du travail du moteur : elle passe par la pompe racine, comme les outils de script
   (voir le modèle de threading ci-dessous).
 - **`ctx.spawnBackground(agent, input)`** démarre un agent de la crew en arrière-plan et renvoie son
   ticket (`{ id, agent }`) aussitôt. Sa complétion arrive dans la boîte de réception du contexte de
   script, et le tour suivant d'`act` la lit comme un message utilisateur : `agent <name> completed: <text>`
-  ou `agent <name> failed: <reason>`.
+  ou `agent <name> failed: <reason>`. Un enfant que le runtime a annulé (la fin de l'`act` qui le
+  possède, ou `crew.stop` sur son instance) ne poste rien : son ticket cesse seulement de compter
+  comme actif. Un enfant qui s'est terminé ou a échoué de lui-même est livré, y compris une
+  complétion arrivée en même temps que l'annulation.
 - **`waitFor: "children"`** (option d'`act`) : quand le modèle répond alors que des enfants en
-  arrière-plan tournent encore, la boucle les attend et réinjecte leurs messages. Les enfants encore
-  actifs à la fin d'`act` sont annulés.
+  arrière-plan tournent encore, la boucle les attend et réinjecte leurs messages, en rendant le jeton
+  de la porte de la crew du lanceur pendant l'attente. Les enfants encore actifs à la fin d'`act` sont
+  annulés, et un `act` ultérieur ne lit rien d'eux ; les enfants démarrés hors de tout `act` ne sont
+  pas annulés.
+- **`ctx.waitForChildren()`** se résout dès qu'aucun enfant en arrière-plan du contexte ne tourne
+  (aussitôt s'il n'y en a aucun) et se rejette quand le run est annulé. Pendant l'attente, le contexte
+  rend son jeton de la porte de la crew, comme `waitFor: "children"`, et le reprend avant de se
+  résoudre : un enfant orchestrateur qui attend ses propres enfants hors de tout `act` ne garde aucun
+  créneau dont ils ont besoin, si bien que deux d'entre eux sous `concurrency(2)` se terminent tous
+  les deux au lieu de se bloquer (un enfant en arrière-plan prend son propre jeton, un enfant de
+  `spawn_agent` bloquant utilise celui de son lanceur). Les messages de complétion restent dans la
+  boîte de réception : l'`act` suivant les lit. Elle ne chevauche jamais un `act` du même contexte, dont les
+  tours de modèle tournent sur le jeton : appelée pendant un act, elle se rejette, et un act lancé
+  pendant l'attente lève une erreur. Toute autre attente (sonder `crew.instances()`, une minuterie)
+  garde le jeton.
+- **Une instance par agent.** Un agent tourne une instance à la fois (un sémaphore d'instance par
+  agent, pris après le jeton de la crew ; `agentBuilder().concurrency(n)` refuse `n > 1`). Deux enfants
+  d'un même agent, qu'ils viennent de `spawn_agent` ou de `ctx.spawnBackground`, s'exécutent l'un après
+  l'autre : une répartition censée se chevaucher nomme des agents distincts.
+- **Budget de spawn, par lanceur.** Chaque lancement est imputé à l'allocation du lanceur lui-même
+  (`spawnedAgents`, 3 par défaut quand aucun budget n'est nommé, `AgentExecutionBudget`), et
+  l'allocation d'un enfant est ce qui restait à son lanceur quand il l'a démarré. Avec la valeur par
+  défaut, une répartition de 4 depuis un même agent est refusée au 4e lancement : donner au run un
+  `budget({ spawnedAgents: n })`. Un compte à l'échelle de la crew n'existe qu'avec un
+  `crewBuilder().budget({...})` déclaré : les corps de premier niveau du run de la crew partagent alors
+  ce seul budget.
+- **Qui annule un enfant en arrière-plan.** La fin d'un `act` annule les enfants en arrière-plan
+  démarrés pendant qu'il était l'`act` le plus interne. Un enfant démarré hors de tout `act` n'a pas de
+  propriétaire : rien ne l'annule quand le corps se termine, et il continue jusqu'à sa fin ou jusqu'à
+  l'annulation du run de la crew. Le jeton de chaque enfant est lié à celui du run, si bien que
+  l'annulation du run (ou d'un run parent, qui l'atteint par ce jeton) atteint chaque enfant.
 - **`crew.concurrency(n)`** borne le nombre d'enfants simultanés (4 par défaut, `n` >= 1). Le créneau
   est acquis avant le sémaphore par agent.
 
 ### Instances d'agents : `crew.instances`, `crew.send`, `crew.stop`
 
-Chaque ticket d'arrière-plan et chaque appel à `spawn_agent` est une **instance d'agent** de sa crew,
-d'identifiant `a<ticket>` (`a1`, `a2`, ...). Les identifiants ne sont visibles que du script : la
-réponse de l'outil `spawn_agent` ne change pas.
+Chaque ticket d'arrière-plan et chaque appel à `spawn_agent` est une **instance d'agent** de sa crew.
+Son identifiant (`a1`, `a2`, ...) vient d'un compteur unique de la crew, partagé par les tickets
+d'arrière-plan et les appels à `spawn_agent` de tous les contextes de cette crew, dans l'ordre où ils
+démarrent ; un `crew.send` reprend l'identifiant de l'instance qu'il exécute. Ce n'est pas l'`id` du
+ticket, un nombre que chaque contexte de script compte de son côté à partir de 1. Les identifiants
+ne sont visibles que du script : la réponse de l'outil `spawn_agent` ne change pas.
 
 - **`crew.instances()`** liste des lignes `{ id, agent, state }` ; `state` vaut `running`,
   `completed`, `failed` ou `stopped`. `ctx.instanceId` est l'identifiant de l'instance dont le corps
@@ -302,7 +351,12 @@ réponse de l'outil `spawn_agent` ne change pas.
   `BudgetExhaustedError` (`dimension: "spawnedAgents"`) ; l'exécution continue.
 - **`crew.stop(id)`** annule aussitôt une instance en cours et renvoie `true` (`false` pour un
   identifiant terminé ou inconnu). Le créneau de la porte est libéré quand l'`act` s'achève, après la
-  fin des appels d'outils en vol.
+  fin des appels d'outils en vol. Un `crew.send` à l'instance arrêtée peut suivre aussitôt : il attend
+  que le run arrêté ait rendu l'agent, et la fin du run arrêté ne change jamais l'état du run que
+  l'envoi a lancé. Un envoi est refusé comme récursif (`RecursiveAgentInvocationError`) avant que
+  l'instance ne change d'état quand le run vivant le plus récent du crew est du même agent : le runtime
+  ne sait pas quel corps a appelé `crew.send`, si bien qu'un envoi depuis la racine pendant qu'une autre
+  instance de cet agent tourne est refusé lui aussi.
 - **Bornes** : `crew.maxInstances(n)` (32 par défaut) garde au plus `n`
   instances, en évinçant la plus ancienne terminée, jamais une instance en cours ; chaque
   transcription est plafonnée en nombre de messages et en nombre total de caractères, les plus anciens

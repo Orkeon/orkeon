@@ -38,7 +38,14 @@ public sealed record ToolPermissionRule
     /// </summary>
     public string? Pattern { get; init; }
 
-    /// <summary>Whether this rule covers a call of <paramref name="toolName"/> with <paramref name="arguments"/>.</summary>
+    /// <summary>
+    /// Whether this rule covers a call of <paramref name="toolName"/> with <paramref name="arguments"/>.
+    /// #506: the <see cref="Argument"/> is read under every spelling the tool binds to it — a tool folds its
+    /// keys to snake case and ignores case, so <c>Path</c>, <c>PATH</c> and <c>path</c> are one argument, as
+    /// are <c>filePath</c> and <c>file_path</c>, on the call's side and on the rule's. A call that names the
+    /// argument twice under such spellings is covered by a deny rule and never by an allow rule, since the
+    /// value the tool binds is not the one a single reading would judge.
+    /// </summary>
     /// <param name="toolName">The tool called.</param>
     /// <param name="arguments">The arguments the model supplied.</param>
     public bool Matches(string toolName, IReadOnlyDictionary<string, object?> arguments)
@@ -49,11 +56,28 @@ public sealed record ToolPermissionRule
             return false;
         if (Argument is null)
             return true;
-        if (!arguments.TryGetValue(Argument, out var value) || value is null)
+
+        var wanted = FoldKey(Argument);
+        object? value = null;
+        var found = 0;
+        foreach (var (key, candidate) in arguments)
+        {
+            if (!string.Equals(FoldKey(key), wanted, StringComparison.OrdinalIgnoreCase))
+                continue;
+            found++;
+            value = candidate;
+        }
+        if (found > 1)
+            return Effect == ToolPermissionEffect.Deny;
+        if (value is null)
             return false;
 
         return Pattern is null || GlobMatches(Pattern, value.ToString() ?? "");
     }
+
+    // The spelling a tool binds an argument under: its snake-case form (Path, filePath -> path, file_path),
+    // compared without regard to case (PATH, FILE_PATH), as the tool's deserializer reads it.
+    private static string FoldKey(string key) => System.Text.Json.JsonNamingPolicy.SnakeCaseLower.ConvertName(key);
 
     /// <summary>The rule as one line: <c>allow shell_command command=npm test*</c>.</summary>
     public override string ToString()

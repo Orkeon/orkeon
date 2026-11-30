@@ -14,6 +14,8 @@ internal sealed class GatePermit
     private readonly SemaphoreSlim _take = new(1, 1);
     private bool _held;
     private bool _closed;
+    private int _lent;
+    private bool _reclaim;
 
     internal GatePermit(SemaphoreSlim gate)
     {
@@ -64,6 +66,39 @@ internal sealed class GatePermit
             _held = false;
         }
         if (wasHeld) _gate.Release();
+    }
+
+    /// <summary>
+    /// Hands the permit back for a wait (#504): the slot is given back when the first of the overlapping
+    /// waits of its owner begins, and <see cref="ReclaimAsync"/> takes it again when the last one ends. Two
+    /// acts of one run that wait at once share the hand-back, so the first to end never takes the slot
+    /// back while the other's children still need it.
+    /// </summary>
+    internal void Lend()
+    {
+        bool release;
+        lock (_sync)
+        {
+            release = _lent++ == 0 && _held;
+            if (_lent == 1) _reclaim = release;
+            if (release) _held = false;
+        }
+        if (release) _gate.Release();
+    }
+
+    /// <summary>
+    /// Ends one wait opened by <see cref="Lend"/>; the last one takes the permit again, cancelled by
+    /// <paramref name="cancellationToken"/>, and only if the first one handed a held slot back.
+    /// </summary>
+    internal Task ReclaimAsync(CancellationToken cancellationToken)
+    {
+        bool take;
+        lock (_sync)
+        {
+            if (_lent == 0) return Task.CompletedTask;
+            take = --_lent == 0 && _reclaim;
+        }
+        return take ? AcquireAsync(cancellationToken) : Task.CompletedTask;
     }
 
     /// <summary>Hands the permit back when held; a no-op otherwise.</summary>

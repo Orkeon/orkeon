@@ -204,6 +204,18 @@ public sealed class JsAgentContext : JsExecutionContext, IDisposable
     public Func<string, string, JsValue> spawnBackground => (agent, input) =>
         JsHostError.Guard(_engineRef, () => Background.Spawn(agent, input));
 
+    private JsValue? _waitForChildrenJs;
+    /// <summary>
+    /// JS <c>async () =&gt; void</c> (#504): resolves once no background child of this context is running,
+    /// handing the crew permit back while it waits; the completions stay in the inbox for the next act.
+    /// Rejects when the run is cancelled.
+    /// </summary>
+    public JsValue waitForChildren => _waitForChildrenJs ??= JsHostError.BridgeAsync(_engineRef, new Func<Task<JsValue>>(async () =>
+    {
+        await Background.WaitForChildrenAsync(signal).ConfigureAwait(false);
+        return JsValue.Undefined;
+    }));
+
     /// <summary>
     /// The read-only view of <paramref name="raw"/> the body sees: a Proxy whose <c>with</c>
     /// is <see cref="stateWith"/> and whose every other set is refused. <c>undefined</c> and

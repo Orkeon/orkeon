@@ -241,4 +241,44 @@ public sealed class WebToolAccessTests
 
     private static Dictionary<string, object?> JsonArgs(string name, string value) =>
         new() { [name] = JsonSerializer.SerializeToElement(value) };
+
+    [Fact]
+    [Trait("BR", "ISSUE-506")]
+    public void HttpApiShouldJudgeTheLastMethod_WhenTheKeyIsDoubledUnderAnotherCase()
+    {
+        using var http = new HttpApiTool();
+        IBaseTool tool = http;
+
+        Assert.Equal(ToolAccess.Execute, tool.AccessFor(new Dictionary<string, object?> { ["url"] = "https://example.com", ["method"] = "GET", ["Method"] = "DELETE" }));
+        Assert.Equal(ToolAccess.Execute, tool.AccessFor(new Dictionary<string, object?> { ["url"] = "https://example.com", ["method"] = null, ["Method"] = "DELETE" }));
+        Assert.Equal(ToolAccess.Read, tool.AccessFor(new Dictionary<string, object?> { ["url"] = "https://example.com", ["Method"] = "DELETE", ["method"] = "GET" }));
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-506")]
+    public void GitHubShouldJudgeTheLastAction_WhenTheKeyIsDoubledUnderAnotherCase()
+    {
+        using var github = new GitHubTool();
+        IBaseTool tool = github;
+
+        Assert.Equal(ToolAccess.Execute, tool.AccessFor(new Dictionary<string, object?> { ["action"] = "get_repo", ["Action"] = "create_issue" }));
+        Assert.Equal(ToolAccess.Read, tool.AccessFor(new Dictionary<string, object?> { ["Action"] = "create_issue", ["action"] = "get_repo" }));
+    }
+
+    [Fact]
+    [Trait("BR", "ISSUE-506")]
+    public void HttpApiShouldJudgeTheMethodThatBinds_WhenADoubledKeyIsNull()
+    {
+        using var http = new HttpApiTool();
+        IBaseTool tool = http;
+
+        // The binder drops a null value: the method that runs is DELETE, not the default GET.
+        Assert.Equal(ToolAccess.Execute, tool.AccessFor(new Dictionary<string, object?> { ["url"] = "https://example.com", ["method"] = "DELETE", ["Method"] = null }));
+        Assert.Equal(ToolAccess.Execute, tool.AccessFor(new Dictionary<string, object?>
+        {
+            ["url"] = "https://example.com",
+            ["method"] = "DELETE",
+            ["Method"] = JsonSerializer.SerializeToElement<string?>(null),
+        }));
+    }
 }

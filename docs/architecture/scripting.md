@@ -254,23 +254,65 @@ error, and the act goes on.
   a crew delegation does; under plan or dontAsk the spawn itself, an edit, is refused, except the spawn
   of an agent declared `readOnly()`, which is a read: that child's acts run in `plan` whatever mode its
   spawner holds, and an act in `plan` never starts an agent that is not read-only, gate or no gate.
-  Several `spawn_agent` calls of one model message run one after another. What a spawned
+  The `spawn_agent` calls of one model message that start agents declared `readOnly()` (decided from the
+  call's arguments) join the parallel group of that message with its allow-listed reads, and run together
+  (at most `MaxParallelToolCalls` at once, default 4, and within the crew's `concurrency(n)`). When a group
+  starts two children or more, each child takes a crew-gate permit of its own and the spawner hands its
+  permit back for the group, taking it again after; several waits of one run that hand it back at once
+  share it, and the permit is taken again when the last of them ends. So `concurrency(1)` runs them one
+  after another without hanging. A group with a single spawn (beside a `file_read`, say) runs that child
+  under the spawner's permit, as before. Results come back in call order. Any other spawn is a barrier
+  and runs alone. When an `onToolCall` rewrites a call of a parallel group so that it no longer
+  qualifies, the whole group runs one call at a time. Two spawns of the same agent still run one after
+  another, as an agent runs one instance at a time: the second child takes its gate permit before it
+  waits for the agent, so it holds a permit while it waits. Children of the `agent-cli` provider run in parallel against one
+  subscription: lower `MaxParallelToolCalls` or `concurrency(n)` if its rate limits refuse. What a spawned
   run starts with `ctx.spawnBackground`, and a later `crew.send` to it, keep that floor. The run is
   engine work: it goes through the root pump, like script tools (see the threading model below).
 - **`ctx.spawnBackground(agent, input)`** starts a crew agent in the background and returns its ticket
   (`{ id, agent }`) at once. Its completion reaches the script-context inbox, and the next `act` turn
   reads it as a user message: `agent <name> completed: <text>`, or `agent <name> failed: <reason>`.
+  A child the runtime cancelled (the end of the act that owns it, or `crew.stop` on its instance)
+  posts nothing: its ticket only stops counting as running. A child that completed or failed on its
+  own is delivered, a completion that raced the cancellation included.
 - **`waitFor: "children"`** (option of `act`): when the model answers while background children are
-  still running, the loop waits for them and feeds their messages back. Children still running when
-  the `act` ends are cancelled.
+  still running, the loop waits for them and feeds their messages back, handing the spawner's crew
+  permit back while it waits. Children still running when the `act` ends are cancelled, and a later
+  `act` reads nothing from them; children started outside any `act` are not cancelled.
+- **`ctx.waitForChildren()`** resolves once no background child of the context is running (at once
+  when none is) and rejects when the run is cancelled. While it waits the context hands its crew permit
+  back, as `waitFor: "children"` does, and takes it again before it resolves: an orchestrator child that
+  awaits its own children outside any `act` holds no slot they need, so two of them under
+  `concurrency(2)` both finish instead of deadlocking (a background child takes a permit of its own,
+  a blocking `spawn_agent` child uses its spawner's). The completion messages stay in the inbox: the
+  next `act` reads them. It never overlaps an `act` of the same context, whose model turns run on the
+  permit: called while an act runs it rejects, and an act started while it waits throws. Any other wait
+  (polling `crew.instances()`, a timer) keeps the permit.
+- **One instance per agent.** An agent runs one instance at a time (an instance semaphore per agent,
+  taken after the crew permit; `agentBuilder().concurrency(n)` refuses `n > 1`). Two children of one
+  agent, whether from `spawn_agent` or `ctx.spawnBackground`, run one after the other: a fan-out meant
+  to overlap names distinct agents.
+- **Spawn budget, per spawner.** Each spawn charges the spawner's own allowance (`spawnedAgents`,
+  default 3 when no budget is named, `AgentExecutionBudget`), and a child's allowance is what its
+  spawner had left when it started it. With the default, a fan-out of 4 from one agent is refused at
+  the 4th spawn: give the run a `budget({ spawnedAgents: n })`. A crew-wide count exists only with a
+  declared `crewBuilder().budget({...})`: the top-level bodies of the crew run then share that one
+  budget.
+- **Who cancels a background child.** The end of an `act` cancels the background children started
+  while it was the innermost act. A child started outside any `act` has no owner: nothing cancels it
+  when the body returns, and it runs on until it finishes or the crew run is cancelled. Every child's
+  token is linked to the run's, so the cancellation of the run (or of a parent run, which reaches it
+  through that token) reaches every child.
 - **`crew.concurrency(n)`** bounds the children running at once (default 4, `n` >= 1). The slot is
   acquired before the per-agent semaphore.
 
 ### Agent instances: `crew.instances`, `crew.send`, `crew.stop`
 
-Each background ticket and each `spawn_agent` call is an **agent instance** of its crew, with the id
-`a<ticket>` (`a1`, `a2`, ...). The ids are script-side only: the response of the `spawn_agent` tool
-is unchanged.
+Each background ticket and each `spawn_agent` call is an **agent instance** of its crew. Its id
+(`a1`, `a2`, ...) comes from one counter of the crew, shared by the background tickets and the
+`spawn_agent` calls of every context of that crew, in the order they start; a `crew.send` reuses
+the id of the instance it runs. It is not the ticket's `id`, a number each script context counts on
+its own from 1. The ids are script-side only: the response of the `spawn_agent` tool is unchanged.
 
 - **`crew.instances()`** lists `{ id, agent, state }` rows; `state` is `running`, `completed`,
   `failed` or `stopped`. `ctx.instanceId` is the id of the instance a child body runs as.
@@ -282,6 +324,11 @@ is unchanged.
   count it rejects with `BudgetExhaustedError` (`dimension: "spawnedAgents"`); the run goes on.
 - **`crew.stop(id)`** cancels a running instance at once and returns `true` (`false` for a finished
   or unknown id). The gate slot is freed when the act settles, after the tool calls in flight end.
+  A `crew.send` to the stopped instance may follow at once: it waits for the stopped run to let go of
+  the agent, and the stopped run's end never changes the state of the run the send started. A send is
+  refused as recursive (`RecursiveAgentInvocationError`) before the instance changes state when the
+  most recent live run of the crew is of the same agent: the runtime cannot tell which body called
+  `crew.send`, so a send from the root while another instance of that agent runs is refused too.
 - **Bounds**: `crew.maxInstances(n)` (default 32) keeps at most `n` instances,
   evicting the oldest finished one, never a running one; each transcript is capped in messages and in
   total characters, the oldest messages dropped first; a transcript the caps cut keeps no signed

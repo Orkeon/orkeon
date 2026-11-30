@@ -623,7 +623,7 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
     protected override ValidationResult ValidateParameters(Dictionary<string, object?> parameters)
     {
         ArgumentNullException.ThrowIfNull(parameters);
-        if (parameters.TryGetValue("action", out var raw) && ActionName(raw) is JobStatusAction or JobTailAction && !parameters.ContainsKey("command"))
+        if (ActionName(ArgumentValue(parameters, "action", out _)) is JobStatusAction or JobTailAction && ArgumentValue(parameters, "command", out _) is null)
             parameters = new Dictionary<string, object?>(parameters) { ["command"] = "" };
         return base.ValidateParameters(parameters);
     }
@@ -667,13 +667,15 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
 
     private ToolAccess ClassifyAccess(IReadOnlyDictionary<string, object?> arguments)
     {
-        var action = arguments.TryGetValue("action", out var rawAction) && rawAction is not null
+        // #506: each argument is read as the tool binds it, so a doubled or recased key judges what runs.
+        var rawAction = ArgumentValue(arguments, "action", out _);
+        var action = rawAction is not null
             ? ActionName(rawAction) ?? StartJobAction
             : RunAction;
         if (!string.Equals(string.IsNullOrWhiteSpace(action) ? RunAction : action, RunAction, StringComparison.Ordinal))
             return ToolAccess.Execute;
 
-        if (!arguments.TryGetValue("command", out var rawCommand) || ActionName(rawCommand) is not { } command
+        if (ActionName(ArgumentValue(arguments, "command", out _)) is not { } command
             || string.IsNullOrWhiteSpace(command) || command.Contains('\0', StringComparison.Ordinal)
             || FindForbiddenOperator(command) is not null)
             return ToolAccess.Execute;
@@ -700,7 +702,7 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
             return ToolAccess.Execute;
         if (ConfinesReadsToMounts && !git)
             return ToolAccess.Read;
-        var workingDirectory = arguments.TryGetValue("working_directory", out var rawDirectory) ? ActionName(rawDirectory) ?? "" : "";
+        var workingDirectory = ActionName(ArgumentValue(arguments, "working_directory", out _)) ?? "";
         return !workingDirectory.Contains('\0', StringComparison.Ordinal) && PlacesEveryPath(command, executable, workingDirectory)
             ? ToolAccess.Read
             : ToolAccess.Execute;

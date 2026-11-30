@@ -154,6 +154,9 @@ internal sealed class CrewRunScope : IDisposable
     /// <summary>SEC-7: the mode of the act that spawned this run; its acts are held to the stricter of theirs and this one.</summary>
     internal string? PermissionFloor { get; set; }
 
+    /// <summary>#508: a <c>crew.send</c> run, whose re-entrance check ran before the instance was marked running.</summary>
+    internal bool IsSend { get; set; }
+
     /// <summary>The <c>crew.run</c> span (<see cref="Start"/>, listener permitting).</summary>
     internal Activity? Activity { get; private set; }
 

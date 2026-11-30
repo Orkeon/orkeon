@@ -93,11 +93,18 @@ declare global {
         instances(): { readonly id: string; readonly agent: string; readonly state: "running" | "completed" | "failed" | "stopped" }[];
         /**
          * One more bare act on the instance's agent, seeded with its kept transcript; resolves to the reply
-         * text. Refused for an unknown or evicted id, a running instance, and a spawn past the budget
-         * (`BudgetExhaustedError`, `dimension: "spawnedAgents"`).
+         * text. Refused for an unknown or evicted id, a running instance, a spawn past the budget
+         * (`BudgetExhaustedError`, `dimension: "spawnedAgents"`), and a send from a running body of the
+         * same agent (`RecursiveAgentInvocationError`, refused before the instance changes state or spends
+         * a send).
          */
         send(id: string, message: string): Promise<string>;
-        /** Cancels a running instance at once; `false` when none runs under `id`. */
+        /**
+         * Cancels a running instance at once; `false` when none runs under `id`. A background child
+         * (`ctx.spawnBackground`) it stops posts nothing to the next act. A `send` to the stopped instance
+         * may follow at once: it runs once the stopped run has let go of the agent, and the stopped run's
+         * end never changes the new run's state.
+         */
         stop(id: string): boolean;
     }
 
@@ -231,6 +238,9 @@ declare global {
          * is refused. `spawn_agent` returns a tool error the model reads, and the act goes on with the
          * reports it holds; `ctx.spawnBackground` throws, and `crew.send` rejects with,
          * `BudgetExhaustedError` (`dimension: "spawnedAgents"`), which ends the run only if uncaught.
+         * Counted per spawner: without a budget each agent run may spawn 3; with a `crewBuilder().budget(...)`,
+         * the crew run's top-level bodies share this count (a `ctx.delegate`/`runAgent` budget is that run's
+         * own), and a child's allowance is what its spawner had left.
          */
         readonly spawnedAgents?: number;
     }

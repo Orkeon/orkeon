@@ -997,6 +997,22 @@ public sealed class ShellCommandToolTests : IDisposable
     }
 
     [Fact]
+    [Trait("BR", "ISSUE-506")]
+    public async Task ShouldValidateARecasedJobStatus_AsTheLowercaseOne_WhenNoCommandIsGiven()
+    {
+        var lower = await _tool.CallAsync(new ToolCallRequest(
+            ToolName: "shell_command",
+            Parameters: new Dictionary<string, object?> { ["action"] = "job_status", ["job_id"] = "no-such-job" }), TestContext.Current.CancellationToken);
+        var recased = await _tool.CallAsync(new ToolCallRequest(
+            ToolName: "shell_command",
+            Parameters: new Dictionary<string, object?> { ["Action"] = "job_status", ["job_id"] = "no-such-job" }), TestContext.Current.CancellationToken);
+
+        Assert.False(lower.Success);
+        Assert.Equal(lower.Error, recased.Error);
+        Assert.DoesNotContain("command", recased.Error!, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task ShouldRefuseGit_WhenNoSubcommandIsGiven()
     {
         var request = new ToolCallRequest(

@@ -33,7 +33,7 @@ internal sealed record SpawnAgentScriptResponse
 /// <summary>
 /// The model-callable <c>spawn_agent</c> of the script host: runs a named crew agent as a child on the
 /// engine, under a child budget (depth + 1). The run is engine work: the act loop reaches it through its
-/// JS tool pump (<see cref="Start(string, string?)"/>), never from the loop's own thread.
+/// JS tool pump (<see cref="Start(string, string?, bool)"/>), never from the loop's own thread.
 /// </summary>
 [ToolContract("spawn_agent", StaysWithCaller = true, Name = "Spawn sub-agent",
     Description = "Run a named agent of the crew as a child and return its output",
@@ -68,6 +68,9 @@ internal sealed class SpawnAgentScriptTool : ToolBase<SpawnAgentScriptRequest, S
 
     /// <inheritdoc />
     public override ToolAccess Access => ToolAccess.Edit;
+
+    /// <summary>The permit of the crew gate the spawning run holds; null when it runs outside the gate.</summary>
+    internal GatePermit? Permit => _environment.Permit;
 
     /// <summary>
     /// #500: a read when the named agent declared <c>.readOnly()</c> — the runtime then holds every act of
@@ -111,12 +114,16 @@ internal sealed class SpawnAgentScriptTool : ToolBase<SpawnAgentScriptRequest, S
     /// </summary>
     /// <param name="argumentsJson">The <c>spawn_agent</c> arguments.</param>
     /// <param name="spawnerMode">The permission mode of the act that spawns the child (SEC-7).</param>
-    internal JsValue Start(string argumentsJson, string? spawnerMode = null)
+    /// <param name="inheritPermit">
+    /// #504: false for a call of a parallel group, whose child takes a permit of its own while the act's
+    /// loop hands the caller's back for the group.
+    /// </param>
+    internal JsValue Start(string argumentsJson, string? spawnerMode = null, bool inheritPermit = true)
     {
         var request = JsonSerializer.Deserialize<SpawnAgentScriptRequest>(argumentsJson, Json) ?? new SpawnAgentScriptRequest();
         try
         {
-            return Start(request.Agent, request.Input, inheritPermit: true, _environment.Ct, spawnerMode);
+            return Start(request.Agent, request.Input, inheritPermit, _environment.Ct, spawnerMode);
         }
         catch (BudgetExhaustedException spent) when (spent.Dimension == BudgetDimension.SpawnedAgents)
         {
@@ -129,13 +136,21 @@ internal sealed class SpawnAgentScriptTool : ToolBase<SpawnAgentScriptRequest, S
 
     /// <summary>
     /// Starts the child under <paramref name="signal"/>, through the crew's concurrency gate, and
-    /// returns its promise; refuses as <see cref="Start(string, string?)"/> does. With
+    /// returns its promise; refuses as <see cref="Start(string, string?, bool)"/> does. With
     /// <paramref name="inheritPermit"/> the child runs under the permit its caller holds (the blocking
     /// spawn); without it the child takes a permit of its own (a background spawn). SEC-7: the child's
     /// acts are held to the stricter of their own mode and <paramref name="spawnerMode"/> (the spawner
     /// run's own floor when null), as a crew delegation is.
     /// </summary>
     internal JsValue Start(string agentName, string input, bool inheritPermit, CancellationToken signal, string? spawnerMode = null)
+        => Start(agentName, input, inheritPermit, signal, out _, spawnerMode);
+
+    /// <summary>
+    /// As <see cref="Start(string, string, bool, CancellationToken, string?)"/>, handing back the agent instance the child
+    /// was registered as: its crew's registry and its id (#507: a background spawn reads whether <c>crew.stop</c> ended it).
+    /// </summary>
+    internal JsValue Start(string agentName, string input, bool inheritPermit, CancellationToken signal,
+        out (AgentInstanceRegistry Registry, string Id, CancellationToken Stop) instance, string? spawnerMode = null)
     {
         var crew = _environment.Crew;
         var agent = crew.Resolve(agentName);
@@ -162,6 +177,7 @@ internal sealed class SpawnAgentScriptTool : ToolBase<SpawnAgentScriptRequest, S
         var floor = spawnerMode ?? _environment.PermissionFloor;
         var inheritedFileSystem = _environment.FileSystem;
         var instanceId = instances.Register(agent, childBudget, stop, inheritedRoot, floor, inheritedFileSystem);
+        instance = (instances, instanceId, stop.Token);
         ReportSpawn(agent);
         var options = new Jint.Native.JsObject(engine);
         options.Set("signal", JsValue.FromObject(engine, stop.Token));
