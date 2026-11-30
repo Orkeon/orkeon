@@ -575,6 +575,30 @@ public sealed class JsCrewRunTests
         Assert.Equal("recursive", result.tasks[0].output!.ToString());
     }
 
+    // #512: a crew hook's context is anchored on the first agent but runs none of it: a delegation to that agent
+    // from onCrewStart runs, as it did before the lineage, instead of being refused as a recursion.
+    [Fact]
+    [Trait("BR", "ISSUE-512")]
+    public async Task ShouldRunADelegationFromACrewHook_WhenItTargetsTheHooksAnchorAgent()
+    {
+        var engine = NewEngine();
+        var crew = Eval<JsCrew>(engine, """
+            let fromHook = "none";
+            const a = agentBuilder().name("A").role("R").goal("G")
+                .body(async (input) => input === "hook" ? "a-hook" : "main:" + fromHook).build();
+            const crew = crewBuilder().withAgent(a)
+                .onCrewStart(async (ctx) => {
+                    try { fromHook = await ctx.delegate("A", "hook"); }
+                    catch (e) { fromHook = "refused: " + String(e); }
+                }).build();
+            crew;
+            """);
+
+        var result = await crew.RunAsync(null, Ct).WaitAsync(HangGuards.EnginePromise, Ct);
+
+        Assert.Equal("main:a-hook", result.tasks[0].output!.ToString());
+    }
+
     /// <summary>
     /// <c>crew.add</c> and <c>crew.remove</c> reached from a body past its first await — inside an
     /// event-loop job — are JavaScript throws (SCR-25 T7): the body's <c>catch</c> sees the typed

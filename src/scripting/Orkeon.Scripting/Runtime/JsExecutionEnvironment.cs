@@ -53,7 +53,8 @@ internal sealed record JsExecutionEnvironment
     /// <summary>
     /// #512: the agents of this run's own chain, from the outermost spawner or delegator down to <see cref="Self"/>.
     /// Each holds its instance semaphore while the run below it works, so a spawn or a delegation of one of them
-    /// is a recursion; a sibling or a neighbouring run of the crew never is.
+    /// is a recursion; a sibling or a neighbouring run of the crew never is. Empty for a hook's context, which hands
+    /// no chain down: what a hook starts is judged against the crew-wide attribution, as a <c>crew.runAgent</c> is.
     /// </summary>
     internal System.Collections.Immutable.ImmutableArray<string> Lineage { get; init; } = [];
 

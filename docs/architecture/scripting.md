@@ -291,9 +291,11 @@ error, and the act goes on.
 - **One instance per agent.** An agent runs one instance at a time (an instance semaphore per agent,
   taken after the crew permit; `agentBuilder().concurrency(n)` refuses `n > 1`). Two children of one
   agent, whether from `spawn_agent` or `ctx.spawnBackground`, run one after the other: a fan-out meant
-  to overlap names distinct agents. A spawn or a `ctx.delegate` is refused as recursive
-  (`RecursiveAgentInvocationError`) only when its agent is the caller or one of the agents that started the
-  caller; `crew.runAgent` and `crew.send` read the crew's most recent live run instead.
+  to overlap names distinct agents. A spawn or a `ctx.delegate` from an agent's body is refused as recursive
+  (`RecursiveAgentInvocationError`) only when its agent is the caller or one of the agents that spawned or
+  delegated to the caller; a chain through `crew.runAgent` is not traced. `crew.runAgent`, `crew.send` and
+  what a hook starts read the crew's most recent live run instead. Two runs that spawn each other's agent
+  at once wait on each other: the runtime does not detect that cycle.
 - **Spawn budget, per spawner.** Each spawn charges the spawner's own allowance (`spawnedAgents`,
   default 3 when no budget is named, `AgentExecutionBudget`), and a child's allowance is what its
   spawner had left when it started it. With the default, a fan-out of 4 from one agent is refused at

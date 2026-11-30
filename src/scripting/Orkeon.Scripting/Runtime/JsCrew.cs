@@ -156,7 +156,7 @@ public sealed partial class JsCrew
         FileSystem = fileSystem,
         PermissionFloor = permissionFloor,
         ReadOnly = agent.Builder.IsReadOnly,
-        Lineage = (lineage.IsDefault ? [] : lineage).Add(agent.id),
+        Lineage = lineage.IsDefault ? [] : lineage,
     };
 
     /// <summary>

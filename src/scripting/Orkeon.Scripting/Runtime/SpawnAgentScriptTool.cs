@@ -192,7 +192,8 @@ internal sealed class SpawnAgentScriptTool : ToolBase<SpawnAgentScriptRequest, S
         options.Set("root", JsValue.FromObject(engine, new InheritedWorkingRoot(inheritedRoot, inheritedFileSystem)));
         if (floor is not null)
             options.Set("permissionFloor", floor);
-        options.Set("lineage", JsValue.FromObject(engine, new CallerLineage(_environment.Lineage)));
+        if (!_environment.Lineage.IsEmpty)
+            options.Set("lineage", JsValue.FromObject(engine, new CallerLineage(_environment.Lineage)));
         JsValue promise;
         try { promise = engine.Invoke(crew.runChild, [JsValue.FromObject(engine, agent), input, options]); }
         catch

@@ -143,6 +143,42 @@ public sealed class SpawnAgentParallelTests
         Assert.DoesNotContain(results, r => r.Contains("Recursive", StringComparison.Ordinal));
     }
 
+    // #512: e1 already runs in the background, held on `gate`, when the root's response spawns e1 and e2: the
+    // crew's most recent attempt is e1's, yet the spawn of e1 waits for its instance instead of being refused.
+    // e2 opens the gate, so the background run ends and the spawned e1 runs.
+    [Fact]
+    [Trait("BR", "ISSUE-512")]
+    public async Task ShouldWaitForTheAgent_WhenASpawnTargetsAnAgentRunningOutsideTheCallersChain()
+    {
+        const string js = """
+            let open, started;
+            const gate = new Promise(r => open = r);
+            const begun = new Promise(r => started = r);
+            const e1 = agentBuilder().name("e1").role("R").goal("G").readOnly()
+                .body(async (input) => { if (input === "bg") { started(); await gate; } return "out-e1-" + input; }).build();
+            const e2 = agentBuilder().name("e2").role("R").goal("G").readOnly()
+                .body(async () => { open(); return "out-e2"; }).build();
+            const root = agentBuilder().name("root").role("R").goal("G")
+                .body(async (input, ctx) => {
+                    ctx.spawnBackground("e1", "bg");
+                    await begun;
+                    await ctx.llm.act("go", { permissionMode: "plan" });
+                    await ctx.waitForChildren();
+                    return "[]";
+                }).build();
+            crewBuilder().name("c").withAgent(root).withAgent(e1).withAgent(e2).build();
+            """;
+        using var guard = HangGuard();
+        var run = await RunAsync(js, guard.Token, null,
+            ScriptStep.Calls(Spawn("e1"), Spawn("e2")),
+            ScriptStep.Answer("root-done"));
+
+        var results = ToolResults(run.Provider, 1);
+        Assert.Equal(2, results.Count);
+        Assert.Contains("out-e1-go", results[0], StringComparison.Ordinal);
+        Assert.Contains("out-e2", results[1], StringComparison.Ordinal);
+    }
+
     // #512: a child that spawns its own agent is still a recursion.
     [Fact]
     [Trait("BR", "ISSUE-512")]

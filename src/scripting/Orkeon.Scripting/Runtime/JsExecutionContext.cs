@@ -214,7 +214,8 @@ public class JsExecutionContext
         // its own .filesystem([...]) can only narrow it. Its working root stays its own (RT-06 hands a
         // root down to spawned children alone).
         options.Set("root", JsValue.FromObject(_engine, new InheritedWorkingRoot(null, _fileSystem)));
-        options.Set("lineage", JsValue.FromObject(_engine, new CallerLineage(_lineage)));
+        if (!_lineage.IsEmpty)
+            options.Set("lineage", JsValue.FromObject(_engine, new CallerLineage(_lineage)));
         return _engine.Invoke(_crew.runAgent, [JsValue.FromObject(_engine, agent), input ?? JsValue.Undefined, options]);
     });
 

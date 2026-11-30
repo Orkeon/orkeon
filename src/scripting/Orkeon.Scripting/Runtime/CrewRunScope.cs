@@ -317,7 +317,7 @@ internal sealed class CrewRunScope : IDisposable
         // try, so onError is not consulted and nothing retries it.
         var root = _crew.ResolveWorkingRoot(agent, InheritedRoot);
         var fileSystem = _crew.ResolveFileSystem(agent, InheritedFileSystem, root);
-        var ctx = new JsAgentContext(_crew.CreateEnvironment(agent, Budget, Token, Permit, Instance, root, PermissionFloor, fileSystem, Lineage ?? []), initialState);
+        var ctx = new JsAgentContext(_crew.CreateEnvironment(agent, Budget, Token, Permit, Instance, root, PermissionFloor, fileSystem, (Lineage ?? []).Add(agent.id)), initialState);
         try
         {
             var attribution = _crew.BeginBrokerScope(agent, this);

@@ -505,7 +505,8 @@ declare global {
         /**
          * Runs another agent of the crew, by object or by name, exactly as `crew.runAgent` does:
          * under its own context, its semaphore and its `onError` policy. An unknown name throws
-         * `AgentNotInThisCrewError`; the calling agent itself, `RecursiveAgentInvocationError`.
+         * `AgentNotInThisCrewError`; the calling agent or an agent that spawned or delegated to it (A → B → A),
+         * `RecursiveAgentInvocationError`. Another run of the target elsewhere in the crew is waited for.
          * `opts.budget` bounds the run; `opts.charge: "crew"` also charges it to this context's budget.
          */
         delegate<T = unknown>(agent: string | Agent<unknown, T>, input: unknown, opts?: DelegateOptions): Promise<T>;

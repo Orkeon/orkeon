@@ -32,8 +32,10 @@ the migration:
   `spawn_agent` calls of one read-only agent in one response, or a spawn of an agent whose other run is open
   elsewhere in the crew, now run one after the other under the agent's one-instance lock instead of failing,
   depending on timing, with `RecursiveAgentInvocationError`. A child that spawns or delegates to its own agent,
-  or to one of the agents above it (A → B → A, which used to wait on A forever), is refused. `crew.runAgent`
-  and `crew.send` keep the crew-wide check.
+  or to one of the agents that spawned or delegated to it (A → B → A, which used to wait on A forever), is
+  refused; a chain through `crew.runAgent` is not traced. `crew.runAgent`, `crew.send` and what a crew hook
+  starts keep the crew-wide check. Two runs that spawn each other's agent at once now always wait on each
+  other, where the crew-wide check sometimes refused one of them.
 
 ### Fixed — crew.send right after crew.stop runs instead of being refused as recursive (#508, #509)
 
