@@ -3,17 +3,17 @@ Hash: SHA256
 
 Acquire-By-Hash: yes
 Architectures: amd64 arm64
-Date: Sat, 28 Nov 2026 21:58:02 +0000
+Date: Mon, 30 Nov 2026 07:08:59 +0000
 Label: Orkeon
 Origin: Orkeon
 Suite: raw/apt/dev
 SHA256:
- 6bcb0a5f32e1e92b63637e57ca69ef72c893ca20d858a9491d46a15fa7a7e202             9565 Packages
- 54eaa55adcd1ad5b1ce635810d9db5319997c4628834363a9fc1ad02edd0b01c             1500 Packages.gz
+ 3cd0e845ba13d80b67f5cdcb873f13d95995acda866fd993369f896341730b1d             9565 Packages
+ aa911e917b29256eb1859f4281d5d6912dca5bacd923c4a06270fd18e51508cc             1500 Packages.gz
 -----BEGIN PGP SIGNATURE-----
 
-iHUEARYIAB0WIQQkW17He9f1I1sDcl66SPNTiGp7UgUCawtOagAKCRC6SPNTiGp7
-UjPhAQCN/nzx3mNu1mPEEe3zey4VC0+NTIq6R6Oirlmw/SMGBgEA2I5rzYYYHT91
-bEe7oAqlFAOPExfIAIMRbA6bOqcshg0=
-=E/vn
+iHUEARYIAB0WIQQkW17He9f1I1sDcl66SPNTiGp7UgUCaw0hDAAKCRC6SPNTiGp7
+Ur1QAP4pLyDZUl0XVLLLjRvPRPjW3lXXbAvfkQWRwxMUfRKjOgD6AhvyUx7TYtEb
+i2L+MzcMjnzhBHL5i9/6ueLNBTvsTQQ=
+=00w1
 -----END PGP SIGNATURE-----
