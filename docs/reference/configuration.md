@@ -1715,11 +1715,14 @@ never copied into the process; the process environment alone on Linux and macOS.
 
 ### `Orkeon:Tools:Browser`
 
-Read once by `AddOrkeonWebTools` when the `browser` tool is registered. The tool drives a Firefox of
-its own over WebDriver BiDi: the browser starts at the first action of an agent run, with a profile
-folder no other browser uses, keeps its page from one action to the next, and closes with the run —
-the profile is removed then. Firefox itself is not shipped: it is the one installed on the machine.
-The window is visible unless `Headless` is `true` or the machine has no display. What the tool does
+Read once by `AddOrkeonWebTools` when the `browser` tool is registered. The tool drives a browser of
+its own, the one `Engine` names: Firefox over WebDriver BiDi, Chrome, Edge or Brave over the BiDi
+mapper their DevTools endpoint runs, Safari through the `safaridriver` of macOS. The browser starts at
+the first action of an agent run — on the disposable profile, a folder no other browser uses, unless
+`Profile` or the agent names another —, keeps its page from one action to the next, and closes with
+the run; a disposable profile is removed then. No browser is shipped: it is the one installed on the
+machine. The window is visible unless `Headless` is `true` or the machine has no display (Safari
+always shows it). What the tool does
 not do is listed in [Known limitations](limitations.md).
 
 <!-- settings:Orkeon:Tools:Browser -->

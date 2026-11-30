@@ -491,7 +491,9 @@ name it with `CredentialsDirectory`.
 - **The China cloud is refused**: Microsoft's official pages disagree on its hosts. The government
   clouds are accepted and were not tried.
 - **Adaptive cards.** Their content is not rendered: a message made of one reads without it.
-- **No file** is uploaded or downloaded. `MaxPerHour` is counted per process, and forgotten at its
+- **No file** is uploaded or downloaded by these accounts. The files of a conversation with `orkeon-host`, and
+  `chat_attach`, which sends files to it, are the host's
+  ([service host](../architecture/service-host.md#files--the-folders-of-a-conversation)). `MaxPerHour` is counted per process, and forgotten at its
   end.
 - **No trial tenant**: the forge removes the chat tools from a forged crew.
 - The screen flags, and a paraphrased injection passes it. The boundary is the rights and the two

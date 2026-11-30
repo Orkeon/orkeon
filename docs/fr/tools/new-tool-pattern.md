@@ -204,7 +204,7 @@ Cinq autres membres virtuels méritent d'être déclarés :
 | Membre | Défaut | Qui la lit |
 |---|---|---|
 | `Access` | `ToolAccess.Unspecified` | La permission gate par appel (`Read` / `Edit` / `Execute`) ; non spécifié est classé en fail-closed |
-| `AccessFor(arguments)` | `Access` | La classe d'un appel, pour un outil dont les opérations diffèrent (`github`, `http_api`) ; renvoyer la classe la plus restrictive pour des arguments non reconnus |
+| `AccessFor(arguments)` | `Access` | La classe d'un appel, pour un outil dont les opérations diffèrent (`github`, `http_api`, `shell_command`) ; renvoyer la classe la plus restrictive pour des arguments non reconnus. Lire chaque argument par le `ArgumentValue(arguments, name, out present)` protégé (ou `StringArgument` pour une chaîne), qui lie la clé comme l'outil (snake case, casse ignorée, valeur nulle écartée, dernière d'une clé doublée retenue) : la classe jugée est celle de la valeur exécutée — jamais `arguments["name"]` |
 | `Category` | la `Category` du contrat, sinon `"General"` (`"File Operations"` / `"Web Operations"` pour les deux bases spécialisées) | Catalogues et listes |
 | `RequiresHumanApproval` | `false` | Les appelants qui gèrent une approbation |
 | `UsesFileSystem` | `false` (`true` dans `FileToolBase`) | Le bloc des montages du prompt de l'agent ; le mettre à `true` pour un outil qui lit ou écrit des chemins virtuels |

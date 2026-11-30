@@ -345,7 +345,7 @@ vaut mieux connaître avant d'en être surpris :
 | `stateGraph '…' has an invalid topology: … Graph has no path from START to END.` | Aucune route statique ; ajoutez-en une ou passez par une arête conditionnelle. |
 | `StateMutationOutsideWithException` | `ctx.state.x = …` au lieu de `ctx.state.with(...)`. |
 | `.concurrency must be positive` / `.concurrency(1) is the only value accepted` | `.concurrency(n)` avec n ≤ 0 ou n > 1 : la concurrence d'un agent est un mutex. |
-| `RecursiveAgentInvocationException` | `ctx.spawn` d'un agent portant le nom de l'appelant, ou `ctx.delegate` / `crew.runAgent` de l'agent appelant lui-même. |
+| `RecursiveAgentInvocationError` (`RecursiveAgentInvocationException` en .NET) | `ctx.spawn` d'un agent portant le nom de l'appelant, ou `ctx.delegate` / `crew.runAgent` / `crew.send` de l'agent appelant lui-même. |
 | `.llm(...) takes an LlmConfig` | Un nom de modèle ou un littéral `{ provider, model }` passé à `.llm(...)`. Écrivez `.llm(llm.model("…"))` ; le fournisseur est celui de l'hôte. |
 | `.withAutonomousTool(tool) takes what toolBuilder()…build() returns` | Un nom ou un objet simple. Les outils intégrés vont dans `.tools([...])`. |
 | Un retry qui n'arrive jamais | `onError` rendant une chaîne au lieu de `ErrorAction.retry({...})`. |
@@ -354,7 +354,8 @@ vaut mieux connaître avant d'en être surpris :
 
 Sur le chemin déclaratif, `globalThis.inputs` n'est jamais planté, et `budget()` ne borne la
 crew que sous `.process("autonomous")` — tout autre process refuse la crew ; `.body()` n'y fait
-rien non plus.
+rien non plus, et une crew qui porte un agent déclaré `readOnly()` (il ne fait que lire) est refusée au
+chargement : seule la forme procédurale tient cette déclaration.
 Il n'existe pas de méthode d'inclusion conditionnelle — gardez l'appel `withAgent`/`withTask`
 avec un `if` à la place. `ctx.llm.embed` rend un vecteur bidon. La liste complète, avec ce que chacun
 fait réellement, est dans

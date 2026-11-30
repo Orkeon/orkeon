@@ -181,7 +181,9 @@ declare global {
         /**
          * The host's permission gate, read-only. `enabled` is false when the host registered none
          * (`Orkeon:Security:PermissionGate:Enabled` is not `true`): every tool call of `act()` then
-         * runs unchecked, and a `permissionMode` passed to it only logs a warning.
+         * runs unchecked, and a `permissionMode` passed to it only logs a warning — except in the run
+         * of an agent declared `readOnly()`, whose act loop denies a call its tool does not declare a
+         * read for, gate or no gate.
          */
         readonly permissionGate: PermissionGateState;
     }
@@ -310,7 +312,8 @@ declare global {
          * Permission mode gating each autonomous tool call (when the host registered a
          * permission gate: `ctx.llm.permissionGate.enabled`). Default: "default" (ask; denied in
          * non-interactive sessions). Without a gate the mode checks nothing, and the call logs one
-         * warning saying so.
+         * warning saying so. In the run of an agent declared `readOnly()` the act is held to `"plan"`
+         * whatever this says, and its loop denies a call that is not a read even without a gate.
          */
         permissionMode?: "default" | "acceptEdits" | "bypassPermissions" | "plan" | "dontAsk";
         /**

@@ -1779,11 +1779,13 @@ Parcours par fournisseur et table clé par clé :
 ### `Orkeon:Tools:Browser`
 
 Lue une fois par `AddOrkeonWebTools` quand l'outil `browser` est enregistré. L'outil pilote un
-Firefox à lui par WebDriver BiDi : le navigateur démarre à la première action d'une exécution
-d'agent, avec un dossier de profil qu'aucun autre navigateur n'utilise, garde sa page d'une action à
-la suivante et se ferme avec l'exécution — le profil est alors supprimé. Firefox lui-même n'est pas
-livré : c'est celui qui est installé sur la machine. La fenêtre est visible sauf si `Headless` vaut
-`true` ou si la machine n'a pas d'affichage. Ce que l'outil ne fait pas est listé dans
+navigateur à lui, celui que nomme `Engine` : Firefox par WebDriver BiDi, Chrome, Edge ou Brave par le
+traducteur BiDi qu'exécute leur point d'accès DevTools, Safari par le `safaridriver` de macOS. Le
+navigateur démarre à la première action d'une exécution d'agent — sur le profil jetable, un dossier
+qu'aucun autre navigateur n'utilise, sauf si `Profile` ou l'agent en nomme un autre —, garde sa page
+d'une action à la suivante et se ferme avec l'exécution ; un profil jetable est alors supprimé. Aucun
+navigateur n'est livré : c'est celui qui est installé sur la machine. La fenêtre est visible sauf si
+`Headless` vaut `true` ou si la machine n'a pas d'affichage (Safari la montre toujours). Ce que l'outil ne fait pas est listé dans
 [Limitations connues](limitations.md).
 
 <!-- settings:Orkeon:Tools:Browser -->
