@@ -27,6 +27,7 @@ public class JsExecutionContext
     private readonly Orkeon.Domain.FileSystem.AgentFileSystemScope? _fileSystem;
     // #500: the agent declared .readOnly(): this context never starts an agent that is not read-only too.
     private readonly bool _readOnly;
+    private readonly System.Collections.Immutable.ImmutableArray<string> _lineage;
 
     public JsCrewProxy crew { get; }
     public JsMemoryRoot memory { get; }
@@ -52,6 +53,7 @@ public class JsExecutionContext
         _budget = environment.Budget;
         _fileSystem = environment.FileSystem;
         _readOnly = environment.ReadOnly;
+        _lineage = environment.Lineage;
         memory =new JsMemoryRoot(environment.CrewMemory);
         crew = new JsCrewProxy(environment.Crew, environment.Engine, environment.Ct);
         log = new JsLogger(environment.Logger);
@@ -198,6 +200,7 @@ public class JsExecutionContext
         var agent = ResolveMember(target, "ctx.delegate(agent, input)");
         if (_readOnly && !agent.Builder.IsReadOnly)
             throw SpawnAgentScriptTool.ReadOnlyStartRefusal(_self.name, agent.name);
+        CallerLineage.ThrowIfOnChain(_lineage, agent);
         // Linked to this context's token: cancelling the delegating body cancels the delegated one.
         var options = new Jint.Native.JsObject(_engine);
         options.Set("signal", JsValue.FromObject(_engine, _ct));
@@ -211,6 +214,8 @@ public class JsExecutionContext
         // its own .filesystem([...]) can only narrow it. Its working root stays its own (RT-06 hands a
         // root down to spawned children alone).
         options.Set("root", JsValue.FromObject(_engine, new InheritedWorkingRoot(null, _fileSystem)));
+        if (!_lineage.IsEmpty)
+            options.Set("lineage", JsValue.FromObject(_engine, new CallerLineage(_lineage)));
         return _engine.Invoke(_crew.runAgent, [JsValue.FromObject(_engine, agent), input ?? JsValue.Undefined, options]);
     });
 

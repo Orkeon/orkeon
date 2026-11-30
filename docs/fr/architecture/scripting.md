@@ -314,7 +314,12 @@ d'enfants épuisé n'est pas vérifié à la garde : il refuse seulement le lanc
 - **Une instance par agent.** Un agent tourne une instance à la fois (un sémaphore d'instance par
   agent, pris après le jeton de la crew ; `agentBuilder().concurrency(n)` refuse `n > 1`). Deux enfants
   d'un même agent, qu'ils viennent de `spawn_agent` ou de `ctx.spawnBackground`, s'exécutent l'un après
-  l'autre : une répartition censée se chevaucher nomme des agents distincts.
+  l'autre : une répartition censée se chevaucher nomme des agents distincts. Un lancement ou un `ctx.delegate`
+  depuis le corps d'un agent n'est refusé comme récursif (`RecursiveAgentInvocationError`) que si son agent est
+  l'appelant ou l'un des agents qui ont lancé l'appelant ou lui ont délégué ; une chaîne qui passe par
+  `crew.runAgent` n'est pas suivie. `crew.runAgent`, `crew.send` et ce que lance un hook lisent plutôt la
+  dernière exécution vivante de la crew. Deux exécutions qui lancent chacune l'agent de l'autre au même moment
+  s'attendent l'une l'autre : le runtime ne détecte pas ce cycle.
 - **Budget de spawn, par lanceur.** Chaque lancement est imputé à l'allocation du lanceur lui-même
   (`spawnedAgents`, 3 par défaut quand aucun budget n'est nommé, `AgentExecutionBudget`), et
   l'allocation d'un enfant est ce qui restait à son lanceur quand il l'a démarré. Avec la valeur par

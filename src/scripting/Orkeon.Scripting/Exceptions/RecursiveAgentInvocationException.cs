@@ -1,8 +1,10 @@
 namespace Orkeon.Scripting.Exceptions;
 
 /// <summary>
-/// Thrown when an agent attempts to invoke itself recursively (directly or via
-/// <c>ctx.spawn</c>): an agent's invocation is not reentrant.
+/// Thrown when an agent attempts to invoke itself recursively: <c>ctx.spawn</c> of its own name,
+/// <c>crew.runAgent</c> or <c>crew.send</c> of the agent of the crew's most recent live run, or a spawn or a
+/// delegation of the caller or of an agent that spawned or delegated to it (#512). An agent's invocation is
+/// not reentrant; two sibling spawns of one agent are not a recursion: they queue on its instance lock.
 /// </summary>
 public sealed class RecursiveAgentInvocationException : Exception
 {

@@ -312,7 +312,7 @@ public sealed partial class JsCrew
         displayMessage = err => JsHostError.Guard(_engine, () => DisplayMessage(err)),
         logHookFailure = (scope, hookName, err) => JsHostError.Guard(_engine,
             () => LogCrewHookFailed(_logger, name, hookName, DisplayMessage(err))),
-        resolveAgent = (scope, value) => JsHostError.Guard(_engine, () => ResolveAgent(value, reentranceChecked: scope.IsSend)),
+        resolveAgent = (scope, value) => JsHostError.Guard(_engine, () => ResolveAgent(value, reentranceChecked: scope.ReentranceChecked)),
         openPermit = () => new GatePermit(ConcurrencyGate),
         gateAcquire = (permit, options) => AcquireGateAsync(permit, CrewRunOptions.From(options).Signal),
         gateRelease = permit => JsHostError.Guard(_engine, permit.Close),
@@ -365,6 +365,7 @@ public sealed partial class JsCrew
         scope.InheritedFileSystem = inheritedFileSystem;
         var floor = bag?.Get("permissionFloor") ?? JsValue.Undefined;
         scope.PermissionFloor = floor.IsString() ? floor.AsString() : null;
+        scope.Lineage = (bag?.Get("lineage").ToObject() as CallerLineage)?.Ids;
         return scope;
     }
 
@@ -523,7 +524,9 @@ public sealed partial class JsCrew
     /// two interleaved runs of one crew this check is best-effort: a false positive is loud, the
     /// alternative is silent. A cancelled attempt is not counted (#508): a stopped instance's body only
     /// unwinds, so a send to it right after <c>crew.stop</c> is not a re-entrance. A send is judged once, before
-    /// the instance is marked running: an attempt opened while it waits for the gate does not refuse it later.
+    /// the instance is marked running: an attempt opened while it waits for the gate does not refuse it later. A spawn
+    /// or a delegation is judged by its caller against its own chain (#512, <see cref="CallerLineage"/>): a sibling of
+    /// the same agent, started by the same response, is not a recursion.
     /// </summary>
     private JsAgent ResolveAgent(JsValue value, bool reentranceChecked = false)
     {

@@ -164,6 +164,7 @@ internal sealed class SpawnAgentScriptTool : ToolBase<SpawnAgentScriptRequest, S
                 throw new InvalidOperationException(
                     $"'{agent.name}' is not declared read-only: an act in plan mode cannot start it.");
         }
+        CallerLineage.ThrowIfOnChain(_environment.Lineage, agent);
         if (_budget.MaxDelegationDepth <= 0)
             throw new BudgetExhaustedException(BudgetDimension.DelegationDepth,
                 $"Delegation depth budget exhausted: cannot spawn '{agentName}' (max {_budget.MaxDelegationDepth}).");
@@ -191,6 +192,8 @@ internal sealed class SpawnAgentScriptTool : ToolBase<SpawnAgentScriptRequest, S
         options.Set("root", JsValue.FromObject(engine, new InheritedWorkingRoot(inheritedRoot, inheritedFileSystem)));
         if (floor is not null)
             options.Set("permissionFloor", floor);
+        if (!_environment.Lineage.IsEmpty)
+            options.Set("lineage", JsValue.FromObject(engine, new CallerLineage(_environment.Lineage)));
         JsValue promise;
         try { promise = engine.Invoke(crew.runChild, [JsValue.FromObject(engine, agent), input, options]); }
         catch

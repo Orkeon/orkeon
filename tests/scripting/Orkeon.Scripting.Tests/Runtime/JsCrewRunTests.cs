@@ -514,6 +514,91 @@ public sealed class JsCrewRunTests
         Assert.Contains("A", ex.Message, StringComparison.Ordinal);
     }
 
+    // #512: W runs in the background from R's body and waits on `gate`; R then delegates to W. The crew-wide
+    // attribution names W (its attempt is the last one opened), yet W is not on R's chain: the delegation
+    // waits for W's instance instead of being refused as a recursion.
+    [Fact]
+    [Trait("BR", "ISSUE-512")]
+    public async Task ShouldRunASecondRunOfAnAgent_WhenItsFirstRunIsOpenOutsideTheCallersChain()
+    {
+        var engine = NewEngine();
+        var crew = Eval<JsCrew>(engine, """
+            let open, started;
+            const gate = new Promise(r => open = r);
+            const begun = new Promise(r => started = r);
+            const w = agentBuilder().name("W").role("R").goal("G")
+                .body(async (input) => { if (input === "bg") { started(); await gate; } return "w-" + input; }).build();
+            const r = agentBuilder().name("R").role("R").goal("G")
+                .body(async (input, ctx) => {
+                    ctx.spawnBackground("W", "bg");
+                    await begun;
+                    let pending;
+                    try { pending = ctx.delegate("W", "fg"); }
+                    catch (e) { open(); return "refused: " + String(e); }
+                    open();
+                    const out = await pending;
+                    await ctx.waitForChildren();
+                    return out;
+                }).build();
+            const crew = crewBuilder().withAgent(r).withAgent(w).build();
+            crew;
+            """);
+
+        var result = await crew.RunAsync(null, Ct).WaitAsync(HangGuards.EnginePromise, Ct);
+
+        Assert.Equal("w-fg", result.tasks[0].output!.ToString());
+    }
+
+    // #512: A delegates to B, which delegates back to A. A holds its instance while B runs, so the call is refused
+    // as a recursion on B's chain, where the crew-wide attribution (B) let it wait on A forever.
+    [Fact]
+    [Trait("BR", "ISSUE-512")]
+    public async Task ShouldRefuseADelegation_WhenItsTargetIsAnAncestorOfTheCaller()
+    {
+        var engine = NewEngine();
+        var crew = Eval<JsCrew>(engine, """
+            let calls = 0;
+            const a = agentBuilder().name("A").role("R").goal("G")
+                .body(async (input, ctx) => { if (++calls > 1) return "a-again"; return await ctx.delegate("B", "x"); }).build();
+            const b = agentBuilder().name("B").role("R").goal("G")
+                .body(async (input, ctx) => {
+                    if (input !== "x") return "b";
+                    try { return await ctx.delegate("A", "y"); }
+                    catch (e) { return e instanceof RecursiveAgentInvocationError ? "recursive" : "other " + String(e); }
+                }).build();
+            const crew = crewBuilder().withAgent(a).withAgent(b).build();
+            crew;
+            """);
+
+        var result = await crew.RunAsync(null, Ct).WaitAsync(HangGuards.EnginePromise, Ct);
+
+        Assert.Equal("recursive", result.tasks[0].output!.ToString());
+    }
+
+    // #512: a crew hook's context is anchored on the first agent but runs none of it: a delegation to that agent
+    // from onCrewStart runs, as it did before the lineage, instead of being refused as a recursion.
+    [Fact]
+    [Trait("BR", "ISSUE-512")]
+    public async Task ShouldRunADelegationFromACrewHook_WhenItTargetsTheHooksAnchorAgent()
+    {
+        var engine = NewEngine();
+        var crew = Eval<JsCrew>(engine, """
+            let fromHook = "none";
+            const a = agentBuilder().name("A").role("R").goal("G")
+                .body(async (input) => input === "hook" ? "a-hook" : "main:" + fromHook).build();
+            const crew = crewBuilder().withAgent(a)
+                .onCrewStart(async (ctx) => {
+                    try { fromHook = await ctx.delegate("A", "hook"); }
+                    catch (e) { fromHook = "refused: " + String(e); }
+                }).build();
+            crew;
+            """);
+
+        var result = await crew.RunAsync(null, Ct).WaitAsync(HangGuards.EnginePromise, Ct);
+
+        Assert.Equal("main:a-hook", result.tasks[0].output!.ToString());
+    }
+
     /// <summary>
     /// <c>crew.add</c> and <c>crew.remove</c> reached from a body past its first await — inside an
     /// event-loop job — are JavaScript throws (SCR-25 T7): the body's <c>catch</c> sees the typed

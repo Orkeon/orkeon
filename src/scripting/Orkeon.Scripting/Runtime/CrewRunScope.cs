@@ -157,6 +157,19 @@ internal sealed class CrewRunScope : IDisposable
     /// <summary>#508: a <c>crew.send</c> run, whose re-entrance check ran before the instance was marked running.</summary>
     internal bool IsSend { get; set; }
 
+    /// <summary>
+    /// #512: the chain of the agent that spawned or delegated this run (<see cref="JsExecutionEnvironment.Lineage"/>),
+    /// null for a run opened otherwise. Its attempts extend it with their own agent.
+    /// </summary>
+    internal System.Collections.Immutable.ImmutableArray<string>? Lineage { get; set; }
+
+    /// <summary>
+    /// Whether the target of this run was already judged for re-entrance: a send before its instance was marked
+    /// running (#508), a spawn or a delegation against its caller's own chain (#512). Any other run is judged
+    /// against the crew-wide attribution.
+    /// </summary>
+    internal bool ReentranceChecked => IsSend || Lineage is not null;
+
     /// <summary>The <c>crew.run</c> span (<see cref="Start"/>, listener permitting).</summary>
     internal Activity? Activity { get; private set; }
 
@@ -304,7 +317,7 @@ internal sealed class CrewRunScope : IDisposable
         // try, so onError is not consulted and nothing retries it.
         var root = _crew.ResolveWorkingRoot(agent, InheritedRoot);
         var fileSystem = _crew.ResolveFileSystem(agent, InheritedFileSystem, root);
-        var ctx = new JsAgentContext(_crew.CreateEnvironment(agent, Budget, Token, Permit, Instance, root, PermissionFloor, fileSystem), initialState);
+        var ctx = new JsAgentContext(_crew.CreateEnvironment(agent, Budget, Token, Permit, Instance, root, PermissionFloor, fileSystem, (Lineage ?? []).Add(agent.id)), initialState);
         try
         {
             var attribution = _crew.BeginBrokerScope(agent, this);

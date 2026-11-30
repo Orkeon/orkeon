@@ -126,7 +126,7 @@ public sealed partial class JsCrew
     /// run's own (<see cref="CrewRunScope.Budget"/>): lifecycle hooks fired by add/remove and
     /// <c>runAgent</c> contexts without a <c>budget</c> or <c>charge</c> option (#189) are unbudgeted and pass <c>null</c>.
     /// </summary>
-    internal JsExecutionEnvironment CreateEnvironment(JsAgent agent, AgentExecutionBudget? budget, CancellationToken ct, GatePermit? permit = null, AgentInstanceRun? instance = null, string? workingRoot = null, string? permissionFloor = null, Orkeon.Domain.FileSystem.AgentFileSystemScope? fileSystem = null) => new()
+    internal JsExecutionEnvironment CreateEnvironment(JsAgent agent, AgentExecutionBudget? budget, CancellationToken ct, GatePermit? permit = null, AgentInstanceRun? instance = null, string? workingRoot = null, string? permissionFloor = null, Orkeon.Domain.FileSystem.AgentFileSystemScope? fileSystem = null, System.Collections.Immutable.ImmutableArray<string> lineage = default) => new()
     {
         Engine = _engine,
         Self = agent,
@@ -156,6 +156,7 @@ public sealed partial class JsCrew
         FileSystem = fileSystem,
         PermissionFloor = permissionFloor,
         ReadOnly = agent.Builder.IsReadOnly,
+        Lineage = lineage.IsDefault ? [] : lineage,
     };
 
     /// <summary>
