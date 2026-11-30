@@ -1,1 +1,76 @@
 #nullable enable
+Orkeon.Domain.HumanInput.HumanInputAnswer
+Orkeon.Domain.HumanInput.HumanInputAnswer.<Clone>$() -> Orkeon.Domain.HumanInput.HumanInputAnswer!
+Orkeon.Domain.HumanInput.HumanInputAnswer.Answered.get -> bool
+Orkeon.Domain.HumanInput.HumanInputAnswer.Deconstruct(out string! Id) -> void
+Orkeon.Domain.HumanInput.HumanInputAnswer.Equals(Orkeon.Domain.HumanInput.HumanInputAnswer? other) -> bool
+Orkeon.Domain.HumanInput.HumanInputAnswer.HumanInputAnswer(string! Id) -> void
+Orkeon.Domain.HumanInput.HumanInputAnswer.Id.get -> string!
+Orkeon.Domain.HumanInput.HumanInputAnswer.Id.init -> void
+Orkeon.Domain.HumanInput.HumanInputAnswer.Other.get -> string?
+Orkeon.Domain.HumanInput.HumanInputAnswer.Other.init -> void
+Orkeon.Domain.HumanInput.HumanInputAnswer.Values.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Orkeon.Domain.HumanInput.HumanInputAnswer.Values.init -> void
+Orkeon.Domain.HumanInput.HumanInputContext.Questions.get -> System.Collections.Generic.IReadOnlyList<Orkeon.Domain.HumanInput.HumanInputQuestion!>!
+Orkeon.Domain.HumanInput.HumanInputContext.Questions.init -> void
+Orkeon.Domain.HumanInput.HumanInputFormResult
+Orkeon.Domain.HumanInput.HumanInputFormResult.<Clone>$() -> Orkeon.Domain.HumanInput.HumanInputFormResult!
+Orkeon.Domain.HumanInput.HumanInputFormResult.Answers.get -> System.Collections.Generic.IReadOnlyList<Orkeon.Domain.HumanInput.HumanInputAnswer!>!
+Orkeon.Domain.HumanInput.HumanInputFormResult.Answers.init -> void
+Orkeon.Domain.HumanInput.HumanInputFormResult.Cancelled.get -> bool
+Orkeon.Domain.HumanInput.HumanInputFormResult.Cancelled.init -> void
+Orkeon.Domain.HumanInput.HumanInputFormResult.Equals(Orkeon.Domain.HumanInput.HumanInputFormResult? other) -> bool
+Orkeon.Domain.HumanInput.HumanInputFormResult.HumanInputFormResult() -> void
+Orkeon.Domain.HumanInput.HumanInputFormResult.WasDefault.get -> bool
+Orkeon.Domain.HumanInput.HumanInputFormResult.WasDefault.init -> void
+Orkeon.Domain.HumanInput.HumanInputOption
+Orkeon.Domain.HumanInput.HumanInputOption.<Clone>$() -> Orkeon.Domain.HumanInput.HumanInputOption!
+Orkeon.Domain.HumanInput.HumanInputOption.Deconstruct(out string! Label) -> void
+Orkeon.Domain.HumanInput.HumanInputOption.Description.get -> string?
+Orkeon.Domain.HumanInput.HumanInputOption.Description.init -> void
+Orkeon.Domain.HumanInput.HumanInputOption.Equals(Orkeon.Domain.HumanInput.HumanInputOption? other) -> bool
+Orkeon.Domain.HumanInput.HumanInputOption.HumanInputOption(string! Label) -> void
+Orkeon.Domain.HumanInput.HumanInputOption.Label.get -> string!
+Orkeon.Domain.HumanInput.HumanInputOption.Label.init -> void
+Orkeon.Domain.HumanInput.HumanInputQuestion
+Orkeon.Domain.HumanInput.HumanInputQuestion.<Clone>$() -> Orkeon.Domain.HumanInput.HumanInputQuestion!
+Orkeon.Domain.HumanInput.HumanInputQuestion.AllowOther.get -> bool
+Orkeon.Domain.HumanInput.HumanInputQuestion.AllowOther.init -> void
+Orkeon.Domain.HumanInput.HumanInputQuestion.Detail.get -> string?
+Orkeon.Domain.HumanInput.HumanInputQuestion.Detail.init -> void
+Orkeon.Domain.HumanInput.HumanInputQuestion.Equals(Orkeon.Domain.HumanInput.HumanInputQuestion? other) -> bool
+Orkeon.Domain.HumanInput.HumanInputQuestion.Header.get -> string!
+Orkeon.Domain.HumanInput.HumanInputQuestion.Header.init -> void
+Orkeon.Domain.HumanInput.HumanInputQuestion.HumanInputQuestion() -> void
+Orkeon.Domain.HumanInput.HumanInputQuestion.Id.get -> string!
+Orkeon.Domain.HumanInput.HumanInputQuestion.Id.init -> void
+Orkeon.Domain.HumanInput.HumanInputQuestion.Multi.get -> bool
+Orkeon.Domain.HumanInput.HumanInputQuestion.Multi.init -> void
+Orkeon.Domain.HumanInput.HumanInputQuestion.Options.get -> System.Collections.Generic.IReadOnlyList<Orkeon.Domain.HumanInput.HumanInputOption!>!
+Orkeon.Domain.HumanInput.HumanInputQuestion.Options.init -> void
+Orkeon.Domain.HumanInput.HumanInputQuestion.Prompt.get -> string!
+Orkeon.Domain.HumanInput.HumanInputQuestion.Prompt.init -> void
+Orkeon.Domain.HumanInput.HumanInputQuestion.Recommended.get -> int?
+Orkeon.Domain.HumanInput.HumanInputQuestion.Recommended.init -> void
+const Orkeon.Domain.Constants.HumanInput.HumanInputDefaults.FormInputType = "form" -> string!
+const Orkeon.Domain.Constants.HumanInput.HumanInputDefaults.MultiInputType = "multi" -> string!
+override Orkeon.Domain.HumanInput.HumanInputAnswer.Equals(object? obj) -> bool
+override Orkeon.Domain.HumanInput.HumanInputAnswer.GetHashCode() -> int
+override Orkeon.Domain.HumanInput.HumanInputAnswer.ToString() -> string!
+override Orkeon.Domain.HumanInput.HumanInputFormResult.Equals(object? obj) -> bool
+override Orkeon.Domain.HumanInput.HumanInputFormResult.GetHashCode() -> int
+override Orkeon.Domain.HumanInput.HumanInputFormResult.ToString() -> string!
+override Orkeon.Domain.HumanInput.HumanInputOption.Equals(object? obj) -> bool
+override Orkeon.Domain.HumanInput.HumanInputOption.GetHashCode() -> int
+override Orkeon.Domain.HumanInput.HumanInputOption.ToString() -> string!
+override Orkeon.Domain.HumanInput.HumanInputQuestion.Equals(object? obj) -> bool
+override Orkeon.Domain.HumanInput.HumanInputQuestion.GetHashCode() -> int
+override Orkeon.Domain.HumanInput.HumanInputQuestion.ToString() -> string!
+static Orkeon.Domain.HumanInput.HumanInputAnswer.operator !=(Orkeon.Domain.HumanInput.HumanInputAnswer? left, Orkeon.Domain.HumanInput.HumanInputAnswer? right) -> bool
+static Orkeon.Domain.HumanInput.HumanInputAnswer.operator ==(Orkeon.Domain.HumanInput.HumanInputAnswer? left, Orkeon.Domain.HumanInput.HumanInputAnswer? right) -> bool
+static Orkeon.Domain.HumanInput.HumanInputFormResult.operator !=(Orkeon.Domain.HumanInput.HumanInputFormResult? left, Orkeon.Domain.HumanInput.HumanInputFormResult? right) -> bool
+static Orkeon.Domain.HumanInput.HumanInputFormResult.operator ==(Orkeon.Domain.HumanInput.HumanInputFormResult? left, Orkeon.Domain.HumanInput.HumanInputFormResult? right) -> bool
+static Orkeon.Domain.HumanInput.HumanInputOption.operator !=(Orkeon.Domain.HumanInput.HumanInputOption? left, Orkeon.Domain.HumanInput.HumanInputOption? right) -> bool
+static Orkeon.Domain.HumanInput.HumanInputOption.operator ==(Orkeon.Domain.HumanInput.HumanInputOption? left, Orkeon.Domain.HumanInput.HumanInputOption? right) -> bool
+static Orkeon.Domain.HumanInput.HumanInputQuestion.operator !=(Orkeon.Domain.HumanInput.HumanInputQuestion? left, Orkeon.Domain.HumanInput.HumanInputQuestion? right) -> bool
+static Orkeon.Domain.HumanInput.HumanInputQuestion.operator ==(Orkeon.Domain.HumanInput.HumanInputQuestion? left, Orkeon.Domain.HumanInput.HumanInputQuestion? right) -> bool

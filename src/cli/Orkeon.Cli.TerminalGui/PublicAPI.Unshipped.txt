@@ -1,1 +1,20 @@
 #nullable enable
+Orkeon.Cli.TerminalGui.Console.TerminalGuiConsoleAdapter.AskFormAsync(Orkeon.Cli.Abstractions.Console.ConsoleFormRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Orkeon.Cli.Abstractions.Console.ConsoleFormAnswer!>?>!
+Orkeon.Cli.TerminalGui.Layout.GlyphSet.BoxChecked.get -> string!
+Orkeon.Cli.TerminalGui.Layout.GlyphSet.BoxChecked.init -> void
+Orkeon.Cli.TerminalGui.Layout.GlyphSet.BoxEmpty.get -> string!
+Orkeon.Cli.TerminalGui.Layout.GlyphSet.BoxEmpty.init -> void
+Orkeon.Cli.TerminalGui.Layout.GlyphSet.Left.get -> string!
+Orkeon.Cli.TerminalGui.Layout.GlyphSet.Left.init -> void
+Orkeon.Cli.TerminalGui.Layout.GlyphSet.Right.get -> string!
+Orkeon.Cli.TerminalGui.Layout.GlyphSet.Right.init -> void
+Orkeon.Cli.TerminalGui.Layout.GlyphSet.Warning.get -> string!
+Orkeon.Cli.TerminalGui.Layout.GlyphSet.Warning.init -> void
+Orkeon.Cli.TerminalGui.Layout.ReplPaneView.AskFormAsync(Orkeon.Cli.Abstractions.Console.ConsoleFormRequest! request, System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Orkeon.Cli.Abstractions.Console.ConsoleFormAnswer!>?>!
+Orkeon.Cli.TerminalGui.Console.TerminalGuiConsoleAdapter.CanAskForms.get -> bool
+Orkeon.Cli.TerminalGui.Layout.GlyphSet.Caret.get -> string!
+Orkeon.Cli.TerminalGui.Layout.GlyphSet.Caret.init -> void
+Orkeon.Cli.TerminalGui.Layout.GlyphSet.MoreAfter.get -> string!
+Orkeon.Cli.TerminalGui.Layout.GlyphSet.MoreAfter.init -> void
+Orkeon.Cli.TerminalGui.Layout.GlyphSet.MoreBefore.get -> string!
+Orkeon.Cli.TerminalGui.Layout.GlyphSet.MoreBefore.init -> void

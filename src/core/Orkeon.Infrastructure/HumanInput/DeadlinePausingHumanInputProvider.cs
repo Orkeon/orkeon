@@ -17,6 +17,9 @@ public sealed class DeadlinePausingHumanInputProvider : IHumanInputProvider
     }
 
     /// <inheritdoc />
+    public bool AsksAPerson => _inner.AsksAPerson;
+
+    /// <inheritdoc />
     public async System.Threading.Tasks.Task<string> GetInputAsync(HumanInputContext context, CancellationToken cancellationToken = default)
     {
         using (TaskDeadline.PauseCurrent())
@@ -49,6 +52,15 @@ public sealed class DeadlinePausingHumanInputProvider : IHumanInputProvider
         using (TaskDeadline.PauseCurrent())
         {
             return await _inner.GetMultiChoiceAsync(context, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
+    public async System.Threading.Tasks.Task<HumanInputFormResult> GetFormAsync(HumanInputContext context, CancellationToken cancellationToken = default)
+    {
+        using (TaskDeadline.PauseCurrent())
+        {
+            return await _inner.GetFormAsync(context, cancellationToken).ConfigureAwait(false);
         }
     }
 

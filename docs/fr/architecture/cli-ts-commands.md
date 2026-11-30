@@ -189,6 +189,7 @@ interface CommandRuntimeContext {
   clear(): void;
 
   prompt(spec: PromptSpec): Promise<string | boolean | null>;   // null : un select abandonné (Échap)
+  prompt(spec: FormPromptSpec): Promise<readonly FormPromptAnswer[] | null>;   // null : un formulaire quitté (Échap)
   readonly interactive: boolean;
   progress(spec: { total?: number; label: string }): ProgressHandle;
   table<T extends object>(rows: readonly T[], columns?: readonly (keyof T)[]): void;
@@ -225,8 +226,8 @@ const pwd    = await ctx.prompt({ type: "password", message: "Password:" });
 
 Sur une console à panneaux, `ctx.interactive` vaut true, et `select` et `confirm` ouvrent un panneau de
 sélection à la place des lignes de saisie : les flèches ou un chiffre déplacent la sélection, Entrée répond,
-et le brouillon, l'historique et la liste des tâches attendent derrière. Esc répond `null` à un `select` et
-la valeur par défaut à un `confirm`, qui s'ouvre sur Oui sauf si sa valeur par défaut est false. Sans valeur par défaut, Entrée répond Oui, tandis qu'Esc et une ligne vide sur la console simple répondent Non. Ailleurs (la console simple, un rejeu), ils restent des lignes numérotées, et un script lit donc la même réponse partout. Une
+et le brouillon, l'historique et la liste des tâches attendent derrière. Échap répond `null` à un `select` et
+la valeur par défaut à un `confirm`, qui s'ouvre sur Oui sauf si sa valeur par défaut est false. Sans valeur par défaut, Entrée répond Oui, tandis qu'Échap et une ligne vide sur la console simple répondent Non. Ailleurs (la console simple, un rejeu), ils restent des lignes numérotées, et un script lit donc la même réponse partout. Une
 commande qui prend sa valeur en argument vérifie `ctx.interactive` avant d'ouvrir un panneau sans argument.
 
 Un choix est une chaîne, à la fois sa valeur et son libellé, ou un objet. Un `select` prend aussi ce que le
@@ -239,7 +240,7 @@ const picked = await ctx.prompt({
   title: "Select model",
   description: "Applies to this session",
   keys: "Enter to set · Esc to cancel",          // à la place de la ligne de touches par défaut
-  cancellable: true,                             // false : Esc ne quitte pas le panneau
+  cancellable: true,                             // false : Échap ne quitte pas le panneau
   detailed: true,                                // répond { value, control } plutôt que la valeur
   control: { label: "effort", values: ["low", "high"], value: "high" },  // les flèches latérales l'ajustent
   choices: [
@@ -251,6 +252,44 @@ const picked = await ctx.prompt({
 
 `current` marque la valeur en vigueur et ouvre le panneau dessus, `default` ayant la priorité. Sur des
 lignes tapées, un contrôle répond la valeur sur laquelle il s'est ouvert, car rien ne l'y ajuste.
+
+Un `form` pose plusieurs questions ensemble, un onglet chacune, comme un bandeau de questions, et un dernier
+onglet relit les réponses. L'option recommandée est sélectionnée à l'ouverture. `←`/`→`, Tab ou Maj+Tab passent
+d'un onglet à l'autre, `↑`/`↓` se déplacent dans un onglet, Espace coche une option d'une question `multi` et
+retient l'option d'une question simple, un chiffre sur une ligne d'option va à l'option N quand elle existe (hors
+bornes, il va à la réponse libre quand il y en a une), toute touche sur la ligne de réponse libre est du texte tapé, la frappe remplit la réponse libre (« Type something. ») et
+Retour arrière efface (une réponse libre effacée rend à une question simple l'option qu'elle retenait avant), et
+Entrée confirme et passe à l'onglet suivant : sur une question `multi` qui ne tient encore que son option
+recommandée présélectionnée, Entrée sur une autre ligne prend cette ligne à sa place. L'onglet de relecture nomme les questions
+restées sans réponse (un chiffre y choisit Submit ou Cancel) et les envoie ; la rangée d'onglets défile pour garder
+l'onglet courant visible. Échap quitte le formulaire sauf si `cancellable` vaut `false` (il vaut `true` par
+défaut). Une question seule n'affiche pas d'onglets et Entrée y répond.
+
+Chaque question prend `id` (unique dans le formulaire) et `prompt`, et en option `header` (le libellé de l'onglet,
+`Question N` par défaut, N son rang à partir de 1), `detail`, `options` (des chaînes, des nombres ou `{ label, description }` ; un booléen lève une erreur),
+`multi`, `recommended` (l'index d'une option) et `allowOther` (une réponse libre, `true` par défaut). La spec est
+vérifiée strictement : un champ d'un mauvais type lève une erreur. La réponse est une entrée par question,
+`{ id, values, other, answered }`, dans l'ordre des questions, ou `null` quand le formulaire a été quitté ; une
+question laissée de côté revient avec `answered: false`. Sur des lignes tapées (la console simple, un rejeu), chaque
+question est une liste numérotée : un nombre dans les bornes retient cette option, un libellé la retient, une ligne entière qui nomme
+une option la retient (un libellé qui contient une virgule compris), sinon une question `multi` en prend plusieurs
+séparées par des virgules, tout autre texte devient la réponse libre (virgules
+permises), une ligne vide prend l'option recommandée ou laisse la question sans réponse, et une ligne invalide
+repose la question.
+
+```typescript
+const answers = await ctx.prompt({
+  type: "form",
+  message: "Release",                            // une ligne au-dessus des onglets
+  questions: [
+    { id: "scope", header: "Scope", prompt: "Which modules?", multi: true, options: ["core", "cli", "docs"] },
+    { id: "version", header: "Version", prompt: "Which bump?", recommended: 0,
+      options: [{ label: "minor", description: "new members only" }, { label: "major" }] },
+    { id: "note", header: "Note", prompt: "A line for the changelog?" },   // sans options : la réponse libre seule
+  ],
+});
+// [{ id: "scope", values: ["core", "cli"], other: null, answered: true }, …]
+```
 
 ### Annulation
 
@@ -614,7 +653,7 @@ un tiroir de logs (`Ctrl+G`) reçoit les lignes de journal qui sinon s'entremêl
 l'invite. Il enregistre `TerminalGuiHost`, remplace `IConsoleAdapter` par l'adaptateur posé sur
 le volet REPL (la complétion Tab est branchée quand l'hôte enregistre un `IReplInputAssist` ; quand cette source
 est aussi un `IReplCommandCatalog`, un `/` en début de saisie ouvre au-dessus un menu des commandes, que la frappe
-restreint : les flèches le parcourent, Tab complète la commande, Entrée l'exécute, Esc le quitte en gardant le texte
+restreint : les flèches le parcourent, Tab complète la commande, Entrée l'exécute, Échap le quitte en gardant le texte
 tapé, et une ligne rappelée de l'historique ne l'ouvre jamais), et
 remplace **tous** les `ILoggerProvider` par `TerminalGuiLoggerProvider` — un logger console
 écrirait dans l'écran que Terminal.Gui possède. Le fournisseur est aussi publié pour tout le
@@ -768,7 +807,7 @@ la boucle de lecture lui remet cette ligne (`IReplLineInterceptor`) avant de ré
 venu d'un crew lancé par `runCrew`, qui tient la boucle, l'appel en attente lit lui-même la réponse,
 et le temps mis à répondre ne compte pas dans `RunCrewTimeout`. Dans la console à volets, la question
 ouvre un panneau sur Oui, et Entrée seul autorise donc cet appel une fois : ses options répondent à cette question par son identifiant (`y`, `s` ou `n`) et
-n'arrivent jamais à une lecture comme une ligne, Esc refuse, et `/`, ou une lettre qu'aucune option ne porte,
+n'arrivent jamais à une lecture comme une ligne, Échap refuse, et `/`, ou une lettre qu'aucune option ne porte,
 rend la question à la saisie avec les lettres déjà tapées, pour qu'une commande passe d'abord, la ligne de
 statut la posant alors. Une commande
 passe le mode de la session à `act` dans `permissionMode` ; elle ne gère pas la question elle-même. Voir

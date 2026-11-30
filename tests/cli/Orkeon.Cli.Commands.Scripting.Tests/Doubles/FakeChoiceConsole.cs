@@ -7,6 +7,8 @@ internal sealed class FakeChoiceConsole : IConsoleAdapter, IChoiceConsole
 {
     public bool CanChoose { get; set; } = true;
 
+    public bool CanAskForms { get; set; } = true;
+
     /// <summary>What the panel answers; null is Esc.</summary>
     public ConsoleChoiceAnswer? Answer { get; set; }
 
@@ -35,6 +37,19 @@ internal sealed class FakeChoiceConsole : IConsoleAdapter, IChoiceConsole
     {
         Request = request;
         return Task.FromResult(Answer);
+    }
+
+    /// <summary>The form asked last; null until one is.</summary>
+    public ConsoleFormRequest? FormRequest { get; private set; }
+
+    /// <summary>What a form answers; null leaves it.</summary>
+    public IReadOnlyList<ConsoleFormAnswer>? FormAnswers { get; set; }
+
+    /// <summary>A cancelled token closes the form without an answer, as the REPL pane does.</summary>
+    public Task<IReadOnlyList<ConsoleFormAnswer>?> AskFormAsync(ConsoleFormRequest request, CancellationToken cancellationToken)
+    {
+        FormRequest = request;
+        return Task.FromResult(cancellationToken.IsCancellationRequested ? null : FormAnswers);
     }
 
     public Task<string?> ReadLineAsync(CancellationToken cancellationToken = default)

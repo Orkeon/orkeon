@@ -75,8 +75,15 @@ public sealed class TerminalGuiConsoleAdapter : IConsoleAdapter, IThreadedConsol
     public bool CanChoose => true;
 
     /// <inheritdoc />
+    public bool CanAskForms => true;
+
+    /// <inheritdoc />
     public Task<ConsoleChoiceAnswer?> ChooseAsync(ConsoleChoiceRequest request, CancellationToken cancellationToken)
         => _repl.ChooseAsync(request, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<ConsoleFormAnswer>?> AskFormAsync(ConsoleFormRequest request, CancellationToken cancellationToken)
+        => _repl.AskFormAsync(request, cancellationToken);
 
     /// <inheritdoc />
     public async Task<string?> ReadAnswerAsync(CancellationToken cancellationToken)

@@ -14,6 +14,8 @@ namespace Orkeon.Infrastructure.HumanInput;
 /// - <see cref="GetInputAsync"/> returns the context's default value, or <c>"approved"</c>.
 /// - <see cref="GetConfirmationAsync"/> always returns <c>true</c>.
 /// - <see cref="GetChoiceAsync"/> returns the default value, the first option, or <c>"approved"</c>.
+/// - <see cref="GetFormAsync"/> answers each question with its recommended option, or nothing — every question
+///   nothing when the context has a default value — and says <see cref="HumanInputFormResult.WasDefault"/>.
 /// </remarks>
 public sealed partial class AutoApproveHumanInputProvider : IHumanInputProvider
 {
@@ -98,6 +100,23 @@ public sealed partial class AutoApproveHumanInputProvider : IHumanInputProvider
     }
 
     /// <inheritdoc />
+    public Task<HumanInputFormResult> GetFormAsync(HumanInputContext context, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        cancellationToken.ThrowIfCancellationRequested();
+        ThrowIfRefusing();
+        // Nobody is asked: no question gets more than its recommended option, and a caller that set a default value
+        // to tell nobody's answer from a person's gets none at all.
+        var answers = context.Questions.Select(q =>
+            string.IsNullOrEmpty(context.DefaultValue) && q.Recommended is { } rec && rec >= 0 && rec < q.Options.Count
+                ? new HumanInputAnswer(q.Id) { Values = [q.Options[rec].Label] }
+                : new HumanInputAnswer(q.Id)).ToList();
+        var answered = answers.Count(a => a.Answered);
+        LogFormAutoApproved(context.InputType, answered, answers.Count);
+        return Task.FromResult(new HumanInputFormResult { Answers = answers, WasDefault = true });
+    }
+
+    /// <inheritdoc />
     public bool AsksAPerson => false;
 
     /// <inheritdoc />
@@ -114,4 +133,7 @@ public sealed partial class AutoApproveHumanInputProvider : IHumanInputProvider
 
     [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Debug, Message = "Auto-approved human input request (input_type={InputType}, response={Response})")]
     private partial void LogAutoApproved(string inputType, string response);
+
+    [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Debug, Message = "Auto-approved human input form (input_type={InputType}, {Answered} of {Count} answered)")]
+    private partial void LogFormAutoApproved(string inputType, int answered, int count);
 }

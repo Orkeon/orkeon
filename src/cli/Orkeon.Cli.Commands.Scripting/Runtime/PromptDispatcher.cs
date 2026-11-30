@@ -7,7 +7,7 @@ namespace Orkeon.Cli.Commands.Scripting.Runtime;
 
 /// <summary>
 /// Routes a <c>ctx.prompt(spec)</c> call to <see cref="IConsoleAdapter.ReadLine"/> with
-/// the correct rendering for each <c>spec.type</c> (text / confirm / select / password).
+/// the correct rendering for each <c>spec.type</c> (text / confirm / select / password / form).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -17,8 +17,9 @@ namespace Orkeon.Cli.Commands.Scripting.Runtime;
 /// </para>
 /// <para>
 /// A console with panels (<see cref="IChoiceConsole"/>) asks <c>select</c> and <c>confirm</c> with one; Esc answers
-/// <c>null</c> to a select and the default to a confirm. The others keep the numbered lines, which is also what a
-/// replay reads.
+/// <c>null</c> to a select and the default to a confirm. A <c>form</c> opens one tab per question and answers one
+/// entry per question, or <c>null</c> when left. The others keep the numbered lines, which is also what a replay
+/// reads.
 /// </para>
 /// <para>
 /// Cancellation: <see cref="IConsoleAdapter.ReadLine"/> is sync and can't be cancelled
@@ -51,6 +52,10 @@ internal static class PromptDispatcher
     public static IChoiceConsole? PanelsOf(IConsoleAdapter console)
         => console is IChoiceConsole { CanChoose: true } panels ? panels : null;
 
+    /// <summary>The console's panels, when it can ask a whole form in one right now.</summary>
+    public static IChoiceConsole? FormPanelsOf(IConsoleAdapter console)
+        => console is IChoiceConsole { CanChoose: true, CanAskForms: true } panels ? panels : null;
+
     private static async Task<JsValue> RunCoreAsync(Engine engine, IConsoleAdapter console, JsValue spec, CancellationToken ct)
     {
         var obj = spec.AsObject();
@@ -65,6 +70,7 @@ internal static class PromptDispatcher
             "confirm" when PanelsOf(console) is { } panels => await AskConfirmAsync(engine, panels, message, GetBool(obj, "default"), ct).ConfigureAwait(false),
             "confirm" => await ReadConfirmAsync(engine, console, message, GetBool(obj, "default"), ct).ConfigureAwait(false),
             "select" => await ReadSelectAsync(engine, console, message, obj, ct).ConfigureAwait(false),
+            "form" => await AskFormAsync(engine, console, message, obj, ct).ConfigureAwait(false),
             "password" => await ReadTextAsync(engine, console, $"{message} > ", ct).ConfigureAwait(false),
             _ => await ReadTextAsync(engine, console, BuildTextPrompt(message, GetString(obj, "default")), ct).ConfigureAwait(false),
         };
@@ -204,6 +210,269 @@ internal static class PromptDispatcher
 
         throw new InvalidOperationException($"ctx.prompt({{type:'select'}}): '{trimmed}' is not a valid choice.");
     }
+
+    private static async Task<JsValue> AskFormAsync(Engine engine, IConsoleAdapter console, string message, ObjectInstance spec, CancellationToken ct)
+    {
+        var questions = ReadQuestions(spec);
+        var cancellable = ReadOptionalBool(spec, "cancellable", "cancellable") ?? true;
+        IReadOnlyList<ConsoleFormAnswer>? answers;
+        if (FormPanelsOf(console) is { } panels)
+        {
+            var request = new ConsoleFormRequest
+            {
+                Title = string.IsNullOrEmpty(message) ? null : message,
+                Cancellable = cancellable,
+                Questions = questions,
+            };
+            var given = await panels.AskFormAsync(request, ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            answers = given is null ? null : [.. questions.Select(q => Kept(q, given.FirstOrDefault(a => a.Id == q.Id)))];
+        }
+        else
+        {
+            if (!string.IsNullOrEmpty(message))
+                console.WriteLine(message);
+            var typed = new List<ConsoleFormAnswer>(questions.Count);
+            foreach (var question in questions)
+                typed.Add(await ReadFormQuestionAsync(console, question, ct).ConfigureAwait(false));
+            answers = typed;
+        }
+
+        if (answers is null) return JsValue.Null;
+        var items = new JsValue[questions.Count];
+        for (var i = 0; i < questions.Count; i++)
+        {
+            var id = questions[i].Id;
+            var answer = answers.FirstOrDefault(a => a.Id == id) ?? new ConsoleFormAnswer(id, [], null);
+            var item = new JsObject(engine);
+            item.Set("id", id);
+            item.Set("values", new JsArray(engine, [.. answer.Values.Select(v => (JsValue)v)]));
+            item.Set("other", string.IsNullOrWhiteSpace(answer.Other) ? JsValue.Null : new JsString(answer.Other.Trim()));
+            item.Set("answered", answer.Answered);
+            items[i] = item;
+        }
+        return new JsArray(engine, items);
+    }
+
+    // What a panel answered, held to the question: only its option labels (as the options spell them), one at most on
+    // a single choice, and a free answer only where the question takes one.
+    private static ConsoleFormAnswer Kept(ConsoleFormQuestion question, ConsoleFormAnswer? answer)
+    {
+        if (answer is null) return new ConsoleFormAnswer(question.Id, [], null);
+        var values = new List<string>();
+        foreach (var value in answer.Values)
+        {
+            var label = question.Options.FirstOrDefault(o => string.Equals(o.Label, value, StringComparison.OrdinalIgnoreCase))?.Label;
+            if (label is not null && !values.Contains(label, StringComparer.Ordinal))
+                values.Add(label);
+        }
+        if (!question.Multi && values.Count > 1)
+            values = [values[0]];
+        else if (question.Multi)
+            values = [.. question.Options.Select(o => o.Label).Where(l => values.Contains(l, StringComparer.Ordinal))];
+        var other = question.AllowOther && !string.IsNullOrWhiteSpace(answer.Other) ? answer.Other : null;
+        return new ConsoleFormAnswer(question.Id, values, other);
+    }
+
+    // A question of a form on numbered lines. A line that answers nothing valid is said so and the question is asked
+    // again: the answers already typed are kept.
+    private static async Task<ConsoleFormAnswer> ReadFormQuestionAsync(IConsoleAdapter console, ConsoleFormQuestion question, CancellationToken ct)
+    {
+        console.WriteLine(question.Question);
+        if (!string.IsNullOrEmpty(question.Detail))
+            console.WriteLine($"  {question.Detail}");
+        for (var i = 0; i < question.Options.Count; i++)
+        {
+            var option = question.Options[i];
+            var marker = i == question.Recommended ? " (recommended)" : string.Empty;
+            var description = string.IsNullOrEmpty(option.Description) ? string.Empty : $"  {option.Description}";
+            console.WriteLine($"  [{i + 1}] {option.Label}{marker}{description}");
+        }
+
+        var hint = question.Multi ? "? (numbers, comma-separated) > " : "? > ";
+        while (true)
+        {
+            console.Write(hint);
+            var line = (await ReadLineAsync(console, ct).ConfigureAwait(false))?.Trim() ?? string.Empty;
+            var answer = ParseFormLine(question, line, out var error);
+            if (answer is not null) return answer;
+            console.WriteLine(error ?? string.Empty);
+        }
+    }
+
+    // An empty line answers the recommended option, or leaves the question unanswered. A whole line naming an option
+    // (its number or its label) picks it. Several options are comma-separated items; the items that name no option
+    // are joined back with ", " into the free answer, so "Paris, France" stays one answer. Null when the line is
+    // invalid, with the reason in error.
+    private static ConsoleFormAnswer? ParseFormLine(ConsoleFormQuestion question, string line, out string? error)
+    {
+        error = null;
+        if (line.Length == 0)
+        {
+            return question.Recommended is { } r
+                ? new ConsoleFormAnswer(question.Id, [question.Options[r].Label], null)
+                : new ConsoleFormAnswer(question.Id, [], null);
+        }
+
+        var whole = OptionIndex(question, line);
+        if (whole >= 0)
+            return new ConsoleFormAnswer(question.Id, [question.Options[whole].Label], null);
+
+        if (!question.Multi)
+        {
+            if (question.AllowOther)
+                return new ConsoleFormAnswer(question.Id, [], line);
+            error = $"'{line}' is not an option: type its number (1 to {question.Options.Count}) or its label.";
+            return null;
+        }
+
+        var picked = new SortedSet<int>();
+        var free = new List<string>();
+        foreach (var item in line.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var index = OptionIndex(question, item);
+            if (index >= 0)
+                picked.Add(index);
+            else
+                free.Add(item);
+        }
+
+        if (free.Count > 0 && !question.AllowOther)
+        {
+            error = $"'{string.Join(", ", free)}' names no option: type their numbers (1 to {question.Options.Count}) or labels, comma-separated.";
+            return null;
+        }
+
+        return new ConsoleFormAnswer(question.Id, [.. picked.Select(i => question.Options[i].Label)], free.Count == 0 ? null : string.Join(", ", free));
+    }
+
+    private static int OptionIndex(ConsoleFormQuestion question, string text)
+    {
+        if (int.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n)
+            && n >= 1 && n <= question.Options.Count)
+            return n - 1;
+        for (var i = 0; i < question.Options.Count; i++)
+        {
+            if (string.Equals(question.Options[i].Label, text, StringComparison.OrdinalIgnoreCase))
+                return i;
+        }
+        return -1;
+    }
+
+    // The rules of the human_input tool's form (HumanInputTool.ValidateForm); a field of the wrong type is refused
+    // rather than ignored.
+    private static List<ConsoleFormQuestion> ReadQuestions(ObjectInstance spec)
+    {
+        var v = spec.Get("questions");
+        if (!v.IsArray() || v.AsArray().Length == 0)
+            throw new ArgumentException("ctx.prompt({type:'form'}): 'questions' must be a non-empty array.");
+        var array = v.AsArray();
+        var list = new List<ConsoleFormQuestion>((int)array.Length);
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        for (uint i = 0; i < array.Length; i++)
+        {
+            var element = array.Get(i);
+            var at = $"questions[{i}]";
+            if (!element.IsObject() || element.IsArray())
+                throw FormError($"{at} must be an object.");
+            var obj = element.AsObject();
+            var id = GetString(obj, "id");
+            if (string.IsNullOrWhiteSpace(id))
+                throw FormError($"{at} needs a string 'id'.");
+            if (!ids.Add(id))
+                throw FormError($"{at} repeats the id '{id}'.");
+            var prompt = ReadOptionalString(obj, "prompt", $"{at}.prompt");
+            if (string.IsNullOrWhiteSpace(prompt))
+                throw FormError($"{at} needs a non-blank 'prompt'.");
+            var header = ReadOptionalString(obj, "header", $"{at}.header");
+            var detail = ReadOptionalString(obj, "detail", $"{at}.detail");
+            var multi = ReadOptionalBool(obj, "multi", $"{at}.multi") == true;
+            var allowOther = ReadOptionalBool(obj, "allowOther", $"{at}.allowOther") ?? true;
+            var options = ReadFormOptions(obj, at);
+            if (multi && options.Count == 0)
+                throw FormError($"{at} is multi but has no options.");
+            if (options.Count == 0 && !allowOther)
+                throw FormError($"{at} has no options and takes no free answer.");
+            list.Add(new ConsoleFormQuestion(id, string.IsNullOrWhiteSpace(header) ? $"Question {i + 1}" : header, prompt)
+            {
+                Detail = detail,
+                Options = options,
+                Multi = multi,
+                Recommended = ReadRecommended(obj, at, options.Count),
+                AllowOther = allowOther,
+            });
+        }
+        return list;
+    }
+
+    private static int? ReadRecommended(ObjectInstance question, string at, int optionCount)
+    {
+        var v = question.Get("recommended");
+        if (v.IsUndefined() || v.IsNull()) return null;
+        if (!v.IsNumber())
+            throw FormError($"{at}.recommended must be an option index (a number).");
+        var n = v.AsNumber();
+        if (!double.IsFinite(n) || Math.Floor(n) != n || n < 0 || n >= optionCount)
+            throw FormError($"{at}.recommended {v} is not an index of its options (0 to {optionCount - 1}).");
+        return (int)n;
+    }
+
+    private static List<ConsoleFormOption> ReadFormOptions(ObjectInstance question, string at)
+    {
+        var v = question.Get("options");
+        if (v.IsUndefined() || v.IsNull()) return [];
+        if (!v.IsArray())
+            throw FormError($"{at}.options must be an array.");
+        var array = v.AsArray();
+        var list = new List<ConsoleFormOption>((int)array.Length);
+        var labels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (uint i = 0; i < array.Length; i++)
+        {
+            var element = array.Get(i);
+            var where = $"{at}.options[{i}]";
+            ConsoleFormOption option;
+            if (element.IsString() || element.IsNumber())
+            {
+                // A number is its text, as a select's choice is.
+                option = new ConsoleFormOption(element.IsString() ? element.AsString() : element.ToString());
+            }
+            else if (element.IsObject() && !element.IsArray())
+            {
+                var obj = element.AsObject();
+                option = new ConsoleFormOption(GetString(obj, "label") ?? throw FormError($"{where} needs a string 'label'."))
+                {
+                    Description = ReadOptionalString(obj, "description", $"{where}.description"),
+                };
+            }
+            else
+            {
+                throw FormError($"{where} is a string, a number or an object with a string 'label'.");
+            }
+
+            if (string.IsNullOrWhiteSpace(option.Label))
+                throw FormError($"{where} has a blank label.");
+            if (!labels.Add(option.Label.Trim()))
+                throw FormError($"{where} repeats the label '{option.Label}'.");
+            list.Add(option);
+        }
+        return list;
+    }
+
+    private static string? ReadOptionalString(ObjectInstance obj, string key, string name)
+    {
+        var v = obj.Get(key);
+        if (v.IsUndefined() || v.IsNull()) return null;
+        return v.IsString() ? v.AsString() : throw FormError($"{name} must be a string.");
+    }
+
+    private static bool? ReadOptionalBool(ObjectInstance obj, string key, string name)
+    {
+        var v = obj.Get(key);
+        if (v.IsUndefined() || v.IsNull()) return null;
+        return v.IsBoolean() ? v.AsBoolean() : throw FormError($"{name} must be a boolean.");
+    }
+
+    private static ArgumentException FormError(string text) => new($"ctx.prompt({{type:'form'}}): {text}");
 
     private static bool Names(ConsoleChoice choice, string text)
         => string.Equals(choice.Value, text, StringComparison.OrdinalIgnoreCase)

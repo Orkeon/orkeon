@@ -339,4 +339,61 @@ public sealed class PromptDispatcherPanelTests : IDisposable
         // Assert
         Assert.Equal("x", result.AsObject().Get("control").AsString());
     }
+    [Fact]
+    public async Task A_console_with_panels_but_no_form_still_asks_a_select_in_a_panel()
+    {
+        // Arrange
+        var console = new FakeChoiceConsole { CanAskForms = false, Answer = new ConsoleChoiceAnswer("b", null) };
+
+        // Act
+        var result = await Run(console, "{type:'select',message:'m',choices:['a','b']}");
+
+        // Assert
+        Assert.Equal("b", result.AsString());
+        Assert.NotNull(console.Request);
+        Assert.Equal(0, console.BlockingReads);
+    }
+
+    [Fact]
+    public async Task A_console_with_panels_but_no_form_still_asks_a_confirm_in_a_panel()
+    {
+        // Arrange
+        var console = new FakeChoiceConsole { CanAskForms = false, Answer = new ConsoleChoiceAnswer("no", null) };
+
+        // Act
+        var result = await Run(console, "{type:'confirm',message:'Sure?',default:true}");
+
+        // Assert
+        Assert.False(result.AsBoolean());
+        Assert.NotNull(console.Request);
+    }
+
+    [Fact]
+    public async Task A_console_with_panels_but_no_form_reads_its_text_through_the_cancellable_read()
+    {
+        // Arrange
+        var console = new FakeChoiceConsole { CanAskForms = false, Line = "hello" };
+
+        // Act
+        var result = await Run(console, "{type:'text',message:'Name?'}");
+
+        // Assert
+        Assert.Equal("hello", result.AsString());
+        Assert.Equal((1, 0), (console.AnswerReads, console.BlockingReads));
+    }
+
+    [Fact]
+    public void A_console_with_panels_but_no_form_is_interactive_and_has_no_form_panels()
+    {
+        // Arrange
+        var console = new FakeChoiceConsole { CanAskForms = false };
+
+        // Act
+        var panels = PromptDispatcher.PanelsOf(console);
+        var forms = PromptDispatcher.FormPanelsOf(console);
+
+        // Assert
+        Assert.Same(console, panels);
+        Assert.Null(forms);
+    }
 }

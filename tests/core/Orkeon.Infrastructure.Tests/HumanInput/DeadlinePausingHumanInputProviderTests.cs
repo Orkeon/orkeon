@@ -91,4 +91,63 @@ public sealed class DeadlinePausingHumanInputProviderTests
         Assert.Same(context, inner.LastGetMultiChoiceContext);
         Assert.False(deadline.HasExpired);
     }
+
+    [Fact]
+    public async System.Threading.Tasks.Task ShouldForwardTheWholeForm_WhenDecoratorWrapsProvider()
+    {
+        // Arrange
+        var expected = new HumanInputFormResult { Answers = [new HumanInputAnswer("q") { Other = "x" }] };
+        var inner = new MockHumanInputProvider { FormResult = expected };
+        IHumanInputProvider provider = new DeadlinePausingHumanInputProvider(inner);
+        var context = NewContext();
+
+        // Act
+        var answer = await provider.GetFormAsync(context, Ct);
+
+        // Assert
+        Assert.Same(expected, answer);
+        Assert.Same(context, inner.LastGetFormContext);
+    }
+
+    [Fact]
+    [Trait("BR", "CH-01")]
+    public async System.Threading.Tasks.Task ShouldPauseTheDeadline_WhileTheFormIsOpen()
+    {
+        // Arrange
+        var clock = new ManualTimeProvider();
+        using var deadline = TaskDeadline.Begin(Limit, clock, Ct);
+        bool? expiredInside = null;
+        var inner = new MockHumanInputProvider
+        {
+            FormResult = new HumanInputFormResult(),
+            OnGetForm = _ =>
+            {
+                clock.Advance(Limit * 10);
+                expiredInside = deadline.HasExpired;
+            },
+        };
+        IHumanInputProvider provider = new DeadlinePausingHumanInputProvider(inner);
+
+        // Act
+        await provider.GetFormAsync(NewContext(), Ct);
+
+        // Assert
+        Assert.False(expiredInside);
+        Assert.False(deadline.HasExpired);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ShouldSayWhetherAPersonIsAsked_AsTheInnerProviderSays(bool asksAPerson)
+    {
+        // Arrange
+        IHumanInputProvider provider = new DeadlinePausingHumanInputProvider(new MockHumanInputProvider { AsksAPerson = asksAPerson });
+
+        // Act
+        var asks = provider.AsksAPerson;
+
+        // Assert
+        Assert.Equal(asksAPerson, asks);
+    }
 }

@@ -75,10 +75,29 @@ public interface IChoiceConsole
     bool CanChoose { get; }
 
     /// <summary>
+    /// Whether <see cref="AskFormAsync"/> can open a form right now, on top of <see cref="CanChoose"/>. False by
+    /// default, so that a console written before forms keeps compiling and its callers keep the typed lines.
+    /// </summary>
+    bool CanAskForms => false;
+
+    /// <summary>
     /// Asks <paramref name="request"/> and completes with the answer, or with null when the panel was left
     /// without one. Cancelling <paramref name="cancellationToken"/> closes the panel.
     /// </summary>
     Task<ConsoleChoiceAnswer?> ChooseAsync(ConsoleChoiceRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Asks the questions of <paramref name="request"/> with a form, one tab per question, and completes with one
+    /// answer per question, in the order of the questions (a question left aside answers nothing), or with null when
+    /// the form was left. Cancelling <paramref name="cancellationToken"/> closes the form.
+    /// </summary>
+    /// <remarks>
+    /// A console that predates forms keeps this default, which refuses with <see cref="NotSupportedException"/>:
+    /// callers read <see cref="CanAskForms"/> first and ask the questions one line at a time without it.
+    /// </remarks>
+    Task<IReadOnlyList<ConsoleFormAnswer>?> AskFormAsync(ConsoleFormRequest request, CancellationToken cancellationToken)
+        => Task.FromException<IReadOnlyList<ConsoleFormAnswer>?>(
+            new NotSupportedException("This console has no form: read CanAskForms first."));
 
     /// <summary>
     /// Reads the line a script's own question waits for: every character typed is its answer, none is a shortcut of

@@ -154,4 +154,20 @@ public sealed partial class ScriptServiceLocatorTests
         // Assert
         Assert.True(declared, "orkeon-cli.d.ts does not type a select whose detailed flag is a boolean.");
     }
+
+    [Fact]
+    public void A_form_is_one_of_the_prompt_specs_and_its_answers_one_of_the_results()
+    {
+        // Arrange
+        var typings = CliTypings();
+
+        // Act
+        var question = DeclarationBody(typings, "FormPromptQuestion");
+
+        // Assert
+        Assert.Contains("  | FormPromptSpec\n", typings, StringComparison.Ordinal);
+        Assert.Contains("export type PromptResult = string | boolean | readonly FormPromptAnswer[] | null;", typings, StringComparison.Ordinal);
+        Assert.Contains("\n  prompt: string;", question, StringComparison.Ordinal);
+        Assert.DoesNotContain("question:", question, StringComparison.Ordinal);
+    }
 }
