@@ -698,7 +698,7 @@ declare global {
             readonly status_description: string;
         }>;
 
-        /** `human_input` - Ask the human user for input (text, approval, or a choice). The runtime suspends until the user responds. */
+        /** `human_input` - Ask the human user for input (text, approval, a choice, several choices, or a form of questions asked together). The runtime suspends until the user responds. */
         humanInput(input: {
             /** Allowed choices when input_type=choice */
             choices?: readonly string[];
@@ -706,13 +706,17 @@ declare global {
             default_value?: string | null;
             /** Optional virtual path the user may edit before approving. Capable providers open an inline editor when a choice whose value contains 'edit' is selected. Path semantics are owned by the caller; the provider routes I/O through IFileSystemService. */
             edit_file_path?: string | null;
-            /** Input type: text (free text), approval (yes/no), choice (one of choices[]), or multi (several of choices[]) */
+            /** Input type: text (free text), approval (yes/no), choice (one of choices[]), multi (several of choices[]), or form (the questions[] asked together, one tab each) */
             input_type?: string;
             /** The prompt text shown to the user */
             prompt: string;
+            /** The questions asked together when input_type=form; prompt then titles the form */
+            questions?: readonly { readonly allow_other?: boolean; readonly detail?: string; readonly header?: string; readonly id: string; readonly multi?: boolean; readonly options?: readonly { readonly description?: string; readonly label: string; }[]; readonly prompt: string; readonly recommended?: number; }[];
             /** Index into choices[] of the recommended option */
             recommended?: number | null;
         }, ctx?: ExecutionContext): Promise<{
+            readonly answers: readonly { readonly answered: boolean; readonly id: string; readonly other?: string; readonly values: readonly string[]; }[];
+            readonly cancelled: boolean;
             readonly input_type: string;
             readonly is_approved: boolean;
             readonly response: string;

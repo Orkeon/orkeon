@@ -112,6 +112,19 @@ public sealed partial class DurableHumanInputProvider : IHumanInputProvider
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Outside a checkpointed task the form goes to the inner provider whole. Inside one, each question is a durable
+    /// question of its own, asked one after the other, so that a run resumed later finds every answer already given.
+    /// </remarks>
+    public System.Threading.Tasks.Task<HumanInputFormResult> GetFormAsync(HumanInputContext context, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return _runScope.Current is null || TaskInputScope.Current is null
+            ? _inner.GetFormAsync(context, cancellationToken)
+            : HumanInputForms.AskOneByOneAsync(this, context, cancellationToken);
+    }
+
+    /// <inheritdoc />
     public System.Threading.Tasks.Task<bool> IsAvailableAsync(CancellationToken cancellationToken = default) =>
         _inner.IsAvailableAsync(cancellationToken);
 

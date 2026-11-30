@@ -81,6 +81,13 @@ public interface IChoiceConsole
     Task<ConsoleChoiceAnswer?> ChooseAsync(ConsoleChoiceRequest request, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Asks the questions of <paramref name="request"/> with a form, one tab per question, and completes with one
+    /// answer per question, in the order of the questions (a question left aside answers nothing), or with null when
+    /// the form was left. Cancelling <paramref name="cancellationToken"/> closes the form.
+    /// </summary>
+    Task<IReadOnlyList<ConsoleFormAnswer>?> AskFormAsync(ConsoleFormRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Reads the line a script's own question waits for: every character typed is its answer, none is a shortcut of
     /// the prompt. Completes with null when <paramref name="cancellationToken"/> cancels.
     /// </summary>

@@ -34,6 +34,12 @@ public class MockHumanInputProvider : IHumanInputProvider
     /// <summary>Completed when GetMultiChoiceAsync was entered.</summary>
     public TaskCompletionSource MultiChoiceEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    public int GetFormCallCount { get; private set; }
+    public HumanInputContext? LastGetFormContext { get; private set; }
+
+    /// <summary>What GetFormAsync answers; null asks the questions one by one through the other methods.</summary>
+    public HumanInputFormResult? FormResult { get; set; }
+
     public int IsAvailableCallCount { get; private set; }
 
     /// <summary>What the mock answers to <see cref="IHumanInputProvider.AsksAPerson"/>: a double answers on its own unless a test says otherwise.</summary>
@@ -84,6 +90,15 @@ public class MockHumanInputProvider : IHumanInputProvider
         if (PendingMultiChoice is { } pending)
             return pending.Task;
         return Task.FromResult(_multiChoiceResult);
+    }
+
+    public Task<HumanInputFormResult> GetFormAsync(HumanInputContext context, CancellationToken cancellationToken = default)
+    {
+        GetFormCallCount++;
+        LastGetFormContext = context;
+        return FormResult is { } result
+            ? Task.FromResult(result)
+            : HumanInputForms.AskOneByOneAsync(this, context, cancellationToken);
     }
 
     public Task<bool> IsAvailableAsync(CancellationToken cancellationToken = default)

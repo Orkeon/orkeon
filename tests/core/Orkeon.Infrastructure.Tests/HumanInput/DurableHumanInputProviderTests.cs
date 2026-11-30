@@ -301,4 +301,53 @@ public sealed class DurableHumanInputProviderTests
         Assert.Equal(stopped, state.SuspendedOn);
         Assert.Equal(stopped, state.PendingInput!.RequestId);
     }
+
+    private static Orkeon.Domain.HumanInput.HumanInputContext TwoTextQuestions() => new()
+    {
+        Prompt = "Form",
+        InputType = "form",
+        Questions =
+        [
+            new Orkeon.Domain.HumanInput.HumanInputQuestion { Id = "one", Prompt = "One?" },
+            new Orkeon.Domain.HumanInput.HumanInputQuestion { Id = "two", Prompt = "Two?" },
+        ],
+    };
+
+    [Fact]
+    [Trait("BR", "FWK-23")]
+    public async System.Threading.Tasks.Task ShouldGiveTheWholeFormToTheInnerProvider_WhenNoTaskIsRunning()
+    {
+        // Arrange
+        using var fx = new DurableHumanInputFixture(HumanInputPause.Suspend);
+        var expected = new Orkeon.Domain.HumanInput.HumanInputFormResult { Cancelled = true };
+        fx.Inner.FormResult = expected;
+
+        // Act
+        var result = await fx.Provider.GetFormAsync(TwoTextQuestions(), Ct);
+
+        // Assert
+        Assert.Same(expected, result);
+        Assert.Equal(1, fx.Inner.GetFormCallCount);
+    }
+
+    [Fact]
+    [Trait("BR", "FWK-23")]
+    public async System.Threading.Tasks.Task ShouldAskEachQuestionAsADurableQuestion_WhenATaskAsksAForm()
+    {
+        // Arrange
+        using var fx = new DurableHumanInputFixture(HumanInputPause.Hold);
+        fx.Inner.AsksAPerson = true;
+        fx.Inner.SetInputResult("typed");
+        fx.EnterRun();
+
+        // Act
+        var result = await fx.Provider.GetFormAsync(TwoTextQuestions(), Ct);
+
+        // Assert
+        Assert.Equal(["typed", "typed"], result.Answers.Select(a => a.Other));
+        Assert.Equal((0, 2), (fx.Inner.GetFormCallCount, fx.Inner.GetInputCallCount));
+        var state = await fx.StateAsync();
+        Assert.Equal("typed", state!.AnsweredInputs["ask#1.1"].Answer);
+        Assert.Equal("typed", state.AnsweredInputs["ask#1.2"].Answer);
+    }
 }

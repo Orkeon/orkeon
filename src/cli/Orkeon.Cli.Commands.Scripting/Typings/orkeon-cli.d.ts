@@ -237,8 +237,10 @@ export interface CommandRuntimeContext {
 
   /**
    * Asks the operator. On a console with panels (`interactive`) `select` and `confirm` open one, and Esc answers
-   * `null` to a `select` and the default to a `confirm`; elsewhere they are numbered lines.
+   * `null` to a `select` and the default to a `confirm`; elsewhere they are numbered lines. A `form` asks its
+   * questions together, one tab each, and answers one entry per question, or `null` when left with Esc.
    */
+  prompt(spec: FormPromptSpec): Promise<readonly FormPromptAnswer[] | null>;
   prompt(spec: SelectPromptSpec & { detailed: true }): Promise<PromptChoiceAnswer | null>;
   prompt(spec: SelectPromptSpec & { detailed: boolean }): Promise<PromptChoiceAnswer | string | null>;
   prompt(spec: PromptSpec): Promise<PromptResult>;
@@ -278,6 +280,44 @@ export type PromptSpec =
   | { type: "confirm"; message: string; default?: boolean }
   | SelectPromptSpec
   | { type: "password"; message: string };
+
+/** Several questions asked together: one tab each, then a review before they are submitted. */
+export interface FormPromptSpec {
+  type: "form";
+  /** A line above the tabs. */
+  message?: string;
+  questions: readonly FormPromptQuestion[];
+  /** False: Esc does not leave the form. Default: true. */
+  cancellable?: boolean;
+}
+
+export interface FormPromptQuestion {
+  /** What the answer is matched by, unique in the form. */
+  id: string;
+  /** The tab's label: a word or two. */
+  header?: string;
+  question: string;
+  /** A text set apart under the question. */
+  detail?: string;
+  /** A string is its label alone. None leaves the free answer alone. */
+  options?: readonly (string | { label: string; description?: string })[];
+  /** True: several options may be checked. */
+  multi?: boolean;
+  /** Index of the option recommended, selected on opening. */
+  recommended?: number;
+  /** False: no free answer in place of the options. Default: true. */
+  allowOther?: boolean;
+}
+
+export interface FormPromptAnswer {
+  readonly id: string;
+  /** Labels of the options picked, in the order of the options. */
+  readonly values: readonly string[];
+  /** The free answer typed, when one was. */
+  readonly other: string | null;
+  /** False when the question was left without an answer. */
+  readonly answered: boolean;
+}
 
 export interface SelectPromptSpec {
   type: "select";

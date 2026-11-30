@@ -26,13 +26,26 @@ internal sealed class FakeChoiceConsole : IConsoleAdapter, IChoiceConsole
         return Task.FromResult(Answer);
     }
 
+    /// <summary>The form asked last; null until one is.</summary>
+    public ConsoleFormRequest? FormRequest { get; private set; }
+
+    /// <summary>What a form answers; null leaves it.</summary>
+    public IReadOnlyList<ConsoleFormAnswer>? FormAnswers { get; set; }
+
+    public Task<IReadOnlyList<ConsoleFormAnswer>?> AskFormAsync(ConsoleFormRequest request, CancellationToken cancellationToken)
+    {
+        FormRequest = request;
+        return Task.FromResult(FormAnswers);
+    }
+
+    /// <summary>The lines written.</summary>
+    public List<string> Lines { get; } = [];
+
     public void Write(string text)
     {
     }
 
-    public void WriteLine(string text)
-    {
-    }
+    public void WriteLine(string text) => Lines.Add(text);
 
     public string? ReadLine() => null;
 

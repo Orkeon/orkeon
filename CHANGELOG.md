@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — questions asked together in a tabbed form
+
+- `human_input` takes `input_type: "form"` with `questions[]` (`id`, `header`, `prompt`, `detail`, `options` of
+  `{ label, description }`, `multi`, `recommended`, `allow_other`) and answers `answers[]` (`id`, `values`,
+  `other`, `answered`), `cancelled` and `was_default`. In the REPL the questions open together in a panel, one tab
+  each: arrows and Tab move, Space checks the options of a `multi` question, typing fills a free answer, and a last
+  tab reviews the answers and names the questions left without one before they are submitted. A question left
+  aside answers nothing. A provider without a form (the auto-approver, the event stream, a replay) asks the
+  questions one after the other; inside a checkpointed task each is a durable question of its own.
+- `IHumanInputProvider.GetFormAsync`, with a default that asks one question at a time
+  (`HumanInputForms.AskOneByOneAsync`), and `IChoiceConsole.AskFormAsync`.
+- `ctx.prompt({ type: "form", questions })` in a script command, answered with one entry per question, or `null`
+  when the form was left.
+- In the REPL, `choice` and `multi` questions open a panel too: `multi` has checkboxes in place of typed
+  comma-separated numbers.
+
 ## [1.5.0] - 2026-11-30
 
 A minor release: it adds public members (`PublicAPI.Shipped.txt` grows), so it is not a patch. It also carries

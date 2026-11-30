@@ -89,6 +89,21 @@ public sealed record GlyphSet
     /// <summary>The cells of a table's box: corners and crossings by row, then the horizontal and the vertical.</summary>
     public required string Box { get; init; }
 
+    /// <summary>An empty box: a question not answered yet, an option not checked (`☐`).</summary>
+    public string BoxEmpty { get; init; } = "☐";
+
+    /// <summary>A checked box: an option checked in a list that takes several (`☒`).</summary>
+    public string BoxChecked { get; init; } = "☒";
+
+    /// <summary>The arrows on both sides of a row of tabs (`←`, `→`).</summary>
+    public string Left { get; init; } = "←";
+
+    /// <summary>The arrow after a row of tabs (`→`).</summary>
+    public string Right { get; init; } = "→";
+
+    /// <summary>The mark before a warning (`⚠`).</summary>
+    public string Warning { get; init; } = "⚠";
+
     /// <summary>The Unicode variant — what the reference captures show.</summary>
     public static GlyphSet Unicode { get; } = new()
     {
@@ -139,6 +154,11 @@ public sealed record GlyphSet
         SideBar = "|",
         Sideways = "</>",
         Box = "+++++++++-|",
+        BoxEmpty = "[ ]",
+        BoxChecked = "[x]",
+        Left = "<",
+        Right = ">",
+        Warning = "!",
     };
 
     /// <summary>Resolves the set for a mode and an observed UTF-8 capability.</summary>

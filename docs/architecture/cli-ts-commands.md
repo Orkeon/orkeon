@@ -185,6 +185,7 @@ interface CommandRuntimeContext {
   clear(): void;
 
   prompt(spec: PromptSpec): Promise<string | boolean | null>;   // null: a select dismissed (Esc)
+  prompt(spec: FormPromptSpec): Promise<readonly FormPromptAnswer[] | null>;   // null: a form left (Esc)
   readonly interactive: boolean;
   progress(spec: { total?: number; label: string }): ProgressHandle;
   table<T extends object>(rows: readonly T[], columns?: readonly (keyof T)[]): void;
@@ -250,6 +251,28 @@ const picked = await ctx.prompt({
 
 `current` marks the value in force and opens the panel on it, `default` taking precedence. On typed
 lines a control answers the value it opened on, since nothing adjusts it there.
+
+A `form` asks several questions together, one tab each, as a question banner: `←`/`→` or Tab move between the
+tabs, `↑`/`↓` or a digit move in a tab, Enter picks the option and goes to the next tab, Space checks an option
+of a `multi` question, and typing fills the free answer ("Type something."). The last tab reviews the answers,
+names the questions left without one, and submits; Esc leaves the form. A single question shows no tabs and Enter
+answers it. The answer is one entry per question, in the order of the questions, or `null` when the form was left;
+a question left aside comes back with `answered: false`. On typed lines each question is a numbered list, where an
+empty line leaves it unanswered.
+
+```typescript
+const answers = await ctx.prompt({
+  type: "form",
+  message: "Release",                            // a line above the tabs
+  questions: [
+    { id: "scope", header: "Scope", question: "Which modules?", multi: true, options: ["core", "cli", "docs"] },
+    { id: "version", header: "Version", question: "Which bump?", recommended: 0,
+      options: [{ label: "minor", description: "new members only" }, { label: "major" }] },
+    { id: "note", header: "Note", question: "A line for the changelog?" },   // no options: the free answer alone
+  ],
+});
+// [{ id: "scope", values: ["core", "cli"], other: null, answered: true }, …]
+```
 
 ### Cancellation
 

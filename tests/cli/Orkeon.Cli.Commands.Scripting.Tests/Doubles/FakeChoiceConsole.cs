@@ -37,6 +37,18 @@ internal sealed class FakeChoiceConsole : IConsoleAdapter, IChoiceConsole
         return Task.FromResult(Answer);
     }
 
+    /// <summary>The form asked last; null until one is.</summary>
+    public ConsoleFormRequest? FormRequest { get; private set; }
+
+    /// <summary>What a form answers; null leaves it.</summary>
+    public IReadOnlyList<ConsoleFormAnswer>? FormAnswers { get; set; }
+
+    public Task<IReadOnlyList<ConsoleFormAnswer>?> AskFormAsync(ConsoleFormRequest request, CancellationToken cancellationToken)
+    {
+        FormRequest = request;
+        return Task.FromResult(FormAnswers);
+    }
+
     public Task<string?> ReadLineAsync(CancellationToken cancellationToken = default)
     {
         CancellableReads++;

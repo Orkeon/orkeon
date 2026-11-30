@@ -91,4 +91,21 @@ public sealed class DeadlinePausingHumanInputProviderTests
         Assert.Same(context, inner.LastGetMultiChoiceContext);
         Assert.False(deadline.HasExpired);
     }
+
+    [Fact]
+    public async System.Threading.Tasks.Task ShouldForwardTheWholeForm_WhenDecoratorWrapsProvider()
+    {
+        // Arrange
+        var expected = new HumanInputFormResult { Answers = [new HumanInputAnswer("q") { Other = "x" }] };
+        var inner = new MockHumanInputProvider { FormResult = expected };
+        IHumanInputProvider provider = new DeadlinePausingHumanInputProvider(inner);
+        var context = NewContext();
+
+        // Act
+        var answer = await provider.GetFormAsync(context, Ct);
+
+        // Assert
+        Assert.Same(expected, answer);
+        Assert.Same(context, inner.LastGetFormContext);
+    }
 }

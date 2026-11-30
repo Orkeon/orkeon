@@ -15,6 +15,12 @@ public static class HumanInputDefaults
     /// <summary>Input type identifier for yes/no confirmation input.</summary>
     public const string ConfirmationInputType = "confirmation";
 
+    /// <summary>Input type identifier for several choices among options.</summary>
+    public const string MultiInputType = "multi";
+
+    /// <summary>Input type identifier for a form: several questions asked together.</summary>
+    public const string FormInputType = "form";
+
     /// <summary>
     /// Metadata key that — when set on <see cref="Orkeon.Domain.HumanInput.HumanInputContext.Metadata"/>
     /// — instructs the human-input provider to expose an inline edit affordance

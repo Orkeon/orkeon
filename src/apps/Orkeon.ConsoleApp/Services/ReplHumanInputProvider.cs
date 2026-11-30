@@ -127,7 +127,19 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
             options: false,
             cancellationToken);
 
-    public Task<string> GetChoiceAsync(HumanInputContext context, CancellationToken cancellationToken = default)
+    public async Task<string> GetChoiceAsync(HumanInputContext context, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (Panels() is { } panels && context.Options.Count > 0)
+        {
+            var answer = await AskOneInPanelAsync(panels, context, multi: false, cancellationToken).ConfigureAwait(false);
+            return answer is { Values: [var picked, ..] } ? picked : Recommended(context) ?? context.DefaultValue ?? string.Empty;
+        }
+
+        return await TypedChoiceAsync(context, cancellationToken).ConfigureAwait(false);
+    }
+
+    private Task<string> TypedChoiceAsync(HumanInputContext context, CancellationToken cancellationToken)
         => AskAsync(
             context,
             static (c, a) => Resolve(c, a) is { } v ? (v, null) : (string.Empty, "Pick a number or a value from the list."),
@@ -135,7 +147,19 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
             options: true,
             cancellationToken);
 
-    public Task<IReadOnlyList<string>> GetMultiChoiceAsync(HumanInputContext context, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<string>> GetMultiChoiceAsync(HumanInputContext context, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (Panels() is { } panels && context.Options.Count > 0)
+        {
+            var answer = await AskOneInPanelAsync(panels, context, multi: true, cancellationToken).ConfigureAwait(false);
+            return answer?.Values ?? (Recommended(context) is { } r ? [r] : []);
+        }
+
+        return await TypedMultiChoiceAsync(context, cancellationToken).ConfigureAwait(false);
+    }
+
+    private Task<IReadOnlyList<string>> TypedMultiChoiceAsync(HumanInputContext context, CancellationToken cancellationToken)
         => AskAsync<IReadOnlyList<string>>(
             context,
             static (c, a) =>
@@ -156,10 +180,118 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
 
     public Task<bool> IsAvailableAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
 
+    /// <summary>
+    /// Asks the questions together in a form, one tab each, when the console shows panels; otherwise one after the
+    /// other as numbered lines, where an empty line leaves the question unanswered.
+    /// </summary>
+    public async Task<HumanInputFormResult> GetFormAsync(HumanInputContext context, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (context.Questions.Count == 0)
+            return new HumanInputFormResult();
+
+        if (Panels() is not { } panels)
+        {
+            var typed = new List<HumanInputAnswer>(context.Questions.Count);
+            foreach (var question in context.Questions)
+                typed.Add(await AskTypedAsync(question, cancellationToken).ConfigureAwait(false));
+            return new HumanInputFormResult { Answers = typed };
+        }
+
+        var answers = await InPanelAsync(panels, ReplForms.Request(context.Questions, FormTitle(_origin(), context.Prompt)), cancellationToken).ConfigureAwait(false);
+        if (answers is null)
+            return new HumanInputFormResult { Cancelled = true };
+
+        var result = ReplForms.Answers(context.Questions, answers);
+        Echo(context.Questions, result);
+        return new HumanInputFormResult { Answers = result };
+    }
+
+    // The console's panels, when it can show one now: a replay answers from its lines instead.
+    private IChoiceConsole? Panels() => _console.Value is IChoiceConsole { CanChoose: true } panels ? panels : null;
+
+    private static string? Title((string Ticket, string Name)? origin)
+        => origin is { } task ? $"[{task.Ticket}] {task.Name} asks" : null;
+
+    // A form's title: who asks, then the form's own prompt.
+    private static string? FormTitle((string Ticket, string Name)? origin, string? prompt)
+    {
+        var text = string.IsNullOrWhiteSpace(prompt) ? null : prompt.Trim();
+        return origin is { } task ? (text is null ? $"[{task.Ticket}] {task.Name} asks" : $"[{task.Ticket}] {task.Name} asks: {text}") : text;
+    }
+
+    // A choice or a multiple choice asked as a form of one question, without a free answer.
+    private async Task<HumanInputAnswer?> AskOneInPanelAsync(IChoiceConsole panels, HumanInputContext context, bool multi, CancellationToken cancellationToken)
+    {
+        var question = new HumanInputQuestion
+        {
+            Id = "answer",
+            Prompt = context.Prompt,
+            Options = [.. context.Options.Select(o => new HumanInputOption(o))],
+            Multi = multi,
+            Recommended = context.Recommended,
+            AllowOther = false,
+        };
+        var answers = await InPanelAsync(panels, ReplForms.Request([question], Title(_origin())), cancellationToken).ConfigureAwait(false);
+        if (answers is null)
+            return null;
+        var answer = ReplForms.Answers([question], answers)[0];
+        Echo([question], [answer]);
+        return answer;
+    }
+
+    // One panel at a time, after the question that waits: the same queue as the typed questions.
+    private async Task<IReadOnlyList<ConsoleFormAnswer>?> InPanelAsync(IChoiceConsole panels, ConsoleFormRequest request, CancellationToken cancellationToken)
+    {
+        var origin = _origin();
+        await WaitTurnAsync(origin, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await panels.AskFormAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (origin is { } task && cancellationToken.IsCancellationRequested)
+        {
+            Say(origin, $"[{task.Ticket}] question withdrawn");
+            throw;
+        }
+        finally
+        {
+            _one.Release();
+        }
+    }
+
+    // What the panel was answered with stays in the scrollback: one line per question.
+    private void Echo(IReadOnlyList<HumanInputQuestion> questions, IReadOnlyList<HumanInputAnswer> answers)
+    {
+        var origin = _origin();
+        var tag = origin is { } task ? $"[{task.Ticket}] " : string.Empty;
+        for (var i = 0; i < questions.Count; i++)
+            Say(origin, $"{tag}{questions[i].Prompt} → {ReplForms.Describe(answers[i])}");
+    }
+
+    // A question of a form asked as numbered lines: numbers (comma-separated when several may be picked), a value,
+    // or a free answer; an empty line leaves it unanswered.
+    private Task<HumanInputAnswer> AskTypedAsync(HumanInputQuestion question, CancellationToken cancellationToken)
+    {
+        var context = new HumanInputContext
+        {
+            Prompt = string.IsNullOrWhiteSpace(question.Detail) ? question.Prompt : $"{question.Prompt}\n{question.Detail}",
+            Options = [.. question.Options.Select(o => o.Label)],
+            Recommended = question.Recommended,
+            Multi = question.Multi,
+        };
+        return AskAsync(
+            context,
+            (c, a) => ReplForms.Parse(question, c, a),
+            _ => new HumanInputAnswer(question.Id),
+            options: context.Options.Count > 0,
+            cancellationToken);
+    }
+
     private static string? Recommended(HumanInputContext c)
         => c.Recommended is { } i && i >= 0 && i < c.Options.Count ? c.Options[i] : null;
 
-    private static string? Resolve(HumanInputContext c, string token)
+    internal static string? Resolve(HumanInputContext c, string token)
     {
         if (int.TryParse(token, out var n))
             return n >= 1 && n <= c.Options.Count ? c.Options[n - 1] : null;
@@ -175,21 +307,7 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
     {
         ArgumentNullException.ThrowIfNull(context);
         var origin = _origin();
-        if (_one.CurrentCount == 0)
-            Say(origin, origin is { } queued
-                ? $"[{queued.Ticket}] {queued.Name} has a question: asked once the one waiting is answered."
-                : "A question waits its turn: asked once the one waiting is answered.");
-
-        try
-        {
-            await _one.WaitAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (origin is { } announced && cancellationToken.IsCancellationRequested)
-        {
-            // Announced while queued, withdrawn before its turn: the announcement gets its end.
-            Say(origin, $"[{announced.Ticket}] question withdrawn");
-            throw;
-        }
+        await WaitTurnAsync(origin, cancellationToken).ConfigureAwait(false);
 
         try
         {
@@ -237,6 +355,25 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
         finally
         {
             _one.Release();
+        }
+    }
+
+    private async Task WaitTurnAsync((string Ticket, string Name)? origin, CancellationToken cancellationToken)
+    {
+        if (_one.CurrentCount == 0)
+            Say(origin, origin is { } queued
+                ? $"[{queued.Ticket}] {queued.Name} has a question: asked once the one waiting is answered."
+                : "A question waits its turn: asked once the one waiting is answered.");
+
+        try
+        {
+            await _one.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (origin is { } announced && cancellationToken.IsCancellationRequested)
+        {
+            // Announced while queued, withdrawn before its turn: the announcement gets its end.
+            Say(origin, $"[{announced.Ticket}] question withdrawn");
+            throw;
         }
     }
 

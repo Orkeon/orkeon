@@ -272,6 +272,12 @@ internal sealed class ReplayConsoleAdapter : IConsoleAdapter, IThreadedConsole, 
             : throw new InvalidOperationException("The console wrapped has no panels: read CanChoose first.");
 
     /// <inheritdoc />
+    public Task<IReadOnlyList<ConsoleFormAnswer>?> AskFormAsync(ConsoleFormRequest request, CancellationToken cancellationToken)
+        => _inner is IChoiceConsole panels
+            ? panels.AskFormAsync(request, cancellationToken)
+            : throw new InvalidOperationException("The console wrapped has no panels: read CanChoose first.");
+
+    /// <inheritdoc />
     public bool HasPalette => _inner is IThemeConsole { HasPalette: true };
 
     /// <inheritdoc />

@@ -120,7 +120,7 @@ public sealed class ReplPaneView : View, ITaskListNavigator, IToolActivityObserv
     private bool _menuDismissed;
     private ConsoleTheme? _themeAsked;
     private Task<string?>? _scriptRead;
-    private readonly List<TaskCompletionSource<ConsoleChoiceAnswer?>> _openAnswers = [];
+    private readonly List<Action> _openAnswers = [];
     private bool _stopped;
     private readonly List<OpenPanel> _promptPanels = [];
     private OpenPanel? _approvalPanel;
@@ -802,14 +802,14 @@ public sealed class ReplPaneView : View, ITaskListNavigator, IToolActivityObserv
 
     private void EndOpenAnswers()
     {
-        TaskCompletionSource<ConsoleChoiceAnswer?>[] open;
+        Action[] open;
         lock (_gate)
         {
             _stopped = true;
             open = [.. _openAnswers];
             _openAnswers.Clear();
         }
-        foreach (var answer in open) answer.TrySetResult(null);
+        foreach (var end in open) end();
     }
 
     /// <summary>
@@ -859,16 +859,28 @@ public sealed class ReplPaneView : View, ITaskListNavigator, IToolActivityObserv
     /// null when Esc left it or <paramref name="ct"/> closed it. The draft, the history and the tasks list wait
     /// behind it. Several may be open: the newest has the keys, and a tool approval passes before them all.
     /// </summary>
-    public async Task<ConsoleChoiceAnswer?> ChooseAsync(ConsoleChoiceRequest request, CancellationToken ct)
+    public Task<ConsoleChoiceAnswer?> ChooseAsync(ConsoleChoiceRequest request, CancellationToken ct)
+        => OpenAsync<ConsoleChoiceAnswer>(new InlinePanelModel(request, _glyphs), ct);
+
+    /// <summary>
+    /// Asks the questions of <paramref name="request"/> with a form in place of the prompt rows, one tab per
+    /// question. Completes with one answer per question, or with null when Esc left it or <paramref name="ct"/>
+    /// closed it. It waits behind a tool approval as a choice panel does.
+    /// </summary>
+    public Task<IReadOnlyList<ConsoleFormAnswer>?> AskFormAsync(ConsoleFormRequest request, CancellationToken ct)
+        => OpenAsync<IReadOnlyList<ConsoleFormAnswer>>(new QuestionFormModel(request, _glyphs), ct);
+
+    private async Task<T?> OpenAsync<T>(IPanelRows model, CancellationToken ct)
+        where T : class
     {
-        var model = new InlinePanelModel(request, _glyphs);
-        var answer = new TaskCompletionSource<ConsoleChoiceAnswer?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource<T?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Action end = () => answer.TrySetResult(null);
         lock (_gate)
         {
             if (_stopped) return null;
-            _openAnswers.Add(answer);
+            _openAnswers.Add(end);
         }
-        var panel = new OpenPanel(model, a => answer.TrySetResult(a));
+        var panel = new OpenPanel(model, a => answer.TrySetResult(a as T));
         using var registration = ct.Register(() =>
         {
             // First: the loop may have stopped, and what is posted to it then never runs.
@@ -891,13 +903,13 @@ public sealed class ReplPaneView : View, ITaskListNavigator, IToolActivityObserv
         }
         finally
         {
-            lock (_gate) _openAnswers.Remove(answer);
+            lock (_gate) _openAnswers.Remove(end);
         }
     }
 
     private OpenPanel? ActivePanel => _approvalPanel ?? (_promptPanels.Count > 0 ? _promptPanels[^1] : null);
 
-    private void ClosePanel(OpenPanel panel, ConsoleChoiceAnswer? answer)
+    private void ClosePanel(OpenPanel panel, object? answer)
     {
         if (ReferenceEquals(panel, _approvalPanel)) _approvalPanel = null;
         else if (!_promptPanels.Remove(panel)) return;
@@ -926,7 +938,7 @@ public sealed class ReplPaneView : View, ITaskListNavigator, IToolActivityObserv
             answer =>
             {
                 _approvalSettledId = first.Id;
-                _integration?.AnswerApproval?.Invoke(first.Id, answer?.Value ?? "n");
+                _integration?.AnswerApproval?.Invoke(first.Id, (answer as ConsoleChoiceAnswer)?.Value ?? "n");
             },
             first.Id);
         SyncPanel();
@@ -997,16 +1009,22 @@ public sealed class ReplPaneView : View, ITaskListNavigator, IToolActivityObserv
             return true;
         }
         _escapeArmed = false;
+        if (panel.Model is QuestionFormModel form)
+        {
+            HandleFormKey(panel, form, key);
+            return true;
+        }
+        var choice = (InlinePanelModel)panel.Model;
         if (PrintableText(key) is null) panel.Typed = string.Empty;
 
         switch (key.KeyCode)
         {
-            case KeyCode.CursorUp: panel.Model.Move(-1); break;
-            case KeyCode.CursorDown: panel.Model.Move(1); break;
-            case KeyCode.CursorLeft: panel.Model.AdjustControl(-1); break;
-            case KeyCode.CursorRight: panel.Model.AdjustControl(1); break;
+            case KeyCode.CursorUp: choice.Move(-1); break;
+            case KeyCode.CursorDown: choice.Move(1); break;
+            case KeyCode.CursorLeft: choice.AdjustControl(-1); break;
+            case KeyCode.CursorRight: choice.AdjustControl(1); break;
             case KeyCode.Enter:
-                ClosePanel(panel, panel.Model.Answer);
+                ClosePanel(panel, choice.Answer);
                 return true;
             default:
                 if (PrintableText(key) is { } text) HandlePanelText(panel, text);
@@ -1019,7 +1037,7 @@ public sealed class ReplPaneView : View, ITaskListNavigator, IToolActivityObserv
     // Esc leaves a panel that may be left. One that may not keeps the prompt's pair: Esc Esc interrupts its command.
     private void HandlePanelEscape(OpenPanel panel)
     {
-        if (panel.Model.Cancellable)
+        if (panel.Model is InlinePanelModel { Cancellable: true } or QuestionFormModel { Cancellable: true })
         {
             _escapeArmed = false;
             ClosePanel(panel, null);
@@ -1052,12 +1070,47 @@ public sealed class ReplPaneView : View, ITaskListNavigator, IToolActivityObserv
     }
 
     private static bool SelectByText(OpenPanel panel, string text)
-        => int.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number)
-            ? panel.Model.SelectNumber(number)
-            : panel.Model.SelectShortcut(text);
+    {
+        var choice = (InlinePanelModel)panel.Model;
+        return int.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number)
+            ? choice.SelectNumber(number)
+            : choice.SelectShortcut(text);
+    }
+
+    // A form's keys: the side arrows and Tab walk the tabs, Space checks, text goes to the free answer.
+    private void HandleFormKey(OpenPanel panel, QuestionFormModel form, Key key)
+    {
+        switch (key.KeyCode)
+        {
+            case KeyCode.CursorUp: form.Move(-1); break;
+            case KeyCode.CursorDown: form.Move(1); break;
+            case KeyCode.CursorLeft: form.MoveTab(-1); break;
+            case KeyCode.CursorRight: form.MoveTab(1); break;
+            case KeyCode.Tab: form.MoveTab(1); break;
+            case KeyCode.Tab | KeyCode.ShiftMask: form.MoveTab(-1); break;
+            case KeyCode.Backspace: form.Backspace(); break;
+            case KeyCode.Space when form.Toggle(): break;
+            case KeyCode.Enter:
+                switch (form.Enter())
+                {
+                    case FormStep.Submitted:
+                        ClosePanel(panel, form.Answers);
+                        return;
+                    case FormStep.Cancelled:
+                        ClosePanel(panel, null);
+                        return;
+                }
+                break;
+            default:
+                if (PrintableText(key) is { } text) form.Type(text);
+                break;
+        }
+        // A form grows and shrinks with its tab: the pane lays it out again.
+        SyncPanel();
+    }
 
     /// <summary>One panel waiting for its answer, and the question it stands for when it is a tool approval.</summary>
-    private sealed record OpenPanel(InlinePanelModel Model, Action<ConsoleChoiceAnswer?> Settle, long? ApprovalId = null)
+    private sealed record OpenPanel(IPanelRows Model, Action<object?> Settle, long? ApprovalId = null)
     {
         /// <summary>The letters typed in a row, what a question hands to the prompt.</summary>
         public string Typed { get; set; } = string.Empty;
@@ -1796,7 +1849,10 @@ public sealed class ReplPaneView : View, ITaskListNavigator, IToolActivityObserv
     internal TranscriptView HistoryView => _screens.Displayed;
 
     /// <summary>Test-only accessor for the panel that has the keys.</summary>
-    internal InlinePanelModel? OpenPanelModel => ActivePanel?.Model;
+    internal InlinePanelModel? OpenPanelModel => ActivePanel?.Model as InlinePanelModel;
+
+    /// <summary>The form that has the keys; null while none is open.</summary>
+    internal QuestionFormModel? OpenFormModel => ActivePanel?.Model as QuestionFormModel;
 
     /// <summary>Test-only: asks the pane to read the tool approvals again, as their change does.</summary>
     internal void RaiseApprovalsChanged() => SyncApprovals();

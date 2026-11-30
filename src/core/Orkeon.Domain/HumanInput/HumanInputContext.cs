@@ -38,6 +38,8 @@ public class HumanInputContext
     public int? Recommended { get; init; }
     /// <summary>Gets whether several options may be chosen.</summary>
     public bool Multi { get; init; }
+    /// <summary>Gets the questions of a form (input type <c>form</c>), asked together.</summary>
+    public IReadOnlyList<HumanInputQuestion> Questions { get; init; } = Array.Empty<HumanInputQuestion>();
     /// <summary>Gets when this context was created.</summary>
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
 

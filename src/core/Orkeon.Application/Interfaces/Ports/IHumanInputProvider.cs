@@ -29,6 +29,13 @@ public interface IHumanInputProvider
         => throw new NotSupportedException("This provider does not support multiple choices.");
 
     /// <summary>
+    /// Asks the questions of <see cref="HumanInputContext.Questions"/> together. A provider that shows no form asks
+    /// them one after the other through the other methods (<see cref="HumanInputForms.AskOneByOneAsync"/>).
+    /// </summary>
+    System.Threading.Tasks.Task<HumanInputFormResult> GetFormAsync(HumanInputContext context, CancellationToken cancellationToken = default)
+        => HumanInputForms.AskOneByOneAsync(this, context, cancellationToken);
+
+    /// <summary>
     /// Gets whether this provider puts the question to a person who answers it (a terminal, a stream a client reads). A
     /// provider that answers on its own (auto-approve) says false: a run that can pause for a human does so instead of
     /// asking it (FWK-23).

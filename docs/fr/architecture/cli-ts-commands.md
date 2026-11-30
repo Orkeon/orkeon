@@ -189,6 +189,7 @@ interface CommandRuntimeContext {
   clear(): void;
 
   prompt(spec: PromptSpec): Promise<string | boolean | null>;   // null : un select abandonné (Échap)
+  prompt(spec: FormPromptSpec): Promise<readonly FormPromptAnswer[] | null>;   // null : un formulaire quitté (Échap)
   readonly interactive: boolean;
   progress(spec: { total?: number; label: string }): ProgressHandle;
   table<T extends object>(rows: readonly T[], columns?: readonly (keyof T)[]): void;
@@ -251,6 +252,29 @@ const picked = await ctx.prompt({
 
 `current` marque la valeur en vigueur et ouvre le panneau dessus, `default` ayant la priorité. Sur des
 lignes tapées, un contrôle répond la valeur sur laquelle il s'est ouvert, car rien ne l'y ajuste.
+
+Un `form` pose plusieurs questions ensemble, un onglet chacune, comme un bandeau de questions : `←`/`→` ou Tab
+passent d'un onglet à l'autre, `↑`/`↓` ou un chiffre se déplacent dans un onglet, Entrée retient l'option et
+passe à l'onglet suivant, Espace coche une option d'une question `multi`, et la frappe remplit la réponse libre
+(« Type something. »). Le dernier onglet relit les réponses, nomme les questions restées sans réponse et les
+envoie ; Esc quitte le formulaire. Une question seule n'affiche pas d'onglets et Entrée y répond. La réponse est
+une entrée par question, dans l'ordre des questions, ou `null` quand le formulaire a été quitté ; une question
+laissée de côté revient avec `answered: false`. Sur des lignes tapées, chaque question est une liste numérotée où
+une ligne vide la laisse sans réponse.
+
+```typescript
+const answers = await ctx.prompt({
+  type: "form",
+  message: "Release",                            // une ligne au-dessus des onglets
+  questions: [
+    { id: "scope", header: "Scope", question: "Which modules?", multi: true, options: ["core", "cli", "docs"] },
+    { id: "version", header: "Version", question: "Which bump?", recommended: 0,
+      options: [{ label: "minor", description: "new members only" }, { label: "major" }] },
+    { id: "note", header: "Note", question: "A line for the changelog?" },   // sans options : la réponse libre seule
+  ],
+});
+// [{ id: "scope", values: ["core", "cli"], other: null, answered: true }, …]
+```
 
 ### Annulation
 
