@@ -223,3 +223,4 @@ virtual Orkeon.Tools.Abstractions.Security.HeaderSanitizationResult.PrintMembers
 override Orkeon.Tools.Abstractions.Base.FileToolBase.UsesFileSystem.get -> bool
 override Orkeon.Tools.Abstractions.Tools.ListMountsTool.UsesFileSystem.get -> bool
 virtual Orkeon.Tools.Abstractions.Base.ToolBase.UsesFileSystem.get -> bool
+static Orkeon.Tools.Abstractions.Base.ToolBase.ArgumentValue(System.Collections.Generic.IReadOnlyDictionary<string!, object?>! arguments, string! name, out bool present) -> object?

@@ -174,6 +174,7 @@ Orkeon.Cli.Abstractions.Console.LineEditing.SystemLineEditorConsole.Write(string
 Orkeon.Cli.Abstractions.Console.LineEditing.SystemLineEditorConsole.WriteLine(string! text) -> void
 Orkeon.Cli.Abstractions.Console.LineEditingConsoleAdapter
 Orkeon.Cli.Abstractions.Console.LineEditingConsoleAdapter.Clear() -> void
+Orkeon.Cli.Abstractions.Console.LineEditingConsoleAdapter.LastLineTyped.get -> bool
 Orkeon.Cli.Abstractions.Console.LineEditingConsoleAdapter.LineEditingConsoleAdapter(Orkeon.Cli.Abstractions.Console.IReplInputAssist? assist = null) -> void
 Orkeon.Cli.Abstractions.Console.LineEditingConsoleAdapter.ReadKey(bool intercept = false) -> System.ConsoleKeyInfo
 Orkeon.Cli.Abstractions.Console.LineEditingConsoleAdapter.ReadLine() -> string?
@@ -282,9 +283,14 @@ Orkeon.Cli.Abstractions.Runners.IInteractiveRunner.CurrentCommandStartedAtUtc.ge
 Orkeon.Cli.Abstractions.Runners.IInteractiveRunner.IsCommandRunning.get -> bool
 Orkeon.Cli.Abstractions.Runners.IInteractiveRunner.RequestCommandCancellation() -> void
 Orkeon.Cli.Abstractions.Runners.IInteractiveRunner.RunAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task!
+Orkeon.Cli.Abstractions.Runners.IOperatorShell
+Orkeon.Cli.Abstractions.Runners.IOperatorShell.DisabledReason.get -> string?
+Orkeon.Cli.Abstractions.Runners.IOperatorShell.RunAsync(string! command, Orkeon.Cli.Abstractions.Console.IConsoleAdapter! console, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Orkeon.Cli.Abstractions.Commands.CommandResult!>!
 Orkeon.Cli.Abstractions.Runners.IReplLineInterceptor
 Orkeon.Cli.Abstractions.Runners.IReplLineInterceptor.PromptOverride.get -> string?
 Orkeon.Cli.Abstractions.Runners.IReplLineInterceptor.TryConsume(string! line) -> bool
+Orkeon.Cli.Abstractions.Runners.IReplLineOrigin
+Orkeon.Cli.Abstractions.Runners.IReplLineOrigin.LastLineTyped.get -> bool
 Orkeon.Cli.Abstractions.Runners.IToolApprovalWatch
 Orkeon.Cli.Abstractions.Runners.IToolApprovalWatch.Pending.get -> System.Collections.Generic.IReadOnlyList<Orkeon.Cli.Abstractions.Runners.PendingToolApproval!>!
 Orkeon.Cli.Abstractions.Runners.IToolApprovalWatch.PendingChanged -> System.EventHandler?

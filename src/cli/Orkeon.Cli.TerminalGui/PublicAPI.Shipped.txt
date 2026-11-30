@@ -437,3 +437,4 @@ Orkeon.Cli.TerminalGui.Hosting.TuiIntegration.AnswerPrompt.get -> System.Func<st
 Orkeon.Cli.TerminalGui.Hosting.TuiIntegration.AnswerPrompt.set -> void
 Orkeon.Cli.TerminalGui.Hosting.TuiIntegration.NotifyQuestionChanged() -> void
 Orkeon.Cli.TerminalGui.Hosting.TuiIntegration.QuestionChanged -> System.EventHandler?
+Orkeon.Cli.TerminalGui.Console.TerminalGuiConsoleAdapter.LastLineTyped.get -> bool

@@ -1,3 +1,1 @@
 #nullable enable
-Orkeon.Scripting.Builders.JsAgentBuilder.readOnly() -> Orkeon.Scripting.Builders.JsAgentBuilder!
-Orkeon.Scripting.Runtime.JsAgentContext.waitForChildren.get -> Jint.Native.JsValue!

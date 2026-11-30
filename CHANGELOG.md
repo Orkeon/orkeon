@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-11-30
+
+A minor release: it adds public members (`PublicAPI.Shipped.txt` grows), so it is not a patch. It also carries
+eight changes marked **[breaking]** below, made on purpose as exceptions to the 1.x commitment of
+[the stability policy](docs/reference/stability.md); each entry gives the migration. None of them removes or changes
+a line of the frozen surface:
+
+- The `firefox` tool is `browser`; `firefox` stays a deprecated name of it (#440).
+- `CommandInstanceState` has a sixth value, `Queued`, which a switch over the enumeration must handle (#502).
+- A script's tools belong to the crew that defines them and are no longer in `IToolRegistry` (#484).
+- `shell_command` checks the command it runs: some commands 1.4.0 accepted are refused (#494).
+- With `AllowInterpreters`, `shell_command` git reads run restricted (#497).
+- The shell session's restricted environment drops the empty, `.` and relative entries of `PATH` (#497).
+- Anthropic: a config caching `system` or `tools` now caches the conversation of a tool loop too (#490).
+- `RawThinkingBlocks` holds the assistant turn in order, `text` blocks and `tool_use` placeholders included (#498).
+
 ### Fixed — crew.send right after crew.stop runs instead of being refused as recursive (#508, #509)
 
 - The re-entrance check of `crew.runAgent` and `crew.send` no longer counts a run that was cancelled: a
@@ -39,7 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed — a session rule reads its argument under every spelling the tool binds (#506)
 
-- An allow or deny rule of `IToolPermissionRules` (`ToolPermissionRule.Matches`) found its argument only under the exact key it named, while a typed tool (`ToolBase<TReq,TRes>`) folds a key to snake case and binds it without regard to case. `{"Path":"src/a.ts"}` escaped `deny file_write path=src/*`, and `{"command":"npm test","Command":"rm x"}` passed `allow shell_command command=npm test*` while the tool ran `rm x`. The rule now folds the call's keys and its own argument the same way (`Path`, `PATH`, `filePath` → `path`, `file_path`), on every loop that reaches the permission gate. A call naming the argument twice under such spellings is covered by a deny rule and never by an allow rule. The arguments the tool receives are unchanged. The access a tool declares for a call (`AccessFor`, through `ToolBase.ArgumentValue`, new) reads its argument the same way and judges the value the tool binds, as the binder reads it (a null value dropped, the last of a doubled key kept): `{"command":"ls","Command":"rm -rf x"}` is no longer a read of `shell_command`, nor `{"method":"GET","Method":"DELETE"}` of `http_api`; `github`, `firefox` and `session_store` likewise.
+- An allow or deny rule of `IToolPermissionRules` (`ToolPermissionRule.Matches`) found its argument only under the exact key it named, while a typed tool (`ToolBase<TReq,TRes>`) folds a key to snake case and binds it without regard to case. `{"Path":"src/a.ts"}` escaped `deny file_write path=src/*`, and `{"command":"npm test","Command":"rm x"}` passed `allow shell_command command=npm test*` while the tool ran `rm x`. The rule now folds the call's keys and its own argument the same way (`Path`, `PATH`, `filePath` → `path`, `file_path`), on every loop that reaches the permission gate. A call naming the argument twice under such spellings is covered by a deny rule and never by an allow rule. The arguments the tool receives are unchanged. The access a tool declares for a call (`AccessFor`, through `ToolBase.ArgumentValue`, new) reads its argument the same way and judges the value the tool binds, as the binder reads it (a null value dropped, the last of a doubled key kept): `{"command":"ls","Command":"rm -rf x"}` is no longer a read of `shell_command`, nor `{"method":"GET","Method":"DELETE"}` of `http_api`; `github`, `browser` and `session_store` likewise.
 
 ### Fixed — cancelled background children no longer reach the next act (#507)
 
@@ -103,8 +119,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A waiting line whose launch fails or is cancelled says so (`Queued [t2] was not launched: …`) and ends `failed` or
   `cancelled`; the lines behind it still get their turn. A line dropped by `cancel` is marked `dropped`
   (`CommandInstanceView.dropped`) and is no finished task of the tasks list.
-- For a consumer of the registry: `CommandInstanceState` has a sixth value, `Queued`, for which `IsTerminal()` is
-  false; `CommandDescriptor` gains `WhenBusy` (`CommandBusyPolicy`) and `MaxQueued`. `whenBusy: "queue"` without
+- **[breaking]** For a consumer of the registry: `CommandInstanceState` has a sixth value, `Queued`, for which
+  `IsTerminal()` is false (a `switch` over the states handles it, as a state that is neither running nor ended); `CommandDescriptor` gains `WhenBusy` (`CommandBusyPolicy`) and `MaxQueued`. `whenBusy: "queue"` without
   `maxConcurrent`, and `maxQueued` without `whenBusy: "queue"`, fail at load.
 
 ### Added — a shell line at the REPL prompt (#491)
@@ -116,8 +132,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   terminal: piped stdin, a `--replay` file or any other feed is refused with a sentence. `\!` sends a prompt starting
   with `!`. The command ends with the shell rather than its background children, runs detached from the terminal on
   Linux when `setsid` is present (a timeout or a stop then kills its whole process group), and its partial output is
-  kept when the operator stops it. `Orkeon:Cli:Repl:ShellPrefix:Enabled` and `TimeoutSeconds` (1 to 86 400) turn it
-  off and bound it.
+  kept when the operator stops it. `Orkeon:Cli:Repl:ShellPrefix:Enabled` (on by default) and `TimeoutSeconds` (120 by default, 1 to
+  86 400, a value outside refuses the start) turn it off and bound it.
 
 ### Added — the whole output of a cut `shell_command` run (#492)
 
@@ -131,7 +147,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `runCrewAsync(name, input, { state })` or `commands.post(agent, intent, payload, { state })`, a JSON value of at most
   16 KiB kept with the instance, so a command can raise `maxConcurrent` above 1 without a shared note in the session.
 
-### Changed — Anthropic caches the conversation of a tool loop (#490)
+### Changed — Anthropic caches the conversation of a tool loop **[breaking]** (#490)
 
 - `cache.conversation` (YAML), `conversation` (script `cache({...})`) and `Llm:Cache:Conversation` (also under
   `Llm:Profiles:<name>:Cache`) mark the conversation cacheable, so each call of a tool loop reads what the previous one
@@ -139,6 +155,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `system: true` now caches the conversation of a tool loop too, while a single call (a prompt alone) pays no
   conversation write; `conversation: true` marks every call.
   `Cache:Ttl` accepts `Conversation` as the switch it needs.
+- Migration: a configuration that caches `system` or `tools` and wants no conversation write sets
+  `conversation: false` (YAML `cache.conversation`, `Llm:Cache:Conversation`). `LlmCacheConfig.SystemPrompt()` leaves
+  the conversation off, as before.
 
 ### Changed — a read-only `shell_command` run that reads inside the mounts runs without asking (#494, #497)
 
@@ -165,7 +184,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`[thinking, text, thinking, tool_use]`, `[thinking, tool_use, thinking, tool_use]`, two text blocks, an empty text
   block) is replayed in the order received, buffered or streamed alike; it used to go back as all thinking, one merged
   text, then every call, which fails the prefix check. `LlmMessage.RawThinkingBlocks` then holds every block of the
-  turn in order: its `text` blocks, and each `tool_use` as an `{"type":"tool_use","id":…}` placeholder the provider
+  turn in order **[breaking]**: its `text` blocks, and each `tool_use` as an `{"type":"tool_use","id":…}` placeholder the provider
   resolves against `RawToolCalls`. A consumer that read the array as thinking blocks alone must skip those two types.
   The buffered `Content` of an Anthropic answer is now the text of all its text blocks joined, as the streamed one
   was, instead of the first text block alone.
@@ -202,8 +221,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   less than Read somewhere: a sub-path override without Read, a nested mount, the outside of the agent root, a
   file-system scope that does not grant Read there or holds an entry below it. A walked directory reached through a
   symbolic link is Execute too. `grep -rn x .` in a `/workspace` whose `.env` is `None` now asks in `default`.
-- The shell session's restricted environment drops the empty, `.` and relative entries of `PATH`: a `cat` planted in a
-  writable working directory would otherwise run under a Read classification.
+- **[breaking]** The shell session's restricted environment drops the empty, `.` and relative entries of `PATH`: a
+  `cat` planted in a writable working directory would otherwise run under a Read classification. A command found
+  through such an entry is now named by its absolute path, or its folder is put in `PATH` as an absolute path.
 - A relative argument with a `..` after a named segment (`cat link/../secret.txt`, `./src/../x`) cannot be placed, since
   the kernel resolves that `..` from where a link leads; a leading `..` is placed only when no directory between the
   mount root and the working directory is a symbolic link, as the virtual file system reports it. An absolute virtual
@@ -231,7 +251,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `include.path`/`includeIf.*.path`, `core.attributesFile` and `core.excludesFile` still make git read the file they
   name, within what the confinement exposes for a Read call ([limitations](docs/reference/limitations.md)).
 
-### Changed — with `AllowInterpreters`, `shell_command` git reads run restricted (#497)
+### Changed — with `AllowInterpreters`, `shell_command` git reads run restricted **[breaking]** (#497)
 
 - With `AllowInterpreters`, `git status`, `log`, `diff` and `show` that the read-only checks accept on git 2.44 or
   later now run with the tool's safe options — no external diff, no textconv, no pager, no hooks, no fsmonitor,
@@ -239,11 +259,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a failed filter-driver read refuses the call — and their paths need only Read, so plan mode reads the history in
   a shell that confines reads to the mounts. Before, they ran unrestricted. No switch restores the unrestricted run of those four
   subcommands: an operator who needs one (an external diff driver, say) adds a wrapper command through
-  `ExtraAllowedCommands` or a custom `AllowedCommands`, or uses a git call the read-only checks refuse — any other
+  `ExtraAllowedCommands` (a custom `AllowedCommands` cancels `AllowInterpreters` and restricts git again), or uses a
+  git call the read-only checks refuse — any other
   subcommand or option still runs unrestricted with interpreters, and executes. On a git older than 2.44 or of unknown
   version such a call runs as written, unrestricted, and executes, its paths and working directory needing every right. Each refusal message says why the call was refused and what to do.
 
-### Fixed — `shell_command` checks the command it runs (#494)
+### Fixed — `shell_command` checks the command it runs **[breaking]** (#494)
 
 - Validation, the declared access and the execution read the same parse of a command. Before, a quoted first token
   holding a space (`"/x/ls /y/sh" -c id`) was checked as `ls` and ran `sh`: a first token holding whitespace is now
@@ -258,6 +279,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   configuration runs no program (hooks, signature verification, `.gitattributes` or `.git/info/attributes` filters, a
   partial clone's lazy fetch). Such a call is Read only on git 2.44 or later; an older or unknown git makes it Execute.
   A filter driver whose name cannot be passed in `-c` (it holds `=`) refuses the call.
+- Migration: a command that ran before and is now refused is written as the checks read it: a git subcommand in
+  lower case, an option in full, a program path without whitespace.
 
 ### Fixed — a cut `shell_command` run says so (#492)
 
@@ -275,7 +298,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - When the provider's cache serves only part of the previous prompt (the system prompt and the tools), each call is
   charged the lesser of its uncached prompt and its growth, plus its completion.
 
-### Fixed — a held question is listed only once the run clock is stopped
+### Fixed — a held question is listed only once the run clock is stopped (#489)
 
 - `PendingInputBroker.HeldRequestIds` and `HeldRequestId` could show a question before the run deadline was told of it:
   a run could time out while a reader already saw it hold. They now wait until the watcher has been told.
@@ -295,27 +318,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `orkeon llm probe --provider agent-cli` now runs M7, M16 and M17. A provider that sends no HTTP request is read from
   its own report: M16 shows each level as sent, M17's budget as omitted.
 
-### Fixed — a safaridriver that never opens its session
+### Fixed — a safaridriver that never opens its session (#486)
 
 - The `browser` tool waited the whole `StartupTimeoutSeconds` on one driver, which sometimes never answers when Safari is
   still closing the session before. A driver now gets 15 s, then another is started, until the limit has passed; the
   error says how many were tried.
 
-### Added — the documentation of conversation files
+### Added — the documentation of conversation files (#485)
 
 - `docs/architecture/security.md` says what the files of a conversation open, what protects them and what does not, and
   `examples/service-host/conversation-files/` is a crew and a configuration that use them.
 
-### Fixed — a Discord message whose channel is not known yet
+### Fixed — a Discord message whose channel is not known yet (#485)
 
 - Its thread was taken for one without a route and reached `DefaultCrew`. Discord is now asked for the channel, once the
   sender is known to be allowed, and a message whose channel stays unknown is refused with a sentence.
 
-### Fixed — two hosts of one process share no sandbox directory
+### Fixed — two hosts of one process share no sandbox directory (#485)
 
 - Built in the same millisecond, they had one directory under `/sandbox`, and disposing one deleted the other's runs.
 
-### Added — orkeon-host gives a conversation its folders
+### Added — orkeon-host gives a conversation its folders (#485)
 
 - `Orkeon:Host:Files` (off by default) mounts two folders for the runs of a conversation: `/inbox`, read-only, and
   `/outbox`, kept from one message to the next and apart from every other conversation's. Discord fills
@@ -335,7 +358,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   attachment.
 - The name a received file or an e-mail attachment is saved under is bounded to 120 bytes of UTF-8, not 120 characters.
 
-### Added — orkeon-host's file commands on Discord
+### Added — orkeon-host's file commands on Discord (#485)
 
 - With `Orkeon:Host:Files` on, Discord gets `/files [folder]`, `/get <path>` and `/put <file> <folder>`, completed as they
   are typed, answered ephemerally, for the allow list alone. `/outbox` is always open to download, `/inbox` is listed, the
@@ -345,7 +368,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With it on, an answer ends with the files the run left in `/outbox`, and one too long for the channel is kept whole as
   `/outbox/reply-<run id>.md`. No file is sent unasked.
 
-### Added — an agent sends files to its conversation (`chat_attach`)
+### Added — an agent sends files to its conversation (`chat_attach`) (#485)
 
 - `chat_attach` sends files of `/outbox`, or of a folder the crew opens to download, to the Discord conversation the run
   answers, by the checks of `/get` and under the agent's `filesystem:` scope. Without a conversation the call fails.
@@ -353,7 +376,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Orkeon:Host:Files:MaxAttachedFilesPerRun` (10), `MaxAttachedMessagesPerRun` (5) and `MaxAttachedBytesPerRun` (50 MiB)
   bound a run; `/stop`, the deadline and the end of the run stop the sending. The end of the run does not name again what was sent.
 
-### Added — orkeon-host's files on Teams, in the personal chat
+### Added — orkeon-host's files on Teams, in the personal chat (#485)
 
 - With `Orkeon:Host:Files` on, the Teams channel keeps the files and pictures of a personal chat under the bounds of
   Discord's, takes `/files`, `/get` and `/put` typed as messages, and sends files (`/get`, `chat_attach`) by a consent card:
@@ -365,7 +388,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A picture comes from the Bot Connector the message came from, as an attachment. `Orkeon:Host:Teams:CertificatePathEnvironmentVariable` names the certificate its token is obtained with,
   read from a folder no agent sees. Without one, Microsoft's temporary addresses serve until 2027-03-01, then no file of SharePoint passes.
 
-### Added — the images of a message are shown to the crew
+### Added — the images of a message are shown to the crew (#485)
 
 - `CrewInput.Images` carries images by virtual path; each task's first user turn shows them, when the model that answers is
   known to read images. The bytes are read at each call and kept nowhere. `CrewOutput.UnseenImages` says what was not
@@ -377,7 +400,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With `Orkeon:Host:Files` on, `orkeon-host` does it for the png, jpeg, webp and gif files of a Discord message
   or of a Teams personal chat, and the answer ends with the images that were not shown. It reads `Orkeon:MultiModal`, which gains `MaxImages` (10).
 
-### Added — a crew declares the folders it opens
+### Added — a crew declares the folders it opens (#485)
 
 - `files:` in a crew's YAML names folders people may download from or leave files in, within what the operator mounted.
   Off when absent. A script has it in `<name>.files.yaml` beside it, read without running it.
@@ -385,21 +408,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   An invalid one closes that crew's folders and is logged; the other crews are served. `--validate` refuses a malformed one.
 - `CrewConfiguration.Files` and `CrewFileFolder`; `CrewFileYamlConfig` in the YAML models.
 
-### Changed — orkeon-host says what it does not take from a chat message
+### Changed — orkeon-host says what it does not take from a chat message (#485)
 
 - A Discord or Teams message with attachments runs on its text, and the acknowledgement names the files left out. A
   message with no text is answered with a sentence and starts no run; it used to run on an empty prompt on Discord, and
   a file sent alone was ignored on Teams. A lone mention stays ignored on Teams.
 - The messages Discord writes itself (a pin, a join, a rename) start no run, and what the bot posts mentions nobody.
 
-### Fixed — a script's tools belong to the crew that defines them
+### Fixed — a script's tools belong to the crew that defines them **[breaking]** (#484)
 
 - A `.ork.ts` crew with tools of its own (`toolBuilder()`) ran once per process: its tools entered the process-wide
   `IToolRegistry`, so the second message of an `orkeon-host` conversation, a concurrent run, or another crew with a tool
   of the same name failed with `Script tool '<name>' collides with an already-registered tool of the same name`. The
   tools now travel with the loaded crew and never enter the registry: each run calls its own instance, and nothing stays
   behind it. A name the registry holds is still refused, and so is a name one script gives two tools. A custom
-  `ICrewFactory` or a tool that looked a script's tool up in the registry no longer finds it there.
+  `ICrewFactory` or a tool that looked a script's tool up in the registry no longer finds it there: the tools are
+  internal to the loaded configuration, and a custom factory that needs them hands the crew to `CrewFactory`.
 
 ### Added — the REPL keeps the OAuth tokens of e-mail, drive and chat accounts (#482)
 
@@ -421,7 +445,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   profile is a folder path, the user's own data folder is refused, and the browser's sandbox stays on
   ([guide](docs/guides/browser.md#engines)).
 
-### Changed — the `firefox` tool is `browser` (#440)
+### Changed — the `firefox` tool is `browser` **[breaking]** (#440)
 
 - The browser tool is `browser`, and its section `Orkeon:Tools:Browser`: the host picks the engine with `Engine`
   (`firefox`, the default), and an unknown engine is refused. Every answer carries `engine`.
@@ -432,6 +456,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   refused, and `Engine` is not read in the former one.
 - The `search` action names its collections `browser-…` instead of `firefox-…`: a page embedded before is embedded once
   more. A tool bridge carries names: a crew on `browser` needs `browser` in the `Allow` of both sides.
+- Migration: rename `firefox` to `browser` in a crew's tools, an `Allow` list and a permission rule, and move
+  `Orkeon:Tools:Firefox` to `Orkeon:Tools:Browser` (a configuration that sets both is refused at start).
 
 ### Added — chat tools: Microsoft Teams (#446)
 
@@ -496,14 +522,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - The Markdown link and HTML comment patterns of the prompt-injection screen run in bounded time: they were cubic and
-  quadratic in the length of the text. It affects RAG, e-mail and drive as well as chat.
+  quadratic in the length of the text. It affects RAG, e-mail and drive as well as chat (#446).
 
 ### Fixed
 
 - An identity provider that answers `temporarily_unavailable` or `server_error` is a server failure of `OAuth2Client`
-  (`OAuthFailure.ServerError`, to be tried later), no longer a refused sign-in: e-mail and drive accounts too.
+  (`OAuthFailure.ServerError`, to be tried later), no longer a refused sign-in: e-mail and drive accounts too (#446).
 - `IFileSystemService.TryGetEntryAsync` reads a relative symbolic link target from the link's own folder, no longer
-  from the process working directory, which gave a wrong `LinkTarget`.
+  from the process working directory, which gave a wrong `LinkTarget` (#446).
 
 ## [1.4.0] - 2026-11-23
 
@@ -13927,7 +13953,8 @@ Initial public development snapshot. Core domain model established in C# followi
 - Standalone mode (no Redis required)
 - Console application entry point
 
-[Unreleased]: https://github.com/Orkeon/orkeon/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/Orkeon/orkeon/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/Orkeon/orkeon/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/Orkeon/orkeon/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/Orkeon/orkeon/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Orkeon/orkeon/compare/v1.1.0...v1.2.0

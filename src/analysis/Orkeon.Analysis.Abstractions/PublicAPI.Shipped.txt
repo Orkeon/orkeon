@@ -770,13 +770,29 @@ Orkeon.Analysis.Abstractions.DTOs.Tools.MemberAccessCost.Member.init -> void
 Orkeon.Analysis.Abstractions.DTOs.Tools.MemberAccessCost.MemberAccessCost() -> void
 Orkeon.Analysis.Abstractions.DTOs.Tools.MemberAccessCost.PortCalls.get -> System.Collections.Immutable.ImmutableList<Orkeon.Analysis.Abstractions.DTOs.Tools.PortCall!>!
 Orkeon.Analysis.Abstractions.DTOs.Tools.MemberAccessCost.PortCalls.init -> void
+Orkeon.Analysis.Abstractions.DTOs.Tools.PackageDeclaredDependency
+Orkeon.Analysis.Abstractions.DTOs.Tools.PackageDeclaredDependency.<Clone>$() -> Orkeon.Analysis.Abstractions.DTOs.Tools.PackageDeclaredDependency!
+Orkeon.Analysis.Abstractions.DTOs.Tools.PackageDeclaredDependency.Equals(Orkeon.Analysis.Abstractions.DTOs.Tools.PackageDeclaredDependency? other) -> bool
+Orkeon.Analysis.Abstractions.DTOs.Tools.PackageDeclaredDependency.Fqn.get -> string?
+Orkeon.Analysis.Abstractions.DTOs.Tools.PackageDeclaredDependency.Fqn.init -> void
+Orkeon.Analysis.Abstractions.DTOs.Tools.PackageDeclaredDependency.Group.get -> string?
+Orkeon.Analysis.Abstractions.DTOs.Tools.PackageDeclaredDependency.Group.init -> void
+Orkeon.Analysis.Abstractions.DTOs.Tools.PackageDeclaredDependency.Name.get -> string!
+Orkeon.Analysis.Abstractions.DTOs.Tools.PackageDeclaredDependency.Name.init -> void
+Orkeon.Analysis.Abstractions.DTOs.Tools.PackageDeclaredDependency.PackageDeclaredDependency() -> void
+Orkeon.Analysis.Abstractions.DTOs.Tools.PackageDeclaredDependency.Version.get -> string?
+Orkeon.Analysis.Abstractions.DTOs.Tools.PackageDeclaredDependency.Version.init -> void
 Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryRequest
 Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryRequest.<Clone>$() -> Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryRequest!
 Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryRequest.Equals(Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryRequest? other) -> bool
 Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryRequest.Fqn.get -> string!
 Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryRequest.Fqn.init -> void
+Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryRequest.IncludeDeclared.get -> bool
+Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryRequest.IncludeDeclared.init -> void
 Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryRequest.IncludeDependencies.get -> bool
 Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryRequest.IncludeDependencies.init -> void
+Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryRequest.IncludeExternal.get -> bool
+Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryRequest.IncludeExternal.init -> void
 Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryRequest.IncludePublicExports.get -> bool
 Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryRequest.IncludePublicExports.init -> void
 Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryRequest.MaxExports.get -> int
@@ -784,11 +800,17 @@ Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryRequest.MaxExports.init ->
 Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryRequest.PackageSummaryRequest() -> void
 Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryResponse
 Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryResponse.<Clone>$() -> Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryResponse!
+Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryResponse.DeclaredDependencies.get -> System.Collections.Immutable.ImmutableArray<Orkeon.Analysis.Abstractions.DTOs.Tools.PackageDeclaredDependency!>
+Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryResponse.DeclaredDependencies.init -> void
+Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryResponse.DeclaredNote.get -> string?
+Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryResponse.DeclaredNote.init -> void
 Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryResponse.Dependencies.get -> System.Collections.Immutable.ImmutableArray<string!>
 Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryResponse.Dependencies.init -> void
 Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryResponse.EntryPoints.get -> System.Collections.Immutable.ImmutableArray<string!>
 Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryResponse.EntryPoints.init -> void
 Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryResponse.Equals(Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryResponse? other) -> bool
+Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryResponse.ExternalDependencies.get -> System.Collections.Immutable.ImmutableArray<string!>
+Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryResponse.ExternalDependencies.init -> void
 Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryResponse.FileCount.get -> int
 Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryResponse.FileCount.init -> void
 Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryResponse.Fqn.get -> string!
@@ -1916,6 +1938,9 @@ override Orkeon.Analysis.Abstractions.DTOs.Tools.MapEntry.ToString() -> string!
 override Orkeon.Analysis.Abstractions.DTOs.Tools.MemberAccessCost.Equals(object? obj) -> bool
 override Orkeon.Analysis.Abstractions.DTOs.Tools.MemberAccessCost.GetHashCode() -> int
 override Orkeon.Analysis.Abstractions.DTOs.Tools.MemberAccessCost.ToString() -> string!
+override Orkeon.Analysis.Abstractions.DTOs.Tools.PackageDeclaredDependency.Equals(object? obj) -> bool
+override Orkeon.Analysis.Abstractions.DTOs.Tools.PackageDeclaredDependency.GetHashCode() -> int
+override Orkeon.Analysis.Abstractions.DTOs.Tools.PackageDeclaredDependency.ToString() -> string!
 override Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryRequest.Equals(object? obj) -> bool
 override Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryRequest.GetHashCode() -> int
 override Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryRequest.ToString() -> string!
@@ -2169,6 +2194,8 @@ static Orkeon.Analysis.Abstractions.DTOs.Tools.MapEntry.operator !=(Orkeon.Analy
 static Orkeon.Analysis.Abstractions.DTOs.Tools.MapEntry.operator ==(Orkeon.Analysis.Abstractions.DTOs.Tools.MapEntry? left, Orkeon.Analysis.Abstractions.DTOs.Tools.MapEntry? right) -> bool
 static Orkeon.Analysis.Abstractions.DTOs.Tools.MemberAccessCost.operator !=(Orkeon.Analysis.Abstractions.DTOs.Tools.MemberAccessCost? left, Orkeon.Analysis.Abstractions.DTOs.Tools.MemberAccessCost? right) -> bool
 static Orkeon.Analysis.Abstractions.DTOs.Tools.MemberAccessCost.operator ==(Orkeon.Analysis.Abstractions.DTOs.Tools.MemberAccessCost? left, Orkeon.Analysis.Abstractions.DTOs.Tools.MemberAccessCost? right) -> bool
+static Orkeon.Analysis.Abstractions.DTOs.Tools.PackageDeclaredDependency.operator !=(Orkeon.Analysis.Abstractions.DTOs.Tools.PackageDeclaredDependency? left, Orkeon.Analysis.Abstractions.DTOs.Tools.PackageDeclaredDependency? right) -> bool
+static Orkeon.Analysis.Abstractions.DTOs.Tools.PackageDeclaredDependency.operator ==(Orkeon.Analysis.Abstractions.DTOs.Tools.PackageDeclaredDependency? left, Orkeon.Analysis.Abstractions.DTOs.Tools.PackageDeclaredDependency? right) -> bool
 static Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryRequest.operator !=(Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryRequest? left, Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryRequest? right) -> bool
 static Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryRequest.operator ==(Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryRequest? left, Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryRequest? right) -> bool
 static Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryResponse.operator !=(Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryResponse? left, Orkeon.Analysis.Abstractions.DTOs.Tools.PackageSummaryResponse? right) -> bool

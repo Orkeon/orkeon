@@ -660,3 +660,10 @@ virtual Orkeon.Tools.Web.WebScrapeResponse.Equals(Orkeon.Tools.Web.WebScrapeResp
 virtual Orkeon.Tools.Web.WebScrapeResponse.PrintMembers(System.Text.StringBuilder! builder) -> bool
 override Orkeon.Tools.Web.FirefoxTool.UsesFileSystem.get -> bool
 override Orkeon.Tools.Web.ImageGenerationTool.UsesFileSystem.get -> bool
+const Orkeon.Tools.Web.FirefoxToolOptions.BrowserSectionName = "Orkeon:Tools:Browser" -> string!
+Orkeon.Tools.Web.FirefoxResponse.Engine.get -> string!
+Orkeon.Tools.Web.FirefoxResponse.Engine.init -> void
+Orkeon.Tools.Web.FirefoxToolOptions.Engine.get -> string!
+Orkeon.Tools.Web.FirefoxToolOptions.Engine.set -> void
+override Orkeon.Tools.Web.FirefoxTool.Description.get -> string!
+override Orkeon.Tools.Web.FirefoxTool.Name.get -> string!
