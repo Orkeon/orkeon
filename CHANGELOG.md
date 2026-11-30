@@ -10,14 +10,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.5.0] - 2026-11-30
 
 A minor release: it adds public members (`PublicAPI.Shipped.txt` grows), so it is not a patch. It also carries
-eight changes marked **[breaking]** below, made on purpose as exceptions to the 1.x commitment of
-[the stability policy](docs/reference/stability.md); each entry gives the migration. None of them removes or changes
-a line of the frozen surface:
+nine changes marked **[breaking]** below: behaviours that change outside the frozen surface of
+[the stability policy](docs/reference/stability.md), none of them removing or changing a line of it; each entry gives
+the migration:
 
 - The `firefox` tool is `browser`; `firefox` stays a deprecated name of it (#440).
 - `CommandInstanceState` has a sixth value, `Queued`, which a switch over the enumeration must handle (#502).
 - A script's tools belong to the crew that defines them and are no longer in `IToolRegistry` (#484).
 - `shell_command` checks the command it runs: some commands 1.4.0 accepted are refused (#494).
+- A session rule reads its argument under every spelling the tool binds: an allow rule no longer covers a call
+  naming its argument twice, and a deny rule catches every spelling (#506).
 - With `AllowInterpreters`, `shell_command` git reads run restricted (#497).
 - The shell session's restricted environment drops the empty, `.` and relative entries of `PATH` (#497).
 - Anthropic: a config caching `system` or `tools` now caches the conversation of a tool loop too (#490).
@@ -53,7 +55,10 @@ a line of the frozen surface:
   innermost act; children started outside any act run on after the body returns, until they finish or the crew run
   is cancelled.
 
-### Fixed — a session rule reads its argument under every spelling the tool binds (#506)
+### Fixed — a session rule reads its argument under every spelling the tool binds **[breaking]** (#506)
+
+- Migration: a call that names an argument twice (`Path` and `path`) is no longer allowed by an allow rule; a
+  caller sending such a call sends the argument once, under the name the tool declares.
 
 - An allow or deny rule of `IToolPermissionRules` (`ToolPermissionRule.Matches`) found its argument only under the exact key it named, while a typed tool (`ToolBase<TReq,TRes>`) folds a key to snake case and binds it without regard to case. `{"Path":"src/a.ts"}` escaped `deny file_write path=src/*`, and `{"command":"npm test","Command":"rm x"}` passed `allow shell_command command=npm test*` while the tool ran `rm x`. The rule now folds the call's keys and its own argument the same way (`Path`, `PATH`, `filePath` → `path`, `file_path`), on every loop that reaches the permission gate. A call naming the argument twice under such spellings is covered by a deny rule and never by an allow rule. The arguments the tool receives are unchanged. The access a tool declares for a call (`AccessFor`, through `ToolBase.ArgumentValue`, new) reads its argument the same way and judges the value the tool binds, as the binder reads it (a null value dropped, the last of a doubled key kept): `{"command":"ls","Command":"rm -rf x"}` is no longer a read of `shell_command`, nor `{"method":"GET","Method":"DELETE"}` of `http_api`; `github`, `browser` and `session_store` likewise.
 
