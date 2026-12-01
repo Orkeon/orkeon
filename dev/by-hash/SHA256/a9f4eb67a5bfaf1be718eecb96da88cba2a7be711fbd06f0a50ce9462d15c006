@@ -1,15 +1,15 @@
 Package: orkeon
 Architecture: amd64
-Version: 1.4.1~dev.834
+Version: 1.5.1~dev.839
 Priority: optional
 Section: devel
 Maintainer: Orkeon Contributors <arion@orkeon.org>
-Installed-Size: 345792
+Installed-Size: 345796
 Depends: libicu78 | libicu77 | libicu76 | libicu74 | libicu72 | libicu70, libssl3t64 | libssl3, zlib1g, libgcc-s1, libc6 (>= 2.34), ca-certificates, bubblewrap
 Recommends: orkeon-archive-keyring
-Filename: releases/download/apt-dev/orkeon_1.4.1-dev.834_amd64.deb
-Size: 102698222
-SHA256: a37b32e0c90b2f9e4df3428218c6a85c6e8e6341702510566e23046884ca51ef
+Filename: releases/download/apt-dev/orkeon_1.5.1-dev.839_amd64.deb
+Size: 102810894
+SHA256: 8aa47c367cae70a7090ed82190eb6cd750d88c5686dcae9b46315bb57acb151d
 Homepage: https://github.com/Orkeon/orkeon
 Description: multi-agent AI orchestration framework and CLI
  Orkeon builds teams of LLM agents that collaborate on a goal: sequential,
@@ -30,16 +30,16 @@ Description: multi-agent AI orchestration framework and CLI
 
 Package: orkeon
 Architecture: arm64
-Version: 1.4.1~dev.834
+Version: 1.5.1~dev.839
 Priority: optional
 Section: devel
 Maintainer: Orkeon Contributors <arion@orkeon.org>
-Installed-Size: 347532
+Installed-Size: 347540
 Depends: libicu78 | libicu77 | libicu76 | libicu74 | libicu72 | libicu70, libssl3t64 | libssl3, zlib1g, libgcc-s1, libc6 (>= 2.34), ca-certificates, bubblewrap
 Recommends: orkeon-archive-keyring
-Filename: releases/download/apt-dev/orkeon_1.4.1-dev.834_arm64.deb
-Size: 99170840
-SHA256: 9ca61cc2dde0ed9790428a9965fd744bd12f98fa66c2fc2d9dbc757ac1dc6c8e
+Filename: releases/download/apt-dev/orkeon_1.5.1-dev.839_arm64.deb
+Size: 99232662
+SHA256: 1787f1e38f65d6088d5baa69618ee8af397c13d088bde530406165c7592f5493
 Homepage: https://github.com/Orkeon/orkeon
 Description: multi-agent AI orchestration framework and CLI
  Orkeon builds teams of LLM agents that collaborate on a goal: sequential,
@@ -60,16 +60,16 @@ Description: multi-agent AI orchestration framework and CLI
 
 Package: orkeon
 Architecture: amd64
-Version: 1.4.1~dev.835
+Version: 1.5.1~dev.842
 Priority: optional
 Section: devel
 Maintainer: Orkeon Contributors <arion@orkeon.org>
-Installed-Size: 345800
+Installed-Size: 345916
 Depends: libicu78 | libicu77 | libicu76 | libicu74 | libicu72 | libicu70, libssl3t64 | libssl3, zlib1g, libgcc-s1, libc6 (>= 2.34), ca-certificates, bubblewrap
 Recommends: orkeon-archive-keyring
-Filename: releases/download/apt-dev/orkeon_1.4.1-dev.835_amd64.deb
-Size: 102701110
-SHA256: f7d5729d0a6e7715861d59705886d45978e701351b3d7ecafc95831904fa9e55
+Filename: releases/download/apt-dev/orkeon_1.5.1-dev.842_amd64.deb
+Size: 102929052
+SHA256: 0a5c2ff0e5ad32129e3fa76cfa0aabdd6e66af075af441ec3fe2efcd3a7c4503
 Homepage: https://github.com/Orkeon/orkeon
 Description: multi-agent AI orchestration framework and CLI
  Orkeon builds teams of LLM agents that collaborate on a goal: sequential,
@@ -90,16 +90,16 @@ Description: multi-agent AI orchestration framework and CLI
 
 Package: orkeon
 Architecture: arm64
-Version: 1.4.1~dev.835
+Version: 1.5.1~dev.842
 Priority: optional
 Section: devel
 Maintainer: Orkeon Contributors <arion@orkeon.org>
-Installed-Size: 347532
+Installed-Size: 347664
 Depends: libicu78 | libicu77 | libicu76 | libicu74 | libicu72 | libicu70, libssl3t64 | libssl3, zlib1g, libgcc-s1, libc6 (>= 2.34), ca-certificates, bubblewrap
 Recommends: orkeon-archive-keyring
-Filename: releases/download/apt-dev/orkeon_1.4.1-dev.835_arm64.deb
-Size: 99177770
-SHA256: 90ebb2f34622dab95d933def0606011a70f28147c828df37794607dc675c2086
+Filename: releases/download/apt-dev/orkeon_1.5.1-dev.842_arm64.deb
+Size: 99199766
+SHA256: c39e52ef331fae110f872d80b65ff363f4b196666fc1a8bf6d155f77407919e3
 Homepage: https://github.com/Orkeon/orkeon
 Description: multi-agent AI orchestration framework and CLI
  Orkeon builds teams of LLM agents that collaborate on a goal: sequential,
@@ -120,16 +120,16 @@ Description: multi-agent AI orchestration framework and CLI
 
 Package: orkeon
 Architecture: amd64
-Version: 1.5.1~dev.837
+Version: 1.5.1~dev.844
 Priority: optional
 Section: devel
 Maintainer: Orkeon Contributors <arion@orkeon.org>
-Installed-Size: 345788
+Installed-Size: 345928
 Depends: libicu78 | libicu77 | libicu76 | libicu74 | libicu72 | libicu70, libssl3t64 | libssl3, zlib1g, libgcc-s1, libc6 (>= 2.34), ca-certificates, bubblewrap
 Recommends: orkeon-archive-keyring
-Filename: releases/download/apt-dev/orkeon_1.5.1-dev.837_amd64.deb
-Size: 102304838
-SHA256: c3e3333a9033b278cd891d2a5e2fc275b03e2445c18bff6e378cce3a97cb833a
+Filename: releases/download/apt-dev/orkeon_1.5.1-dev.844_amd64.deb
+Size: 102917588
+SHA256: e313ade016654070ef4643b6c1d3bd425121ce28c5ebc61d1d05c3f82f1d6b8a
 Homepage: https://github.com/Orkeon/orkeon
 Description: multi-agent AI orchestration framework and CLI
  Orkeon builds teams of LLM agents that collaborate on a goal: sequential,
@@ -150,16 +150,16 @@ Description: multi-agent AI orchestration framework and CLI
 
 Package: orkeon
 Architecture: arm64
-Version: 1.5.1~dev.837
+Version: 1.5.1~dev.844
 Priority: optional
 Section: devel
 Maintainer: Orkeon Contributors <arion@orkeon.org>
-Installed-Size: 347532
+Installed-Size: 347672
 Depends: libicu78 | libicu77 | libicu76 | libicu74 | libicu72 | libicu70, libssl3t64 | libssl3, zlib1g, libgcc-s1, libc6 (>= 2.34), ca-certificates, bubblewrap
 Recommends: orkeon-archive-keyring
-Filename: releases/download/apt-dev/orkeon_1.5.1-dev.837_arm64.deb
-Size: 98940140
-SHA256: 0baf2b10bfdbf802e595ec524ef7226fd9a2f3f03b404947214b0647b34857f1
+Filename: releases/download/apt-dev/orkeon_1.5.1-dev.844_arm64.deb
+Size: 99384894
+SHA256: 9eb18c2151591d195053e1b891579919e2079bed0c0cbb4c4b62404cd588772d
 Homepage: https://github.com/Orkeon/orkeon
 Description: multi-agent AI orchestration framework and CLI
  Orkeon builds teams of LLM agents that collaborate on a goal: sequential,
