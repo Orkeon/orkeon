@@ -442,17 +442,26 @@ public partial class YamlCrewExporter
     }
 
     /// <summary>The <c>thinking:</c> block; null when it sets nothing, as the loader reads an empty one.</summary>
-    private static ThinkingYamlConfig? MapThinking(LlmThinkingConfig? thinking) =>
-        thinking is null || (thinking.Enabled is null && string.IsNullOrWhiteSpace(thinking.Effort) && thinking.BudgetTokens is null && !thinking.HasAuto)
-            ? null
-            : new ThinkingYamlConfig
-            {
-                // What is left to System One (#439) round-trips as the marker it was written with.
-                Enabled = thinking.AutoEnabled ? LlmAutoEffort.Name : thinking.Enabled,
-                Effort = thinking.AutoEffort is not { } auto ? thinking.Effort
-                    : auto.IsBounded ? BoundedEffort(auto) : LlmAutoEffort.Name,
-                BudgetTokens = thinking.BudgetTokens,
-            };
+    private static ThinkingYamlConfig? MapThinking(LlmThinkingConfig? thinking)
+    {
+        if (thinking is null || (thinking.Enabled is null && string.IsNullOrWhiteSpace(thinking.Effort) && thinking.BudgetTokens is null && !thinking.HasAuto))
+            return null;
+
+        return new ThinkingYamlConfig
+        {
+            // What is left to System One (#439) round-trips as the marker it was written with.
+            Enabled = thinking.AutoEnabled ? LlmAutoEffort.Name : thinking.Enabled,
+            Effort = ThinkingEffort(thinking),
+            BudgetTokens = thinking.BudgetTokens,
+        };
+    }
+
+    private static object? ThinkingEffort(LlmThinkingConfig thinking)
+    {
+        if (thinking.AutoEffort is not { } auto)
+            return thinking.Effort;
+        return auto.IsBounded ? BoundedEffort(auto) : LlmAutoEffort.Name;
+    }
 
     /// <summary>The map form of a bounded pick (#439): <c>{ auto: true, min, max }</c>, an absent bound left out.</summary>
     private static Dictionary<string, object> BoundedEffort(LlmAutoEffort auto)

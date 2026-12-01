@@ -151,14 +151,16 @@ internal static class ReasoningJudgement
         var trimmed = thinking.Effort.Trim();
         var asked = LlmThinkingConfig.Levels.FirstOrDefault(level => string.Equals(level, trimmed, StringComparison.OrdinalIgnoreCase))
             ?? trimmed;
-        LlmEffortNotice? notice = sent is null
-            ? LlmEffortNotice.Dropped
-            : verdict.Notices.Any(n => n.Kind == ReasoningNoticeKind.EffortLowered)
-                ? LlmEffortNotice.Lowered
-                : verdict.Notices.Any(n => n.Kind == ReasoningNoticeKind.EffortUnchecked)
-                    ? LlmEffortNotice.Unchecked
-                    : null;
-        return new LlmEffortReport(model, asked, sent, notice);
+        return new LlmEffortReport(model, asked, sent, EffortNotice(verdict, sent));
+    }
+
+    private static LlmEffortNotice? EffortNotice(ReasoningVerdict verdict, string? sent)
+    {
+        if (sent is null)
+            return LlmEffortNotice.Dropped;
+        if (verdict.Notices.Any(n => n.Kind == ReasoningNoticeKind.EffortLowered))
+            return LlmEffortNotice.Lowered;
+        return verdict.Notices.Any(n => n.Kind == ReasoningNoticeKind.EffortUnchecked) ? LlmEffortNotice.Unchecked : null;
     }
 
     /// <summary>The lower of the provider's thinking support and the model's.</summary>

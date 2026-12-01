@@ -301,7 +301,7 @@ public sealed partial class ParallelProcessStrategy : IProcessStrategy
                 : outcome.RecordStartAsync(task, agent)).ConfigureAwait(false);
             launched.Add((task, agent));
             launch.ExecutionTasks.Add(System.Threading.Tasks.Task.Run(async () => await ExecuteWaveTaskAsync(
-                capturedAgent, capturedTask, tasks, agents, context, run.TokenTally, run.TaskSnapshots, cancellationToken)
+                capturedAgent, capturedTask, tasks, agents, context, run, cancellationToken)
                 .ConfigureAwait(false)));
         }
 
@@ -435,8 +435,7 @@ public sealed partial class ParallelProcessStrategy : IProcessStrategy
         IReadOnlyList<DomainTask> crewTasks,
         IReadOnlyList<DomainAgent> agents,
         SimpleExecutionContext context,
-        TokenUsageTally tokenTally,
-        System.Collections.Concurrent.ConcurrentBag<TaskExecutionSnapshot> taskSnapshots,
+        ParallelRun run,
         CancellationToken cancellationToken)
     {
         var role = agent?.Role.Value ?? DecisionDispatch.Role;
@@ -450,7 +449,7 @@ public sealed partial class ParallelProcessStrategy : IProcessStrategy
             ? await RunDecisionAsync(task, crewTasks, agents, context, cancellationToken).ConfigureAwait(false)
             : await _executionService.ExecuteTaskAsync(agent, task, context, cancellationToken).ConfigureAwait(false);
 
-        tokenTally.Record(result);
+        run.TokenTally.Record(result);
 
         // Guard against empty output (e.g., LLM call failed)
         var rawOutput = CrewRunOutcome.RawOutputOf(result);
@@ -494,7 +493,7 @@ public sealed partial class ParallelProcessStrategy : IProcessStrategy
             EndedOnIterationCap = result.EndedOnIterationCap,
             DeliverableMissing = result.DeliverableMissing,
         }, domainOutput, isDecisionTask: agent is null);
-        taskSnapshots.Add(snapshot);
+        run.TaskSnapshots.Add(snapshot);
         await _hooks.TaskCompletedAsync(snapshot, cancellationToken).ConfigureAwait(false);
 
         return (domainOutput, appOutput, result.Error ?? result.LastError, result.EndedAt);

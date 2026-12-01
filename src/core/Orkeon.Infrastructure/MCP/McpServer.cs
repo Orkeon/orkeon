@@ -593,33 +593,45 @@ public partial class McpServer
 
     private async Task<JsonRpcResponse> HandlePromptsGet(JsonRpcRequest request, CancellationToken ct)
     {
-        string? name = null;
-        JsonElement? arguments = null;
-        // The refusals of tools/call, in its words (#413).
-        if (request.Params is { ValueKind: not (JsonValueKind.Object or JsonValueKind.Null or JsonValueKind.Undefined) })
-            return CreateErrorResponse(request.Id, JsonRpcErrorCodes.InvalidParams, ParamsMustNameAString);
-        if (request.Params is { ValueKind: JsonValueKind.Object } p)
-        {
-            if (p.TryGetProperty("name", out var n))
-            {
-                if (n.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
-                    return CreateErrorResponse(request.Id, JsonRpcErrorCodes.InvalidParams, ParamsMustNameAString);
-                name = n.GetString();
-            }
-            // MCP types the arguments of a prompt as an object of strings: anything else is refused, not skipped (#413).
-            if (p.TryGetProperty("arguments", out var a) && a.ValueKind != JsonValueKind.Null)
-            {
-                if (a.ValueKind != JsonValueKind.Object)
-                    return CreateErrorResponse(request.Id, JsonRpcErrorCodes.InvalidParams, ArgumentsMustBeAnObject);
-                arguments = a;
-            }
-        }
+        if (ReadPromptParams(request, out var name, out var arguments) is { } refusal)
+            return refusal;
 
         if (string.IsNullOrEmpty(name))
             return CreateErrorResponse(request.Id, JsonRpcErrorCodes.InvalidParams, "Missing prompt name in parameters");
 
         var result = await _extension!.GetPromptAsync(name, arguments, ct).ConfigureAwait(false);
         return CreateSuccessResponse(request.Id, result);
+    }
+
+    /// <summary>
+    /// Reads the name and arguments of a <c>prompts/get</c>; the refusal to answer with when they are malformed, else null.
+    /// </summary>
+    private static JsonRpcResponse? ReadPromptParams(JsonRpcRequest request, out string? name, out JsonElement? arguments)
+    {
+        name = null;
+        arguments = null;
+        // The refusals of tools/call, in its words (#413).
+        if (request.Params is { ValueKind: not (JsonValueKind.Object or JsonValueKind.Null or JsonValueKind.Undefined) })
+            return CreateErrorResponse(request.Id, JsonRpcErrorCodes.InvalidParams, ParamsMustNameAString);
+        if (request.Params is not { ValueKind: JsonValueKind.Object } p)
+            return null;
+
+        if (p.TryGetProperty("name", out var n))
+        {
+            if (n.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
+                return CreateErrorResponse(request.Id, JsonRpcErrorCodes.InvalidParams, ParamsMustNameAString);
+            name = n.GetString();
+        }
+
+        // MCP types the arguments of a prompt as an object of strings: anything else is refused, not skipped (#413).
+        if (p.TryGetProperty("arguments", out var a) && a.ValueKind != JsonValueKind.Null)
+        {
+            if (a.ValueKind != JsonValueKind.Object)
+                return CreateErrorResponse(request.Id, JsonRpcErrorCodes.InvalidParams, ArgumentsMustBeAnObject);
+            arguments = a;
+        }
+
+        return null;
     }
 
     /// <summary>The progress channel of a call: notifications when the client gave a <c>progressToken</c> and there is a channel to send on.</summary>
@@ -758,22 +770,8 @@ public partial class McpServer
         // that are no object fail the CallToolRequest schema, a protocol error - never an internal one, and
         // never a call that runs as if nothing had been given. Checked before the extension is handed its tool.
         var callParams = new McpToolCallParams();
-        if (request.Params is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) } given)
-        {
-            if (given.ValueKind != JsonValueKind.Object
-                || (given.TryGetProperty("name", out var name) && name.ValueKind is not (JsonValueKind.String or JsonValueKind.Null)))
-            {
-                return CreateErrorResponse(request.Id, JsonRpcErrorCodes.InvalidParams, ParamsMustNameAString);
-            }
-
-            callParams.Name = name.ValueKind == JsonValueKind.String ? name.GetString()! : "";
-            if (given.TryGetProperty("arguments", out var args) && args.ValueKind != JsonValueKind.Null)
-            {
-                if (args.ValueKind != JsonValueKind.Object)
-                    return CreateErrorResponse(request.Id, JsonRpcErrorCodes.InvalidParams, ArgumentsMustBeAnObject);
-                callParams.Arguments = args;
-            }
-        }
+        if (ReadToolCallParams(request, callParams) is { } malformed)
+            return malformed;
 
         if (string.IsNullOrEmpty(callParams.Name))
         {
@@ -841,6 +839,29 @@ public partial class McpServer
         _ = isModern; // both eras share the same result shape for tools/call
 
         return CreateSuccessResponse(request.Id, mcpResult);
+    }
+
+    /// <summary>Reads the name and arguments of a <c>tools/call</c> into <paramref name="callParams"/>; the refusal to answer with when they are malformed, else null.</summary>
+    private static JsonRpcResponse? ReadToolCallParams(JsonRpcRequest request, McpToolCallParams callParams)
+    {
+        if (request.Params is not { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) } given)
+            return null;
+
+        if (given.ValueKind != JsonValueKind.Object
+            || (given.TryGetProperty("name", out var name) && name.ValueKind is not (JsonValueKind.String or JsonValueKind.Null)))
+        {
+            return CreateErrorResponse(request.Id, JsonRpcErrorCodes.InvalidParams, ParamsMustNameAString);
+        }
+
+        callParams.Name = name.ValueKind == JsonValueKind.String ? name.GetString()! : "";
+        if (given.TryGetProperty("arguments", out var args) && args.ValueKind != JsonValueKind.Null)
+        {
+            if (args.ValueKind != JsonValueKind.Object)
+                return CreateErrorResponse(request.Id, JsonRpcErrorCodes.InvalidParams, ArgumentsMustBeAnObject);
+            callParams.Arguments = args;
+        }
+
+        return null;
     }
 
     /// <summary>

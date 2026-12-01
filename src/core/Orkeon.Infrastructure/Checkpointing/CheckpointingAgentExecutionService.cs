@@ -314,14 +314,14 @@ public sealed partial class CheckpointingAgentExecutionService : IAgentExecution
     private async System.Threading.Tasks.Task<string> ImagesTextAsync(IReadOnlyList<CrewInputImage> images, CancellationToken ct)
     {
         var parts = new List<string>(images.Count);
-        foreach (var image in images)
+        foreach (var path in images.Select(image => image.Path))
         {
             var digest = string.Empty;
             if (FileSystem is not null)
             {
                 try
                 {
-                    var bytes = await FileSystem.OpenReadStreamAsync(image.Path, ct).ConfigureAwait(false);
+                    var bytes = await FileSystem.OpenReadStreamAsync(path, ct).ConfigureAwait(false);
                     await using (bytes.ConfigureAwait(false))
                         digest = Convert.ToHexString(await SHA256.HashDataAsync(bytes, ct).ConfigureAwait(false));
                 }
@@ -331,7 +331,7 @@ public sealed partial class CheckpointingAgentExecutionService : IAgentExecution
                 }
             }
 
-            parts.Add(string.Concat(image.Path, "\u0003", digest));
+            parts.Add(string.Concat(path, "\u0003", digest));
         }
 
         return string.Join('\u0002', parts);

@@ -497,6 +497,12 @@ public sealed partial class ConsensualProcessStrategy : IProcessStrategy
                 $"The manager agent {crew.ManagerAgentId} of crew {crew.Id} was not found; ManagerDecision has no arbiter.");
     }
 
+    private static List<string> SuccessfulCandidates(VoteContext vote, Dictionary<string, TaskResult> agentResults) =>
+        vote.Agents
+            .Select(a => a.Id.ToString())
+            .Where(key => agentResults.TryGetValue(key, out var r) && r.Success)
+            .ToList();
+
     private async Task<RetainedAnswer?> ExecuteTaskWithConsensusAsync(VoteContext vote, CancellationToken ct)
     {
         var task = vote.Task;
@@ -520,10 +526,7 @@ public sealed partial class ConsensualProcessStrategy : IProcessStrategy
                 vote.TokenTally.Record(agentResult);
 
             // Only an execution that succeeded is a candidate (GAP-04): a failed one can never win.
-            var candidates = vote.Agents
-                .Select(a => a.Id.ToString())
-                .Where(key => agentResults.TryGetValue(key, out var r) && r.Success)
-                .ToList();
+            var candidates = SuccessfulCandidates(vote, agentResults);
 
             // Every execution failed: there is nothing to vote on, and the task fails with the
             // agents' own error — another round would only pay for the same failure again.

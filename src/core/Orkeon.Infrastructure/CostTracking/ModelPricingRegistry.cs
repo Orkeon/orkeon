@@ -76,6 +76,10 @@ public sealed partial class ModelPricingRegistry : IModelPricingRegistry
     public decimal CalculateCost(string? provider, string model, int promptTokens, int completionTokens)
         => Cost(TryGetPricing(provider, model), model, promptTokens, completionTokens);
 
+    /// <inheritdoc />
+    public decimal CalculateCost(string model, int promptTokens, int completionTokens)
+        => Cost(TryGetPricing(model), model, promptTokens, completionTokens);
+
     private static ModelPricing? LookupScoped(ConcurrentDictionary<string, ConcurrentDictionary<string, ModelPricing>> tables, string? provider, string model)
         => provider is not null && tables.TryGetValue(provider, out var rows) ? Lookup(rows, model, matchAll: true) : null;
 
@@ -120,10 +124,6 @@ public sealed partial class ModelPricingRegistry : IModelPricingRegistry
             rows[custom.Key] = custom.Value;
         return rows;
     }
-
-    /// <inheritdoc />
-    public decimal CalculateCost(string model, int promptTokens, int completionTokens)
-        => Cost(TryGetPricing(model), model, promptTokens, completionTokens);
 
     private decimal Cost(ModelPricing? pricing, string model, int promptTokens, int completionTokens)
     {

@@ -47,12 +47,14 @@ internal sealed class DecisionDispatch
     /// The crew agent the <c>without:</c> relay of <paramref name="task"/> names: by the id the crew factory
     /// resolved, else (a crew built in code) by a role equal to the key; null when there is none.
     /// </summary>
-    internal static Orkeon.Domain.Agent.Agent? RelayAgentOf(CrewTask task, IReadOnlyList<Orkeon.Domain.Agent.Agent> agents) =>
-        task.Decision?.Without is not { } relay
-            ? null
-            : relay.AgentId is { } id
-                ? agents.FirstOrDefault(a => a.Id == id)
-                : agents.FirstOrDefault(a => string.Equals(a.Role.Value, relay.Agent, StringComparison.Ordinal));
+    internal static Orkeon.Domain.Agent.Agent? RelayAgentOf(CrewTask task, IReadOnlyList<Orkeon.Domain.Agent.Agent> agents)
+    {
+        if (task.Decision?.Without is not { } relay)
+            return null;
+        if (relay.AgentId is { } id)
+            return agents.FirstOrDefault(a => a.Id == id);
+        return agents.FirstOrDefault(a => string.Equals(a.Role.Value, relay.Agent, StringComparison.Ordinal));
+    }
 
     private async System.Threading.Tasks.Task<TaskResult> DecideAsync(
         CrewTask task,

@@ -176,11 +176,17 @@ internal sealed partial class CrewHookDispatcher
     /// The code of a stopped run's <c>error</c>: the cancellation first, then the refusal of #429, then the resume
     /// under the other circuit of #430, then a plain failure.
     /// </summary>
-    internal static string FailureCode(CrewHookStatus status, Exception? cause) =>
-        status == CrewHookStatus.Canceled ? RunEventErrorCodes.CrewCancelled
-        : cause is Orkeon.Application.Crew.Execution.DecisionUnavailableException ? RunEventErrorCodes.DecisionUnavailable
-        : cause is Orkeon.Application.Crew.Execution.DecisionCircuitMismatchException ? RunEventErrorCodes.DecisionCircuitMismatch
-        : RunEventErrorCodes.CrewFailed;
+    internal static string FailureCode(CrewHookStatus status, Exception? cause)
+    {
+        if (status == CrewHookStatus.Canceled)
+            return RunEventErrorCodes.CrewCancelled;
+        return cause switch
+        {
+            Orkeon.Application.Crew.Execution.DecisionUnavailableException => RunEventErrorCodes.DecisionUnavailable,
+            Orkeon.Application.Crew.Execution.DecisionCircuitMismatchException => RunEventErrorCodes.DecisionCircuitMismatch,
+            _ => RunEventErrorCodes.CrewFailed,
+        };
+    }
 
     /// <summary>Tells the hook the crew's decision mode and the run's circuit, before the first task (#429).</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "Best-effort hook dispatch: an observer never changes the run.")]

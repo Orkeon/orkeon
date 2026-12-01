@@ -178,34 +178,14 @@ internal static partial class EmbeddingDimensionGuardRunner
         if (store is null)
             return;
 
-        var canRecord = true;
-        if (store is FileEmbeddingFingerprintStore fileStore
-            && services.GetService<IFileSystemService>() is { } fileSystem)
-        {
-            var mounts = fileSystem.GetAvailableMounts();
-            if (AgentFileSystemScope.MountRightsAt(mounts, fileStore.Path) is null)
-            {
-                if (logger is not null)
-                    LogGuardOff(logger, fileStore.Path);
-                return;
-            }
-
-            canRecord = CanRecord(mounts, fileStore.Path);
-        }
+        if (RecordingRights(services, store, logger) is not { } canRecord)
+            return;
 
         try
         {
             var provider = services.GetRequiredService<IEmbeddingProvider>();
-            try
-            {
-                _ = provider.Dimensions;
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                if (logger is not null)
-                    LogProviderFailed(logger, ex.Message);
+            if (!DimensionsReadable(provider, logger))
                 return;
-            }
 
             var outcome = await EmbeddingDimensionGuard.CheckAsync(provider, store, cancellationToken, canRecord).ConfigureAwait(false);
             if (outcome == EmbeddingGuardOutcome.NotRecorded && logger is not null)
@@ -220,6 +200,37 @@ internal static partial class EmbeddingDimensionGuardRunner
         {
             if (logger is not null)
                 LogGuardSkipped(logger, ex.Message);
+        }
+    }
+
+    // Whether the fingerprint can be written; null when no mount covers its file, which turns the guard off.
+    private static bool? RecordingRights(IServiceProvider services, IEmbeddingFingerprintStore store, ILogger? logger)
+    {
+        if (store is not FileEmbeddingFingerprintStore fileStore
+            || services.GetService<IFileSystemService>() is not { } fileSystem)
+            return true;
+
+        var mounts = fileSystem.GetAvailableMounts();
+        if (AgentFileSystemScope.MountRightsAt(mounts, fileStore.Path) is not null)
+            return CanRecord(mounts, fileStore.Path);
+
+        if (logger is not null)
+            LogGuardOff(logger, fileStore.Path);
+        return null;
+    }
+
+    private static bool DimensionsReadable(IEmbeddingProvider provider, ILogger? logger)
+    {
+        try
+        {
+            _ = provider.Dimensions;
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (logger is not null)
+                LogProviderFailed(logger, ex.Message);
+            return false;
         }
     }
 
