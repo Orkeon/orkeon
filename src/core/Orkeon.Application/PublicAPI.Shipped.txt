@@ -6197,3 +6197,5 @@ static Orkeon.Application.Crew.Execution.RunImages.OpenTurn(string! reader) -> O
 Orkeon.Application.Interfaces.Ports.HumanInputForms
 Orkeon.Application.Interfaces.Ports.IHumanInputProvider.GetFormAsync(Orkeon.Domain.HumanInput.HumanInputContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Orkeon.Domain.HumanInput.HumanInputFormResult!>!
 static Orkeon.Application.Interfaces.Ports.HumanInputForms.AskOneByOneAsync(Orkeon.Application.Interfaces.Ports.IHumanInputProvider! provider, Orkeon.Domain.HumanInput.HumanInputContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Orkeon.Domain.HumanInput.HumanInputFormResult!>!
+static Orkeon.Application.Interfaces.Ports.HumanInputForms.NoteNoReply() -> void
+static Orkeon.Application.Interfaces.Ports.HumanInputForms.ListenForNoReplyAsync<T>(System.Func<System.Threading.Tasks.Task<T>!>! ask) -> System.Threading.Tasks.Task<(T Value, bool NoReply)>!

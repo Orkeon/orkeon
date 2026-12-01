@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-01
+
+A minor release: it adds public members (`PublicAPI.Shipped.txt` grows), so it is not a patch. It also carries
+ten changes marked **[breaking]** below: behaviours that change outside the frozen surface of
+[the stability policy](docs/reference/stability.md), none of them removing or changing a line of it; each entry gives
+the migration:
+
+- The `firefox` tool is `browser`; `firefox` stays a deprecated name of it (#440).
+- `CommandInstanceState` has a sixth value, `Queued`, which a switch over the enumeration must handle (#502).
+- `IndexBuildPhase` has a seventh value, `Done`, which a switch over the enumeration must handle (#515).
+- A script's tools belong to the crew that defines them and are no longer in `IToolRegistry` (#484).
+- `shell_command` checks the command it runs: some commands 1.4.0 accepted are refused (#494).
+- A session rule reads its argument under every spelling the tool binds: an allow rule no longer covers a call
+  naming its argument twice, and a deny rule catches every spelling (#506).
+- With `AllowInterpreters`, `shell_command` git reads run restricted (#497).
+- The shell session's restricted environment drops the empty, `.` and relative entries of `PATH` (#497).
+- Anthropic: a config caching `system` or `tools` now caches the conversation of a tool loop too (#490).
+- `RawThinkingBlocks` holds the assistant turn in order, `text` blocks and `tool_use` placeholders included (#498).
+
 ### Fixed — a script run by `orkeon run` reaches `tools.humanInput` (#521)
 
 - The host `orkeon run` builds for a `.ork.ts` script never registered the `human_input` tool: a procedural script,
@@ -48,25 +67,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   default value set or not; a provider that asks no person still gets none when a default is set, so the
   auto-approver answers as before. On the run event stream (`input.needed`), such questions now carry
   `recommended` alongside `defaultValue`.
-
-## [1.5.0] - 2026-12-01
-
-A minor release: it adds public members (`PublicAPI.Shipped.txt` grows), so it is not a patch. It also carries
-ten changes marked **[breaking]** below: behaviours that change outside the frozen surface of
-[the stability policy](docs/reference/stability.md), none of them removing or changing a line of it; each entry gives
-the migration:
-
-- The `firefox` tool is `browser`; `firefox` stays a deprecated name of it (#440).
-- `CommandInstanceState` has a sixth value, `Queued`, which a switch over the enumeration must handle (#502).
-- `IndexBuildPhase` has a seventh value, `Done`, which a switch over the enumeration must handle (#515).
-- A script's tools belong to the crew that defines them and are no longer in `IToolRegistry` (#484).
-- `shell_command` checks the command it runs: some commands 1.4.0 accepted are refused (#494).
-- A session rule reads its argument under every spelling the tool binds: an allow rule no longer covers a call
-  naming its argument twice, and a deny rule catches every spelling (#506).
-- With `AllowInterpreters`, `shell_command` git reads run restricted (#497).
-- The shell session's restricted environment drops the empty, `.` and relative entries of `PATH` (#497).
-- Anthropic: a config caching `system` or `tools` now caches the conversation of a tool loop too (#490).
-- `RawThinkingBlocks` holds the assistant turn in order, `text` blocks and `tool_use` placeholders included (#498).
 
 ### Added — questions asked together in a tabbed form (#514)
 

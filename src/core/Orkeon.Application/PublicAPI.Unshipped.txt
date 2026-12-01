@@ -1,3 +1,1 @@
 #nullable enable
-static Orkeon.Application.Interfaces.Ports.HumanInputForms.NoteNoReply() -> void
-static Orkeon.Application.Interfaces.Ports.HumanInputForms.ListenForNoReplyAsync<T>(System.Func<System.Threading.Tasks.Task<T>!>! ask) -> System.Threading.Tasks.Task<(T Value, bool NoReply)>!
