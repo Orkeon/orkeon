@@ -60,7 +60,8 @@ public sealed record HumanInputFormResult
     public bool Cancelled { get; init; }
 
     /// <summary>
-    /// Whether nobody answered: every question got the context's default value, as an unattended provider gives it.
+    /// Whether nobody answered: every question got the context's default value, as an unattended provider gives it, or
+    /// no question got a reply on the channel it was asked on (#519).
     /// </summary>
     public bool WasDefault { get; init; }
 }

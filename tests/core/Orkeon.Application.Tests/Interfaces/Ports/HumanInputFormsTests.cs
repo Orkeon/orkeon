@@ -406,4 +406,140 @@ public sealed class HumanInputFormsTests
         Assert.IsType<OperationCanceledException>(error, exactMatch: false);
         Assert.Equal("choice", Assert.Single(provider.Calls).Kind);
     }
+
+    [Fact]
+    public async System.Threading.Tasks.Task A_form_where_no_question_got_a_reply_was_answered_by_nobody()
+    {
+        // Arrange: a provider that asks a person, whose channel stays silent and which falls back on its own (#519).
+        var provider = new FakeHumanInputProvider { InputReply = "none", ChoiceReply = "sqlite", MultiChoiceReply = ["mysql"], OnCall = HumanInputForms.NoteNoReply };
+
+        // Act
+        var result = await HumanInputForms.AskOneByOneAsync(provider, Form("none", Text(), Choice(), Choice("mods", multi: true)), Ct);
+
+        // Assert
+        Assert.True(result.WasDefault);
+        Assert.False(result.Cancelled);
+        Assert.All(result.Answers, a => Assert.False(a.Answered));
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task A_form_where_no_question_got_a_reply_was_answered_by_nobody_without_a_default()
+    {
+        // Arrange
+        var provider = new FakeHumanInputProvider { ChoiceReply = "sqlite", OnCall = HumanInputForms.NoteNoReply };
+
+        // Act
+        var result = await HumanInputForms.AskOneByOneAsync(provider, Form(null, Choice()), Ct);
+
+        // Assert: the provider's first option is its fallback, not an answer.
+        Assert.True(result.WasDefault);
+        Assert.False(Assert.Single(result.Answers).Answered);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task A_form_where_some_questions_got_a_reply_keeps_the_replies_and_was_answered()
+    {
+        // Arrange: the first question gets a reply, the second none, though the provider falls back to a real option.
+        var calls = 0;
+        var provider = new FakeHumanInputProvider { ChoiceReply = "postgres", OnCall = () => { if (++calls == 2) HumanInputForms.NoteNoReply(); } };
+
+        // Act
+        var result = await HumanInputForms.AskOneByOneAsync(provider, Form("none", Choice(), Choice("other")), Ct);
+
+        // Assert
+        Assert.False(result.WasDefault);
+        Assert.Equal(["postgres"], result.Answers[0].Values);
+        Assert.False(result.Answers[1].Answered);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task A_person_who_leaves_every_question_open_still_answered_the_form()
+    {
+        // Arrange: every question gets a reply, the default each time.
+        var provider = new FakeHumanInputProvider { InputReply = "none", ChoiceReply = "none" };
+
+        // Act
+        var result = await HumanInputForms.AskOneByOneAsync(provider, Form("none", Text(), Choice()), Ct);
+
+        // Assert
+        Assert.False(result.WasDefault);
+        Assert.All(result.Answers, a => Assert.False(a.Answered));
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task No_reply_noted_outside_a_form_changes_nothing()
+    {
+        // Act
+        HumanInputForms.NoteNoReply();
+        var result = await HumanInputForms.AskOneByOneAsync(new FakeHumanInputProvider { ChoiceReply = "postgres" }, Form(null, Choice()), Ct);
+
+        // Assert
+        Assert.False(result.WasDefault);
+        Assert.Equal(["postgres"], Assert.Single(result.Answers).Values);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task A_free_text_that_gets_no_reply_keeps_the_options_checked_before_it()
+    {
+        // Arrange: "sqlite" and the added option are checked, then the free text gets no reply.
+        var calls = 0;
+        var provider = new FakeHumanInputProvider { MultiChoiceReply = ["sqlite", "Other..."], InputReply = "custom", OnCall = () => { if (++calls == 2) HumanInputForms.NoteNoReply(); } };
+
+        // Act
+        var result = await HumanInputForms.AskOneByOneAsync(provider, Form("none", Choice("db", multi: true)), Ct);
+
+        // Assert: the person replied; only the free text is missing.
+        Assert.False(result.WasDefault);
+        var answer = Assert.Single(result.Answers);
+        Assert.Equal(["sqlite"], answer.Values);
+        Assert.Null(answer.Other);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task A_choice_of_the_added_option_whose_free_text_gets_no_reply_was_still_replied_to()
+    {
+        // Arrange
+        var calls = 0;
+        var provider = new FakeHumanInputProvider { ChoiceReply = "Other...", InputReply = "custom", OnCall = () => { if (++calls == 2) HumanInputForms.NoteNoReply(); } };
+
+        // Act
+        var result = await HumanInputForms.AskOneByOneAsync(provider, Form("none", Choice()), Ct);
+
+        // Assert
+        Assert.False(result.WasDefault);
+        Assert.False(Assert.Single(result.Answers).Answered);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task A_form_cancelled_on_its_last_question_is_not_answered_by_nobody()
+    {
+        // Arrange: the provider falls back without a reply because the token was cancelled.
+        using var cts = new CancellationTokenSource();
+        var provider = new FakeHumanInputProvider { ChoiceReply = "sqlite", OnCall = () => { cts.Cancel(); HumanInputForms.NoteNoReply(); } };
+
+        // Act
+        var error = await Record.ExceptionAsync(() => HumanInputForms.AskOneByOneAsync(provider, Form(null, Choice()), cts.Token));
+
+        // Assert
+        Assert.IsType<OperationCanceledException>(error, exactMatch: false);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task A_no_reply_noted_inside_a_listened_call_stays_with_its_listener()
+    {
+        // Act: an inner listener takes the note; the outer call sees none.
+        var (_, outer) = await HumanInputForms.ListenForNoReplyAsync(async () =>
+        {
+            var (_, inner) = await HumanInputForms.ListenForNoReplyAsync(() =>
+            {
+                HumanInputForms.NoteNoReply();
+                return System.Threading.Tasks.Task.FromResult(0);
+            });
+            Assert.True(inner);
+            return 0;
+        });
+
+        // Assert
+        Assert.False(outer);
+    }
 }

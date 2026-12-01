@@ -43,6 +43,9 @@ public class MockHumanInputProvider : IHumanInputProvider
     /// <summary>Run inside GetFormAsync, before it answers: what a test checks while the form is open.</summary>
     public Action<HumanInputContext>? OnGetForm { get; set; }
 
+    /// <summary>Run inside GetInputAsync, before it answers: a provider whose channel stays silent notes it there.</summary>
+    public Action? OnGetInput { get; set; }
+
     public int IsAvailableCallCount { get; private set; }
 
     /// <summary>What the mock answers to <see cref="IHumanInputProvider.AsksAPerson"/>: a double answers on its own unless a test says otherwise.</summary>
@@ -66,6 +69,7 @@ public class MockHumanInputProvider : IHumanInputProvider
         GetInputCallCount++;
         LastGetInputContext = context;
         InputEntered.TrySetResult();
+        OnGetInput?.Invoke();
         if (PendingInput is { } pending)
             return pending.Task;
         return Task.FromResult(_inputResult);

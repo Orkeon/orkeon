@@ -233,17 +233,24 @@ public sealed partial class DurableHumanInputProvider : IHumanInputProvider
     {
         var (held, hold, timeout, askThePerson) = wait;
         // A provider that asks a person tells the stream itself (with the id in its context); any other leaves it to us.
-        System.Threading.Tasks.Task<string>? person = null;
+        // The person's provider is listened to on its own: a no reply it notes after the broker answered is not ours.
+        System.Threading.Tasks.Task<(string Value, bool NoReply)>? person = null;
         var innerAsks = _inner.AsksAPerson;
         await NotifyAsync(run, new HumanInputNotice(HumanInputNoticeKind.Needed, shown, Suspending: false), ct, innerAsks).ConfigureAwait(false);
         if (innerAsks)
-            person = askThePerson(With(context, shown, requestId), hold.Token);
+            person = HumanInputForms.ListenForNoReplyAsync(() => askThePerson(With(context, shown, requestId), hold.Token));
 
         string answer;
         try
         {
-            var first = person is null ? held : await System.Threading.Tasks.Task.WhenAny(held, person).ConfigureAwait(false);
-            answer = await first.ConfigureAwait(false);
+            if (person is null || await System.Threading.Tasks.Task.WhenAny(held, person).ConfigureAwait(false) == held)
+                answer = await held.ConfigureAwait(false);
+            else
+            {
+                (answer, var noReply) = await person.ConfigureAwait(false);
+                if (noReply)
+                    HumanInputForms.NoteNoReply();
+            }
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested && !ct.IsCancellationRequested)
         {

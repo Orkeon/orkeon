@@ -44,6 +44,9 @@ public sealed class HumanInputTests : IDisposable
     private JsonLinesHumanInputProvider Provider(IAnswerChannel answers) =>
         new(new OrkeonEventWriter(_output, new FakeOrkeonClock()), answers);
 
+    // The form goes through the port's default method, as the human_input tool calls it.
+    private Orkeon.Application.Interfaces.Ports.IHumanInputProvider AsPort(IAnswerChannel answers) => Provider(answers);
+
     private JsonElement LastEvent()
     {
         var lines = _output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
@@ -124,6 +127,75 @@ public sealed class HumanInputTests : IDisposable
         var stray = await Provider(new ScriptedAnswerChannel().Answers("docx"))
             .GetChoiceAsync(context, TestContext.Current.CancellationToken);
         Assert.Equal("markdown", stray);
+    }
+
+    private static HumanInputContext FormContext(string? defaultValue = "(no answer)") => new()
+    {
+        Prompt = "Deux questions",
+        InputType = "form",
+        DefaultValue = defaultValue,
+        Questions =
+        [
+            new HumanInputQuestion { Id = "db", Prompt = "Quelle base ?", Options = [new("sqlite"), new("postgres")] },
+            new HumanInputQuestion { Id = "mods", Prompt = "Quels modules ?", Options = [new("core"), new("cli")], Multi = true },
+        ],
+    };
+
+    [Fact]
+    public async Task A_form_nobody_replies_to_was_answered_by_nobody()
+    {
+        // #519: silence on the stream is not a person leaving every question open.
+        var form = await AsPort(new ScriptedAnswerChannel())
+            .GetFormAsync(FormContext(), TestContext.Current.CancellationToken);
+
+        Assert.True(form.WasDefault);
+        Assert.False(form.Cancelled);
+        Assert.All(form.Answers, a => Assert.False(a.Answered));
+    }
+
+    [Fact]
+    public async Task A_form_submitted_empty_was_answered()
+    {
+        var form = await AsPort(new ScriptedAnswerChannel().Answers("(no answer)").Answers(""))
+            .GetFormAsync(FormContext(), TestContext.Current.CancellationToken);
+
+        Assert.False(form.WasDefault);
+        Assert.All(form.Answers, a => Assert.False(a.Answered));
+    }
+
+    [Fact]
+    public async Task A_form_replied_to_keeps_its_answers()
+    {
+        var form = await AsPort(new ScriptedAnswerChannel().Answers("postgres").Answers("core, cli"))
+            .GetFormAsync(FormContext(), TestContext.Current.CancellationToken);
+
+        Assert.False(form.WasDefault);
+        Assert.Equal(["postgres"], form.Answers[0].Values);
+        Assert.Equal(["core", "cli"], form.Answers[1].Values);
+    }
+
+    [Fact]
+    public async Task A_form_whose_free_text_gets_no_reply_keeps_the_options_checked()
+    {
+        var form = await AsPort(new ScriptedAnswerChannel().Answers("postgres").Answers("core, Other..."))
+            .GetFormAsync(FormContext(), TestContext.Current.CancellationToken);
+
+        Assert.False(form.WasDefault);
+        Assert.Equal(["postgres"], form.Answers[0].Values);
+        Assert.Equal(["core"], form.Answers[1].Values);
+        Assert.Null(form.Answers[1].Other);
+    }
+
+    [Fact]
+    public async Task A_form_without_a_default_nobody_replies_to_takes_no_first_option()
+    {
+        var context = FormContext(defaultValue: null);
+
+        var form = await AsPort(new ScriptedAnswerChannel())
+            .GetFormAsync(context, TestContext.Current.CancellationToken);
+
+        Assert.True(form.WasDefault);
+        Assert.All(form.Answers, a => Assert.False(a.Answered));
     }
 
     private static HumanInputContext MultiContext() => new()

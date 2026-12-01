@@ -58,6 +58,10 @@ public sealed partial class ConsoleHumanInputProvider : IHumanInputProvider
             await writer.WriteAsync("> ").ConfigureAwait(false);
             var input = await System.Threading.Tasks.Task.Run(() => reader.ReadLine(), ct).ConfigureAwait(false);
 
+            // The end of the input is nobody's answer, unlike an empty line (#519).
+            if (input is null)
+                Orkeon.Application.Interfaces.Ports.HumanInputForms.NoteNoReply();
+
             // Return default value if input is null, empty, or whitespace
             if (string.IsNullOrWhiteSpace(input))
             {

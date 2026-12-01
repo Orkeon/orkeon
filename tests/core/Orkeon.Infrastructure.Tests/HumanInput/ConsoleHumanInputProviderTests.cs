@@ -41,4 +41,31 @@ public sealed class ConsoleHumanInputProviderTests
 
         Assert.Equal(Expected, answer);
     }
+
+    private static HumanInputContext Form() => new()
+    {
+        Prompt = "Form",
+        InputType = "form",
+        DefaultValue = "none",
+        Questions =
+        [
+            new HumanInputQuestion { Id = "db", Prompt = "Which?", Options = [new("sqlite"), new("postgres")] },
+            new HumanInputQuestion { Id = "why", Prompt = "Why?" },
+        ],
+    };
+
+    [Theory]
+    [InlineData("", true)]       // the input ends: nobody answers (#519)
+    [InlineData("\n\n", false)]  // two empty lines: a person leaves both questions open
+    public async Task A_form_was_answered_by_nobody_only_when_the_input_ends(string typed, bool nobody)
+    {
+        using var input = new StringReader(typed);
+        using var output = new StringWriter();
+        IHumanInputProvider provider = new ConsoleHumanInputProvider(NullLogger<ConsoleHumanInputProvider>.Instance, input, output);
+
+        var form = await provider.GetFormAsync(Form(), TestContext.Current.CancellationToken);
+
+        Assert.Equal(nobody, form.WasDefault);
+        Assert.All(form.Answers, a => Assert.False(a.Answered));
+    }
 }

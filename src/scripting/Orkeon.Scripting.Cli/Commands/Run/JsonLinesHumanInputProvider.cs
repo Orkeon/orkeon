@@ -134,7 +134,12 @@ internal sealed class JsonLinesHumanInputProvider : IHumanInputProvider
                 taskDescription = string.IsNullOrEmpty(context.TaskDescription) ? null : context.TaskDescription,
             });
 
-        return await _answers.ReadAnswerAsync(correlationId, cancellationToken).ConfigureAwait(false);
+        var answer = await _answers.ReadAnswerAsync(correlationId, cancellationToken).ConfigureAwait(false);
+
+        // Silence is nobody's answer: a form asked one question at a time tells it from a person's empty reply (#519).
+        if (answer is null && !cancellationToken.IsCancellationRequested)
+            HumanInputForms.NoteNoReply();
+        return answer;
     }
 
     private static bool IsAffirmative(string answer) =>

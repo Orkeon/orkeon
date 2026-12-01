@@ -107,7 +107,7 @@ A hub command that arrives before the run's hub exists is held — up to 64 of t
 
 Without `--events`, a task declared `humanInput: true` is **auto-approved** — a defensible fallback for an unattended run, and the wrong answer entirely once a screen is watching. Asking for the protocol replaces that provider: the question goes on the stream and the run waits.
 
-If no answer comes — channel closed, run cancelled — the confirmation is **refused**, never granted.
+If no answer comes — channel closed, run cancelled — the confirmation is **refused**, never granted. A `human_input` `form` none of whose questions gets an answer comes back with every question unanswered and `was_default: true`: nobody answered, which a client that answers every question with an empty `value` — a person leaving the form open — never produces (#519).
 
 ---
 
