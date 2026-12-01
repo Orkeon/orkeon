@@ -58,17 +58,17 @@ internal sealed class GraphClient
 
     /// <summary>GETs a JSON object. <paramref name="permission"/> is what a 403 answer names.</summary>
     public Task<JsonElement> GetAsync(string path, string permission, CancellationToken cancellationToken, bool eventual = false) =>
-        SendAsync(HttpMethod.Get, path, body: null, permission, eventual, cancellationToken);
+        SendAsync(new GraphCall(HttpMethod.Get, path, null, permission, eventual), cancellationToken);
 
     /// <summary>GETs a text, in one of the formats of <paramref name="accept"/>.</summary>
     public Task<string> GetTextAsync(string path, string accept, string permission, CancellationToken cancellationToken) =>
-        SendTextAsync(HttpMethod.Get, path, body: null, permission, eventual: false, cancellationToken, accept: accept);
+        SendTextAsync(new GraphCall(HttpMethod.Get, path, null, permission, Eventual: false, Accept: accept), cancellationToken);
 
     /// <summary>POSTs a question, such as a search: nothing is written, and an answer that is not JSON is a failure.</summary>
     public Task<JsonElement> QueryAsync(string path, JsonNode body, string permission, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(body);
-        return SendAsync(HttpMethod.Post, path, body.ToJsonString(), permission, eventual: false, cancellationToken, isWrite: false);
+        return SendAsync(new GraphCall(HttpMethod.Post, path, body.ToJsonString(), permission, Eventual: false, Writes: false), cancellationToken);
     }
 
     /// <summary>
@@ -79,12 +79,12 @@ internal sealed class GraphClient
     public Task<JsonElement> PostAsync(string path, JsonNode body, string permission, CancellationToken cancellationToken, string doubt = MayHaveBeenPosted)
     {
         ArgumentNullException.ThrowIfNull(body);
-        return SendAsync(HttpMethod.Post, path, body.ToJsonString(), permission, eventual: false, cancellationToken, doubt);
+        return SendAsync(new GraphCall(HttpMethod.Post, path, body.ToJsonString(), permission, Eventual: false, Doubt: doubt), cancellationToken);
     }
 
     /// <summary>A write whose answer holds nothing. <paramref name="doubt"/> is what a failure says when it may have been done.</summary>
     public Task WriteAsync(HttpMethod method, string path, JsonNode? body, string permission, string doubt, CancellationToken cancellationToken) =>
-        SendAsync(method, path, body?.ToJsonString(), permission, eventual: false, cancellationToken, doubt);
+        SendAsync(new GraphCall(method, path, body?.ToJsonString(), permission, Eventual: false, Doubt: doubt), cancellationToken);
 
     /// <summary>
     /// The paging parameters of a page's next link, percent-encoded as a query fragment, or null on
@@ -125,29 +125,38 @@ internal sealed class GraphClient
         && address.IsDefaultPort
         && string.Equals(address.Host, _account.ApiBase.Host, StringComparison.OrdinalIgnoreCase);
 
-    private async Task<JsonElement> SendAsync(
-        HttpMethod method, string path, string? body, string permission, bool eventual, CancellationToken cancellationToken, string doubt = "", bool? isWrite = null)
+    /// <summary>One request to the API: what is sent, what a 403 names, and how a failure is worded.</summary>
+    /// <param name="Method">The HTTP method.</param>
+    /// <param name="Path">The path under the API base.</param>
+    /// <param name="Body">The JSON body, or null.</param>
+    /// <param name="Permission">What a 403 answer names.</param>
+    /// <param name="Eventual">Whether the call asks for eventual consistency.</param>
+    /// <param name="Doubt">What a failure says when the write may have been done.</param>
+    /// <param name="Accept">The media type asked for, or empty for JSON.</param>
+    /// <param name="Writes">Whether the call may have changed something; a method other than GET unless stated.</param>
+    private readonly record struct GraphCall(
+        HttpMethod Method, string Path, string? Body, string Permission, bool Eventual, string Doubt = "", bool? Writes = null, string Accept = "")
     {
-        var writes = isWrite ?? method != HttpMethod.Get;
-        return ReadJson(await SendTextAsync(method, path, body, permission, eventual, cancellationToken, doubt, writes).ConfigureAwait(false), writes);
+        public bool IsWrite => Writes ?? Method != HttpMethod.Get;
     }
 
-    private async Task<string> SendTextAsync(
-        HttpMethod method, string path, string? body, string permission, bool eventual, CancellationToken cancellationToken,
-        string doubt = "", bool writes = false, string accept = "")
+    private async Task<JsonElement> SendAsync(GraphCall call, CancellationToken cancellationToken) =>
+        ReadJson(await SendTextAsync(call, cancellationToken).ConfigureAwait(false), call.IsWrite);
+
+    private async Task<string> SendTextAsync(GraphCall call, CancellationToken cancellationToken)
     {
-        var address = new Uri(_account.ApiBase, path);
+        var address = new Uri(_account.ApiBase, call.Path);
         if (!IsApiAddress(address) || !address.AbsolutePath.StartsWith(_account.ApiBase.AbsolutePath, StringComparison.Ordinal))
             throw new ChatToolException(ChatErrorCode.InvalidRequest, $"Refusing to send the account's token to an address outside {ApiName}.");
 
-        var key = $"{method} {address.AbsolutePath}";
+        var key = $"{call.Method} {address.AbsolutePath}";
         RefuseWhilePaused(key);
         string? refused = null;
         var waited = false;
         while (true)
         {
             var token = await _credentials.GetAccessTokenAsync(_account, cancellationToken, refused).ConfigureAwait(false);
-            using var response = await SendOnceAsync(method, address, body, token, eventual, accept, writes, doubt, cancellationToken).ConfigureAwait(false);
+            using var response = await SendOnceAsync(call, address, token, cancellationToken).ConfigureAwait(false);
             if (response.IsSuccessStatusCode)
                 return await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
 
@@ -173,7 +182,7 @@ internal sealed class GraphClient
                 throw Throttled(pause);
             }
 
-            throw await DescribeAsync(response, doubt, permission, cancellationToken).ConfigureAwait(false);
+            throw await DescribeAsync(response, call.Doubt, call.Permission, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -198,10 +207,10 @@ internal sealed class GraphClient
         return pause < TimeSpan.Zero ? TimeSpan.Zero : pause;
     }
 
-    private async Task<HttpResponseMessage> SendOnceAsync(
-        HttpMethod method, Uri address, string? body, string token, bool eventual, string accept, bool isWrite, string doubt, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> SendOnceAsync(GraphCall call, Uri address, string token, CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(method, address);
+        var (body, eventual, accept, doubt, isWrite) = (call.Body, call.Eventual, call.Accept, call.Doubt, call.IsWrite);
+        using var request = new HttpRequestMessage(call.Method, address);
         if (body is not null)
             request.Content = new StringContent(body, Encoding.UTF8, "application/json");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);

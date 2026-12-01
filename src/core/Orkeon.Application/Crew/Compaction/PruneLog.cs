@@ -12,6 +12,8 @@ internal static partial class PruneLog
         Message = "Agent {AgentRole}: the decision model could not judge {Calls} tool result(s) ({Error}); they stay as they are.")]
     public static partial void JudgeFailed(ILogger logger, string agentRole, int calls, string error);
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters",
+        Justification = "A source-generated logger takes one parameter per placeholder of its message template; the class is internal.")]
     [LoggerMessage(Level = LogLevel.Information,
         Message = "Agent {AgentRole} task {TaskId}: {Judged} of {Offered} tool result(s) judged, {Dropped} dropped, {Cut} cut, about {FreedTokens} tokens freed.")]
     public static partial void Pruned(ILogger logger, string agentRole, string taskId, int offered, int judged, int dropped, int cut, int freedTokens);

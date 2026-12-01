@@ -59,6 +59,7 @@ internal static partial class TeamsFilePaths
         && !path.Skip(at + 1).Any(IsSystem);
 
     /// <summary>The segments of the path, read once; null when one of them has another reading, or is empty.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S1168:Empty arrays and collections should be returned instead of null", Justification = "Null is the answer 'this path has another reading'; an empty array would be a valid, different path (the root).")]
     private static string[]? Segments(Uri address)
     {
         var path = address.AbsolutePath;

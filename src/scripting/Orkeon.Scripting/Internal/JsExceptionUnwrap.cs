@@ -27,38 +27,31 @@ internal static class JsExceptionUnwrap
         var current = ex;
         for (var i = 0; i < MaxDepth && current is not null; i++)
         {
-            if (current is AggregateException agg && agg.InnerExceptions.Count >= 1)
-            {
-                current = agg.InnerExceptions[0];
-                continue;
-            }
-            // A bridged Error (JsHostError.Wrap) carries the CLR exception on `clr`, thrown or
-            // rejected: a host reports that exception, not the Jint wrapper (#364).
-            if (current is Jint.Runtime.JavaScriptException thrown && JsHostError.Unwrap(thrown.Error) is { } thrownClr)
-            {
-                current = thrownClr;
-                continue;
-            }
-            if (current is Jint.Runtime.PromiseRejectedException rejected && JsHostError.Unwrap(rejected.RejectedValue) is { } rejectedClr)
-            {
-                current = rejectedClr;
-                continue;
-            }
-            var typeName = current.GetType().FullName ?? string.Empty;
-            if (typeName == "Jint.Runtime.PromiseRejectedException" && current.InnerException is not null)
-            {
-                current = current.InnerException;
-                continue;
-            }
-            if (current.InnerException is not null
-                && (typeName.EndsWith("RuntimeException", StringComparison.Ordinal)
-                    || typeName.EndsWith("WrappedException", StringComparison.Ordinal)))
-            {
-                current = current.InnerException;
-                continue;
-            }
-            break;
+            var next = PeelOnce(current);
+            if (next is null)
+                break;
+            current = next;
         }
         return current ?? ex;
+    }
+
+    /// <summary>The exception one wrapper layer down, or <c>null</c> when <paramref name="current"/> is not a wrapper.</summary>
+    private static Exception? PeelOnce(Exception current)
+    {
+        if (current is AggregateException agg && agg.InnerExceptions.Count >= 1)
+            return agg.InnerExceptions[0];
+        // A bridged Error (JsHostError.Wrap) carries the CLR exception on `clr`, thrown or
+        // rejected: a host reports that exception, not the Jint wrapper (#364).
+        if (current is Jint.Runtime.JavaScriptException thrown && JsHostError.Unwrap(thrown.Error) is { } thrownClr)
+            return thrownClr;
+        if (current is Jint.Runtime.PromiseRejectedException rejected && JsHostError.Unwrap(rejected.RejectedValue) is { } rejectedClr)
+            return rejectedClr;
+        if (current.InnerException is null)
+            return null;
+        var typeName = current.GetType().FullName ?? string.Empty;
+        var isWrapper = typeName == "Jint.Runtime.PromiseRejectedException"
+            || typeName.EndsWith("RuntimeException", StringComparison.Ordinal)
+            || typeName.EndsWith("WrappedException", StringComparison.Ordinal);
+        return isWrapper ? current.InnerException : null;
     }
 }

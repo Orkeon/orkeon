@@ -126,6 +126,7 @@ public sealed partial class JsCrew
     /// run's own (<see cref="CrewRunScope.Budget"/>): lifecycle hooks fired by add/remove and
     /// <c>runAgent</c> contexts without a <c>budget</c> or <c>charge</c> option (#189) are unbudgeted and pass <c>null</c>.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters", Justification = "Internal factory whose optional arguments are each set by a distinct caller (named arguments); a parameter object would only move the list.")]
     internal JsExecutionEnvironment CreateEnvironment(JsAgent agent, AgentExecutionBudget? budget, CancellationToken ct, GatePermit? permit = null, AgentInstanceRun? instance = null, string? workingRoot = null, string? permissionFloor = null, Orkeon.Domain.FileSystem.AgentFileSystemScope? fileSystem = null, System.Collections.Immutable.ImmutableArray<string> lineage = default) => new()
     {
         Engine = _engine,

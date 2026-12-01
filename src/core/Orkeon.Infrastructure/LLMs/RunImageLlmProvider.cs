@@ -28,40 +28,52 @@ internal sealed record RunImageSource(IFileSystemService FileSystem, MultiModalO
 /// answered then, they are shown no more to that model in the run.
 /// Each profile of a fallback chain has its own instance, so the model judged is the one that answers.
 /// </summary>
-internal sealed class RunImageLlmProvider(
-    ILlmProvider inner, IFileSystemService files, MultiModalOptions options, IModelCapabilityRegistry capabilities)
-    : ILlmProvider, IStreamingLlmProvider, ILlmProviderDecorator
+internal sealed class RunImageLlmProvider : ILlmProvider, IStreamingLlmProvider, ILlmProviderDecorator
 {
+    private readonly ILlmProvider _inner;
+    private readonly IFileSystemService _files;
+    private readonly MultiModalOptions _options;
+    private readonly IModelCapabilityRegistry _capabilities;
+
+    public RunImageLlmProvider(
+        ILlmProvider inner, IFileSystemService files, MultiModalOptions options, IModelCapabilityRegistry capabilities)
+    {
+        _inner = inner;
+        _files = files;
+        _options = options;
+        _capabilities = capabilities;
+    }
+
     /// <summary>By run, what a model refused of it. A run's images are its own list.</summary>
     private readonly ConditionalWeakTable<IReadOnlyList<CrewInputImage>, ConcurrentDictionary<(string Model, string Path), bool>> _refused = new();
 
-    public ILlmProvider Inner => inner;
+    public ILlmProvider Inner => _inner;
 
-    public string Name => inner.Name;
+    public string Name => _inner.Name;
 
-    public LlmConfig? BaseConfig => inner.BaseConfig;
+    public LlmConfig? BaseConfig => _inner.BaseConfig;
 
-    public LlmProviderCapabilities Capabilities => inner.Capabilities;
-
-    /// <inheritdoc/>
-    public LlmReasoningCapabilities? DescribeReasoning(string? model) => inner.DescribeReasoning(model);
+    public LlmProviderCapabilities Capabilities => _inner.Capabilities;
 
     /// <inheritdoc/>
-    public LlmEffortReport? ReportEffort(LlmConfig? config) => inner.ReportEffort(config);
+    public LlmReasoningCapabilities? DescribeReasoning(string? model) => _inner.DescribeReasoning(model);
 
-    public bool SupportsStreaming => (inner as IStreamingLlmProvider)?.SupportsStreaming ?? false;
+    /// <inheritdoc/>
+    public LlmEffortReport? ReportEffort(LlmConfig? config) => _inner.ReportEffort(config);
 
-    public bool StreamsNatively => (inner as IStreamingLlmProvider)?.StreamsNatively ?? false;
+    public bool SupportsStreaming => (_inner as IStreamingLlmProvider)?.SupportsStreaming ?? false;
+
+    public bool StreamsNatively => (_inner as IStreamingLlmProvider)?.StreamsNatively ?? false;
 
     public System.Threading.Tasks.Task<LlmResponse> GenerateAsync(
         string prompt, LlmConfig? config = null, CancellationToken cancellationToken = default) =>
-        inner.GenerateAsync(prompt, config, cancellationToken);
+        _inner.GenerateAsync(prompt, config, cancellationToken);
 
     public async System.Threading.Tasks.Task<LlmResponse> ChatAsync(
         LlmMessage[] messages, LlmConfig? config = null, CancellationToken cancellationToken = default)
     {
         if (RunImageTurn.Current is not { } turn)
-            return await inner.ChatAsync(messages, config, cancellationToken).ConfigureAwait(false);
+            return await _inner.ChatAsync(messages, config, cancellationToken).ConfigureAwait(false);
 
         // Taken: a provider that answers through another model call must not show the images twice.
         using var taken = turn.Take();
@@ -92,14 +104,14 @@ internal sealed class RunImageLlmProvider(
     public async IAsyncEnumerable<string> GenerateStreamingAsync(
         string prompt, LlmConfig? config = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        if (inner is IStreamingLlmProvider streaming)
+        if (_inner is IStreamingLlmProvider streaming)
         {
             await foreach (var text in streaming.GenerateStreamingAsync(prompt, config, cancellationToken).ConfigureAwait(false))
                 yield return text;
             yield break;
         }
 
-        var response = await inner.GenerateAsync(prompt, config, cancellationToken).ConfigureAwait(false);
+        var response = await _inner.GenerateAsync(prompt, config, cancellationToken).ConfigureAwait(false);
         if (response.Content.Length > 0)
             yield return response.Content;
     }
@@ -107,7 +119,7 @@ internal sealed class RunImageLlmProvider(
     public async IAsyncEnumerable<LlmStreamEvent> ChatStreamingAsync(
         LlmMessage[] messages, LlmConfig? config = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        if (inner is not IStreamingLlmProvider streaming)
+        if (_inner is not IStreamingLlmProvider streaming)
         {
             var response = await ChatAsync(messages, config, cancellationToken).ConfigureAwait(false);
             if (response.Content.Length > 0)
@@ -128,40 +140,16 @@ internal sealed class RunImageLlmProvider(
         try
         {
             // Whether the call may still be made again: it carries images and nothing of it was handed over.
-            var first = prepared is { Shown.Count: > 0 };
-            Outcome? refusal = null;
+            var retry = new StreamRetry { First = prepared is { Shown.Count: > 0 } };
             IReadOnlyList<string> notShown = [];
             while (true)
             {
-                var refused = false;
-                var ended = false;
-                // An async iterator resumes in its consumer's context: the turn is taken again around each step.
-                using (turn?.Take())
-                {
-                    try
-                    {
-                        if (!await enumerator.MoveNextAsync().ConfigureAwait(false))
-                            break;
-                        var final = enumerator.Current.FinalResponse;
-                        refused = first && final is not null && LlmFailureClassifier.MayBeItsImages(final);
-                        if (refused)
-                            refusal = new Outcome(final, null);
-                        else if (refusal is not null && final?.Error is not null)
-                            ended = !new Outcome(final, null).FailsOver;
-                    }
-                    catch (HttpRequestException ex) when (first && LlmFailureClassifier.MayBeItsImages(ex))
-                    {
-                        refused = true;
-                        refusal = new Outcome(null, ex);
-                    }
-                    catch (HttpRequestException ex) when (refusal is not null && !new Outcome(null, ex).FailsOver)
-                    {
-                        ended = true;
-                    }
-                }
+                var step = await StepAsync(enumerator, turn, retry).ConfigureAwait(false);
+                if (!step.HasItem)
+                    break;
 
-                first = false;
-                if (refused && prepared is { } withImages)
+                retry.First = false;
+                if (step.Refused && prepared is { } withImages)
                 {
                     using (turn?.Take())
                         await enumerator.DisposeAsync().ConfigureAwait(false);
@@ -172,22 +160,14 @@ internal sealed class RunImageLlmProvider(
                 }
 
                 // The call without images failed before it said anything: the first error is the one to know.
-                if (ended)
+                if (step.Ended)
                 {
-                    yield return LlmStreamEvent.Complete(refusal!.Get());
+                    yield return LlmStreamEvent.Complete(retry.Refusal!.Get());
                     yield break;
                 }
 
-                refusal = null;
-                if (notShown.Count > 0 && enumerator.Current.FinalResponse is { Error: null })
-                    Remember(notShown, config);
-
-                if (turn is not null && prepared is not null && enumerator.Current.FinalResponse is not { Error: not null })
-                {
-                    prepared.Note(turn);
-                    prepared = null;
-                }
-
+                retry.Refusal = null;
+                prepared = Settle(turn, prepared, notShown, config, enumerator.Current);
                 yield return enumerator.Current;
             }
         }
@@ -195,6 +175,65 @@ internal sealed class RunImageLlmProvider(
         {
             await enumerator.DisposeAsync().ConfigureAwait(false);
         }
+    }
+
+    /// <summary>What a streamed call remembers between two of its steps: whether it may be made again, and the refusal it saw.</summary>
+    private sealed class StreamRetry
+    {
+        public bool First { get; set; }
+
+        public Outcome? Refusal { get; set; }
+    }
+
+    /// <summary>One step of a streamed call: whether an event came, whether it is the vendor's refusal of the images, whether the call is over.</summary>
+    private readonly record struct StreamStep(bool HasItem, bool Refused, bool Ended);
+
+    private static async System.Threading.Tasks.Task<StreamStep> StepAsync(
+        IAsyncEnumerator<LlmStreamEvent> enumerator, RunImageTurn? turn, StreamRetry retry)
+    {
+        // An async iterator resumes in its consumer's context: the turn is taken again around each step.
+        using (turn?.Take())
+        {
+            try
+            {
+                if (!await enumerator.MoveNextAsync().ConfigureAwait(false))
+                    return new StreamStep(false, false, false);
+                var final = enumerator.Current.FinalResponse;
+                var refused = retry.First && final is not null && LlmFailureClassifier.MayBeItsImages(final);
+                var ended = false;
+                if (refused)
+                    retry.Refusal = new Outcome(final, null);
+                else if (retry.Refusal is not null && final?.Error is not null)
+                    ended = !new Outcome(final, null).FailsOver;
+                return new StreamStep(true, refused, ended);
+            }
+            catch (HttpRequestException ex) when (retry.First && LlmFailureClassifier.MayBeItsImages(ex))
+            {
+                retry.Refusal = new Outcome(null, ex);
+                return new StreamStep(true, true, false);
+            }
+            catch (HttpRequestException ex) when (retry.Refusal is not null && !new Outcome(null, ex).FailsOver)
+            {
+                return new StreamStep(true, false, true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// What a streamed event that is passed on settles: the images a refusing vendor was spared are remembered once the
+    /// call without them answers, and the images not shown are noted once the call is answered. Returns what is left to note.
+    /// </summary>
+    private Prepared? Settle(RunImageTurn? turn, Prepared? prepared, IReadOnlyList<string> notShown, LlmConfig? config, LlmStreamEvent current)
+    {
+        var final = current.FinalResponse;
+        if (notShown.Count > 0 && final is { Error: null })
+            Remember(notShown, config);
+
+        if (turn is null || prepared is null || final is { Error: not null })
+            return prepared;
+
+        prepared.Note(turn);
+        return null;
     }
 
     /// <summary>What one attempt of a call ended with.</summary>
@@ -222,7 +261,7 @@ internal sealed class RunImageLlmProvider(
     {
         try
         {
-            return new Outcome(await inner.ChatAsync(prepared.Messages, config, cancellationToken).ConfigureAwait(false), null);
+            return new Outcome(await _inner.ChatAsync(prepared.Messages, config, cancellationToken).ConfigureAwait(false), null);
         }
         catch (HttpRequestException ex)
         {
@@ -261,8 +300,8 @@ internal sealed class RunImageLlmProvider(
         if (first < 0)
             return new Prepared(messages, [.. turn.Images.Select(i => (i.Path, "its model was asked nothing it could join"))], []);
 
-        var limits = RunImageLimits.Of(inner.Name);
-        var most = Math.Min(options.MaxImages, limits.MaxImages ?? int.MaxValue);
+        var limits = RunImageLimits.Of(_inner.Name);
+        var most = Math.Min(_options.MaxImages, limits.MaxImages ?? int.MaxValue);
         var encoded = 0L;
         var shown = new List<(string Path, ImageContentPart Part)>();
         var unseen = new List<(string Path, string Reason)>();
@@ -327,24 +366,27 @@ internal sealed class RunImageLlmProvider(
     /// <summary>Why the model of this call is shown no image; null when it reads them.</summary>
     private string? BlindReason(LlmConfig? config)
     {
-        if (!options.Enabled)
+        if (!_options.Enabled)
             return "images are turned off on this host";
         var model = ModelOf(config);
 #pragma warning disable ORKEXP005 // The per-model table is experimental.
-        var reads = inner.Capabilities.Vision && capabilities.TryGet(model, inner.Name) is { Vision: true };
+        var reads = _inner.Capabilities.Vision && _capabilities.TryGet(model, _inner.Name) is { Vision: true };
 #pragma warning restore ORKEXP005
-        return reads ? null : $"its model{(string.IsNullOrWhiteSpace(model) ? string.Empty : $" '{model}'")} is not known to read images";
+        if (reads)
+            return null;
+        var named = string.IsNullOrWhiteSpace(model) ? string.Empty : $" '{model}'";
+        return $"its model{named} is not known to read images";
     }
 
     /// <summary>The model a call of <paramref name="config"/> goes to.</summary>
     private string? ModelOf(LlmConfig? config)
     {
-        var vendor = inner;
+        var vendor = _inner;
         while (vendor is ILlmProviderDecorator decorator)
             vendor = decorator.Inner;
-        return vendor is HttpLlmProviderBase http
-            ? http.EffectiveModel(config)
-            : string.IsNullOrWhiteSpace(config?.Model) ? inner.BaseConfig?.Model : config.Model;
+        if (vendor is HttpLlmProviderBase http)
+            return http.EffectiveModel(config);
+        return string.IsNullOrWhiteSpace(config?.Model) ? _inner.BaseConfig?.Model : config.Model;
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "A file that cannot be read is one image not shown, told to the person, never the task's failure; the caller's cancellation still propagates.")]
@@ -353,13 +395,13 @@ internal sealed class RunImageLlmProvider(
     {
         try
         {
-            if (await files.TryGetEntryAsync(image.Path, cancellationToken).ConfigureAwait(false) is not { Kind: VirtualEntryKind.File } entry)
+            if (await _files.TryGetEntryAsync(image.Path, cancellationToken).ConfigureAwait(false) is not { Kind: VirtualEntryKind.File } entry)
                 return (null, "the file is no longer there");
-            var most = Math.Min(options.MaxImageSizeBytes, limits.MaxBytes ?? long.MaxValue);
+            var most = Math.Min(_options.MaxImageSizeBytes, limits.MaxBytes ?? long.MaxValue);
             var tooLarge = string.Create(CultureInfo.InvariantCulture, $"it is over {most} bytes");
             if (entry.SizeBytes > most)
                 return (null, tooLarge);
-            if (await files.TryReadAllBytesAsync(image.Path, cancellationToken).ConfigureAwait(false) is not { } bytes)
+            if (await _files.TryReadAllBytesAsync(image.Path, cancellationToken).ConfigureAwait(false) is not { } bytes)
                 return (null, "the file is no longer there");
             if (bytes.LongLength > most)
                 return (null, tooLarge);
@@ -367,7 +409,7 @@ internal sealed class RunImageLlmProvider(
                 return (null, "its model's provider has no room for it in one request");
             if (MediaTypeOf(bytes) is not { } mediaType)
                 return (null, "it is not a PNG, JPEG, WebP or GIF image");
-            if (!options.SupportedImageFormats.Contains(mediaType, StringComparer.OrdinalIgnoreCase))
+            if (!_options.SupportedImageFormats.Contains(mediaType, StringComparer.OrdinalIgnoreCase))
                 return (null, $"{mediaType} images are not taken on this host");
             return limits.RefusalOf(bytes, mediaType) is { } refusal
                 ? (null, refusal)

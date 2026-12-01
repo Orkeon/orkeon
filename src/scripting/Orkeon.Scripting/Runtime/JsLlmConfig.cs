@@ -69,7 +69,7 @@ public sealed class JsLlmConfig
         ? JsLlmReasoning.Auto(Target, Domain with { Thinking = auto.Settle(null, Target?.BaseConfig?.Thinking) })
         : JsLlmReasoning.From(Target?.ReportEffort(Domain)));
 
-    // A provider that throws while it describes the model reaches the script's catch (SCR-25, #364).
+    // A provider that throws while it describes the model reaches the script's catch block (SCR-25, issue 364)
     private T Guarded<T>(Func<T> body) => _engine is null ? body() : JsHostError.Guard(_engine, body);
 
     internal JsLlmConfig(

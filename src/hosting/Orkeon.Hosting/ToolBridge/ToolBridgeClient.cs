@@ -28,6 +28,7 @@ internal enum ToolBridgeFailure
 /// <summary>A request to the tool bridge that failed, with its reason in the operator's words.</summary>
 [SuppressMessage("Design", "CA1032", Justification = "Internal to the bridge: it is always built with its kind and its reason.")]
 [SuppressMessage("Design", "CA1064", Justification = "Internal to the bridge: the proxy and the start-up step turn it into a response or a RunnerSettingsException before it leaves the assembly.")]
+[SuppressMessage("Major Code Smell", "S3871:Exception types should be \"public\"", Justification = "Internal to the bridge: a public exception would add a type to the frozen public API for a failure that never leaves the assembly.")]
 internal sealed class ToolBridgeException : Exception
 {
     /// <summary>Builds the failure.</summary>
@@ -105,7 +106,7 @@ internal sealed class ToolBridgeClient : IDisposable
         _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(ToolBridgeProtocol.BearerScheme, token);
         if (!string.IsNullOrWhiteSpace(hostHeader))
             _http.DefaultRequestHeaders.Host = hostHeader;
-        _heartbeat = (timeProvider ?? TimeProvider.System).CreateTimer(_ => _ = BeatAsync(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        _heartbeat = (timeProvider ?? TimeProvider.System).CreateTimer(state => _ = BeatAsync(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
 
     /// <summary>The bridge's address, as the settings give it.</summary>

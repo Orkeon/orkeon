@@ -122,8 +122,7 @@ internal static class ChatOptionsBinder
             var key = prefix + child.Key;
             if (!properties.TryGetValue(child.Key, out var propertyType))
             {
-                var owner = prefix.Length == 0 ? root.Name : prefix.TrimEnd(':');
-                problems.Add($"{root.Prefix}{key} is not {root.Setting}: {owner} carries {string.Join(", ", properties.Keys)}");
+                problems.Add(UnknownKey(prefix, key, root, properties.Keys));
                 continue;
             }
 
@@ -136,6 +135,12 @@ internal static class ChatOptionsBinder
             else if (!typeof(System.Collections.IEnumerable).IsAssignableFrom(propertyType))
                 CheckKeys(child, propertyType, key + ":", root, problems);
         }
+    }
+
+    private static string UnknownKey(string prefix, string key, KeyOwner root, IEnumerable<string> known)
+    {
+        var owner = prefix.Length == 0 ? root.Name : prefix.TrimEnd(':');
+        return $"{root.Prefix}{key} is not {root.Setting}: {owner} carries {string.Join(", ", known)}";
     }
 
     /// <summary>How the refusal of a key names what it belongs to.</summary>
@@ -190,9 +195,11 @@ internal static class ChatOptionsBinder
                     : $"{key} is not a list of {Names(type)}, separated by commas";
             }
 
-            return HoldsNumber(value) ? $"{key} is a number where a name is expected: write one of {Names(type)}"
-                : value.Contains(',', StringComparison.Ordinal) ? $"{key} is a list where a single name is expected: write one of {Names(type)}"
-                : $"{key} is not one of {Names(type)}";
+            if (HoldsNumber(value))
+                return $"{key} is a number where a name is expected: write one of {Names(type)}";
+            if (value.Contains(',', StringComparison.Ordinal))
+                return $"{key} is a list where a single name is expected: write one of {Names(type)}";
+            return $"{key} is not one of {Names(type)}";
         }
 
         return type == typeof(bool)

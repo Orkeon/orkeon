@@ -1075,7 +1075,19 @@ public static partial class RunnerExecution
         if (run.Outcome == CrewRunOutcome.Aborted)
             return (abortCode, null);
 
-        var output = run.Output!;
+        return await ReportCompletedRunAsync(host, opts, run.Output!).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// What a crew that ran leaves the caller: the question it waits on, its output and, when it did not succeed,
+    /// the exit code and the reason the caller writes as the last stderr line.
+    /// </summary>
+    private static async Task<(int ExitCode, string? Failure)> ReportCompletedRunAsync(
+        IHost host,
+        RunnerOptionsBase opts,
+        CrewOutput output)
+    {
+        var console = opts.RunnerConsole;
 
         // A run that stopped on a question is neither done nor failed: 75, and how to answer it (FWK-23).
         if (output.PendingInput is { } waiting)
@@ -1687,10 +1699,10 @@ public static partial class RunnerExecution
                 // below, the run scope's (its circuit, and its observer writing to the run's history); none without one.
                 ConversationPruner = scopeServices?.GetService<Orkeon.Application.Crew.Compaction.IConversationPruner>(),
                 AgentInstances = configuration.GetSection(Orkeon.Scripting.Configuration.ScriptAgentInstanceOptions.SectionName).Get<Orkeon.Scripting.Configuration.ScriptAgentInstanceOptions>(),
-                // RT-06: a script agent's .workingRoot(...) is checked against these mounts.
+                // RT-06: the working root of a script agent is checked against these mounts.
                 FileSystem = sp.GetService<IFileSystemService>(),
-                // ctx.llm.pick (#460): the run scope's pick, its circuit and its observer (agent.route, agent.effort);
-                // a load without a run scope wires none, and a pick made there is refused.
+                // The pick of ctx.llm (#460): the run scope's pick, its circuit and its observer, which writes the route and
+                // the effort of the agent. A load without a run scope wires none, and a pick made there is refused.
                 SystemOnePicker = scopeServices?.GetService<Orkeon.Application.Crew.Routing.ISystemOnePicker>(),
             },
             ragBackend: Orkeon.Scripting.Bindings.RagScriptingBackendFactory.Build(sp));

@@ -50,17 +50,22 @@ namespace Orkeon.Application.Agent
             // A scoped run whose working directory lies outside its scope is told so: a relative path would
             // resolve where it is refused (a working root always lies inside, AgentWorkingRoot.ResolveScope).
             if (!string.IsNullOrWhiteSpace(workingDirectory))
-                lines.Add(isRoot
-                    ? FormattableString.Invariant($"Your working root is {workingDirectory}: relative paths resolve there.")
-                    : scope is not null && scope.RightsAt(workingDirectory) == FileAccessRights.None
-                        ? FormattableString.Invariant(
-                            $"Relative paths resolve against {workingDirectory}, outside your file-system scope: write every path in full, under one of the paths above.")
-                        : FormattableString.Invariant($"Relative paths resolve against {workingDirectory}."));
+                lines.Add(DescribeWorkingDirectory(workingDirectory, isRoot, scope));
             if (visible.Any(m => m.DefaultRights.HasFlag(FileAccessRights.Write)
                                  || m.Overrides.Any(o => o.Rights.HasFlag(FileAccessRights.Write))))
                 lines.Add("Write intermediate notes under a read-write path.");
 
             return string.Join(Environment.NewLine, lines);
+        }
+
+        private static string DescribeWorkingDirectory(string workingDirectory, bool isRoot, AgentFileSystemScope? scope)
+        {
+            if (isRoot)
+                return FormattableString.Invariant($"Your working root is {workingDirectory}: relative paths resolve there.");
+            if (scope is not null && scope.RightsAt(workingDirectory) == FileAccessRights.None)
+                return FormattableString.Invariant(
+                    $"Relative paths resolve against {workingDirectory}, outside your file-system scope: write every path in full, under one of the paths above.");
+            return FormattableString.Invariant($"Relative paths resolve against {workingDirectory}.");
         }
 
         private static string DescribeRights(FileAccessRights rights) => rights switch

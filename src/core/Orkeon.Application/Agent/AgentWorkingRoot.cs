@@ -54,9 +54,11 @@ namespace Orkeon.Application.Agent
             AgentFileSystemScope? parent, string? root)
         {
             ArgumentNullException.ThrowIfNull(declared);
-            var scope = declared.Count > 0
-                ? AgentFileSystemScope.Resolve(agentName, declared, mounts, parent)
-                : parent is null ? null : AgentFileSystemScope.InheritedBy(agentName, parent);
+            AgentFileSystemScope? scope;
+            if (declared.Count > 0)
+                scope = AgentFileSystemScope.Resolve(agentName, declared, mounts, parent);
+            else
+                scope = parent is null ? null : AgentFileSystemScope.InheritedBy(agentName, parent);
             if (scope is not null && root is not null && scope.RightsAt(root) == FileAccessRights.None)
                 throw new InvalidOperationException(
                     $"The agent working root '{root}' of agent '{agentName}' lies outside its file-system scope: {scope.Describe()}.");

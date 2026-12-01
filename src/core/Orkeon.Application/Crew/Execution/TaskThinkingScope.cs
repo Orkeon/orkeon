@@ -40,7 +40,7 @@ internal static class TaskThinkingScope
     /// Tells the scope's task that a round of its output failed its guardrail and the agent is asked again (#439): the
     /// thinking goes one step up for the next round, inside the allowed levels. Nothing outside a scope.
     /// </summary>
-    internal static void RaiseAfterFailedRound() => Ambient.Value?.RaiseAfterFailedRound();
+    internal static void RaiseCurrentAfterFailedRound() => Ambient.Value?.RaiseAfterFailedRound();
 
     /// <summary>
     /// <paramref name="config"/> with its thinking settled: the scope's in place of a thinking that leaves something to

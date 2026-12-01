@@ -284,6 +284,8 @@ public sealed class AgentBuilder
     /// against the mounts when the run starts. Replaces any scope declared before.
     /// </summary>
     /// <param name="entries">The entries; at least one.</param>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S3236:Caller information arguments should not be provided explicitly",
+        Justification = "The parameter name is deliberately the collection, not the element: the caller passed a bad entries array.")]
     public AgentBuilder FileSystem(params FileSystem.FileSystemScopeEntry[] entries)
     {
         ArgumentNullException.ThrowIfNull(entries);

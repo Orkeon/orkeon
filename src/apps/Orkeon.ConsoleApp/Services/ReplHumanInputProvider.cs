@@ -194,11 +194,11 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
         {
             var typed = new List<HumanInputAnswer>(context.Questions.Count);
             foreach (var question in context.Questions)
-                typed.Add(await AskTypedAsync(Recommends(context) ? question : question with { Recommended = null }, cancellationToken).ConfigureAwait(false));
+                typed.Add(await AskTypedAsync(question, Preselects(context), cancellationToken).ConfigureAwait(false));
             return new HumanInputFormResult { Answers = typed };
         }
 
-        var answers = await InPanelAsync(panels, ReplForms.Request(context.Questions, FormTitle(_origin(), context.Prompt), Recommends(context)), cancellationToken).ConfigureAwait(false);
+        var answers = await InPanelAsync(panels, ReplForms.Request(context.Questions, FormTitle(_origin(), context.Prompt), Preselects(context)), cancellationToken).ConfigureAwait(false);
         if (answers is null)
             return new HumanInputFormResult { Cancelled = true };
 
@@ -207,9 +207,9 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
         return new HumanInputFormResult { Answers = result };
     }
 
-    // A default value the caller set is its "no answer" sentinel: no option is then preselected or taken on an empty
-    // line on the person's behalf.
-    private static bool Recommends(HumanInputContext context) => string.IsNullOrEmpty(context.DefaultValue);
+    // A default value the caller set is its "no answer" sentinel: the recommended option is then marked only, never
+    // preselected nor taken on an empty line on the person's behalf.
+    private static bool Preselects(HumanInputContext context) => string.IsNullOrEmpty(context.DefaultValue);
 
     // The console's panels, when it can show one now: a replay answers from its lines instead.
     private IChoiceConsole? Panels() => _console.Value is IChoiceConsole { CanChoose: true, CanAskForms: true } panels ? panels : null;
@@ -221,7 +221,9 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
     private static string? FormTitle((string Ticket, string Name)? origin, string? prompt)
     {
         var text = string.IsNullOrWhiteSpace(prompt) ? null : prompt.Trim();
-        return origin is { } task ? (text is null ? $"[{task.Ticket}] {task.Name} asks" : $"[{task.Ticket}] {task.Name} asks: {text}") : text;
+        if (origin is not { } task)
+            return text;
+        return text is null ? $"[{task.Ticket}] {task.Name} asks" : $"[{task.Ticket}] {task.Name} asks: {text}";
     }
 
     // A choice or a multiple choice asked as a form of one question, without a free answer.
@@ -233,10 +235,10 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
             Prompt = context.Prompt,
             Options = [.. context.Options.Select(o => new HumanInputOption(o))],
             Multi = multi,
-            Recommended = Recommends(context) ? context.Recommended : null,
+            Recommended = context.Recommended,
             AllowOther = false,
         };
-        var answers = await InPanelAsync(panels, ReplForms.Request([question], Title(_origin())), cancellationToken).ConfigureAwait(false);
+        var answers = await InPanelAsync(panels, ReplForms.Request([question], Title(_origin()), Preselects(context)), cancellationToken).ConfigureAwait(false);
         if (answers is null)
             return null;
         var answer = ReplForms.Answers([question], answers)[0];
@@ -279,9 +281,9 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
     }
 
     // A question of a form asked as numbered lines: numbers (comma-separated when several may be picked), a value,
-    // or a free answer (ReplForms.Parse); an empty line takes the recommended option, as the panel preselects it, and
-    // leaves the question unanswered when there is none.
-    private Task<HumanInputAnswer> AskTypedAsync(HumanInputQuestion question, CancellationToken cancellationToken)
+    // or a free answer (ReplForms.Parse); the recommended option is marked, and an empty line takes it when
+    // <paramref name="preselect"/> holds, as the panel preselects it, and leaves the question unanswered otherwise.
+    private Task<HumanInputAnswer> AskTypedAsync(HumanInputQuestion question, bool preselect, CancellationToken cancellationToken)
     {
         var context = new HumanInputContext
         {
@@ -293,7 +295,7 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
         return AskAsync(
             context,
             (c, a) => ReplForms.Parse(question, c, a),
-            c => Recommended(c) is { } r ? new HumanInputAnswer(question.Id) { Values = [r] } : new HumanInputAnswer(question.Id),
+            c => preselect && Recommended(c) is { } r ? new HumanInputAnswer(question.Id) { Values = [r] } : new HumanInputAnswer(question.Id),
             options: context.Options.Count > 0,
             cancellationToken);
     }
@@ -305,7 +307,11 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
 
     // A multiple choice left: nothing when the caller set a default, the recommended option otherwise.
     private static IReadOnlyList<string> LeftMulti(HumanInputContext c)
-        => !string.IsNullOrEmpty(c.DefaultValue) ? [] : Recommended(c) is { } r ? [r] : [];
+    {
+        if (!string.IsNullOrEmpty(c.DefaultValue))
+            return [];
+        return Recommended(c) is { } r ? [r] : [];
+    }
 
     private static string? Recommended(HumanInputContext c)
         => c.Recommended is { } i && i >= 0 && i < c.Options.Count ? c.Options[i] : null;
@@ -420,10 +426,18 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
             console.WriteLine(text);
     }
 
-    private sealed class Pending((string Ticket, string Name)? origin, Func<string, string?> accept)
+    private sealed class Pending
     {
-        public (string Ticket, string Name)? Origin { get; } = origin;
+        private readonly Func<string, string?> _accept;
 
-        public string? Accept(string answer) => accept(answer);
+        public Pending((string Ticket, string Name)? origin, Func<string, string?> accept)
+        {
+            Origin = origin;
+            _accept = accept;
+        }
+
+        public (string Ticket, string Name)? Origin { get; }
+
+        public string? Accept(string answer) => _accept(answer);
     }
 }

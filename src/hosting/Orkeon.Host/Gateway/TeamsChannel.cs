@@ -45,7 +45,6 @@ internal sealed partial class TeamsChannel : IChatChannel, IAsyncDisposable, IDi
     private readonly TimeProvider _time;
     private readonly HttpClient _http;
     private readonly HttpClient? _transfers;
-    private readonly FrozenSet<string> _connectors;
     private readonly TeamsFileAccess? _access;
     private readonly TeamsFileExchange? _files;
     private readonly TeamsResponder _replies;
@@ -97,7 +96,6 @@ internal sealed partial class TeamsChannel : IChatChannel, IAsyncDisposable, IDi
         _token = new TeamsBotToken(_options, _http, _time);
         _validator = new TeamsTokenValidator(_options, _keys, _time);
         _recent = new RecentActivities(_time);
-        _connectors = TeamsChannelOptions.KnownServiceHosts.Concat(_options.ServiceHosts).ToFrozenSet(StringComparer.OrdinalIgnoreCase);
         _hasCertificate = certificate is not null;
         if (files)
         {
@@ -316,25 +314,35 @@ internal sealed partial class TeamsChannel : IChatChannel, IAsyncDisposable, IDi
             Text = activity.Text,
             Attachments = activity.Attachments,
             AttachmentSource = SourceOf(activity, serviceUrl),
-            NoFilesHere = _files is null || activity.IsPersonal ? null : TeamsFileExchange.PersonalOnly,
+            NoFilesHere = NoFilesNotice(activity),
             ReceivedAt = _time.GetUtcNow(),
             ReplyTo = new TeamsReplyTarget(serviceUrl, activity.ThreadId, id, bot, user),
         };
 
         // Off the request: the service waits seconds for its 200, a crew works for minutes.
-        Track(async () =>
-        {
-            try
-            {
-                await (consent is null ? DispatchAsync(message, listed, onMessage, ct) : AnswerConsentAsync(consent, message, listed, ct)).ConfigureAwait(false);
-            }
-            finally
-            {
-                if (!listed)
-                    _refusing.TryRemove(sender, out _);
-            }
-        });
+        Track(() => HandleOffRequestAsync(consent, message, listed, onMessage, ct));
         return HttpStatusCode.OK;
+    }
+
+    private string? NoFilesNotice(TeamsActivity activity) =>
+        _files is null || activity.IsPersonal ? null : TeamsFileExchange.PersonalOnly;
+
+    private async Task HandleOffRequestAsync(
+        TeamsConsentAnswer? consent,
+        TeamsInboundMessage message,
+        bool listed,
+        Func<InboundMessage, CancellationToken, Task> onMessage,
+        CancellationToken ct)
+    {
+        try
+        {
+            await (consent is null ? DispatchAsync(message, listed, onMessage, ct) : AnswerConsentAsync(consent, message, listed, ct)).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (!listed)
+                _refusing.TryRemove(message.SenderId, out _);
+        }
     }
 
     private TeamsAttachmentSource? SourceOf(TeamsActivity activity, Uri serviceUrl) =>
@@ -396,15 +404,18 @@ internal sealed partial class TeamsChannel : IChatChannel, IAsyncDisposable, IDi
             "/PUT" => (ChatCommands.Put, "folder"),
             _ => null,
         };
-        return typed is not { } known
-            ? null
-            : new CommandInvocation(known.Command, message.ConversationId, message.SenderId)
-            {
-                RoomId = message.RoomId,
-                Arguments = rest.Length == 0 ? new Dictionary<string, string>() : new Dictionary<string, string> { [known.Argument] = rest },
-                Attachments = message.Attachments,
-                AttachmentSource = message.AttachmentSource,
-            };
+        if (typed is not { } known)
+            return null;
+        var arguments = new Dictionary<string, string>();
+        if (rest.Length > 0)
+            arguments[known.Argument] = rest;
+        return new CommandInvocation(known.Command, message.ConversationId, message.SenderId)
+        {
+            RoomId = message.RoomId,
+            Arguments = arguments,
+            Attachments = message.Attachments,
+            AttachmentSource = message.AttachmentSource,
+        };
     }
 
     private async Task RunCommandAsync(CommandInvocation invocation, TeamsInboundMessage message, CancellationToken ct)
@@ -495,7 +506,7 @@ internal sealed partial class TeamsChannel : IChatChannel, IAsyncDisposable, IDi
             }
             catch (Exception)
             {
-                return;
+                // Aborting a connection already gone is the last thing there is to try.
             }
         }
     }
@@ -551,7 +562,7 @@ internal sealed partial class TeamsChannel : IChatChannel, IAsyncDisposable, IDi
     private partial void LogHandlerFailed(Exception ex);
 
     /// <summary>The activities of the last minutes: the service delivers one again when its 200 was late or lost.</summary>
-    internal sealed class RecentActivities(TimeProvider time)
+    internal sealed class RecentActivities
     {
         /// <summary>The activities remembered at most.</summary>
         internal const int Capacity = 4096;
@@ -562,13 +573,17 @@ internal sealed partial class TeamsChannel : IChatChannel, IAsyncDisposable, IDi
         private readonly Lock _lock = new();
         private readonly HashSet<string> _keys = new(StringComparer.Ordinal);
         private readonly Queue<(string Key, DateTimeOffset At)> _order = new();
+        private readonly TimeProvider _time;
+
+        /// <summary>Builds the memory over a clock.</summary>
+        public RecentActivities(TimeProvider time) => _time = time;
 
         /// <summary>Remembers <paramref name="key"/>; false when it was already.</summary>
         public bool TryAdd(string key)
         {
             lock (_lock)
             {
-                var now = time.GetUtcNow();
+                var now = _time.GetUtcNow();
                 while (_order.TryPeek(out var oldest) && (now - oldest.At >= Window || _order.Count >= Capacity))
                 {
                     _order.Dequeue();

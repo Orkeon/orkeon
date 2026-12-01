@@ -1,7 +1,9 @@
 namespace Orkeon.Cli.Commands.Scripting.Dispatch;
 
 /// <summary>A chain of async commands reached the configured maximum depth.</summary>
+#pragma warning disable S3925 // BinaryFormatter serialization is obsolete in .NET 10 (SYSLIB0051); ISerializable pattern not required
 public sealed class ChainDepthExceededException : InvalidOperationException
+#pragma warning restore S3925
 {
     public ChainDepthExceededException()
     {

@@ -300,16 +300,16 @@ internal static class PromptDispatcher
         }
     }
 
-    // An empty line answers the recommended option, or leaves the question unanswered. A whole line naming an option
+    // An empty line answers the recommended option when the question preselects it, or leaves the question unanswered. A whole line naming an option
     // (its number or its label) picks it. Several options are comma-separated items; the items that name no option
     // are joined back with ", " into the free answer, so "Paris, France" stays one answer. Null when the line is
     // invalid, with the reason in error.
-    private static ConsoleFormAnswer? ParseFormLine(ConsoleFormQuestion question, string line, out string? error)
+    internal static ConsoleFormAnswer? ParseFormLine(ConsoleFormQuestion question, string line, out string? error)
     {
         error = null;
         if (line.Length == 0)
         {
-            return question.Recommended is { } r
+            return question.PreselectRecommended && question.Recommended is { } r
                 ? new ConsoleFormAnswer(question.Id, [question.Options[r].Label], null)
                 : new ConsoleFormAnswer(question.Id, [], null);
         }
@@ -370,39 +370,41 @@ internal static class PromptDispatcher
         var list = new List<ConsoleFormQuestion>((int)array.Length);
         var ids = new HashSet<string>(StringComparer.Ordinal);
         for (uint i = 0; i < array.Length; i++)
-        {
-            var element = array.Get(i);
-            var at = $"questions[{i}]";
-            if (!element.IsObject() || element.IsArray())
-                throw FormError($"{at} must be an object.");
-            var obj = element.AsObject();
-            var id = GetString(obj, "id");
-            if (string.IsNullOrWhiteSpace(id))
-                throw FormError($"{at} needs a string 'id'.");
-            if (!ids.Add(id))
-                throw FormError($"{at} repeats the id '{id}'.");
-            var prompt = ReadOptionalString(obj, "prompt", $"{at}.prompt");
-            if (string.IsNullOrWhiteSpace(prompt))
-                throw FormError($"{at} needs a non-blank 'prompt'.");
-            var header = ReadOptionalString(obj, "header", $"{at}.header");
-            var detail = ReadOptionalString(obj, "detail", $"{at}.detail");
-            var multi = ReadOptionalBool(obj, "multi", $"{at}.multi") == true;
-            var allowOther = ReadOptionalBool(obj, "allowOther", $"{at}.allowOther") ?? true;
-            var options = ReadFormOptions(obj, at);
-            if (multi && options.Count == 0)
-                throw FormError($"{at} is multi but has no options.");
-            if (options.Count == 0 && !allowOther)
-                throw FormError($"{at} has no options and takes no free answer.");
-            list.Add(new ConsoleFormQuestion(id, string.IsNullOrWhiteSpace(header) ? $"Question {i + 1}" : header, prompt)
-            {
-                Detail = detail,
-                Options = options,
-                Multi = multi,
-                Recommended = ReadRecommended(obj, at, options.Count),
-                AllowOther = allowOther,
-            });
-        }
+            list.Add(ReadQuestion(array.Get(i), i, ids));
         return list;
+    }
+
+    private static ConsoleFormQuestion ReadQuestion(JsValue element, uint i, HashSet<string> ids)
+    {
+        var at = $"questions[{i}]";
+        if (!element.IsObject() || element.IsArray())
+            throw FormError($"{at} must be an object.");
+        var obj = element.AsObject();
+        var id = GetString(obj, "id");
+        if (string.IsNullOrWhiteSpace(id))
+            throw FormError($"{at} needs a string 'id'.");
+        if (!ids.Add(id))
+            throw FormError($"{at} repeats the id '{id}'.");
+        var prompt = ReadOptionalString(obj, "prompt", $"{at}.prompt");
+        if (string.IsNullOrWhiteSpace(prompt))
+            throw FormError($"{at} needs a non-blank 'prompt'.");
+        var header = ReadOptionalString(obj, "header", $"{at}.header");
+        var detail = ReadOptionalString(obj, "detail", $"{at}.detail");
+        var multi = ReadOptionalBool(obj, "multi", $"{at}.multi") == true;
+        var allowOther = ReadOptionalBool(obj, "allowOther", $"{at}.allowOther") ?? true;
+        var options = ReadFormOptions(obj, at);
+        if (multi && options.Count == 0)
+            throw FormError($"{at} is multi but has no options.");
+        if (options.Count == 0 && !allowOther)
+            throw FormError($"{at} has no options and takes no free answer.");
+        return new ConsoleFormQuestion(id, string.IsNullOrWhiteSpace(header) ? $"Question {i + 1}" : header, prompt)
+        {
+            Detail = detail,
+            Options = options,
+            Multi = multi,
+            Recommended = ReadRecommended(obj, at, options.Count),
+            AllowOther = allowOther,
+        };
     }
 
     private static int? ReadRecommended(ObjectInstance question, string at, int optionCount)
@@ -428,27 +430,8 @@ internal static class PromptDispatcher
         var labels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (uint i = 0; i < array.Length; i++)
         {
-            var element = array.Get(i);
             var where = $"{at}.options[{i}]";
-            ConsoleFormOption option;
-            if (element.IsString() || element.IsNumber())
-            {
-                // A number is its text, as a select's choice is.
-                option = new ConsoleFormOption(element.IsString() ? element.AsString() : element.ToString());
-            }
-            else if (element.IsObject() && !element.IsArray())
-            {
-                var obj = element.AsObject();
-                option = new ConsoleFormOption(GetString(obj, "label") ?? throw FormError($"{where} needs a string 'label'."))
-                {
-                    Description = ReadOptionalString(obj, "description", $"{where}.description"),
-                };
-            }
-            else
-            {
-                throw FormError($"{where} is a string, a number or an object with a string 'label'.");
-            }
-
+            var option = ReadFormOption(array.Get(i), where);
             if (string.IsNullOrWhiteSpace(option.Label))
                 throw FormError($"{where} has a blank label.");
             if (!labels.Add(option.Label.Trim()))
@@ -456,6 +439,25 @@ internal static class PromptDispatcher
             list.Add(option);
         }
         return list;
+    }
+
+    private static ConsoleFormOption ReadFormOption(JsValue element, string where)
+    {
+        if (element.IsString() || element.IsNumber())
+        {
+            // A number is its text, as a select's choice is.
+            return new ConsoleFormOption(element.IsString() ? element.AsString() : element.ToString());
+        }
+        if (element.IsObject() && !element.IsArray())
+        {
+            var obj = element.AsObject();
+            return new ConsoleFormOption(GetString(obj, "label") ?? throw FormError($"{where} needs a string 'label'."))
+            {
+                Description = ReadOptionalString(obj, "description", $"{where}.description"),
+            };
+        }
+
+        throw FormError($"{where} is a string, a number or an object with a string 'label'.");
     }
 
     private static string? ReadOptionalString(ObjectInstance obj, string key, string name)

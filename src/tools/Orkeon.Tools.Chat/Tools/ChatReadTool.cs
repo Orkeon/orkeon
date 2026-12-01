@@ -73,12 +73,12 @@ internal sealed class ChatReadTool : ToolBase<ChatReadRequest, ChatReadResponse>
 
         var limit = ChatToolHelpers.Limit(request.Limit);
         var cursor = ChatCursor.Decode(request.Cursor, Scope(target, request), limit);
-        return await CollectAsync(session, target, request, cursor, limit, since, until, cancellationToken).ConfigureAwait(false);
+        return await CollectAsync(session, target, request, cursor, limit, new DateWindow(since, until), cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<ChatReadResponse> CollectAsync(
         ChatSession session, ChatTarget target, ChatReadRequest request, ChatCursor cursor, int limit,
-        DateTimeOffset? since, DateTimeOffset? until, CancellationToken cancellationToken)
+        DateWindow window, CancellationToken cancellationToken)
     {
         var budget = ChatToolHelpers.ResultBudget(Name);
         var textChars = Math.Min(request.TextChars ?? ChatDefaults.DefaultTextChars, Math.Max(ChatDefaults.MaxTextChars, budget - RoomForOneMessage));
@@ -91,32 +91,15 @@ internal sealed class ChatReadTool : ToolBase<ChatReadRequest, ChatReadResponse>
             Thread = request.MessageId,
             Notice = ChatContentScreen.UntrustedNotice,
         };
-        var length = ChatToolHelpers.RenderedLength(envelope);
+        var scan = new PageScan(target, window, describer, textChars, limit, budget, messages, ChatToolHelpers.RenderedLength(envelope));
         var next = cursor;
         for (var read = 0; read < ChatDefaults.MaxPagesPerRead; read++)
         {
             var page = await session.Provider.ReadAsync(
-                target, new ChatReadQuery(next.Top, next.Page, until, request.MessageId), cancellationToken).ConfigureAwait(false);
-            for (var i = next.Offset; i < page.Items.Count; i++)
-            {
-                var message = page.Items[i];
-                // A chat is read newest first: nothing after this one is inside the dates.
-                if (!target.IsChannel && message.Created < since)
-                    return Finish(envelope, messages, null);
-                if (!message.IsMessage || message.Id.Length == 0 || message.Created < since || message.Created >= until)
-                    continue;
-
-                var dto = await describer.DescribeAsync(message, textChars, cancellationToken).ConfigureAwait(false);
-                var here = next with { Offset = i };
-                length += ChatToolHelpers.RenderedLength(dto) + 1;
-                // The cursor is in the result too: the one of this message, or the next page's, which may be the longer.
-                var room = here.Encode().Length;
-                if (page.Next is not null)
-                    room = Math.Max(room, new ChatCursor(next.Place, next.Top, page.Next, 0).Encode().Length);
-                if (messages.Count == limit || (messages.Count > 0 && length + room > budget))
-                    return Finish(envelope, messages, here);
-                messages.Add(dto);
-            }
+                target, new ChatReadQuery(next.Top, next.Page, window.Until, request.MessageId), cancellationToken).ConfigureAwait(false);
+            var (done, stoppedAt) = await ScanPageAsync(scan, page, next, cancellationToken).ConfigureAwait(false);
+            if (done)
+                return Finish(envelope, messages, stoppedAt);
 
             if (page.Next is null)
                 return Finish(envelope, messages, null);
@@ -126,6 +109,73 @@ internal sealed class ChatReadTool : ToolBase<ChatReadRequest, ChatReadResponse>
         }
 
         return Finish(envelope, messages, next);
+    }
+
+    /// <summary>The dates a read stays inside: a message created before <c>Since</c> or from <c>Until</c> on is left out.</summary>
+    private sealed record DateWindow(DateTimeOffset? Since, DateTimeOffset? Until);
+
+    /// <summary>What a scan of the pages of one read carries: the limits, and the messages kept so far.</summary>
+    private sealed class PageScan
+    {
+        public PageScan(
+            ChatTarget target, DateWindow window, ChatMessageDescriber describer, int textChars, int limit, int budget, List<ChatMessageDto> messages, int length)
+        {
+            Target = target;
+            Window = window;
+            Describer = describer;
+            TextChars = textChars;
+            Limit = limit;
+            Budget = budget;
+            Messages = messages;
+            Length = length;
+        }
+
+        public ChatTarget Target { get; }
+
+        public DateWindow Window { get; }
+
+        public ChatMessageDescriber Describer { get; }
+
+        public int TextChars { get; }
+
+        public int Limit { get; }
+
+        public int Budget { get; }
+
+        public List<ChatMessageDto> Messages { get; }
+
+        public int Length { get; set; }
+    }
+
+    /// <summary>
+    /// Keeps the messages of one page from the cursor on. <c>Done</c> says the read ends here, and
+    /// <c>StoppedAt</c> is the cursor to resume from, or null when nothing is left to read.
+    /// </summary>
+    private static async Task<(bool Done, ChatCursor? StoppedAt)> ScanPageAsync(
+        PageScan scan, ChatPage<ChatMessage> page, ChatCursor next, CancellationToken cancellationToken)
+    {
+        for (var i = next.Offset; i < page.Items.Count; i++)
+        {
+            var message = page.Items[i];
+            // A chat is read newest first: nothing after this one is inside the dates.
+            if (!scan.Target.IsChannel && message.Created < scan.Window.Since)
+                return (true, null);
+            if (!message.IsMessage || message.Id.Length == 0 || message.Created < scan.Window.Since || message.Created >= scan.Window.Until)
+                continue;
+
+            var dto = await scan.Describer.DescribeAsync(message, scan.TextChars, cancellationToken).ConfigureAwait(false);
+            var here = next with { Offset = i };
+            scan.Length += ChatToolHelpers.RenderedLength(dto) + 1;
+            // The cursor is in the result too: the one of this message, or the next page's, which may be the longer.
+            var room = here.Encode().Length;
+            if (page.Next is not null)
+                room = Math.Max(room, new ChatCursor(next.Place, next.Top, page.Next, 0).Encode().Length);
+            if (scan.Messages.Count == scan.Limit || (scan.Messages.Count > 0 && scan.Length + room > scan.Budget))
+                return (true, here);
+            scan.Messages.Add(dto);
+        }
+
+        return (false, null);
     }
 
     /// <summary>What a cursor is good for: the place, the thread, and the dates, outside of which a page would be read as another one.</summary>

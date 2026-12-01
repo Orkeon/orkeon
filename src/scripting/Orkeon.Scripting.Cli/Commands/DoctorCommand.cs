@@ -324,7 +324,10 @@ internal static class DoctorCommand
         {
             // The shipped modules on the options the file gives them, as the run's container binds them.
             if (ReferenceEquals(modules, CliLlmProviderModules.All))
-                modules = [bound = CliLlmProviderModules.For(configuration)];
+            {
+                bound = CliLlmProviderModules.For(configuration);
+                modules = [bound];
+            }
             using var httpFactory = new CliHttpClientFactory();
             var factory = LlmProviderFactory.WithoutMounts(httpFactory, NullLoggerFactory.Instance, modules);
             if (factory.Create(settings) is LlmProviderAdapter adapter)
@@ -749,48 +752,7 @@ internal static class DoctorCommand
         }
         catch (TscNotFoundException ex)
         {
-            var always = options.TypeCheck == TypeCheckMode.Always;
-            if (!string.IsNullOrWhiteSpace(options.TscPath))
-            {
-                if (options.TypeCheck == TypeCheckMode.Off)
-                {
-                    return new DoctorCheckResult
-                    {
-                        Check = Check,
-                        Status = StatusOk,
-                        Detail = $"TscPath {options.TscPath} does not exist; unused while the type check is off",
-                    };
-                }
-
-                return new DoctorCheckResult
-                {
-                    Check = Check,
-                    Status = always ? StatusFail : StatusWarn,
-                    Detail = $"not found — {ex.Message}" + (always ? "; " + AlwaysRemedy(installDirectory) : string.Empty),
-                };
-            }
-
-            return options.TypeCheck switch
-            {
-                TypeCheckMode.Off => new DoctorCheckResult
-                {
-                    Check = Check,
-                    Status = StatusOk,
-                    Detail = "not installed — the type check of .ork.ts scripts is off",
-                },
-                TypeCheckMode.Always => new DoctorCheckResult
-                {
-                    Check = Check,
-                    Status = StatusFail,
-                    Detail = "not installed — the type check is always on: " + AlwaysRemedy(installDirectory),
-                },
-                _ => new DoctorCheckResult
-                {
-                    Check = Check,
-                    Status = StatusOk,
-                    Detail = "not installed — optional, needed only to type-check .ork.ts scripts in orkeon run --validate (npm install -g typescript, or Orkeon:Scripting:Toolchain:TscPath)",
-                },
-            };
+            return TscNotFound(options, ex, installDirectory);
         }
 
         var version = await TryReadEsbuildVersionAsync(binary, ct).ConfigureAwait(false);
@@ -801,6 +763,54 @@ internal static class DoctorCommand
             Detail = version is not null
                 ? $"{version} at {binary} (type check: {options.TypeCheck}; needed only to type-check .ork.ts scripts in `orkeon run --validate`)"
                 : $"resolved at {binary}, but `--version` did not answer (is Node installed?)",
+        };
+    }
+
+    // A missing tsc follows the type-check mode (CH-24): a TscPath that does not exist is named, else the mode decides.
+    private static DoctorCheckResult TscNotFound(ScriptingToolchainOptions options, TscNotFoundException ex, string installDirectory)
+    {
+        const string Check = "tsc";
+        var always = options.TypeCheck == TypeCheckMode.Always;
+        if (!string.IsNullOrWhiteSpace(options.TscPath))
+        {
+            if (options.TypeCheck == TypeCheckMode.Off)
+            {
+                return new DoctorCheckResult
+                {
+                    Check = Check,
+                    Status = StatusOk,
+                    Detail = $"TscPath {options.TscPath} does not exist; unused while the type check is off",
+                };
+            }
+
+            return new DoctorCheckResult
+            {
+                Check = Check,
+                Status = always ? StatusFail : StatusWarn,
+                Detail = $"not found — {ex.Message}" + (always ? "; " + AlwaysRemedy(installDirectory) : string.Empty),
+            };
+        }
+
+        return options.TypeCheck switch
+        {
+            TypeCheckMode.Off => new DoctorCheckResult
+            {
+                Check = Check,
+                Status = StatusOk,
+                Detail = "not installed — the type check of .ork.ts scripts is off",
+            },
+            TypeCheckMode.Always => new DoctorCheckResult
+            {
+                Check = Check,
+                Status = StatusFail,
+                Detail = "not installed — the type check is always on: " + AlwaysRemedy(installDirectory),
+            },
+            _ => new DoctorCheckResult
+            {
+                Check = Check,
+                Status = StatusOk,
+                Detail = "not installed — optional, needed only to type-check .ork.ts scripts in orkeon run --validate (npm install -g typescript, or Orkeon:Scripting:Toolchain:TscPath)",
+            },
         };
     }
 

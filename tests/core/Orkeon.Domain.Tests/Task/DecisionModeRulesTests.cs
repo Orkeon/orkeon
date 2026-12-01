@@ -430,7 +430,7 @@ public sealed class DecisionModeRulesTests
     };
 
     [Theory]
-    [MemberData(nameof(PickingUses))]
+    [MemberData(nameof(PickingUses), DisableDiscoveryEnumeration = true)]
     [Trait("BR", "CH-429")]
     public void ShouldNotWarnThatItAsksNothing_WhenARequiredCrewHasTheModelPickSkillsOrJudgeResults(string name, SystemOneUses uses)
     {

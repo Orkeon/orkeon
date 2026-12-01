@@ -5,7 +5,9 @@ namespace Orkeon.Scripting.Exceptions;
 /// catalogue does not offer (GAP-27) — the procedural twin of the load failure a declarative crew
 /// gets for the same name. It reaches the script as an <c>UnknownToolError</c>.
 /// </summary>
+#pragma warning disable S3925 // BinaryFormatter serialization is obsolete in .NET 10 (SYSLIB0051); ISerializable pattern not required
 public sealed class UnknownToolException : Exception
+#pragma warning restore S3925
 {
     /// <summary>The agent whose <c>.tools([...])</c> names them.</summary>
     public string AgentName { get; }

@@ -380,6 +380,50 @@ public sealed class QuestionFormModelTests
     }
 
     [Fact]
+    public void A_recommended_option_not_preselected_is_still_marked()
+    {
+        // Arrange
+        var model = Model(Single(recommended: 1) with { PreselectRecommended = false }, Multi());
+
+        // Act
+        var rows = Texts(model);
+
+        // Assert
+        Assert.Contains(rows, r => r.Contains("postgres (Recommended)", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_recommended_option_not_preselected_is_neither_picked_nor_under_the_cursor_on_opening()
+    {
+        // Arrange
+        var multi = Multi() with { Recommended = 2, PreselectRecommended = false };
+
+        // Act
+        var model = Model(Single(recommended: 1) with { PreselectRecommended = false }, multi);
+
+        // Assert
+        Assert.Equal(0, model.Cursor);
+        Assert.All(model.Answers, a => Assert.False(a.Answered));
+    }
+
+    [Fact]
+    public void A_tab_never_shown_with_a_recommended_option_not_preselected_submits_nothing()
+    {
+        // Arrange
+        var model = Model(Single("db"), Single("os", recommended: 2) with { PreselectRecommended = false });
+        model.Enter();
+        model.MoveTab(1);
+
+        // Act
+        var step = model.Enter();
+
+        // Assert
+        Assert.Equal(FormStep.Submitted, step);
+        Assert.False(model.Answers[1].Answered);
+        Assert.Equal("os", Assert.Single(model.Unanswered).Id);
+    }
+
+    [Fact]
     public void Space_on_a_single_choice_picks_the_row_under_the_cursor_and_stays_on_the_tab()
     {
         // Arrange

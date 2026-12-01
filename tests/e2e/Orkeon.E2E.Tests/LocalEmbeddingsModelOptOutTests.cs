@@ -62,7 +62,7 @@ public sealed class LocalEmbeddingsModelOptOutTests : IClassFixture<LocalEmbeddi
         var failures = run.Output.Split('\n').Select(l => l.Trim())
             .Where(l => l.StartsWith("TOOLFAIL=", StringComparison.Ordinal) || l.StartsWith("REGFAIL=", StringComparison.Ordinal)).ToList();
         foreach (var marker in new[] { "LocalEmbeddingsModel", "model.onnx", "ExcludeAssets" })
-            Assert.True(!failures.Any(f => f.Contains(marker, StringComparison.Ordinal)), $"A construction or registration opened the model ({marker}):\n{string.Join('\n', failures)}");
+            Assert.False(failures.Any(f => f.Contains(marker, StringComparison.Ordinal)), $"A construction or registration opened the model ({marker}):\n{string.Join('\n', failures)}");
     }
 
     [Fact]

@@ -95,8 +95,10 @@ public sealed record DecisionCircuit(bool Enabled)
         var registered = services.GetService<DecisionCircuit>();
         if (registered is { Enabled: false })
             return registered;
-        return services.GetService<IDecisionModel>() is null
-            ? OffBy(DecisionCircuitCause.NoProvider)
-            : registered ?? On;
+
+        var hasProvider = services.GetService<IDecisionModel>() is not null;
+        if (!hasProvider)
+            return OffBy(DecisionCircuitCause.NoProvider);
+        return registered ?? On;
     }
 }

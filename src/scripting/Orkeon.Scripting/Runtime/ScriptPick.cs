@@ -112,6 +112,7 @@ internal static class ScriptPick
         return value.AsString();
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S1168:Empty arrays and collections should be returned instead of null", Justification = "Null means the ladder is absent from the options, which is not an empty ladder: the caller falls back to the profile's own.")]
     private static ImmutableList<string>? Names(JsValue bag, string key, string prefix)
     {
         var value = bag.Get(key);

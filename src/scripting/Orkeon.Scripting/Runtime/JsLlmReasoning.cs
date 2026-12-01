@@ -56,8 +56,8 @@ public sealed class JsLlmReasoning
         if (provider is null)
             return null;
         var report = provider.ReportEffort(settled);
-        var model = report?.Model ?? settled.Model ?? provider.BaseConfig?.Model ?? string.Empty;
-        return new JsLlmReasoning(model, report?.Sent);
+        var modelName = report?.Model ?? settled.Model ?? provider.BaseConfig?.Model ?? string.Empty;
+        return new JsLlmReasoning(modelName, report?.Sent);
     }
 }
 

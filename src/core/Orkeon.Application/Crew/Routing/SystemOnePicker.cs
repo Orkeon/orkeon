@@ -45,116 +45,136 @@ internal sealed class SystemOnePicker : ISystemOnePicker
         cancellationToken.ThrowIfCancellationRequested();
 
         // What needs no call: one rung or one level left, or no ladder at all.
-        var profileAnswer = profile?.Fixed;
-        var effortAnswer = effort?.Fixed;
-        var askProfile = profile is not null && profileAnswer is null;
-        var askEffort = effort is not null && effortAnswer is null;
-
-        // A crew on decision.mode: none asks System One nothing: for a script, the circuit is off (#460).
-        if ((askProfile || askEffort) && SystemOneRunScope.Current?.Mode == CrewDecisionMode.None)
+        var answers = new Answers(profile?.Fixed, effort?.Fixed);
+        if ((profile is not null && answers.Profile is null) || (effort is not null && answers.Effort is null))
         {
-            if (askProfile)
-                profileAnswer = new SystemOnePickAnswer { Value = profile!.Fallback, Reason = SystemOnePickReasons.CircuitOff };
-            if (askEffort)
-                effortAnswer = new SystemOnePickAnswer { Value = effort!.Fallback, Reason = SystemOnePickReasons.CircuitOff };
-            askProfile = askEffort = false;
+            // A crew on decision.mode: none asks System One nothing: for a script, the circuit is off (#460).
+            if (SystemOneRunScope.Current?.Mode == CrewDecisionMode.None)
+                answers = CircuitOffAnswers(profile, effort, answers);
+            else
+                answers = await AskAsync(request, profile, effort, answers, cancellationToken).ConfigureAwait(false);
         }
 
-        if (askProfile || askEffort)
-        {
-            var route = await _router.PickAsync(
-                request.AgentRole,
-                request.Request ?? string.Empty,
-                askProfile ? profile!.Ladder : null,
-                askProfile ? profile!.Fallback : LlmProfiles.Default,
-                askEffort ? effort!.Levels : null,
-                _scopeCircuit,
-                cancellationToken).ConfigureAwait(false);
-            if (askProfile && route.Profile is { } routed)
-                profileAnswer = profile!.Clamp(routed);
-            if (askEffort && route.Effort is { } picked)
-                effortAnswer = new SystemOnePickAnswer
-                {
-                    Value = picked.Level ?? effort!.Fallback,
-                    Reason = picked.Reason,
-                    Picked = picked.Picked,
-                    Probability = picked.Probability,
-                };
-        }
+        Tell(request.AgentRole, profile, effort, answers);
+        return new SystemOnePickResponse { Profile = answers.Profile, Effort = answers.Effort };
+    }
 
-        if (profileAnswer is not null)
+    /// <summary>The answers of a pick: the profile's and the effort's, each null while unanswered or not asked.</summary>
+    private sealed record Answers(SystemOnePickAnswer? Profile, SystemOnePickAnswer? Effort);
+
+    // The answers of a crew on decision.mode: none: the fallback of each answer still to give.
+    private static Answers CircuitOffAnswers(ProfilePlanned? profile, EffortPlanned? effort, Answers answers) =>
+        new(
+            profile is not null && answers.Profile is null
+                ? new SystemOnePickAnswer { Value = profile.Fallback, Reason = SystemOnePickReasons.CircuitOff }
+                : answers.Profile,
+            effort is not null && answers.Effort is null
+                ? new SystemOnePickAnswer { Value = effort.Fallback, Reason = SystemOnePickReasons.CircuitOff }
+                : answers.Effort);
+
+    // The one decision call that answers what is still asked.
+    private async System.Threading.Tasks.Task<Answers> AskAsync(
+        SystemOnePickRequest request, ProfilePlanned? profile, EffortPlanned? effort, Answers answers, CancellationToken cancellationToken)
+    {
+        var askProfile = profile is not null && answers.Profile is null;
+        var askEffort = effort is not null && answers.Effort is null;
+        var route = await _router.PickAsync(
+            request.AgentRole,
+            request.Request ?? string.Empty,
+            askProfile ? profile!.Ladder : null,
+            askProfile ? profile!.Fallback : LlmProfiles.Default,
+            askEffort ? effort!.Levels : null,
+            _scopeCircuit,
+            cancellationToken).ConfigureAwait(false);
+        var profileAnswer = answers.Profile;
+        var effortAnswer = answers.Effort;
+        if (askProfile && route.Profile is { } routed)
+            profileAnswer = profile!.Clamp(routed);
+        if (askEffort && route.Effort is { } picked)
+            effortAnswer = new SystemOnePickAnswer
+            {
+                Value = picked.Level ?? effort!.Fallback,
+                Reason = picked.Reason,
+                Picked = picked.Picked,
+                Probability = picked.Probability,
+            };
+        return new Answers(profileAnswer, effortAnswer);
+    }
+
+    // Each answer given is told to the run's observer.
+    private void Tell(string agentRole, ProfilePlanned? profile, EffortPlanned? effort, Answers answers)
+    {
+        if (answers.Profile is { } profileAnswer)
             _observer?.ProfileRouted(new AgentRouteNotice
             {
                 TaskId = string.Empty,
-                AgentRole = request.AgentRole,
+                AgentRole = agentRole,
                 Profile = profileAnswer.Value ?? LlmProfiles.Default,
                 Reason = profileAnswer.Reason,
                 Picked = profileAnswer.Picked,
                 Probability = profileAnswer.Probability,
                 Ladder = profile!.Ladder,
             });
-        if (effortAnswer is not null)
+        if (answers.Effort is { } effortAnswer)
             _observer?.EffortPicked(new AgentEffortNotice
             {
                 TaskId = string.Empty,
-                AgentRole = request.AgentRole,
+                AgentRole = agentRole,
                 Level = effortAnswer.Value,
                 Reason = effortAnswer.Reason,
                 Picked = effortAnswer.Picked,
                 Probability = effortAnswer.Probability,
                 Levels = effort!.Levels,
             });
-
-        return new SystemOnePickResponse { Profile = profileAnswer, Effort = effortAnswer };
     }
 
     private ProfilePlanned ProfilePlan(ProfilePickRequest options)
     {
-        ImmutableList<string> ladder;
-        if (options.Ladder is null)
-        {
-            ladder = _router.Ladder;
-        }
-        else
-        {
-            if (options.Ladder.Count < 2)
-                throw Refused("profile.ladder", $"names {options.Ladder.Count} rung(s), and a ladder needs two or more, cheapest first.");
-            var rungs = ImmutableList.CreateBuilder<string>();
-            foreach (var rung in options.Ladder)
-            {
-                var name = Declared(rung, "profile.ladder");
-                if (rungs.Any(r => string.Equals(r, name, StringComparison.OrdinalIgnoreCase)))
-                    throw Refused("profile.ladder", $"names the profile '{name}' more than once: each rung is a different profile.");
-                rungs.Add(name);
-            }
-
-            ladder = rungs.ToImmutable();
-        }
-
+        var ladder = LadderOf(options);
         var fallback = options.Fallback is null ? LlmProfiles.Default : Declared(options.Fallback, "profile.fallback");
         var floor = options.Floor is null ? -1 : RungOf(ladder, options.Floor, "profile.floor");
         var ceiling = options.Ceiling is null ? -1 : RungOf(ladder, options.Ceiling, "profile.ceiling");
         if (floor >= 0 && ceiling >= 0 && floor > ceiling)
             throw Refused("profile.floor", $"'{ladder[floor]}' is above the ceiling '{ladder[ceiling]}' on the ladder ({string.Join(", ", ladder)}).");
 
-        SystemOnePickAnswer? fixedAnswer = null;
-        if (ladder.Count == 0)
+        return new ProfilePlanned(ladder, fallback, floor, ceiling, FixedProfile(ladder, fallback, floor, ceiling));
+    }
+
+    // The ladder a pick climbs: the host's, or the request's own, each rung a declared profile named once.
+    private ImmutableList<string> LadderOf(ProfilePickRequest options)
+    {
+        if (options.Ladder is null)
+            return _router.Ladder;
+
+        if (options.Ladder.Count < 2)
+            throw Refused("profile.ladder", $"names {options.Ladder.Count} rung(s), and a ladder needs two or more, cheapest first.");
+        var rungs = ImmutableList.CreateBuilder<string>();
+        foreach (var rung in options.Ladder)
         {
-            fixedAnswer = new SystemOnePickAnswer { Value = fallback, Reason = SystemOnePickReasons.NoLadder };
-        }
-        else
-        {
-            var low = floor >= 0 ? floor : 0;
-            var high = ceiling >= 0 ? ceiling : ladder.Count - 1;
-            if (low == high)
-                fixedAnswer = new SystemOnePickAnswer
-                {
-                    Value = ladder[low],
-                    Reason = floor >= 0 ? SystemOnePickReasons.Floor : SystemOnePickReasons.Ceiling,
-                };
+            var name = Declared(rung, "profile.ladder");
+            if (rungs.Any(r => string.Equals(r, name, StringComparison.OrdinalIgnoreCase)))
+                throw Refused("profile.ladder", $"names the profile '{name}' more than once: each rung is a different profile.");
+            rungs.Add(name);
         }
 
-        return new ProfilePlanned(ladder, fallback, floor, ceiling, fixedAnswer);
+        return rungs.ToImmutable();
+    }
+
+    // The answer that needs no call: no ladder at all, or one rung left between the floor and the ceiling.
+    private static SystemOnePickAnswer? FixedProfile(ImmutableList<string> ladder, string fallback, int floor, int ceiling)
+    {
+        if (ladder.Count == 0)
+            return new SystemOnePickAnswer { Value = fallback, Reason = SystemOnePickReasons.NoLadder };
+
+        var low = floor >= 0 ? floor : 0;
+        var high = ceiling >= 0 ? ceiling : ladder.Count - 1;
+        if (low != high)
+            return null;
+        return new SystemOnePickAnswer
+        {
+            Value = ladder[low],
+            Reason = floor >= 0 ? SystemOnePickReasons.Floor : SystemOnePickReasons.Ceiling,
+        };
     }
 
     private EffortPlanned EffortPlan(EffortPickRequest options)

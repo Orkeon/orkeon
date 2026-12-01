@@ -152,7 +152,8 @@ public sealed partial class DecisionLlmProvider : ILlmProvider, IStreamingLlmPro
         LlmConfig? config = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        if (Current is var current && current != this)
+        var current = Current;
+        if (current != this)
         {
             await foreach (var chunk in current.GenerateStreamingAsync(prompt, config, cancellationToken).ConfigureAwait(false))
                 yield return chunk;

@@ -18,13 +18,11 @@ internal static class EnumSetting
         where TEnum : struct, Enum
     {
         var name = value?.Trim();
-        foreach (var member in Enum.GetNames<TEnum>())
+        var member = Enum.GetNames<TEnum>().FirstOrDefault(m => string.Equals(m, name, StringComparison.OrdinalIgnoreCase));
+        if (member is not null)
         {
-            if (string.Equals(member, name, StringComparison.OrdinalIgnoreCase))
-            {
-                parsed = Enum.Parse<TEnum>(member);
-                return true;
-            }
+            parsed = Enum.Parse<TEnum>(member);
+            return true;
         }
 
         parsed = default;

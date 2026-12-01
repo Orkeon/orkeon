@@ -128,35 +128,11 @@ internal static class ForgeBlueprintCompiler
 
         var agents = new Dictionary<string, AgentYamlConfig>(StringComparer.Ordinal);
         foreach (var agent in blueprint.Agents ?? [])
-        {
-            agents[agent.Key!] = new AgentYamlConfig
-            {
-                Role = agent.Role,
-                Goal = agent.Goal,
-                Backstory = agent.Backstory,
-                Tools = agent.Tools is { Count: > 0 } tools ? new Collection<string>([.. tools]) : null,
-                AllowDelegation = agent.AllowDelegation,
-                MaxIter = agent.EffectiveMaxIterations,
-            };
-        }
+            agents[agent.Key!] = ToYaml(agent);
 
         var tasks = new Dictionary<string, TaskYamlConfig>(StringComparer.Ordinal);
         foreach (var task in blueprint.Tasks ?? [])
-        {
-            tasks[task.Key!] = new TaskYamlConfig
-            {
-                Description = task.Description,
-                ExpectedOutput = task.ExpectedOutput,
-                Agent = task.Agent,
-                Dependencies = task.Dependencies is { Count: > 0 } deps ? new Collection<string>([.. deps]) : null,
-                Tools = task.Tools is { Count: > 0 } taskTools ? new Collection<string>([.. taskTools]) : null,
-                Deliverable = string.IsNullOrWhiteSpace(task.Deliverable)
-                    ? null
-                    : new DeliverableYamlConfig { Path = task.Deliverable, Source = EmittedDeliverableSource(blueprint, task) is FinalMessageSource ? FinalMessageSource : null },
-                Decision = task.Decision is { } decision ? ForgeBlueprintDecisions.ToYaml(decision) : null,
-                When = task.When is { } when ? ForgeBlueprintDecisions.ToYaml(when) : null,
-            };
-        }
+            tasks[task.Key!] = ToYaml(blueprint, task);
 
         var mapper = new YamlCrewMapper(NullLogger.Instance);
         var configuration = mapper.BuildConfiguration(
@@ -181,6 +157,37 @@ internal static class ForgeBlueprintCompiler
             Tasks = tasks,
             Configuration = configuration,
         };
+    }
+
+    private static AgentYamlConfig ToYaml(ForgeBlueprintAgent agent) => new()
+    {
+        Role = agent.Role,
+        Goal = agent.Goal,
+        Backstory = agent.Backstory,
+        Tools = agent.Tools is { Count: > 0 } tools ? new Collection<string>([.. tools]) : null,
+        AllowDelegation = agent.AllowDelegation,
+        MaxIter = agent.EffectiveMaxIterations,
+    };
+
+    private static TaskYamlConfig ToYaml(ForgeBlueprint blueprint, ForgeBlueprintTask task) => new()
+    {
+        Description = task.Description,
+        ExpectedOutput = task.ExpectedOutput,
+        Agent = task.Agent,
+        Dependencies = task.Dependencies is { Count: > 0 } deps ? new Collection<string>([.. deps]) : null,
+        Tools = task.Tools is { Count: > 0 } taskTools ? new Collection<string>([.. taskTools]) : null,
+        Deliverable = DeliverableOf(blueprint, task),
+        Decision = task.Decision is { } decision ? ForgeBlueprintDecisions.ToYaml(decision) : null,
+        When = task.When is { } when ? ForgeBlueprintDecisions.ToYaml(when) : null,
+    };
+
+    private static DeliverableYamlConfig? DeliverableOf(ForgeBlueprint blueprint, ForgeBlueprintTask task)
+    {
+        if (string.IsNullOrWhiteSpace(task.Deliverable))
+            return null;
+
+        var finalMessage = string.Equals(EmittedDeliverableSource(blueprint, task), FinalMessageSource, StringComparison.Ordinal);
+        return new DeliverableYamlConfig { Path = task.Deliverable, Source = finalMessage ? FinalMessageSource : null };
     }
 
     /// <summary>

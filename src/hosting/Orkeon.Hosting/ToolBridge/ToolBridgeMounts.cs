@@ -16,6 +16,7 @@ internal static class ToolBridgeMounts
     /// <param name="boot">The bridge's own mounts; none when null.</param>
     /// <param name="problem">The reason, in the caller's words; null when the mounts are sound.</param>
     /// <returns>The mounts, normalized; null when refused.</returns>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S1168:Empty collections should be returned instead of null", Justification = "Null is the refusal: an empty list is a call with no mount, which is sound; the reason travels in the out parameter.")]
     public static ImmutableList<BridgeMount>? Normalize(IReadOnlyList<BridgeMount> mounts, FileSystemRegistry? boot, out string? problem)
     {
         ArgumentNullException.ThrowIfNull(mounts);

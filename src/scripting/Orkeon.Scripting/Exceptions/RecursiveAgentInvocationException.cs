@@ -6,7 +6,9 @@ namespace Orkeon.Scripting.Exceptions;
 /// delegation of the caller or of an agent that spawned or delegated to it (#512). An agent's invocation is
 /// not reentrant; two sibling spawns of one agent are not a recursion: they queue on its instance lock.
 /// </summary>
+#pragma warning disable S3925 // BinaryFormatter serialization is obsolete in .NET 10 (SYSLIB0051); ISerializable pattern not required
 public sealed class RecursiveAgentInvocationException : Exception
+#pragma warning restore S3925
 {
     /// <summary>Name of the agent being recursively invoked.</summary>
     public string AgentName { get; }

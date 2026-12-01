@@ -237,7 +237,9 @@ internal sealed class JsMockToolExpectationBuilder
 /// Raised by the <c>test.assert*</c> helpers when an expectation is not met. Surfaces to the
 /// script as a plain error, and to a .NET host as the failure of the scripted assertion.
 /// </summary>
+#pragma warning disable S3925 // BinaryFormatter serialization is obsolete in .NET 10 (SYSLIB0051); ISerializable pattern not required
 public sealed class AssertionException : Exception
+#pragma warning restore S3925
 {
     /// <summary>Creates an assertion failure carrying <paramref name="message"/>.</summary>
     public AssertionException(string message) : base(message) { }

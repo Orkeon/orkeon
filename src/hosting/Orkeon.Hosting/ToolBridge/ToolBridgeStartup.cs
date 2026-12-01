@@ -146,24 +146,8 @@ internal sealed partial class ToolBridgeLink : IDisposable
 
         if (served.HeartbeatWindowMs is { } window)
             client.HeartbeatWindow = TimeSpan.FromMilliseconds(window);
-        var hashes = served.Tools.ToDictionary(t => t.Name, t => t.ContractHash, StringComparer.OrdinalIgnoreCase);
-        var named = new HashSet<string>(_options.Allow.Where(a => a != ToolBridgeSelection.All), StringComparer.OrdinalIgnoreCase);
-        var refusals = new List<string>();
         var bridged = new List<IBaseTool>();
-        foreach (var tool in selection.Tools)
-        {
-            if (!hashes.TryGetValue(tool.Name, out var hash))
-            {
-                if (named.Contains(tool.Name))
-                    refusals.Add($"{Section}:Allow names '{tool.Name}', which the tool bridge at {client.Address} does not serve.");
-                continue;
-            }
-
-            if (!string.Equals(hash, ToolBridgeContract.HashOf(tool), StringComparison.Ordinal))
-                refusals.Add($"the contract of '{tool.Name}' differs between this Orkeon and the tool bridge at {client.Address}: both must run the same version of the tool.");
-            else
-                bridged.Add(tool);
-        }
+        var refusals = MatchContracts(selection.Tools, served, client.Address, bridged);
 
         if (refusals.Count > 0)
         {
@@ -178,6 +162,37 @@ internal sealed partial class ToolBridgeLink : IDisposable
         var address = client.Address.ToString();
         var names = Describe(BridgedTools);
         LogBridged(logger, address, names);
+        WarnLocalSettings(configuration, operatorLogger);
+    }
+
+    // Each tool of the selection the bridge serves with the same contract is added to bridged; what stops the start is returned.
+    private List<string> MatchContracts(
+        IEnumerable<IBaseTool> selected, BridgeToolListResponse served, Uri address, List<IBaseTool> bridged)
+    {
+        const string Section = ToolBridgeClientOptions.SectionName;
+        var hashes = served.Tools.ToDictionary(t => t.Name, t => t.ContractHash, StringComparer.OrdinalIgnoreCase);
+        var named = new HashSet<string>(_options.Allow.Where(a => a != ToolBridgeSelection.All), StringComparer.OrdinalIgnoreCase);
+        var refusals = new List<string>();
+        foreach (var tool in selected)
+        {
+            if (!hashes.TryGetValue(tool.Name, out var hash))
+            {
+                if (named.Contains(tool.Name))
+                    refusals.Add($"{Section}:Allow names '{tool.Name}', which the tool bridge at {address} does not serve.");
+                continue;
+            }
+
+            if (!string.Equals(hash, ToolBridgeContract.HashOf(tool), StringComparison.Ordinal))
+                refusals.Add($"the contract of '{tool.Name}' differs between this Orkeon and the tool bridge at {address}: both must run the same version of the tool.");
+            else
+                bridged.Add(tool);
+        }
+
+        return refusals;
+    }
+
+    private void WarnLocalSettings(IConfiguration? configuration, ILogger operatorLogger)
+    {
         foreach (var name in BridgedTools)
         {
             if (LocalSettingsOf(configuration, name) is { } section)

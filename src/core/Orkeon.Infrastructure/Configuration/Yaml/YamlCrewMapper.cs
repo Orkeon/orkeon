@@ -320,43 +320,60 @@ public sealed partial class YamlCrewMapper
             case IList<object> list:
                 return new Orkeon.Domain.Agent.AgentSkills { Paths = SkillPaths(agentKey, "skills", list) };
             case IDictionary<object, object> map:
-                var auto = false;
-                IReadOnlyList<string> fallback = [];
-                foreach (var (key, value) in map)
-                {
-                    switch (key?.ToString())
-                    {
-                        case "auto":
-                            if (!bool.TryParse(value?.ToString(), out var on))
-                                throw new InvalidOperationException(
-                                    $"Agent '{agentKey}' skills.auto: '{value}' is not true or false.");
-                            if (!on)
-                                throw new InvalidOperationException(
-                                    $"Agent '{agentKey}' skills: 'auto: false' is not read; the map form is System One's pick ('auto: true'). For a fixed list, write the paths as a list: 'skills: [/workspace/skills/review.md]'.");
-                            auto = true;
-                            break;
-                        case "fallback":
-                            fallback = value is IList<object> paths
-                                ? SkillPaths(agentKey, "skills.fallback", paths)
-                                : value is null
-                                    ? []
-                                    : throw new InvalidOperationException(
-                                        $"Agent '{agentKey}' skills.fallback: expected a list of virtual paths; got '{DescribeYamlValue(value)}'.");
-                            break;
-                        default:
-                            throw new InvalidOperationException(
-                                $"Agent '{agentKey}' skills: unknown key '{key}'; the map form has auto and fallback.");
-                    }
-                }
-                return auto
-                    ? new Orkeon.Domain.Agent.AgentSkills { Auto = true, Fallback = fallback }
-                    : throw new InvalidOperationException(
-                        $"Agent '{agentKey}' skills: the map form needs 'auto: true' for System One's pick among the library; for a fixed list, write the paths as a list: 'skills: [/workspace/skills/review.md]'.");
+                return MapSkillsMap(agentKey, map);
             default:
                 throw new InvalidOperationException(
                     $"Agent '{agentKey}' skills: expected a list of virtual paths or a map with auto and fallback; got '{DescribeYamlValue(written)}'. " +
                     "Write each path as an item: '- /workspace/skills/review.md'.");
         }
+    }
+
+    private static Orkeon.Domain.Agent.AgentSkills MapSkillsMap(string agentKey, IDictionary<object, object> map)
+    {
+        var auto = false;
+        IReadOnlyList<string> fallback = [];
+        foreach (var (key, value) in map)
+        {
+            switch (key?.ToString())
+            {
+                case "auto":
+                    RequireAutoTrue(agentKey, value);
+                    auto = true;
+                    break;
+                case "fallback":
+                    fallback = SkillsFallback(agentKey, value);
+                    break;
+                default:
+                    throw new InvalidOperationException(
+                        $"Agent '{agentKey}' skills: unknown key '{key}'; the map form has auto and fallback.");
+            }
+        }
+
+        if (!auto)
+            throw new InvalidOperationException(
+                $"Agent '{agentKey}' skills: the map form needs 'auto: true' for System One's pick among the library; for a fixed list, write the paths as a list: 'skills: [/workspace/skills/review.md]'.");
+
+        return new Orkeon.Domain.Agent.AgentSkills { Auto = true, Fallback = fallback };
+    }
+
+    private static void RequireAutoTrue(string agentKey, object? value)
+    {
+        if (!bool.TryParse(value?.ToString(), out var on))
+            throw new InvalidOperationException(
+                $"Agent '{agentKey}' skills.auto: '{value}' is not true or false.");
+        if (!on)
+            throw new InvalidOperationException(
+                $"Agent '{agentKey}' skills: 'auto: false' is not read; the map form is System One's pick ('auto: true'). For a fixed list, write the paths as a list: 'skills: [/workspace/skills/review.md]'.");
+    }
+
+    private static List<string> SkillsFallback(string agentKey, object? value)
+    {
+        if (value is IList<object> paths)
+            return SkillPaths(agentKey, "skills.fallback", paths);
+        if (value is null)
+            return [];
+        throw new InvalidOperationException(
+            $"Agent '{agentKey}' skills.fallback: expected a list of virtual paths; got '{DescribeYamlValue(value)}'.");
     }
 
     private static List<string> SkillPaths(string agentKey, string key, IList<object> items)

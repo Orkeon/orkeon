@@ -83,6 +83,7 @@ internal sealed partial class ToolBridgeServer : IAsyncDisposable
     /// </param>
     /// <param name="bootMounts">The bridge's own mounts, whose internal ones a call's scratch carries forward.</param>
     /// <param name="timeProvider">The clock of the heartbeat window; the system's when null.</param>
+    [SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters", Justification = "Internal composition point: the registry and the options are required, the six others are optional collaborators with a default, which the host and the tests each pass by name or leave out.")]
     public ToolBridgeServer(
         IToolRegistry registry,
         ToolBridgeServerOptions options,
@@ -278,30 +279,13 @@ internal sealed partial class ToolBridgeServer : IAsyncDisposable
     private async System.Threading.Tasks.Task<(HttpStatusCode Status, object Body)?> AnswerAsync(HttpListenerContext context)
     {
         var request = context.Request;
-        if (!string.IsNullOrEmpty(request.Headers["Origin"]))
-            return Refuse(HttpStatusCode.Forbidden, "a request carrying an Origin header is refused: the tool bridge serves no browser page.");
-        // HTTP.sys listens on every interface for the port and routes on the Host header: a loopback prefix answers
-        // this machine alone only when the peer's address is checked as well.
-        if (_loopbackOnly && !IsLoopback(request.RemoteEndPoint?.Address))
-            return Refuse(HttpStatusCode.Forbidden, "the tool bridge listens on loopback and answers this machine alone.");
-        if (!HoldsToken(request.Headers["Authorization"]))
-        {
-            NoteRefusedToken(request);
-            return Refuse(HttpStatusCode.Unauthorized, "the token is missing or refused.");
-        }
-        var path = request.Url?.AbsolutePath ?? "";
-        if (!path.StartsWith(ToolBridgeProtocol.BasePath, StringComparison.Ordinal))
-            return Refuse(HttpStatusCode.NotFound, $"no endpoint at '{path}': the tool bridge serves {ToolBridgeProtocol.BasePath}.");
-        var endpoint = path[ToolBridgeProtocol.BasePath.Length..];
+        if (Screen(request, out var endpoint) is { } screened)
+            return screened;
 
         if (request.HttpMethod == "GET" && endpoint == ToolBridgeProtocol.ToolsEndpoint)
             return (HttpStatusCode.OK, ListTools());
-        if (request.HttpMethod != "POST" || !s_postEndpoints.Contains(endpoint))
-            return Refuse(HttpStatusCode.NotFound, $"no endpoint {request.HttpMethod} '{endpoint}'.");
-        if (!IsJson(request.ContentType))
-            return Refuse(HttpStatusCode.UnsupportedMediaType, "a POST of the tool bridge carries application/json.");
-        if (request.ContentLength64 > _options.MaxRequestBytes)
-            return TooLarge();
+        if (PostRefusal(request, endpoint) is { } refused)
+            return refused;
         if (_sessions is not { } sessions)
             return Refuse(HttpStatusCode.ServiceUnavailable, "the tool bridge is stopping.");
         var read = await ReadBodyAsync(context).ConfigureAwait(false);
@@ -324,6 +308,41 @@ internal sealed partial class ToolBridgeServer : IAsyncDisposable
             ToolBridgeProtocol.EndRunEndpoint => await EndRunAsync(sessions, session, body).ConfigureAwait(false),
             _ => (HttpStatusCode.OK, new Dictionary<string, object?>()),
         };
+    }
+
+    // What a request is refused for before its method is read: its origin, its peer, its token, its path. The
+    // endpoint is the part of the path after the bridge's base.
+    private (HttpStatusCode Status, object Body)? Screen(HttpListenerRequest request, out string endpoint)
+    {
+        endpoint = "";
+        if (!string.IsNullOrEmpty(request.Headers["Origin"]))
+            return Refuse(HttpStatusCode.Forbidden, "a request carrying an Origin header is refused: the tool bridge serves no browser page.");
+        // HTTP.sys listens on every interface for the port and routes on the Host header: a loopback prefix answers
+        // this machine alone only when the peer's address is checked as well.
+        if (_loopbackOnly && !IsLoopback(request.RemoteEndPoint?.Address))
+            return Refuse(HttpStatusCode.Forbidden, "the tool bridge listens on loopback and answers this machine alone.");
+        if (!HoldsToken(request.Headers["Authorization"]))
+        {
+            NoteRefusedToken(request);
+            return Refuse(HttpStatusCode.Unauthorized, "the token is missing or refused.");
+        }
+
+        var path = request.Url?.AbsolutePath ?? "";
+        if (!path.StartsWith(ToolBridgeProtocol.BasePath, StringComparison.Ordinal))
+            return Refuse(HttpStatusCode.NotFound, $"no endpoint at '{path}': the tool bridge serves {ToolBridgeProtocol.BasePath}.");
+        endpoint = path[ToolBridgeProtocol.BasePath.Length..];
+        return null;
+    }
+
+    // What a request that is not the listing is refused for: a method or an endpoint the bridge has none of, a body
+    // that is not JSON or is too large.
+    private (HttpStatusCode Status, object Body)? PostRefusal(HttpListenerRequest request, string endpoint)
+    {
+        if (request.HttpMethod != "POST" || !s_postEndpoints.Contains(endpoint))
+            return Refuse(HttpStatusCode.NotFound, $"no endpoint {request.HttpMethod} '{endpoint}'.");
+        if (!IsJson(request.ContentType))
+            return Refuse(HttpStatusCode.UnsupportedMediaType, "a POST of the tool bridge carries application/json.");
+        return request.ContentLength64 > _options.MaxRequestBytes ? TooLarge() : null;
     }
 
     private static readonly HashSet<string> s_postEndpoints = new(StringComparer.Ordinal)
@@ -365,19 +384,9 @@ internal sealed partial class ToolBridgeServer : IAsyncDisposable
     private async System.Threading.Tasks.Task<(HttpStatusCode Status, object Body)> CallAsync(
         ToolBridgeSessions sessions, ToolBridgeSessions.Session session, byte[] body)
     {
-        if (Parse<BridgeCallRequest>(body) is not { } call || string.IsNullOrWhiteSpace(call.CallId) || string.IsNullOrWhiteSpace(call.Tool)
-            || call.Arguments.ValueKind != JsonValueKind.Object)
-            return Refuse(HttpStatusCode.BadRequest, "the body of a call names a call_id, a tool and an object of arguments.");
-        if (call.Mounts is { } mounts && mounts.Any(m => m is null || string.IsNullOrWhiteSpace(m.Path)))
-            return Refuse(HttpStatusCode.BadRequest, "each mount of a call names its path.");
-        if (call.Files is { } files && files.Any(f => f is null || string.IsNullOrWhiteSpace(f.Path)))
-            return Refuse(HttpStatusCode.BadRequest, "each file of a call names its path.");
-        if (call.Mounts is not null)
-        {
-            if (ToolBridgeMounts.Normalize(call.Mounts, _bootMounts, out var problem) is not { } normalized)
-                return Refuse(HttpStatusCode.BadRequest, problem!);
-            call = call with { Mounts = normalized };
-        }
+        if (CheckCall(body, out var checkedCall) is { } invalid)
+            return invalid;
+        var call = checkedCall!;
         if (!_served.TryGetValue(call.Tool, out var served))
             return Refuse(HttpStatusCode.NotFound, $"the tool bridge serves no tool '{call.Tool}'.");
 
@@ -391,31 +400,14 @@ internal sealed partial class ToolBridgeServer : IAsyncDisposable
         try
         {
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token);
-            switch (sessions.BeginCall(session, call.CallId, cancellation))
-            {
-                case SessionAdmission.Lost:
-                    return SessionLost();
-                case SessionAdmission.Duplicate:
-                    return Refuse(HttpStatusCode.Conflict, $"a call '{call.CallId}' is already in flight in this session.");
-                case SessionAdmission.Full:
-                    return Refuse(HttpStatusCode.TooManyRequests,
-                        $"this session runs {ToolBridgeServerOptions.SectionName}:MaxCallsPerSession ({_options.MaxCallsPerSession}) calls already: try again once one has ended.");
-            }
+            if (AdmissionRefusal(sessions.BeginCall(session, call.CallId, cancellation), call.CallId) is { } notAdmitted)
+                return notAdmitted;
 
             try
             {
                 AgentRunScope? run = null;
-                if (call.RunId is { Length: > 0 } runId)
-                {
-                    switch (sessions.ScopeOf(session, runId, out run))
-                    {
-                        case SessionAdmission.Lost:
-                            return SessionLost();
-                        case SessionAdmission.Full:
-                            return Refuse(HttpStatusCode.TooManyRequests,
-                                $"this session holds {ToolBridgeServerOptions.SectionName}:MaxRunsPerSession ({_options.MaxRunsPerSession}) runs already: one must end first.");
-                    }
-                }
+                if (call.RunId is { Length: > 0 } runId && ScopeRefusal(sessions.ScopeOf(session, runId, out run)) is { } noScope)
+                    return noScope;
 
                 return await RunAuditedAsync(served.Tool, call, run, $"{session.Label}/{call.CallId}", cancellation.Token).ConfigureAwait(false);
             }
@@ -429,6 +421,43 @@ internal sealed partial class ToolBridgeServer : IAsyncDisposable
             Interlocked.Decrement(ref _activeCalls);
         }
     }
+
+    // What the body of a call is refused for: a shape that names no call, a mount or a file with no path, mounts the
+    // bridge cannot take. The call, its mounts normalised, when it is sound.
+    private (HttpStatusCode Status, object Body)? CheckCall(byte[] body, out BridgeCallRequest? call)
+    {
+        call = Parse<BridgeCallRequest>(body);
+        if (call is null || string.IsNullOrWhiteSpace(call.CallId) || string.IsNullOrWhiteSpace(call.Tool)
+            || call.Arguments.ValueKind != JsonValueKind.Object)
+            return Refuse(HttpStatusCode.BadRequest, "the body of a call names a call_id, a tool and an object of arguments.");
+        if (call.Mounts is { } mounts && mounts.Any(m => m is null || string.IsNullOrWhiteSpace(m.Path)))
+            return Refuse(HttpStatusCode.BadRequest, "each mount of a call names its path.");
+        if (call.Files is { } files && files.Any(f => f is null || string.IsNullOrWhiteSpace(f.Path)))
+            return Refuse(HttpStatusCode.BadRequest, "each file of a call names its path.");
+        if (call.Mounts is null)
+            return null;
+        if (ToolBridgeMounts.Normalize(call.Mounts, _bootMounts, out var problem) is not { } normalized)
+            return Refuse(HttpStatusCode.BadRequest, problem!);
+        call = call with { Mounts = normalized };
+        return null;
+    }
+
+    private (HttpStatusCode Status, object Body)? AdmissionRefusal(SessionAdmission admission, string callId) => admission switch
+    {
+        SessionAdmission.Lost => SessionLost(),
+        SessionAdmission.Duplicate => Refuse(HttpStatusCode.Conflict, $"a call '{callId}' is already in flight in this session."),
+        SessionAdmission.Full => Refuse(HttpStatusCode.TooManyRequests,
+            $"this session runs {ToolBridgeServerOptions.SectionName}:MaxCallsPerSession ({_options.MaxCallsPerSession}) calls already: try again once one has ended."),
+        _ => null,
+    };
+
+    private (HttpStatusCode Status, object Body)? ScopeRefusal(SessionAdmission admission) => admission switch
+    {
+        SessionAdmission.Lost => SessionLost(),
+        SessionAdmission.Full => Refuse(HttpStatusCode.TooManyRequests,
+            $"this session holds {ToolBridgeServerOptions.SectionName}:MaxRunsPerSession ({_options.MaxRunsPerSession}) runs already: one must end first."),
+        _ => null,
+    };
 
     [SuppressMessage("Design", "CA1031",
         Justification = "A tool may throw anything; the call is answered and audited as a failure, never left unrecorded.")]

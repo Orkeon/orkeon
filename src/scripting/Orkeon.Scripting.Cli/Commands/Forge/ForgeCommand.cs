@@ -733,12 +733,8 @@ internal static class ForgeCommand
         // before the session is even opened, so a mistyped path leaves no stray session
         // behind and no host boots to discover an absent mount base the hard way.
         var readRoot = options.ReadDirectory is { } readDirectory ? Path.GetFullPath(readDirectory) : null;
-        if (readRoot is not null && !Directory.Exists(readRoot))
-        {
-            await console.ErrorOutput.WriteLineAsync($"orkeon forge: --read names no directory: '{readRoot}'.")
-                .ConfigureAwait(false);
+        if (await RefuseMissingReadRootAsync(console, readRoot).ConfigureAwait(false))
             return ExitError;
-        }
 
         // A reference that names no use case is refused the same way, and just as early:
         // before the session is opened and before any host boots, so a
@@ -777,11 +773,7 @@ internal static class ForgeCommand
         // Disposing the renderer never touches the console output — it only wraps it.
         using var renderer = options.Events ? null : new ForgeTerminalRenderer(console.Output);
         var events = new ForgeEventWriter(renderer ?? console.Output);
-        foreach (var warning in mountWarnings)
-            events.Warning(ForgeErrorCodes.MountAmbiguous, warning);
-        // Said right after session.started, as forge reopen says it.
-        if (session.CrewDecisionDerived)
-            events.WarningAfterStart(ForgeCrewDecision.DerivedWarning, DerivedCrewDecisionMessage(session));
+        AnnounceWarnings(events, session, mountWarnings);
 
         // A settings file the host refuses (#475) is judged here, where the host is built: the
         // mount plan the build needs is the session's own, so the session is opened first, and a
@@ -813,12 +805,7 @@ internal static class ForgeCommand
         var hostCircuit = DecisionCircuit.Of(host.Services);
         if (await RefuseUnavailableDecisionAsync(console, events, session, hostCircuit, options, resumed).ConfigureAwait(false) is { } refusal)
         {
-            if (!resumed)
-            {
-                host.Dispose();
-                session.DeleteQuietly();
-            }
-
+            DiscardRefused(host, session, resumed);
             return refusal;
         }
 
@@ -835,9 +822,7 @@ internal static class ForgeCommand
             scopeServices: assistantScope.ServiceProvider);
 
         observer.Attach(events, withCalls: options.Events);
-        IForgeUserChannel channel = options.Events
-            ? new JsonLinesUserChannel(console.Input)
-            : new TerminalUserChannel(console.Input, console.Output);
+        var channel = ChannelOf(console, options);
 
         // The dry-pause edit (v3 W-10): the wizard's Composer step shows the proposed
         // agents while the engine is off — amending one is a resume that carries the
@@ -879,6 +864,41 @@ internal static class ForgeCommand
         await AnnounceDryPauseAsync(console, session, options, result).ConfigureAwait(false);
         return result.ExitCode;
     }
+
+    // A read folder that does not exist is refused in one line; true when it was.
+    private static async Task<bool> RefuseMissingReadRootAsync(IRunnerConsole console, string? readRoot)
+    {
+        if (readRoot is null || Directory.Exists(readRoot))
+            return false;
+
+        await console.ErrorOutput.WriteLineAsync($"orkeon forge: --read names no directory: '{readRoot}'.")
+            .ConfigureAwait(false);
+        return true;
+    }
+
+    private static void AnnounceWarnings(ForgeEventWriter events, ForgeSession session, IEnumerable<string> mountWarnings)
+    {
+        foreach (var warning in mountWarnings)
+            events.Warning(ForgeErrorCodes.MountAmbiguous, warning);
+        // Said right after session.started, as forge reopen says it.
+        if (session.CrewDecisionDerived)
+            events.WarningAfterStart(ForgeCrewDecision.DerivedWarning, DerivedCrewDecisionMessage(session));
+    }
+
+    // A new session refused is deleted with its host; a refused resume keeps its session.
+    private static void DiscardRefused(IDisposable host, ForgeSession session, bool resumed)
+    {
+        if (resumed)
+            return;
+
+        host.Dispose();
+        session.DeleteQuietly();
+    }
+
+    private static IForgeUserChannel ChannelOf(IRunnerConsole console, ForgeCommandOptions options)
+        => options.Events
+            ? new JsonLinesUserChannel(console.Input)
+            : new TerminalUserChannel(console.Input, console.Output);
 
     /// <summary>The use case <c>--reference</c> names, loaded; null without the option, or with <paramref name="unknown"/> set to the error message when it names none.</summary>
     private static ForgeReference? LoadReference(string? referenceId, out string? unknown)

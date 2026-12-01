@@ -100,6 +100,7 @@ internal sealed class ForgeCrewAssistant : IForgeAssistant
     /// caller keeps open for the session, which the scoped ports (the pruning an act's <c>prune</c> asks for, #461) come
     /// from; null wires none.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters", Justification = "Internal composition constructor: the five trailing parameters are optional and named at its call sites; a parameter object would only move them.")]
     public ForgeCrewAssistant(
         IServiceProvider services,
         ForgeSession session,

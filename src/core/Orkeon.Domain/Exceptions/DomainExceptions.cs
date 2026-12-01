@@ -5,7 +5,9 @@ namespace Orkeon.Domain.Exceptions;
 /// <summary>
 /// Base domain exception.
 /// </summary>
+#pragma warning disable S3925 // BinaryFormatter serialization is obsolete in .NET 10 (SYSLIB0051); ISerializable pattern not required
 public abstract class DomainException : Exception
+#pragma warning restore S3925
 {
     /// <summary>Initializes a new instance of <see cref="DomainException"/>.</summary>
     protected DomainException() { }
@@ -21,7 +23,9 @@ public abstract class DomainException : Exception
 /// <summary>
 /// Thrown when an agent operation fails.
 /// </summary>
+#pragma warning disable S3925 // BinaryFormatter serialization is obsolete in .NET 10 (SYSLIB0051); ISerializable pattern not required
 public sealed class AgentException : DomainException
+#pragma warning restore S3925
 {
     /// <summary>Gets the identifier of the agent that caused the exception.</summary>
     public AgentId AgentId { get; }
@@ -57,7 +61,9 @@ public sealed class AgentException : DomainException
 /// <summary>
 /// Thrown when a task operation fails.
 /// </summary>
+#pragma warning disable S3925 // BinaryFormatter serialization is obsolete in .NET 10 (SYSLIB0051); ISerializable pattern not required
 public sealed class TaskException : DomainException
+#pragma warning restore S3925
 {
     /// <summary>Gets the identifier of the task that caused the exception.</summary>
     public TaskId TaskId { get; }
@@ -93,7 +99,9 @@ public sealed class TaskException : DomainException
 /// <summary>
 /// Thrown when a crew operation fails.
 /// </summary>
+#pragma warning disable S3925 // BinaryFormatter serialization is obsolete in .NET 10 (SYSLIB0051); ISerializable pattern not required
 public sealed class CrewException : DomainException
+#pragma warning restore S3925
 {
     /// <summary>Gets the identifier of the crew that caused the exception.</summary>
     public CrewId CrewId { get; }
@@ -129,7 +137,9 @@ public sealed class CrewException : DomainException
 /// <summary>
 /// Thrown when tool execution fails.
 /// </summary>
+#pragma warning disable S3925 // BinaryFormatter serialization is obsolete in .NET 10 (SYSLIB0051); ISerializable pattern not required
 public sealed class ToolExecutionException : DomainException
+#pragma warning restore S3925
 {
     /// <summary>Gets the name of the tool that failed.</summary>
     public string ToolName { get; }
@@ -166,7 +176,9 @@ public sealed class ToolExecutionException : DomainException
 /// <summary>
 /// Thrown when memory operations fail.
 /// </summary>
+#pragma warning disable S3925 // BinaryFormatter serialization is obsolete in .NET 10 (SYSLIB0051); ISerializable pattern not required
 public sealed class MemoryException : DomainException
+#pragma warning restore S3925
 {
     /// <summary>Initializes a new instance of <see cref="MemoryException"/>.</summary>
     public MemoryException() { }
@@ -182,7 +194,9 @@ public sealed class MemoryException : DomainException
 /// <summary>
 /// Thrown when validation fails.
 /// </summary>
+#pragma warning disable S3925 // BinaryFormatter serialization is obsolete in .NET 10 (SYSLIB0051); ISerializable pattern not required
 public sealed class ValidationException : DomainException
+#pragma warning restore S3925
 {
     /// <summary>Gets the name of the property that failed validation.</summary>
     public string PropertyName { get; }
@@ -209,7 +223,9 @@ public sealed class ValidationException : DomainException
 /// <summary>
 /// Thrown when a resource is not found.
 /// </summary>
+#pragma warning disable S3925 // BinaryFormatter serialization is obsolete in .NET 10 (SYSLIB0051); ISerializable pattern not required
 public sealed class NotFoundException : DomainException
+#pragma warning restore S3925
 {
     /// <summary>Gets the type of the resource that was not found.</summary>
     public string ResourceType { get; }
@@ -240,7 +256,9 @@ public sealed class NotFoundException : DomainException
 /// <summary>
 /// Thrown when an operation times out.
 /// </summary>
+#pragma warning disable S3925 // BinaryFormatter serialization is obsolete in .NET 10 (SYSLIB0051); ISerializable pattern not required
 public sealed class TimeoutException : DomainException
+#pragma warning restore S3925
 {
     /// <summary>Gets the timeout duration that was exceeded.</summary>
     public TimeSpan Timeout { get; }

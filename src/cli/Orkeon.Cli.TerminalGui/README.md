@@ -54,7 +54,8 @@ See the [publication matrix](https://github.com/Orkeon/orkeon/blob/main/docs/ref
 ### Question panel and form tabs
 
 A `human_input` `choice` or `multi` question, a `form`, and a script's `ctx.prompt` form open a question
-panel in place of the prompt rows, the recommended option preselected (none when the context sets a default value).
+panel in place of the prompt rows. The recommended option is always marked; it is preselected only when the context
+sets no default value.
 
 | Shortcut | Action |
 |---|---|

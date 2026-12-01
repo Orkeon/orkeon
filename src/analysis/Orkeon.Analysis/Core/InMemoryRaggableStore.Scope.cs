@@ -45,6 +45,9 @@ public sealed partial class InMemoryRaggableStore
 
     private bool EdgeHidden(RaggableEdge edge) => HiddenKey(edge.FromId) || HiddenKey(edge.ToId);
 
+    private bool AnyHidden(ImmutableArray<string> fqns)
+        => AgentRunScope.EnforcedFileSystem is not null && fqns.Any(HiddenKey);
+
     private static IReadOnlyList<RaggableNode> Visible(IReadOnlyList<RaggableNode> nodes)
         => AgentRunScope.EnforcedFileSystem is null ? nodes : [.. nodes.Where(n => !Hidden(n))];
 
@@ -60,9 +63,6 @@ public sealed partial class InMemoryRaggableStore
             Edges = [.. graph.Edges.Where(e => !EdgeHidden(e))],
         };
     }
-
-    private bool AnyHidden(ImmutableArray<string> fqns)
-        => AgentRunScope.EnforcedFileSystem is not null && fqns.Any(HiddenKey);
 
     private IReadOnlyList<CallPath> Visible(IReadOnlyList<CallPath> paths)
         => AgentRunScope.EnforcedFileSystem is null ? paths : [.. paths.Where(p => !AnyHidden(p.Fqns))];

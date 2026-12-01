@@ -188,16 +188,24 @@ internal sealed record TeamsActivity
 }
 
 /// <summary>Where Teams says a file is, unchecked. Not a record: nothing that prints it prints the address.</summary>
-internal sealed class TeamsFileAddress(string? written, string? tenantId, bool picture)
+internal sealed class TeamsFileAddress
 {
+    /// <summary>Builds the address of a file as Teams said it.</summary>
+    public TeamsFileAddress(string? written, string? tenantId, bool picture)
+    {
+        Written = written;
+        TenantId = tenantId;
+        Picture = picture;
+    }
+
     /// <summary>The address, exactly as received.</summary>
-    public string? Written { get; } = written;
+    public string? Written { get; }
 
     /// <summary>The tenant the file is of, when it is said.</summary>
-    public string? TenantId { get; } = tenantId;
+    public string? TenantId { get; }
 
     /// <summary>Whether it is a picture of the message, kept by the Bot Connector.</summary>
-    public bool Picture { get; } = picture;
+    public bool Picture { get; }
 }
 
 /// <summary>What a person answered to a consent card, unchecked. Not a record: nothing that prints it prints an address.</summary>

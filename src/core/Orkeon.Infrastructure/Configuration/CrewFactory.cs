@@ -360,16 +360,25 @@ public partial class CrewFactory : ICrewFactory
 
     private static string? NamedModel(LlmConfig? config) => string.IsNullOrWhiteSpace(config?.Model) ? null : config.Model;
 
+    private List<string> CandidateProfiles(string? profile)
+    {
+        var defaultProfile = Orkeon.Application.Interfaces.Ports.LlmProfiles.Default;
+        if (Orkeon.Application.Interfaces.Ports.LlmProfiles.IsAuto(profile))
+            return [.. _routeLadder, defaultProfile];
+        return [string.IsNullOrWhiteSpace(profile) ? defaultProfile : profile];
+    }
+
     private void EnsureThinks(string? profile, string? model, string where)
     {
-        List<string> candidates = Orkeon.Application.Interfaces.Ports.LlmProfiles.IsAuto(profile)
-            ? [.. _routeLadder, Orkeon.Application.Interfaces.Ports.LlmProfiles.Default]
-            : [string.IsNullOrWhiteSpace(profile) ? Orkeon.Application.Interfaces.Ports.LlmProfiles.Default : profile];
+        var candidates = CandidateProfiles(profile);
         if (candidates.Any(name => Thinks(name, model)))
             return;
 
+        var subject = candidates.Count == 1
+            ? $"its profile '{candidates[0]}'"
+            : $"every profile System One may pick ({string.Join(", ", candidates)})";
         throw new InvalidOperationException(
-            $"{where}, and the model of {(candidates.Count == 1 ? $"its profile '{candidates[0]}'" : $"every profile System One may pick ({string.Join(", ", candidates)})")} " +
+            $"{where}, and the model of {subject} " +
             "does not think (thinking support None): System One has nothing to pick. Remove the auto, or run it on a profile whose model thinks.");
     }
 
@@ -818,7 +827,7 @@ public partial class CrewFactory : ICrewFactory
         IReadOnlyList<string> toolNames, Dictionary<string, IBaseTool> scriptTools, bool refuseWithheld, CancellationToken ct)
     {
         var tools = new List<IBaseTool>();
-        if (toolNames == null || toolNames.Count == 0)
+        if (toolNames is not { Count: > 0 })
             return tools;
 
         List<string>? missing = null;
@@ -827,13 +836,13 @@ public partial class CrewFactory : ICrewFactory
         {
             if (WithheldReason(toolName) is { } reason)
             {
-                var message = $"tool '{toolName}' withheld: {reason}";
-                if (_onWithheldTool is not null)
-                    _onWithheldTool(message);
-                else if (_strictTools && refuseWithheld)
-                    (withheld ??= []).Add(message);
-                else
-                    LogToolWithheld(toolName, reason);
+                var refusal = HandleWithheldTool(toolName, reason, refuseWithheld);
+                if (refusal is not null)
+                {
+                    withheld ??= [];
+                    withheld.Add(refusal);
+                }
+
                 continue;
             }
 
@@ -842,14 +851,13 @@ public partial class CrewFactory : ICrewFactory
             if (tool is not null)
             {
                 tools.Add(tool);
+                continue;
             }
-            else
-            {
-                missing ??= [];
-                missing.Add(toolName);
-                if (!_strictTools)
-                    LogToolNotFoundInRegistry(toolName);
-            }
+
+            missing ??= [];
+            missing.Add(toolName);
+            if (!_strictTools)
+                LogToolNotFoundInRegistry(toolName);
         }
 
         if (withheld is { Count: > 0 })
@@ -858,6 +866,26 @@ public partial class CrewFactory : ICrewFactory
             throw await BuildMissingToolsExceptionAsync(missing, scriptTools, ct).ConfigureAwait(false);
 
         return tools;
+    }
+
+    /// <summary>
+    /// Reports a withheld tool to the host's callback or the log; returns the message to refuse the crew with
+    /// when strict tools demand it, otherwise null.
+    /// </summary>
+    private string? HandleWithheldTool(string toolName, string reason, bool refuseWithheld)
+    {
+        var message = $"tool '{toolName}' withheld: {reason}";
+        if (_onWithheldTool is not null)
+        {
+            _onWithheldTool(message);
+            return null;
+        }
+
+        if (_strictTools && refuseWithheld)
+            return message;
+
+        LogToolWithheld(toolName, reason);
+        return null;
     }
 
     /// <summary>

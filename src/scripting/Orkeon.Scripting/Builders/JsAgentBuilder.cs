@@ -139,35 +139,39 @@ public sealed class JsAgentBuilder
         ArgumentNullException.ThrowIfNull(names);
         if (names.IsString())
         {
-            var single = names.AsString();
-            if (!string.IsNullOrWhiteSpace(single))
-                BuiltInToolNames.Add(single);
+            AddBuiltInToolName(names.AsString());
             return this;
         }
         if (names is Jint.Native.Array.ArrayInstance arr)
         {
-            var len = (uint)Jint.Runtime.TypeConverter.ToInteger(arr.Get("length"));
-            for (uint i = 0; i < len; i++)
-            {
-                var entry = arr.Get(i.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                if (entry.IsString())
-                {
-                    var s = entry.AsString();
-                    if (!string.IsNullOrWhiteSpace(s))
-                        BuiltInToolNames.Add(s);
-                }
-                else
-                {
-                    throw new InvalidScriptException(
-                        ".tools(...) entries must be strings (built-in tool names). " +
-                        "Use .withAutonomousTool(toolBuilder()…build()) for in-script tool instances.");
-                }
-            }
+            AddBuiltInToolNames(arr);
             return this;
         }
         throw new InvalidScriptException(
             ".tools(...) expects a string or a string[] (built-in tool names).");
     });
+
+    private void AddBuiltInToolName(string name)
+    {
+        if (!string.IsNullOrWhiteSpace(name))
+            BuiltInToolNames.Add(name);
+    }
+
+    private void AddBuiltInToolNames(Jint.Native.Array.ArrayInstance arr)
+    {
+        var len = (uint)Jint.Runtime.TypeConverter.ToInteger(arr.Get("length"));
+        for (uint i = 0; i < len; i++)
+        {
+            var entry = arr.Get(i.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            if (!entry.IsString())
+            {
+                throw new InvalidScriptException(
+                    ".tools(...) entries must be strings (built-in tool names). " +
+                    "Use .withAutonomousTool(toolBuilder()…build()) for in-script tool instances.");
+            }
+            AddBuiltInToolName(entry.AsString());
+        }
+    }
 
     // Tool INSTANCES only. A name belongs to `.tools([...])`; a plain object was stored here
     // and then read by nothing — the declarative adapter took names and JsTool instances, so
@@ -402,6 +406,31 @@ public sealed class JsAgentBuilder
             throw new InvalidScriptException($"{where} requires a function.");
     }
 
+    private void ValidateMaxRpm()
+    {
+        if (MaxRpmValue is <= 0)
+        {
+            throw new InvalidScriptException(
+                $"agentBuilder() '{AgentName}': .maxRpm({MaxRpmValue}) — the model requests the agent may make per minute " +
+                "must be 1 or more. Leave .maxRpm(...) out for no limit of its own.");
+        }
+    }
+
+    private void ValidateMaxExecutionTime()
+    {
+        if (MaxExecutionTimeSeconds is not { } seconds)
+            return;
+        var ceiling = Orkeon.Domain.Constants.Agent.AgentDefaults.MaxExecutionTimeCeiling.TotalSeconds;
+        if (seconds <= 0 || !double.IsInteger(seconds) || seconds > ceiling)
+        {
+            throw new InvalidScriptException(
+                $"agentBuilder() '{AgentName}': .maxExecutionTime({seconds.ToString(System.Globalization.CultureInfo.InvariantCulture)}) — " +
+                $"the seconds the agent may spend on a task must be a whole number from 1 to {(long)ceiling}. " +
+                "Leave .maxExecutionTime(...) out for no limit.");
+        }
+        MaxExecutionTimeValue = TimeSpan.FromSeconds(seconds);
+    }
+
     public JsAgent build() => Guarded(() =>
     {
         if (string.IsNullOrWhiteSpace(AgentName))
@@ -412,24 +441,8 @@ public sealed class JsAgentBuilder
             throw new InvalidScriptException("agentBuilder() requires .goal(...).");
         if (MaxIterationsValue <= 0)
             throw new InvalidScriptException(".maxIterations must be positive.");
-        if (MaxRpmValue is <= 0)
-        {
-            throw new InvalidScriptException(
-                $"agentBuilder() '{AgentName}': .maxRpm({MaxRpmValue}) — the model requests the agent may make per minute " +
-                "must be 1 or more. Leave .maxRpm(...) out for no limit of its own.");
-        }
-        if (MaxExecutionTimeSeconds is { } seconds)
-        {
-            var ceiling = Orkeon.Domain.Constants.Agent.AgentDefaults.MaxExecutionTimeCeiling.TotalSeconds;
-            if (seconds <= 0 || seconds != Math.Floor(seconds) || seconds > ceiling)
-            {
-                throw new InvalidScriptException(
-                    $"agentBuilder() '{AgentName}': .maxExecutionTime({seconds.ToString(System.Globalization.CultureInfo.InvariantCulture)}) — " +
-                    $"the seconds the agent may spend on a task must be a whole number from 1 to {(long)ceiling}. " +
-                    "Leave .maxExecutionTime(...) out for no limit.");
-            }
-            MaxExecutionTimeValue = TimeSpan.FromSeconds(seconds);
-        }
+        ValidateMaxRpm();
+        ValidateMaxExecutionTime();
         if (ConcurrencyValue <= 0)
             throw new InvalidScriptException(".concurrency must be positive.");
         if (ConcurrencyValue > 1)

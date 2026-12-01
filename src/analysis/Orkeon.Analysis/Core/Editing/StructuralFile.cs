@@ -481,7 +481,9 @@ internal sealed class StructuralFile
     }
 }
 
+#pragma warning disable S3925 // BinaryFormatter serialization is obsolete in .NET 10 (SYSLIB0051); ISerializable pattern not required
 public sealed class AmbiguousSelectorException : Exception
+#pragma warning restore S3925
 {
     public AmbiguousSelectorException(IReadOnlyList<string> candidates)
         : base($"Ambiguous selector; candidates: {string.Join(", ", candidates)}")
@@ -492,7 +494,9 @@ public sealed class AmbiguousSelectorException : Exception
     public IReadOnlyList<string> Candidates { get; }
 }
 
+#pragma warning disable S3925 // BinaryFormatter serialization is obsolete in .NET 10 (SYSLIB0051); ISerializable pattern not required
 public sealed class SelectorNotFoundException : Exception
+#pragma warning restore S3925
 {
     public SelectorNotFoundException(IReadOnlyList<string> suggestions)
         : base($"Selector not found; suggestions: {string.Join(", ", suggestions)}")
@@ -503,7 +507,9 @@ public sealed class SelectorNotFoundException : Exception
     public IReadOnlyList<string> Suggestions { get; }
 }
 
+#pragma warning disable S3925 // BinaryFormatter serialization is obsolete in .NET 10 (SYSLIB0051); ISerializable pattern not required
 public sealed class UnsupportedExtensionException : Exception
+#pragma warning restore S3925
 {
     public UnsupportedExtensionException(string extension)
         : base($"No tree-sitter grammar for extension '{extension}'")

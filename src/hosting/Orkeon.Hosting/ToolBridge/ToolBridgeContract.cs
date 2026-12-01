@@ -66,12 +66,10 @@ internal static class ToolBridgeContract
         var enumerated = new List<(string Name, List<string> Values)>();
         foreach (var (name, parameter) in tool.Schema.Parameters.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
-            IEnumerable<string>? raw = parameter.EnumMap is { Count: > 0 } map ? map.Keys
-                : parameter.Enum is { Count: > 0 } values ? values.Select(v => v?.ToString() ?? "")
-                : null;
-            if (raw is null)
-                continue;
+            var raw = EnumeratedValues(parameter);
             var sorted = raw.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+            if (sorted.Count == 0)
+                continue;
             enumerated.Add((name, sorted));
             foreach (var value in sorted)
                 lines.Add($"{name}={value}:{tool.AccessFor(new Dictionary<string, object?> { [name] = value })}");
@@ -85,6 +83,13 @@ internal static class ToolBridgeContract
         foreach (var combination in combinations)
             lines.Add(string.Join(",", combination.Select(p => $"{p.Key}={p.Value}")) + ":" + tool.AccessFor(combination));
         return lines;
+    }
+
+    private static IEnumerable<string> EnumeratedValues(Orkeon.Domain.Tools.Protocol.ParameterSchema parameter)
+    {
+        if (parameter.EnumMap is { Count: > 0 } map)
+            return map.Keys;
+        return parameter.Enum is { Count: > 0 } values ? values.Select(v => v?.ToString() ?? "") : [];
     }
 
     // Keys sorted at every level, the description strings dropped (not a parameter named description, a key of a

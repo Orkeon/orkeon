@@ -505,10 +505,10 @@ public static class LlmSettings
         {
             if (double.IsFinite(value))
                 return value;
-            return strict ? throw NotAFiniteNumber(section, key, raw) : null;
+            return strict ? throw NotAFiniteNumber(section, key) : null;
         }
 
-        return strict ? throw NotANumber(section, key, raw) : null;
+        return strict ? throw NotANumber(section, key) : null;
     }
 
     private static int? ReadInt(IConfigurationSection section, string key, bool strict)
@@ -518,7 +518,7 @@ public static class LlmSettings
             return null;
         if (int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
             return value;
-        return strict ? throw NotANumber(section, key, raw) : null;
+        return strict ? throw NotANumber(section, key) : null;
     }
 
     // A window of zero or less would leave the loops no room: refused like an unreadable number (#432).
@@ -541,7 +541,7 @@ public static class LlmSettings
             return null;
         if (TimeSpan.TryParse(raw, CultureInfo.InvariantCulture, out var value) && value >= TimeSpan.Zero)
             return value;
-        return strict ? throw NotANumber(section, key, raw) : null;
+        return strict ? throw NotANumber(section, key) : null;
     }
 
     private static LlmCallMode ReadCallMode(IConfigurationSection section)
@@ -557,11 +557,11 @@ public static class LlmSettings
         }
     }
 
-    private static InvalidOperationException NotANumber(IConfigurationSection section, string key, string raw) =>
+    private static InvalidOperationException NotANumber(IConfigurationSection section, string key) =>
         // The value is not echoed (#465): it is not of the key's type, so it may be anything, a secret included.
         new($"{section.Path}:{key} is not a number.");
 
-    private static InvalidOperationException NotAFiniteNumber(IConfigurationSection section, string key, string raw) =>
+    private static InvalidOperationException NotAFiniteNumber(IConfigurationSection section, string key) =>
         new($"{section.Path}:{key} is not a finite number: write a number within the type's range.");
 
     /// <summary>A switch of the section: <c>true</c> or <c>false</c>, any case; blank is unset.</summary>

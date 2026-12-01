@@ -55,38 +55,22 @@ public sealed class PackageSummaryTool : ToolBase<PackageSummaryRequest, Package
     protected override Task<PackageSummaryResponse> ExecuteTypedAsync(PackageSummaryRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return ExecuteTypedCoreAsync();
+        return ExecuteTypedCoreAsync(request, cancellationToken);
+    }
 
-        async Task<PackageSummaryResponse> ExecuteTypedCoreAsync()
-        {
+    private async Task<PackageSummaryResponse> ExecuteTypedCoreAsync(PackageSummaryRequest request, CancellationToken cancellationToken)
+    {
         var package = await _store.GetAsync(request.Fqn, cancellationToken).ConfigureAwait(false);
         if (package is null) throw await FqnSuggestions.BuildAsync(_store, request.Fqn, cancellationToken).ConfigureAwait(false);
 
         var children = await _store.GetChildrenAsync(package.Id, cancellationToken).ConfigureAwait(false);
         var modules = children.Where(c => c.Level == NodeLevel.L2_Module).ToList();
-        var symbols = new List<RaggableNode>();
-        foreach (var module in modules)
-        {
-            var moduleSymbols = await _store.GetChildrenAsync(module.Id, cancellationToken).ConfigureAwait(false);
-            symbols.AddRange(moduleSymbols.Where(c => c.Level == NodeLevel.L3_Symbol));
-        }
+        var symbols = await LoadSymbolsAsync(modules, cancellationToken).ConfigureAwait(false);
 
         var exports = ImmutableArray<string>.Empty;
         var truncated = false;
         if (request.IncludePublicExports)
-        {
-            var publics = symbols
-                .Where(s => s.Modifiers.Contains("public") || s.EffectiveKind is UniversalNodeKind.Class
-                    or UniversalNodeKind.Interface or UniversalNodeKind.Function or UniversalNodeKind.Method)
-                .Select(s => s.Fqn)
-                .ToList();
-            if (publics.Count > request.MaxExports)
-            {
-                truncated = true;
-                publics = publics.Take(request.MaxExports).ToList();
-            }
-            exports = [.. publics];
-        }
+            (exports, truncated) = SelectExports(symbols, request.MaxExports);
 
         var deps = ImmutableArray<string>.Empty;
         var external = ImmutableArray<string>.Empty;
@@ -97,12 +81,9 @@ public sealed class PackageSummaryTool : ToolBase<PackageSummaryRequest, Package
             if (request.IncludeExternal) external = collected.External;
         }
 
-        var declared = new DeclaredManifest([], null);
-        if (request.IncludeDeclared)
-        {
-            declared = await ManifestDependencyReader.ReadAsync(package, _readManifest, cancellationToken).ConfigureAwait(false);
-            declared = declared with { Dependencies = await WithIndexedFqnAsync(package, declared.Dependencies, cancellationToken).ConfigureAwait(false) };
-        }
+        var declared = request.IncludeDeclared
+            ? await ReadDeclaredAsync(package, cancellationToken).ConfigureAwait(false)
+            : new DeclaredManifest([], null);
 
         var entryPoints = modules
             .Where(m => EntryPointNames.Contains(Path.GetFileNameWithoutExtension(m.Name)))
@@ -124,7 +105,37 @@ public sealed class PackageSummaryTool : ToolBase<PackageSummaryRequest, Package
             SummaryShort = package.SemanticSummary,
             Truncated = truncated,
         };
+    }
+
+    private async Task<List<RaggableNode>> LoadSymbolsAsync(List<RaggableNode> modules, CancellationToken cancellationToken)
+    {
+        var symbols = new List<RaggableNode>();
+        foreach (var module in modules)
+        {
+            var moduleSymbols = await _store.GetChildrenAsync(module.Id, cancellationToken).ConfigureAwait(false);
+            symbols.AddRange(moduleSymbols.Where(c => c.Level == NodeLevel.L3_Symbol));
         }
+
+        return symbols;
+    }
+
+    private static (ImmutableArray<string> Exports, bool Truncated) SelectExports(List<RaggableNode> symbols, int maxExports)
+    {
+        var publics = symbols
+            .Where(s => s.Modifiers.Contains("public") || s.EffectiveKind is UniversalNodeKind.Class
+                or UniversalNodeKind.Interface or UniversalNodeKind.Function or UniversalNodeKind.Method)
+            .Select(s => s.Fqn)
+            .ToList();
+        var truncated = publics.Count > maxExports;
+        if (truncated)
+            publics = publics.Take(maxExports).ToList();
+        return ([.. publics], truncated);
+    }
+
+    private async Task<DeclaredManifest> ReadDeclaredAsync(RaggableNode package, CancellationToken cancellationToken)
+    {
+        var declared = await ManifestDependencyReader.ReadAsync(package, _readManifest, cancellationToken).ConfigureAwait(false);
+        return declared with { Dependencies = await WithIndexedFqnAsync(package, declared.Dependencies, cancellationToken).ConfigureAwait(false) };
     }
 
     // Listing the packages of the index, a page at a time.
@@ -141,28 +152,41 @@ public sealed class PackageSummaryTool : ToolBase<PackageSummaryRequest, Package
         var npm = marker == "npm";
         if (npm && _readManifest is null) return declared;
 
+        var byName = await IndexPackagesByNameAsync(marker, npm, cancellationToken).ConfigureAwait(false);
+
+        return [.. declared.Select(d =>
+            byName.TryGetValue(d.Name, out var fqns) && fqns.Count == 1
+                ? d with { Fqn = fqns[0] }
+                : d)];
+    }
+
+    private async Task<Dictionary<string, List<string>>> IndexPackagesByNameAsync(string marker, bool npm, CancellationToken cancellationToken)
+    {
         var byName = new Dictionary<string, List<string>>(npm ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
         var tags = new Dictionary<string, string> { ["marker"] = marker }.ToImmutableDictionary();
         for (var skip = 0; ; skip += PackagePage)
         {
             var page = await _store.QueryAsync(
                 new NodeQuery { Level = NodeLevel.L1_Package, Tags = tags, Skip = skip, Take = PackagePage }, cancellationToken).ConfigureAwait(false);
-            foreach (var candidate in page.Where(p => p.Tags.TryGetValue("marker", out var m) && m == marker))
-            {
-                var name = npm
-                    ? await ManifestDependencyReader.ReadPackageNameAsync(candidate, _readManifest!, cancellationToken).ConfigureAwait(false)
-                    : candidate.Name;
-                if (string.IsNullOrEmpty(name)) continue;
-                if (!byName.TryGetValue(name, out var fqns)) byName[name] = fqns = [];
-                fqns.Add(candidate.Fqn);
-            }
+            await AddPageAsync(byName, page, marker, npm, cancellationToken).ConfigureAwait(false);
             if (page.Count < PackagePage) break;
         }
 
-        return [.. declared.Select(d =>
-            byName.TryGetValue(d.Name, out var fqns) && fqns.Count == 1
-                ? d with { Fqn = fqns[0] }
-                : d)];
+        return byName;
+    }
+
+    private async Task AddPageAsync(
+        Dictionary<string, List<string>> byName, IReadOnlyList<RaggableNode> page, string marker, bool npm, CancellationToken cancellationToken)
+    {
+        foreach (var candidate in page.Where(p => p.Tags.TryGetValue("marker", out var m) && m == marker))
+        {
+            var name = npm
+                ? await ManifestDependencyReader.ReadPackageNameAsync(candidate, _readManifest!, cancellationToken).ConfigureAwait(false)
+                : candidate.Name;
+            if (string.IsNullOrEmpty(name)) continue;
+            if (!byName.TryGetValue(name, out var fqns)) byName[name] = fqns = [];
+            fqns.Add(candidate.Fqn);
+        }
     }
 
     private const string ExternalPrefix = "ext::";

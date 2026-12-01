@@ -64,9 +64,7 @@ internal sealed partial class ChatGateway
         // Nothing to run on. Said before the conversation is claimed: an empty prompt is no run, and silence looks like
         // a broken bot. Where no file is taken, files alone are nothing to run on either.
         var source = _files is null ? null : message.AttachmentSource;
-        var notTaken = source is null && message.Attachments.Count > 0 ? FileNotices.NotTaken(message.Attachments) : null;
-        if (notTaken is not null && message.NoFilesHere is { } noFiles)
-            notTaken = $"{notTaken} {noFiles}";
+        var notTaken = NotTakenNotice(message, source);
         if (text.Length == 0 && (source is null || message.Attachments.Count == 0))
         {
             const string nothing = "There is nothing to work on: the message has no text.";
@@ -75,18 +73,9 @@ internal sealed partial class ChatGateway
         }
 
         // Without its room a message would go to the default crew, which is not the one its room has.
-        if (message is { RoomId: null, ResolveRoomAsync: { } resolve })
-        {
-            if (await resolve(ct).ConfigureAwait(false) is not { } room)
-            {
-                await responder
-                    .CompleteAsync(message, "The room of this conversation could not be found, so its crew is unknown. Try again.", ct)
-                    .ConfigureAwait(false);
-                return;
-            }
-
-            message = message with { RoomId = room };
-        }
+        if (await WithRoomAsync(message, responder, ct).ConfigureAwait(false) is not { } located)
+            return;
+        message = located;
 
         // One conversation, one run — claimed atomically. A FindRun check followed by an
         // await let two interleaving messages both pass and start two runs in one thread,
@@ -114,22 +103,13 @@ internal sealed partial class ChatGateway
                 // promised work — with a Stop button attached to nothing — that the very next
                 // line could refuse as Busy. And attaching before acknowledging is what makes
                 // that button work from the first second.
-                onStarted: async runId =>
-                {
-                    _router.Attach(message.ConversationId, runId);
-                    var working = $"Working on it with '{crewName}'…";
-                    await responder
-                        .AcknowledgeAsync(message, notTaken is null ? working : $"{working}\n{notTaken}", ct)
-                        .ConfigureAwait(false);
-                },
+                onStarted: runId => AcknowledgeAsync(message, responder, runId, crewName, notTaken, ct),
                 conversation: new HostedConversation
                 {
                     Channel = message.Channel,
                     ConversationId = message.ConversationId,
                     // After admission and the acknowledgement, under the run's own token and deadline.
-                    PrepareAsync = token => _files is null || source is null
-                        ? Task.FromResult(new PreparedRun(text))
-                        : ChatReception.PrepareAsync(_files, message, source, text, token),
+                    PrepareAsync = token => PrepareRunAsync(message, source, text, token),
                     SendFilesAsync = (files, token) => responder.SendFilesAsync(message, files, token),
                 }).ConfigureAwait(false);
 
@@ -143,18 +123,62 @@ internal sealed partial class ChatGateway
             _router.Detach(message.ConversationId);
         }
 
-        if (result.RefusedFiles.Count > 0)
+        answer = await WithRefusedFilesAsync(message, responder, result, answer, ct).ConfigureAwait(false);
+        await responder.CompleteAsync(message, answer, ct).ConfigureAwait(false);
+    }
+
+    private async Task AcknowledgeAsync(
+        InboundMessage message, IChatResponder responder, string runId, string crewName, string? notTaken, CancellationToken ct)
+    {
+        _router.Attach(message.ConversationId, runId);
+        var working = $"Working on it with '{crewName}'…";
+        await responder
+            .AcknowledgeAsync(message, notTaken is null ? working : $"{working}\n{notTaken}", ct)
+            .ConfigureAwait(false);
+    }
+
+    private Task<PreparedRun> PrepareRunAsync(InboundMessage message, IAttachmentSource? source, string text, CancellationToken token) =>
+        _files is null || source is null
+            ? Task.FromResult(new PreparedRun(text))
+            : ChatReception.PrepareAsync(_files, message, source, text, token);
+
+    private static string? NotTakenNotice(InboundMessage message, IAttachmentSource? source)
+    {
+        var notTaken = source is null && message.Attachments.Count > 0 ? FileNotices.NotTaken(message.Attachments) : null;
+        if (notTaken is not null && message.NoFilesHere is { } noFiles)
+            notTaken = $"{notTaken} {noFiles}";
+        return notTaken;
+    }
+
+    /// <summary>The message with its room, or null when the room is unknown and the sender has been told so.</summary>
+    private static async Task<InboundMessage?> WithRoomAsync(InboundMessage message, IChatResponder responder, CancellationToken ct)
+    {
+        if (message is not { RoomId: null, ResolveRoomAsync: { } resolve })
+            return message;
+        if (await resolve(ct).ConfigureAwait(false) is not { } room)
         {
-            // In one message when it holds both: a long answer is cut, and must not be cut shorter by this.
-            var refused = FileNotices.Refused(result.RefusedFiles);
-            var both = $"{refused}\n\n{answer}";
-            if (both.Length <= responder.MaxTextLength)
-                answer = both;
-            else
-                await responder.CompleteAsync(message, refused, ct).ConfigureAwait(false);
+            await responder
+                .CompleteAsync(message, "The room of this conversation could not be found, so its crew is unknown. Try again.", ct)
+                .ConfigureAwait(false);
+            return null;
         }
 
-        await responder.CompleteAsync(message, answer, ct).ConfigureAwait(false);
+        return message with { RoomId = room };
+    }
+
+    /// <summary>The answer, with the refused files named in it when both fit one message; else they are sent first, alone.</summary>
+    private static async Task<string> WithRefusedFilesAsync(
+        InboundMessage message, IChatResponder responder, HostedRunResult result, string answer, CancellationToken ct)
+    {
+        if (result.RefusedFiles.Count == 0)
+            return answer;
+        // In one message when it holds both: a long answer is cut, and must not be cut shorter by this.
+        var refused = FileNotices.Refused(result.RefusedFiles);
+        var both = $"{refused}\n\n{answer}";
+        if (both.Length <= responder.MaxTextLength)
+            return both;
+        await responder.CompleteAsync(message, refused, ct).ConfigureAwait(false);
+        return answer;
     }
 
     /// <summary>

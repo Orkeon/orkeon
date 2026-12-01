@@ -424,6 +424,20 @@ public static partial class RunnerHost
     }
 
     /// <summary>
+    /// What <c>orkeon doctor</c> asks (GAP-40): the start validation of the host <c>orkeon run</c>
+    /// builds on <paramref name="settingsPath"/> with <paramref name="configureServices"/> — no crew,
+    /// no command-line mount, no MCP connection —, every refusal at once. A refusal the build itself
+    /// raises (a file it cannot read, a log level) stops it and is the only one, as a
+    /// run reports it. The host is disposed: nothing is printed, no telemetry starts.
+    /// </summary>
+    /// <param name="settingsPath">The settings file a run would read, or null.</param>
+    /// <param name="configureServices">What the runner adds to the host, as for a run.</param>
+    internal static IReadOnlyList<string> ValidateSettings(
+        string? settingsPath,
+        Action<HostBuilderContext, IServiceCollection>? configureServices) =>
+        InspectSettings(settingsPath, configureServices).Refusals;
+
+    /// <summary>
     /// The refusal of <c>Orkeon:Guardian:Llm</c> enabled with <c>FailMode: Closed</c> under an off decision circuit
     /// (<c>--no-decision</c>, <c>Orkeon:Decision:Enabled=false</c>, no decision provider); null otherwise, or when the
     /// guardian section is itself refused (its own refusal says so).
@@ -457,20 +471,6 @@ public static partial class RunnerHost
 
         return circuit.Enabled ? null : Orkeon.Infrastructure.Decision.GuardianLlmOptions.CircuitRefusal(circuit.OffReason!);
     }
-
-    /// <summary>
-    /// What <c>orkeon doctor</c> asks (GAP-40): the start validation of the host <c>orkeon run</c>
-    /// builds on <paramref name="settingsPath"/> with <paramref name="configureServices"/> — no crew,
-    /// no command-line mount, no MCP connection —, every refusal at once. A refusal the build itself
-    /// raises (a file it cannot read, a log level) stops it and is the only one, as a
-    /// run reports it. The host is disposed: nothing is printed, no telemetry starts.
-    /// </summary>
-    /// <param name="settingsPath">The settings file a run would read, or null.</param>
-    /// <param name="configureServices">What the runner adds to the host, as for a run.</param>
-    internal static IReadOnlyList<string> ValidateSettings(
-        string? settingsPath,
-        Action<HostBuilderContext, IServiceCollection>? configureServices) =>
-        InspectSettings(settingsPath, configureServices).Refusals;
 
     /// <summary>
     /// The refusals of <see cref="ValidateSettings(string?, Action{HostBuilderContext, IServiceCollection}?)"/>

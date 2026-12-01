@@ -20,7 +20,6 @@ internal sealed class ChromiumBiDiTransport : IBiDiTransport
 
     private readonly IBiDiTransport _channel;
     private string _sessionId = string.Empty;
-    private string _targetId = string.Empty;
     private int _lastId;
 
     private ChromiumBiDiTransport(IBiDiTransport channel) => _channel = channel;
@@ -89,9 +88,9 @@ internal sealed class ChromiumBiDiTransport : IBiDiTransport
         var created = await CallAsync(
             "Target.createTarget", new JsonObject { ["url"] = "about:blank#orkeon-mapper", ["hidden"] = true }, null, cancellationToken)
             .ConfigureAwait(false);
-        _targetId = Text(created, "targetId");
+        var targetId = Text(created, "targetId");
         var attached = await CallAsync(
-            "Target.attachToTarget", new JsonObject { ["targetId"] = _targetId, ["flatten"] = true }, null, cancellationToken)
+            "Target.attachToTarget", new JsonObject { ["targetId"] = targetId, ["flatten"] = true }, null, cancellationToken)
             .ConfigureAwait(false);
         _sessionId = Text(attached, "sessionId");
 
@@ -99,13 +98,13 @@ internal sealed class ChromiumBiDiTransport : IBiDiTransport
         await CallAsync("Target.exposeDevToolsProtocol", new JsonObject
         {
             ["bindingName"] = "cdp",
-            ["targetId"] = _targetId,
+            ["targetId"] = targetId,
             ["inheritPermissions"] = true,
         }, null, cancellationToken).ConfigureAwait(false);
         await CallAsync("Runtime.addBinding", new JsonObject { ["name"] = Binding }, _sessionId, cancellationToken).ConfigureAwait(false);
         await EvaluateAsync(script, cancellationToken).ConfigureAwait(false);
         await EvaluateAsync(
-            $"window.runMapperInstance({JsonSerializer.Serialize(_targetId)}).then(() => true)", cancellationToken).ConfigureAwait(false);
+            $"window.runMapperInstance({JsonSerializer.Serialize(targetId)}).then(() => true)", cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<bool> HasPageAsync(CancellationToken cancellationToken)
@@ -160,9 +159,11 @@ internal sealed class ChromiumBiDiTransport : IBiDiTransport
         if (Id(message) is not { } id || id < 0)
             return null;
 
-        var reason = message["error"] is JsonObject error
-            ? error["message"]?.ToString() ?? "refused"
-            : (message["result"] as JsonObject)?["exceptionDetails"] is JsonObject details ? Describe(details) : null;
+        string? reason;
+        if (message["error"] is JsonObject error)
+            reason = error["message"]?.ToString() ?? "refused";
+        else
+            reason = (message["result"] as JsonObject)?["exceptionDetails"] is JsonObject details ? Describe(details) : null;
         return reason is null
             ? null
             : new JsonObject { ["type"] = "error", ["id"] = id, ["error"] = "unknown error", ["message"] = reason }.ToJsonString();

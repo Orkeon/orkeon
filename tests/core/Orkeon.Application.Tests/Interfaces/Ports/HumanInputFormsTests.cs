@@ -287,10 +287,26 @@ public sealed class HumanInputFormsTests
     }
 
     [Fact]
-    public async System.Threading.Tasks.Task A_form_with_a_default_value_carries_no_recommended_option_to_a_question_asked_alone()
+    public async System.Threading.Tasks.Task A_form_with_a_default_value_carries_the_recommended_option_to_a_person_for_the_mark()
     {
         // Arrange
         var provider = new FakeHumanInputProvider { ChoiceReply = "none", MultiChoiceReply = [] };
+        var choice = Choice() with { Recommended = 1 };
+        var multi = Choice("m", multi: true) with { Recommended = 1 };
+
+        // Act
+        await HumanInputForms.AskOneByOneAsync(provider, Form("none", choice, multi), Ct);
+
+        // Assert
+        Assert.Equal(2, provider.Calls.Count);
+        Assert.All(provider.Calls, c => Assert.Equal((1, "none"), (c.Context.Recommended, c.Context.DefaultValue)));
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task A_form_with_a_default_value_carries_no_recommended_option_to_a_provider_that_asks_no_person()
+    {
+        // Arrange
+        var provider = new FakeHumanInputProvider { ChoiceReply = "none", MultiChoiceReply = [], AsksAPerson = false };
         var choice = Choice() with { Recommended = 1 };
         var multi = Choice("m", multi: true) with { Recommended = 1 };
 
@@ -314,6 +330,7 @@ public sealed class HumanInputFormsTests
         // Assert
         Assert.Equal(1, Assert.Single(provider.Calls).Context.Recommended);
     }
+
     [Fact]
     public async System.Threading.Tasks.Task A_label_typed_in_another_case_picks_the_option_as_it_is_spelled()
     {

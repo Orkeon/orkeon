@@ -95,10 +95,16 @@ internal sealed class ChatListTool : ToolBase<ChatListRequest, ChatListResponse>
         {
             Count = kept.Count,
             Places = kept,
-            NextCursor = shown < all.Count
-                ? (cursor with { Offset = shown }).Encode()
-                : next is null ? null : new ChatCursor(scope, cursor.Top, next, 0).Encode(),
+            NextCursor = NextCursorOf(shown < all.Count, cursor, shown, scope, next),
         };
+    }
+
+    // The same page again from the next offset, else the first of the next page, else none.
+    private static string? NextCursorOf(bool moreOnThisPage, ChatCursor cursor, int shown, string scope, string? next)
+    {
+        if (moreOnThisPage)
+            return (cursor with { Offset = shown }).Encode();
+        return next is null ? null : new ChatCursor(scope, cursor.Top, next, 0).Encode();
     }
 
     private static string Kind(ChatListRequest? request)

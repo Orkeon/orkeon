@@ -322,9 +322,9 @@ internal sealed class BriefStage : IForgeStageRunner
                 var withContents = folder.Path is { } path && contents.TryGetValue(path, out var entries) && entries.Count > 0
                     ? folder with { Contents = entries }
                     : folder with { Contents = null };
-                return folder.Path is { } surveyed && surveys.TryGetValue(surveyed, out var survey)
-                    ? withContents with { Large = survey.Large.Count > 0 ? survey.Large : null, Existing = survey.Existing }
-                    : withContents with { Large = null, Existing = [] };
+                if (folder.Path is not { } surveyed || !surveys.TryGetValue(surveyed, out var survey))
+                    return withContents with { Large = null, Existing = [] };
+                return withContents with { Large = survey.Large.Count > 0 ? survey.Large : null, Existing = survey.Existing };
             })],
         };
         session.SaveArtifact(ForgeSession.BriefFileName, filled);

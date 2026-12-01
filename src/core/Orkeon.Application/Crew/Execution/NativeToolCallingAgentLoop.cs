@@ -100,19 +100,9 @@ internal sealed class NativeToolCallingAgentLoop
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (compactor is not null)
-                await compactor.BeforeCallAsync(view!, cancellationToken).ConfigureAwait(false);
+            await BeforeCallAsync(compactor, view, cancellationToken).ConfigureAwait(false);
 
-            // The call's turn in the agent's and the crew's windows (GAP-38) — nothing held past it.
-            await _llmGate.WaitTurnAsync(agent, cancellationToken).ConfigureAwait(false);
-            Domain.SharedKernel.ValueObjects.LlmResponse response;
-            using (var images = RunImages.OpenTurn(agent.Role.Value))
-            {
-                response = await _fullProvider.ChatAsync(
-                    messages.ToArray(), config, cancellationToken).ConfigureAwait(false);
-                if (response.Error is null)
-                    images?.Answered();
-            }
+            var response = await ChatTurnAsync(agent, messages, config, cancellationToken).ConfigureAwait(false);
 
             compactor?.Observe(response.PromptTokens, view!);
 
@@ -150,22 +140,11 @@ internal sealed class NativeToolCallingAgentLoop
 
             AppendAssistantToolCallMessage(messages, response, doc.RootElement);
             // The pruning stage reads each result's call from the view (#434).
-            foreach (var call in parsedCalls)
-                view?.NoteToolCall(call.Id, call.ToolName, call.Arguments);
+            NoteToolCalls(view, parsedCalls);
 
             // Execute each tool call
             ExecutionLog.LogLegacyToolCallsDetected(turnLogger, agent.Role, iteration + 1, parsedCalls.Count);
-            var outcomes = await ToolCallScheduler.RunAsync(
-                parsedCalls,
-                call => availableTools.TryGetValue(call.ToolName, out var tool) && ToolCallScheduler.IsParallelRead(tool.Name, tool.Access),
-                (call, ct) => ExecuteNativeToolCallAsync(call, availableTools, agent, task, ct),
-                _maxParallelToolCalls,
-                cancellationToken).ConfigureAwait(false);
-            foreach (var outcome in outcomes)
-            {
-                messages.Add(outcome.Message);
-                if (outcome.Usage is not null) toolsUsed.Add(outcome.Usage);
-            }
+            await RunToolCallsAsync(parsedCalls, availableTools, agent, task, messages, toolsUsed, cancellationToken).ConfigureAwait(false);
 
             // Circuit breaker check after tool execution
             var newError = ConversationPolicy.ExtractLastToolError((IReadOnlyList<Domain.SharedKernel.ValueObjects.LlmMessage>)messages);
@@ -178,9 +157,7 @@ internal sealed class NativeToolCallingAgentLoop
             }
             // With compaction on, the token measure replaces the message count; the trim is its fallback (#432).
             // A trim rewrites the conversation: the next estimate counts it again.
-            if (compactor is not { ReplacesTrim: true }
-                && ConversationPolicy.TrimConversationHistory(messages, AgentDefaults.MaxContextMessages))
-                compactor?.Rewritten();
+            TrimHistory(compactor, messages);
             sw.Restart();
         }
 
@@ -192,6 +169,81 @@ internal sealed class NativeToolCallingAgentLoop
             IterationsUsed: maxIter,
             LastError: "Agent did not produce a final answer within the allowed iterations");
     }
+
+    private static async System.Threading.Tasks.Task BeforeCallAsync(
+        Compaction.ContextCompactor? compactor,
+        Compaction.LlmConversationView? view,
+        CancellationToken cancellationToken)
+    {
+        if (compactor is not null)
+            await compactor.BeforeCallAsync(view!, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static void NoteToolCalls(
+        Compaction.LlmConversationView? view,
+        IReadOnlyList<Orkeon.Application.Interfaces.LLM.ParsedToolCall> parsedCalls)
+    {
+        if (view is null)
+            return;
+        foreach (var call in parsedCalls)
+            view.NoteToolCall(call.Id, call.ToolName, call.Arguments);
+    }
+
+    private static void TrimHistory(
+        Compaction.ContextCompactor? compactor,
+        List<Domain.SharedKernel.ValueObjects.LlmMessage> messages)
+    {
+        if (compactor is not { ReplacesTrim: true }
+            && ConversationPolicy.TrimConversationHistory(messages, AgentDefaults.MaxContextMessages))
+            compactor?.Rewritten();
+    }
+
+    /// <summary>
+    /// One chat call, after its turn in the agent's and the crew's windows (GAP-38), nothing held past it; the run's
+    /// images of the turn are marked answered when the call did not fail.
+    /// </summary>
+    private async System.Threading.Tasks.Task<Domain.SharedKernel.ValueObjects.LlmResponse> ChatTurnAsync(
+        DomainAgent agent,
+        List<Domain.SharedKernel.ValueObjects.LlmMessage> messages,
+        Domain.SharedKernel.ValueObjects.LlmConfig config,
+        CancellationToken cancellationToken)
+    {
+        await _llmGate.WaitTurnAsync(agent, cancellationToken).ConfigureAwait(false);
+        using var images = RunImages.OpenTurn(agent.Role.Value);
+        var response = await _fullProvider.ChatAsync(messages.ToArray(), config, cancellationToken).ConfigureAwait(false);
+        if (response.Error is null)
+            images?.Answered();
+        return response;
+    }
+
+    /// <summary>
+    /// Runs the calls of one turn (the parallel-safe reads together, the rest in order) and appends each result
+    /// message and tool usage in call order.
+    /// </summary>
+    private async System.Threading.Tasks.Task RunToolCallsAsync(
+        IReadOnlyList<Interfaces.LLM.ParsedToolCall> parsedCalls,
+        Dictionary<string, Domain.Tools.IBaseTool> availableTools,
+        DomainAgent agent,
+        Domain.Task.CrewTask task,
+        List<Domain.SharedKernel.ValueObjects.LlmMessage> messages,
+        List<Domain.Tools.ToolUsage> toolsUsed,
+        CancellationToken cancellationToken)
+    {
+        var outcomes = await ToolCallScheduler.RunAsync(
+            parsedCalls,
+            call => IsParallelRead(availableTools, call),
+            (call, ct) => ExecuteNativeToolCallAsync(call, availableTools, agent, task, ct),
+            _maxParallelToolCalls,
+            cancellationToken).ConfigureAwait(false);
+        foreach (var outcome in outcomes)
+        {
+            messages.Add(outcome.Message);
+            if (outcome.Usage is not null) toolsUsed.Add(outcome.Usage);
+        }
+    }
+
+    private static bool IsParallelRead(Dictionary<string, Domain.Tools.IBaseTool> availableTools, Interfaces.LLM.ParsedToolCall call) =>
+        availableTools.TryGetValue(call.ToolName, out var tool) && ToolCallScheduler.IsParallelRead(tool.Name, tool.Access);
 
     /// <summary>
     /// The loop's final answer — or, when the model answered with nothing, the

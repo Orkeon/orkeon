@@ -67,7 +67,9 @@ public static class AgentCliDiagnostics
     public const string ExperimentalId = "ORKEXP010";
 
     /// <summary>Where the experimental diagnostics are described.</summary>
+#pragma warning disable S1075 // Documentation link of a shipped public constant, used as the [Experimental] UrlFormat; not a filesystem path.
     public const string ExperimentalUrl = "https://github.com/Orkeon/orkeon/blob/main/docs/reference/experimental-apis.md";
+#pragma warning restore S1075
 
     /// <summary>The key a section names the provider with (<c>"Provider": "agent-cli"</c>).</summary>
     public const string ProviderKey = "agent-cli";

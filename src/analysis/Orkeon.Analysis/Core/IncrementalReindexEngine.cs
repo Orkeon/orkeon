@@ -511,27 +511,34 @@ public sealed class IncrementalReindexEngine
         if (added.Count == 0) return [];
 
         var targets = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var path in added)
-        {
-            // Only the part of the path below the indexed root can be a module name of the project.
-            var below = path.StartsWith(root + "/", StringComparison.Ordinal) ? path[(root.Length + 1)..] : path;
-            var segments = below.Split('/', StringSplitOptions.RemoveEmptyEntries);
-            foreach (var segment in segments)
-            {
-                var name = segment.EndsWith(".py", StringComparison.Ordinal) ? segment[..^3] : segment;
-                targets.Add($"ext::pypi::{name}");
-            }
-            for (var dir = DirectoryOf(path); dir.Length >= root.Length && dir.Length > 0; dir = DirectoryOf(dir))
-            {
-                if (modules.TryGetValue($"{dir}/__init__.py", out var package)) targets.Add(package.Id);
-            }
-        }
+        foreach (var path in added) CollectPythonImportTargets(path, root, modules, targets);
 
         var importers = tree.Edges
             .Where(e => e.Kind == EdgeKind.Imports && targets.Contains(e.ToId))
             .Select(e => e.FromId)
             .ToHashSet(StringComparer.Ordinal);
         return modules.Values.Where(n => importers.Contains(n.Id)).Select(n => n.VirtualFilePath);
+    }
+
+    // The external-node ids and the enclosing packages' `__init__.py` modules an import of the new file may have drawn.
+    private static void CollectPythonImportTargets(
+        string path,
+        string root,
+        Dictionary<string, RaggableNode> modules,
+        HashSet<string> targets)
+    {
+        // Only the part of the path below the indexed root can be a module name of the project.
+        var below = path.StartsWith(root + "/", StringComparison.Ordinal) ? path[(root.Length + 1)..] : path;
+        var segments = below.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        foreach (var segment in segments)
+        {
+            var name = segment.EndsWith(".py", StringComparison.Ordinal) ? segment[..^3] : segment;
+            targets.Add($"ext::pypi::{name}");
+        }
+        for (var dir = DirectoryOf(path); dir.Length >= root.Length && dir.Length > 0; dir = DirectoryOf(dir))
+        {
+            if (modules.TryGetValue($"{dir}/__init__.py", out var package)) targets.Add(package.Id);
+        }
     }
 
     private static string DirectoryOf(string path) => path[..Math.Max(path.LastIndexOf('/'), 0)];

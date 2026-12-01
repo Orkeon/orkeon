@@ -115,30 +115,45 @@ public sealed partial class JsLlmFacade
         var response = await session.CallContextPressureCallbackAsync(payload, _ct).ConfigureAwait(false);
         if (!response.Success || response.Result is not string json)
         {
-            if (_logger is not null)
-                LogContextPressureIgnored(_logger, _agentName, response.Error ?? "no verdicts");
+            IgnoreContextPressure(response.Error ?? "no verdicts");
             return;
         }
 
+        using var verdicts = ParseVerdicts(json);
+        if (verdicts is null)
+            return;
+        ApplyVerdicts(session, messages, candidates, verdicts.RootElement);
+    }
+
+    /// <summary>Logs that the callback's verdicts were ignored, when a logger is attached.</summary>
+    private void IgnoreContextPressure(string reason)
+    {
+        if (_logger is not null)
+            LogContextPressureIgnored(_logger, _agentName, reason);
+    }
+
+    /// <summary>The verdicts the callback returned, or null (and a log line) when they are not a JSON object.</summary>
+    private JsonDocument? ParseVerdicts(string json)
+    {
         JsonDocument verdicts;
         try { verdicts = JsonDocument.Parse(json); }
         catch (JsonException)
         {
-            if (_logger is not null)
-                LogContextPressureIgnored(_logger, _agentName, "the verdicts are not JSON");
-            return;
+            IgnoreContextPressure("the verdicts are not JSON");
+            return null;
         }
-        using var disposeVerdicts = verdicts;
-        if (verdicts.RootElement.ValueKind != JsonValueKind.Object)
-        {
-            if (_logger is not null)
-                LogContextPressureIgnored(_logger, _agentName, "the verdicts are not an object");
-            return;
-        }
+        if (verdicts.RootElement.ValueKind == JsonValueKind.Object)
+            return verdicts;
+        verdicts.Dispose();
+        IgnoreContextPressure("the verdicts are not an object");
+        return null;
+    }
 
+    private static void ApplyVerdicts(ActSession session, List<LlmMessage> messages, List<ActToolRecord> candidates, JsonElement verdicts)
+    {
         foreach (var record in candidates)
         {
-            if (!verdicts.RootElement.TryGetProperty(record.Id, out var verdict) || verdict.ValueKind != JsonValueKind.String)
+            if (!verdicts.TryGetProperty(record.Id, out var verdict) || verdict.ValueKind != JsonValueKind.String)
                 continue;
             var content = messages[record.Index].Content;
             var pruned = verdict.GetString() switch

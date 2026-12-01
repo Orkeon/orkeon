@@ -93,43 +93,10 @@ internal static class AnthropicSchemaDialect
 
     private static string? Walk(JsonObject node, string path)
     {
-        if (node.Count == 0)
-            return $"the empty schema `{{}}` at `{path}` accepts any value and is not supported; name a `type`.";
-        if (node.ContainsKey("oneOf"))
-            return $"`oneOf` at `{path}` is not supported; use `anyOf`.";
-        if (node.ContainsKey("not"))
-            return $"`not` at `{path}` is not supported.";
-        if (node.TryGetPropertyValue("additionalProperties", out var additional)
-            && additional?.GetValueKind() != JsonValueKind.False)
-        {
-            return $"`additionalProperties` at `{path}` must be `false`: an object lists every key it may hold "
-                + "(use an array of key and value items for arbitrary keys).";
-        }
-
-        if (node.TryGetPropertyValue("$ref", out var reference)
-            && reference?.GetValueKind() == JsonValueKind.String
-            && !reference.GetValue<string>().StartsWith('#'))
-        {
-            return $"external `$ref` at `{path}` ('{reference.GetValue<string>()}') is not supported; "
-                + "inline the definition under `$defs`.";
-        }
-
-        if (RefusedKeyword(node) is { } refused)
-            return $"`{refused.Keyword}` at `{path}` is not supported on {refused.Kind} node.";
-
-        if (!TypingKeywords.Any(node.ContainsKey))
-            return $"the schema at `{path}` names no `type` (nor `anyOf`, `allOf`, `$ref`, `const` or `enum`).";
-
-        if (node.TryGetPropertyValue("description", out var description)
-            && description?.GetValueKind() != JsonValueKind.String)
-        {
-            return $"`description` at `{path}` must be a string.";
-        }
-
-        if (node["items"] is { } items && items is not JsonObject)
-        {
-            return $"`items` at `{path}` must be one schema object: a tuple or a boolean `items` is not supported.";
-        }
+        if (RefusedConstruct(node, path) is { } refusal)
+            return refusal;
+        if (MalformedNode(node, path) is { } malformed)
+            return malformed;
 
         if (IsObjectNode(node) && !node.ContainsKey("additionalProperties"))
         {
@@ -156,17 +123,75 @@ internal static class AnthropicSchemaDialect
         return WalkChildren(node, path);
     }
 
+    /// <summary>The first construct the API refuses outright on a node, as its message; null when there is none.</summary>
+    private static string? RefusedConstruct(JsonObject node, string path)
+    {
+        if (node.Count == 0)
+            return $"the empty schema `{{}}` at `{path}` accepts any value and is not supported; name a `type`.";
+        if (node.ContainsKey("oneOf"))
+            return $"`oneOf` at `{path}` is not supported; use `anyOf`.";
+        if (node.ContainsKey("not"))
+            return $"`not` at `{path}` is not supported.";
+        if (node.TryGetPropertyValue("additionalProperties", out var additional)
+            && additional?.GetValueKind() != JsonValueKind.False)
+        {
+            return $"`additionalProperties` at `{path}` must be `false`: an object lists every key it may hold "
+                + "(use an array of key and value items for arbitrary keys).";
+        }
+
+        if (node.TryGetPropertyValue("$ref", out var reference)
+            && reference?.GetValueKind() == JsonValueKind.String
+            && !reference.GetValue<string>().StartsWith('#'))
+        {
+            return $"external `$ref` at `{path}` ('{reference.GetValue<string>()}') is not supported; "
+                + "inline the definition under `$defs`.";
+        }
+
+        if (RefusedKeyword(node) is { } refused)
+            return $"`{refused.Keyword}` at `{path}` is not supported on {refused.Kind} node.";
+
+        return null;
+    }
+
+    /// <summary>The first malformed part of a node (no type, a description or items of the wrong shape), as its message; null when there is none.</summary>
+    private static string? MalformedNode(JsonObject node, string path)
+    {
+        if (!TypingKeywords.Any(node.ContainsKey))
+            return $"the schema at `{path}` names no `type` (nor `anyOf`, `allOf`, `$ref`, `const` or `enum`).";
+
+        if (node.TryGetPropertyValue("description", out var description)
+            && description?.GetValueKind() != JsonValueKind.String)
+        {
+            return $"`description` at `{path}` must be a string.";
+        }
+
+        if (node["items"] is { } items && items is not JsonObject)
+        {
+            return $"`items` at `{path}` must be one schema object: a tuple or a boolean `items` is not supported.";
+        }
+
+        return null;
+    }
+
     /// <summary>The first keyword the API refuses on a node of this kind, with the kind's name.</summary>
     private static (string Keyword, string Kind)? RefusedKeyword(JsonObject node)
     {
-        var (keywords, kind) = IsObjectNode(node) ? (ObjectRefusedKeywords, "an object")
-            : HasType(node, "array") ? (ArrayRefusedKeywords, "an array")
-            : node.ContainsKey("anyOf") ? (AnyOfRefusedKeywords, "an `anyOf`")
-            : (null, null);
+        var (keywords, kind) = RefusedKeywordsOf(node);
         if (keywords is null)
             return null;
         var keyword = Array.Find(keywords, node.ContainsKey);
         return keyword is null ? null : (keyword, kind!);
+    }
+
+    private static (string[]? Keywords, string? Kind) RefusedKeywordsOf(JsonObject node)
+    {
+        if (IsObjectNode(node))
+            return (ObjectRefusedKeywords, "an object");
+        if (HasType(node, "array"))
+            return (ArrayRefusedKeywords, "an array");
+        if (node.ContainsKey("anyOf"))
+            return (AnyOfRefusedKeywords, "an `anyOf`");
+        return (null, null);
     }
 
     private static string? WalkChildren(JsonObject node, string path)
@@ -266,59 +291,73 @@ internal static class AnthropicSchemaDialect
     private static string? FindRecursion(JsonObject root)
     {
         var walk = new RefWalk(root, new HashSet<string>(StringComparer.Ordinal) { "#" }, new HashSet<string>(StringComparer.Ordinal));
-        return FindRecursion(root, walk, "#", depth: 0);
+        return FindRecursionIn(root, walk, "#", depth: 0);
     }
 
     /// <summary>The root, the references on the current path, and those already walked through whole.</summary>
     private sealed record RefWalk(JsonObject Root, HashSet<string> OnPath, HashSet<string> Done);
 
-    private static string? FindRecursion(JsonNode? node, RefWalk walk, string path, int depth)
+    private static string? FindRecursionIn(JsonNode? node, RefWalk walk, string path, int depth)
     {
         if (depth > 256)
             return null;
 
-        switch (node)
+        return node switch
         {
-            case JsonArray array:
-                for (var i = 0; i < array.Count; i++)
-                {
-                    if (FindRecursion(array[i], walk, $"{path}/{i}", depth + 1) is { } found)
-                        return found;
-                }
-                return null;
+            JsonArray array => FindRecursionInArray(array, walk, path, depth),
+            JsonObject obj => FindRecursionInObject(obj, walk, path, depth),
+            _ => null,
+        };
+    }
 
-            case JsonObject obj:
-                if (obj["$ref"] is JsonValue r && r.GetValueKind() == JsonValueKind.String
-                    && r.GetValue<string>() is { } target && target.StartsWith('#'))
-                {
-                    if (walk.OnPath.Contains(target))
-                        return $"recursive `$ref` at `{path}` ('{target}'): recursive schemas are not supported.";
-                    // A definition reached twice is walked once: a schema that reuses one is not recursive.
-                    if (!walk.Done.Contains(target) && Resolve(walk.Root, target) is { } resolved)
-                    {
-                        walk.OnPath.Add(target);
-                        var found = FindRecursion(resolved, walk, target, depth + 1);
-                        walk.OnPath.Remove(target);
-                        if (found is not null)
-                            return found;
-                        walk.Done.Add(target);
-                    }
-                }
-
-                foreach (var (name, child) in obj)
-                {
-                    // Definitions are reached through the references that use them, with the path they
-                    // are named by, so a definition nothing uses is not walked here.
-                    if (path == "#" && name is "$defs" or "definitions")
-                        continue;
-                    if (FindRecursion(child, walk, $"{path}/{Escape(name)}", depth + 1) is { } found)
-                        return found;
-                }
-                return null;
-
-            default:
-                return null;
+    private static string? FindRecursionInArray(JsonArray array, RefWalk walk, string path, int depth)
+    {
+        for (var i = 0; i < array.Count; i++)
+        {
+            if (FindRecursionIn(array[i], walk, $"{path}/{i}", depth + 1) is { } found)
+                return found;
         }
+
+        return null;
+    }
+
+    private static string? FindRecursionInObject(JsonObject obj, RefWalk walk, string path, int depth)
+    {
+        if (FollowRef(obj, walk, path, depth) is { } recursion)
+            return recursion;
+
+        foreach (var (name, child) in obj)
+        {
+            // Definitions are reached through the references that use them, with the path they
+            // are named by, so a definition nothing uses is not walked here.
+            if (path == "#" && name is "$defs" or "definitions")
+                continue;
+            if (FindRecursionIn(child, walk, $"{path}/{Escape(name)}", depth + 1) is { } found)
+                return found;
+        }
+
+        return null;
+    }
+
+    /// <summary>Follows the local <c>$ref</c> of a node, once per definition; the message of a recursion it meets, else null.</summary>
+    private static string? FollowRef(JsonObject obj, RefWalk walk, string path, int depth)
+    {
+        if (obj["$ref"] is not JsonValue r || r.GetValueKind() != JsonValueKind.String
+            || r.GetValue<string>() is not { } target || !target.StartsWith('#'))
+            return null;
+
+        if (walk.OnPath.Contains(target))
+            return $"recursive `$ref` at `{path}` ('{target}'): recursive schemas are not supported.";
+        // A definition reached twice is walked once: a schema that reuses one is not recursive.
+        if (walk.Done.Contains(target) || Resolve(walk.Root, target) is not { } resolved)
+            return null;
+
+        walk.OnPath.Add(target);
+        var found = FindRecursionIn(resolved, walk, target, depth + 1);
+        walk.OnPath.Remove(target);
+        if (found is null)
+            walk.Done.Add(target);
+        return found;
     }
 
     private static JsonNode? Resolve(JsonObject root, string pointer)

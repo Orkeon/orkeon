@@ -522,32 +522,7 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
         var textReplayed = false;
         int? firstToolUse = null;
         if (!string.IsNullOrEmpty(msg.RawThinkingBlocks))
-        {
-            using var thinkingDoc = JsonDocument.Parse(msg.RawThinkingBlocks);
-            foreach (var block in thinkingDoc.RootElement.EnumerateArray())
-            {
-                var type = block.ValueKind == JsonValueKind.Object
-                    && block.TryGetProperty("type", out var typeElement)
-                    && typeElement.ValueKind == JsonValueKind.String
-                        ? typeElement.GetString()
-                        : null;
-                if (type == "tool_use")
-                {
-                    var id = block.TryGetProperty("id", out var idElement) && idElement.ValueKind == JsonValueKind.String
-                        ? idElement.GetString()
-                        : null;
-                    var call = toolUses.Find(t => (string?)t["id"] == id);
-                    if (call is null)
-                        continue;
-                    toolUses.Remove(call);
-                    firstToolUse ??= blocks.Count;
-                    blocks.Add(call);
-                    continue;
-                }
-                blocks.Add(block.Clone());
-                textReplayed |= type == "text";
-            }
-        }
+            firstToolUse = ReplayThinkingBlocks(msg.RawThinkingBlocks, toolUses, blocks, out textReplayed);
 
         if (!textReplayed && !string.IsNullOrEmpty(msg.Content))
             blocks.Insert(firstToolUse ?? blocks.Count, TextBlock(msg.Content));
@@ -555,6 +530,46 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
         blocks.AddRange(toolUses);
         conversationMessages.Add(Message(LlmRoles.Assistant, blocks));
     }
+
+    /// <summary>
+    /// Replays the received thinking blocks into <paramref name="blocks"/>, in order: a <c>tool_use</c> placeholder
+    /// takes the call of its id out of <paramref name="toolUses"/>, any other block is cloned. Returns the index of
+    /// the first <c>tool_use</c> placed, if any; <paramref name="textReplayed"/> tells whether a text block came back.
+    /// </summary>
+    private static int? ReplayThinkingBlocks(
+        string rawThinkingBlocks, List<Dictionary<string, object?>> toolUses, List<object> blocks, out bool textReplayed)
+    {
+        textReplayed = false;
+        int? firstToolUse = null;
+        using var thinkingDoc = JsonDocument.Parse(rawThinkingBlocks);
+        foreach (var block in thinkingDoc.RootElement.EnumerateArray())
+        {
+            var type = StringProperty(block, "type");
+            if (type == "tool_use")
+            {
+                var id = StringProperty(block, "id");
+                var call = toolUses.Find(t => (string?)t["id"] == id);
+                if (call is null)
+                    continue;
+                toolUses.Remove(call);
+                firstToolUse ??= blocks.Count;
+                blocks.Add(call);
+                continue;
+            }
+
+            blocks.Add(block.Clone());
+            textReplayed |= type == "text";
+        }
+
+        return firstToolUse;
+    }
+
+    private static string? StringProperty(JsonElement element, string name) =>
+        element.ValueKind == JsonValueKind.Object
+        && element.TryGetProperty(name, out var value)
+        && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
 
     /// <summary>
     /// Replays one raw tool call as an Anthropic <c>tool_use</c> block. <see cref="LlmMessage.RawToolCalls"/>
@@ -860,9 +875,38 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
         if (budget <= 0 || !payload.TryGetValue("messages", out var messagesObj) || messagesObj is not List<object> messages)
             return 0;
 
+        var slots = ConversationSlots(messages, out var latestAssistant);
+
+        // Left unset, the conversation is marked only once it holds an assistant turn: a single call
+        // would pay a write no later call reads.
+        if (!cache.IsConversationExplicit && latestAssistant < 0)
+            return 0;
+
+        var last = slots.FindLastIndex(slot => slot.Cacheable);
+        if (last < 0)
+            return 0;
+
+        MarkSlot(messages, slots[last], cache);
+        var placed = 1;
+
+        if (placed < budget && latestAssistant >= 0)
+        {
+            var previous = slots.FindLastIndex(slot => slot.Cacheable && slot.Message < latestAssistant);
+            if (previous >= 0 && last - previous >= CacheLookbackBlocks)
+            {
+                MarkSlot(messages, slots[previous], cache);
+                placed++;
+            }
+        }
+
+        return placed;
+    }
+
+    private static List<(int Message, int Block, bool Cacheable)> ConversationSlots(List<object> messages, out int latestAssistant)
+    {
         // Every block in wire order, cacheable or not: the lookback counts them all.
         var slots = new List<(int Message, int Block, bool Cacheable)>();
-        var latestAssistant = -1;
+        latestAssistant = -1;
         for (var m = 0; m < messages.Count; m++)
         {
             if (messages[m] is not Dictionary<string, object?> message)
@@ -889,29 +933,7 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
             }
         }
 
-        // Left unset, the conversation is marked only once it holds an assistant turn: a single call
-        // would pay a write no later call reads.
-        if (!cache.IsConversationExplicit && latestAssistant < 0)
-            return 0;
-
-        var last = slots.FindLastIndex(slot => slot.Cacheable);
-        if (last < 0)
-            return 0;
-
-        MarkSlot(messages, slots[last], cache);
-        var placed = 1;
-
-        if (placed < budget && latestAssistant >= 0)
-        {
-            var previous = slots.FindLastIndex(slot => slot.Cacheable && slot.Message < latestAssistant);
-            if (previous >= 0 && last - previous >= CacheLookbackBlocks)
-            {
-                MarkSlot(messages, slots[previous], cache);
-                placed++;
-            }
-        }
-
-        return placed;
+        return slots;
     }
 
     private static bool IsCacheableBlock(object block) =>
@@ -1267,35 +1289,16 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
 
             if (!response!.IsSuccessStatusCode)
             {
-                string? raw = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-                // Nothing was streamed yet: the request goes once more without its thinking (#498).
-                if (ShouldResendWithoutThinking(response.StatusCode, raw, messages)
-                    && StreamingPayload(LlmThinkingBinding.WithoutThinking(messages), effectiveConfig, out _) is { } resent)
+                var exchange = new StreamingExchange(client, endpoint, messages, effectiveConfig, state, budget);
+                (response, var terminal) = await CheckStreamingStatusAsync(exchange, response!, cancellationToken).ConfigureAwait(false);
+                if (terminal is not null)
                 {
-                    response.Dispose();
-                    state.ThinkingDropped = true;
-                    response = await TrySendStreamingRequestAsync(client, endpoint, resent, budget).ConfigureAwait(false);
-                    if (budget.Elapsed is not null)
-                    {
-                        yield return LlmStreamEvent.Complete(BuildStreamedResponse(state, effectiveConfig, budget));
-                        yield break;
-                    }
-                    raw = response!.IsSuccessStatusCode
-                        ? null
-                        : await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-                }
-
-                if (raw is not null)
-                {
-                    var error = Security.LogSanitizer.SanitizeVendorError(raw);
-                    LogStreamingError(response.StatusCode);
-                    yield return LlmStreamEvent.Complete(
-                        BuildErrorResponse($"Anthropic API error: {response.StatusCode} - {error}{Orkeon.Infrastructure.LLMs.Profiles.LlmFailureClassifier.BalanceExhaustedHint(response.StatusCode, error)}", "APIError"));
+                    yield return LlmStreamEvent.Complete(terminal);
                     yield break;
                 }
             }
 
-            await foreach (var data in ReadSseStreamAsync(response, budget, cancellationToken).ConfigureAwait(false))
+            await foreach (var data in ReadSseStreamAsync(response!, budget, cancellationToken).ConfigureAwait(false))
             {
                 foreach (var ev in ParseStreamEvent(data, state))
                     yield return ev;
@@ -1315,6 +1318,49 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
         }
 
         yield return LlmStreamEvent.Complete(final);
+    }
+
+    /// <summary>What a streamed request needs to be sent again and its failure read, bundled for the status check.</summary>
+    private readonly record struct StreamingExchange(
+        HttpClient Client, Uri Endpoint, LlmMessage[] Messages, LlmConfig Config, AnthropicStreamState State, StreamReadBudget Budget);
+
+    /// <summary>
+    /// Reads the failure of a streamed request whose status is not a success. Nothing was streamed yet, so the
+    /// request goes once more without its thinking when the vendor refused it (#498). Returns the response to read
+    /// the stream from (the resent one, or null when a bound elapsed) and the terminal response when the call is over.
+    /// </summary>
+    private async System.Threading.Tasks.Task<(HttpResponseMessage? Response, LlmResponse? Terminal)> CheckStreamingStatusAsync(
+        StreamingExchange exchange, HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        string? raw = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        HttpResponseMessage? current = response;
+        if (ShouldResendWithoutThinking(response.StatusCode, raw, exchange.Messages)
+            && StreamingPayload(LlmThinkingBinding.WithoutThinking(exchange.Messages), exchange.Config, out _) is { } resent)
+        {
+            response.Dispose();
+            exchange.State.ThinkingDropped = true;
+            current = await TrySendStreamingRequestAsync(exchange.Client, exchange.Endpoint, resent, exchange.Budget).ConfigureAwait(false);
+            if (exchange.Budget.Elapsed is not null)
+                return (current, BuildStreamedResponse(exchange.State, exchange.Config, exchange.Budget));
+            try
+            {
+                raw = current!.IsSuccessStatusCode
+                    ? null
+                    : await current.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                current?.Dispose();
+                throw;
+            }
+        }
+
+        if (raw is null)
+            return (current, null);
+
+        var error = Security.LogSanitizer.SanitizeVendorError(raw);
+        LogStreamingError(current!.StatusCode);
+        return (current, BuildErrorResponse($"Anthropic API error: {current.StatusCode} - {error}{Orkeon.Infrastructure.LLMs.Profiles.LlmFailureClassifier.BalanceExhaustedHint(current.StatusCode, error)}", "APIError"));
     }
 
     /// <summary>Accumulation state of one streamed Messages API response.</summary>
@@ -1463,32 +1509,34 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
 
         // A tool call opens its own block (GAP-32): its id and name come first, its input
         // after, as input_json_delta fragments of the same block index.
-        if (blockType.GetString() == "tool_use")
+        var type = blockType.GetString();
+        if (type == "tool_use")
         {
-            var opened = new StreamedToolUse(
-                block.TryGetProperty("id", out var toolId) ? toolId.GetString() ?? string.Empty : string.Empty,
-                block.TryGetProperty("name", out var toolName) ? toolName.GetString() ?? string.Empty : string.Empty);
+            var opened = new StreamedToolUse(StringOrEmpty(block, "id"), StringOrEmpty(block, "name"));
             state.ToolUses[BlockIndex(root)] = opened;
             events.Add(LlmStreamEvent.ToolCallFragment(new ToolCallDelta(
                 BlockIndex(root),
-                string.IsNullOrEmpty(opened.Id) ? null : opened.Id,
-                string.IsNullOrEmpty(opened.Name) ? null : opened.Name,
+                NullIfEmpty(opened.Id),
+                NullIfEmpty(opened.Name),
                 string.Empty)));
         }
-        else if (blockType.GetString() is "thinking" or "redacted_thinking")
+        else if (type is "thinking" or "redacted_thinking")
         {
-            state.ThinkingBlocks[BlockIndex(root)] = new StreamedThinkingBlock(
-                blockType.GetString()!,
-                block.TryGetProperty("data", out var redacted) ? redacted.GetString() ?? string.Empty : string.Empty);
+            state.ThinkingBlocks[BlockIndex(root)] = new StreamedThinkingBlock(type, StringOrEmpty(block, "data"));
         }
-        else if (blockType.GetString() == "text")
+        else if (type == "text")
         {
-            state.TextBlocks[BlockIndex(root)] = new StringBuilder(
-                block.TryGetProperty("text", out var initial) && initial.ValueKind == JsonValueKind.String
-                    ? initial.GetString()
-                    : string.Empty);
+            var initial = block.TryGetProperty("text", out var text) && text.ValueKind == JsonValueKind.String
+                ? text.GetString()
+                : string.Empty;
+            state.TextBlocks[BlockIndex(root)] = new StringBuilder(initial);
         }
     }
+
+    private static string StringOrEmpty(JsonElement block, string name) =>
+        block.TryGetProperty(name, out var value) ? value.GetString() ?? string.Empty : string.Empty;
+
+    private static string? NullIfEmpty(string value) => string.IsNullOrEmpty(value) ? null : value;
 
     private static void HandleBlockDelta(
         JsonElement root, JsonElement blockDelta, AnthropicStreamState state, List<LlmStreamEvent> events)
@@ -1684,8 +1732,15 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
             ["type"] = "message",
             ["role"] = "assistant",
             ["content"] = blocks,
-            ["stop_reason"] = state.StopReason is { Length: > 0 } streamedStop ? streamedStop : state.ToolUses.Count > 0 ? "tool_use" : "end_turn",
+            ["stop_reason"] = SynthesizedStopReason(state),
         });
+    }
+
+    private static string SynthesizedStopReason(AnthropicStreamState state)
+    {
+        if (state.StopReason is { Length: > 0 } streamedStop)
+            return streamedStop;
+        return state.ToolUses.Count > 0 ? "tool_use" : "end_turn";
     }
 
     private static JsonElement ParseToolInput(string json)
@@ -1727,7 +1782,8 @@ public partial class AnthropicLlmProvider : HttpLlmProviderBase
             if (typeElement.GetString() == "text"
                 && item.TryGetProperty("text", out var textElement))
             {
-                (textContent ??= new StringBuilder()).Append(textElement.GetString());
+                textContent ??= new StringBuilder();
+                textContent.Append(textElement.GetString());
             }
             else if (typeElement.GetString() == "thinking"
                 && item.TryGetProperty("thinking", out var thinkingElement)

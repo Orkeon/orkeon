@@ -181,8 +181,13 @@ internal sealed class QuestionFormModel : IPanelRows
         var rows = Build(width, descriptions: true);
         if (rows.Count > maxRows) rows = Build(width, descriptions: false);
         if (rows.Count <= maxRows) return rows;
-        // Too short even without the descriptions: the rows around the cursor, between the row of tabs (when three
-        // rows fit) and the keys (when two do). Both leave the rows the window walks, so neither shows twice.
+        return Window(rows, maxRows);
+    }
+
+    // Too short even without the descriptions: the rows around the cursor, between the row of tabs (when three
+    // rows fit) and the keys (when two do). Both leave the rows the window walks, so neither shows twice.
+    private List<IReadOnlyList<RowSegment>> Window(List<IReadOnlyList<RowSegment>> rows, int maxRows)
+    {
         var tabRow = -1;
         if (Tabbed && maxRows > 2) tabRow = string.IsNullOrEmpty(_request.Title) ? 1 : 2;
         var keysRow = maxRows > 1 ? rows.Count - 1 : -1;
@@ -286,17 +291,7 @@ internal sealed class QuestionFormModel : IPanelRows
 
     private void AddQuestion(List<IReadOnlyList<RowSegment>> rows, int width, TabState tab, bool descriptions)
     {
-        var bar = $"{_glyphs.SideBar} ";
-        foreach (var line in Wrap(tab.Question.Question, Math.Max(1, width - TerminalText.Columns(bar))))
-            rows.Add([new RowSegment(bar, PaletteRole.Accent), new RowSegment(line, PaletteRole.Normal, Bold: true)]);
-        if (!string.IsNullOrEmpty(tab.Question.Detail))
-        {
-            var lines = Wrap(tab.Question.Detail, Math.Max(1, width - TerminalText.Columns(bar)));
-            foreach (var line in lines.Take(MaxDetailRows))
-                rows.Add([new RowSegment(bar, PaletteRole.Accent), new RowSegment(line, PaletteRole.Dim)]);
-            if (lines.Count > MaxDetailRows)
-                rows.Add([new RowSegment(bar, PaletteRole.Accent), new RowSegment($"{_glyphs.Ellipsis} +{lines.Count - MaxDetailRows}", PaletteRole.Dim)]);
-        }
+        AddQuestionHeading(rows, width, tab);
         AddBlank(rows);
 
         var options = tab.Question.Options;
@@ -308,17 +303,33 @@ internal sealed class QuestionFormModel : IPanelRows
             if (under) _cursorRow = rows.Count;
             rows.Add(OptionRow(tab, i, numberColumns, under, width));
             if (descriptions && !string.IsNullOrEmpty(options[i].Description))
-            {
-                var room = Math.Max(1, width - indent.Length);
-                var lines = Wrap(options[i].Description!, room);
-                if (lines.Count > 2) lines = [lines[0], TerminalText.Truncate(string.Concat(lines.Skip(1)), room, _glyphs.Ellipsis)];
-                foreach (var line in lines)
-                    rows.Add([new RowSegment(indent + line, PaletteRole.Dim)]);
-            }
+                AddOptionDescription(rows, options[i].Description!, indent, width);
         }
         if (!tab.Question.AllowOther) return;
         if (tab.OnOther) _cursorRow = rows.Count;
         rows.Add(OtherRow(tab, numberColumns, width));
+    }
+
+    private void AddQuestionHeading(List<IReadOnlyList<RowSegment>> rows, int width, TabState tab)
+    {
+        var bar = $"{_glyphs.SideBar} ";
+        foreach (var line in Wrap(tab.Question.Question, Math.Max(1, width - TerminalText.Columns(bar))))
+            rows.Add([new RowSegment(bar, PaletteRole.Accent), new RowSegment(line, PaletteRole.Normal, Bold: true)]);
+        if (string.IsNullOrEmpty(tab.Question.Detail)) return;
+        var lines = Wrap(tab.Question.Detail, Math.Max(1, width - TerminalText.Columns(bar)));
+        foreach (var line in lines.Take(MaxDetailRows))
+            rows.Add([new RowSegment(bar, PaletteRole.Accent), new RowSegment(line, PaletteRole.Dim)]);
+        if (lines.Count > MaxDetailRows)
+            rows.Add([new RowSegment(bar, PaletteRole.Accent), new RowSegment($"{_glyphs.Ellipsis} +{lines.Count - MaxDetailRows}", PaletteRole.Dim)]);
+    }
+
+    private void AddOptionDescription(List<IReadOnlyList<RowSegment>> rows, string description, string indent, int width)
+    {
+        var room = Math.Max(1, width - indent.Length);
+        var lines = Wrap(description, room);
+        if (lines.Count > 2) lines = [lines[0], TerminalText.Truncate(string.Concat(lines.Skip(1)), room, _glyphs.Ellipsis)];
+        foreach (var line in lines)
+            rows.Add([new RowSegment(indent + line, PaletteRole.Dim)]);
     }
 
     private RowSegment[] OptionRow(TabState tab, int index, int numberColumns, bool under, int width)
@@ -326,7 +337,9 @@ internal sealed class QuestionFormModel : IPanelRows
         var option = tab.Question.Options[index];
         var number = (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture).PadLeft(numberColumns);
         var lead = $"{(under ? _glyphs.Prompt : " ")} {number}. ";
-        var box = tab.Question.Multi ? $"{(tab.Checked[index] ? _glyphs.BoxChecked : _glyphs.BoxEmpty)} " : string.Empty;
+        var box = string.Empty;
+        if (tab.Question.Multi)
+            box = $"{(tab.Checked[index] ? _glyphs.BoxChecked : _glyphs.BoxEmpty)} ";
         var check = !tab.Question.Multi && tab.Picked == index ? $" {_glyphs.Check}" : string.Empty;
         var recommended = tab.Question.Recommended == index ? " (Recommended)" : string.Empty;
         var room = width - TerminalText.Columns(lead) - TerminalText.Columns(box) - TerminalText.Columns(check);
@@ -390,9 +403,7 @@ internal sealed class QuestionFormModel : IPanelRows
         foreach (var tab in _tabs)
         {
             var answer = tab.Answer;
-            var text = answer.Answered
-                ? string.Join(", ", answer.Values.Concat(string.IsNullOrWhiteSpace(answer.Other) ? [] : [answer.Other!]))
-                : "(no answer)";
+            var text = AnswerText(answer);
             var head = $"{_glyphs.Bullet} {tab.Question.Header}: ";
             rows.Add(
             [
@@ -406,6 +417,19 @@ internal sealed class QuestionFormModel : IPanelRows
             rows.Add([new RowSegment($"{_glyphs.Warning} Some questions are unanswered", PaletteRole.Alert)]);
         }
         AddBlank(rows);
+        AddReviewChoices(rows);
+    }
+
+    private static string AnswerText(ConsoleFormAnswer answer)
+    {
+        if (!answer.Answered) return "(no answer)";
+        var parts = answer.Values.ToList();
+        if (!string.IsNullOrWhiteSpace(answer.Other)) parts.Add(answer.Other);
+        return string.Join(", ", parts);
+    }
+
+    private void AddReviewChoices(List<IReadOnlyList<RowSegment>> rows)
+    {
         string[] choices = Cancellable ? ["Submit answers", "Cancel"] : ["Submit answers"];
         for (var i = 0; i < choices.Length; i++)
         {
@@ -466,8 +490,9 @@ internal sealed class QuestionFormModel : IPanelRows
         {
             Question = question;
             Checked = new bool[question.Options.Count];
-            // The recommended option is selected on opening: a tab never shown answers with it.
-            if (question.Recommended is { } r && r >= 0 && r < question.Options.Count)
+            // The recommended option is selected on opening, unless the caller has its own answer for a question left
+            // open: a tab never shown then answers nothing, and the option is only marked.
+            if (question.PreselectRecommended && question.Recommended is { } r && r >= 0 && r < question.Options.Count)
             {
                 Cursor = r;
                 if (question.Multi)

@@ -61,9 +61,10 @@ internal sealed partial record TranscriptText(IReadOnlyList<string> Lines, strin
         if (!row.Contains("-->", StringComparison.Ordinal))
             return null;
         var match = Offset().Match(row);
-        return match.Success
-            ? string.Create(CultureInfo.InvariantCulture, $"{match.Groups["sign"].Value}{(match.Groups["h"].Success ? match.Groups["h"].Value : "00")}:{match.Groups["m"].Value}:{match.Groups["s"].Value}")
-            : string.Empty;
+        if (!match.Success)
+            return string.Empty;
+        var hours = match.Groups["h"].Success ? match.Groups["h"].Value : "00";
+        return string.Create(CultureInfo.InvariantCulture, $"{match.Groups["sign"].Value}{hours}:{match.Groups["m"].Value}:{match.Groups["s"].Value}");
     }
 
     private static IEnumerable<string> Cut(string text)

@@ -373,6 +373,7 @@ internal sealed class CapturingLoggerFactory : ILoggerFactory
     /// <inheritdoc />
     public void AddProvider(ILoggerProvider provider)
     {
+        // Providers are not used: every logger this factory hands out keeps its own messages.
     }
 
     /// <inheritdoc />
@@ -381,6 +382,7 @@ internal sealed class CapturingLoggerFactory : ILoggerFactory
     /// <inheritdoc />
     public void Dispose()
     {
+        // Nothing to release: the captured messages are plain strings.
     }
 
     private void Add(string message)

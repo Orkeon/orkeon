@@ -79,6 +79,7 @@ public sealed partial class JsLlmFacade
     /// <param name="observability">The sinks and the attribution of the calls.</param>
     /// <param name="picking">System One's pick behind <c>pick</c> and the agent it picks for (#460).</param>
     /// <param name="pruner">The pruning an act's <c>prune</c> option asks for (#461); null leaves it without effect.</param>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters", Justification = "Internal constructor already grouped into guards, observability and picking records; the remaining arguments are distinct collaborators of the facade.")]
     internal JsLlmFacade(
         Engine engine,
         ILlmProvider? provider,
@@ -675,12 +676,7 @@ public sealed partial class JsLlmFacade
                 $"; JSON error at line {(error.LineNumber ?? 0) + 1}, byte {(error.BytePositionInLine ?? 0) + 1}: {error.Message}");
         }
 
-        var facts = new List<string>();
-        if (finish is not null) facts.Add($"finish_reason: {finish}");
-        if (response.PromptTokens is { } prompt) facts.Add($"prompt_tokens: {prompt}");
-        if (response.CompletionTokens is { } completion) facts.Add($"completion_tokens: {completion}");
-        if (response.Metadata.TryGetValue(Orkeon.Application.Common.DTOs.LlmUsageMetadataKeys.ReasoningTokens, out var reasoning) && reasoning is not null)
-            facts.Add($"reasoning_tokens: {reasoning}");
+        var facts = UnparsableReplyFacts(response, finish);
         if (facts.Count > 0)
             text.Append(" [").Append(string.Join(", ", facts)).Append(']');
 
@@ -692,6 +688,18 @@ public sealed partial class JsLlmFacade
                 text.Append(" ... ends: ").Append(Tail(raw, 200));
         }
         return text.ToString();
+    }
+
+    /// <summary>The finish reason and token counts a provider gave for a reply, as <c>name: value</c> facts.</summary>
+    private static List<string> UnparsableReplyFacts(LlmResponse response, string? finish)
+    {
+        var facts = new List<string>();
+        if (finish is not null) facts.Add($"finish_reason: {finish}");
+        if (response.PromptTokens is { } prompt) facts.Add($"prompt_tokens: {prompt}");
+        if (response.CompletionTokens is { } completion) facts.Add($"completion_tokens: {completion}");
+        if (response.Metadata.TryGetValue(Orkeon.Application.Common.DTOs.LlmUsageMetadataKeys.ReasoningTokens, out var reasoningTokens) && reasoningTokens is not null)
+            facts.Add($"reasoning_tokens: {reasoningTokens}");
+        return facts;
     }
 
     /// <summary>
@@ -757,7 +765,7 @@ public sealed partial class JsLlmFacade
     /// </summary>
     private LlmConfig ConfigForExtract(JsValue? options, JsValue? schema, ILlmProvider provider)
     {
-        var cfg = ConfigFrom(options, provider) ?? provider.BaseConfig ?? LlmConfig.OnProfile();
+        var cfg = ConfigFromOptions(options, provider) ?? provider.BaseConfig ?? LlmConfig.OnProfile();
         if (cfg.ResponseFormat is not null || CallerForcedText(options))
             return cfg;
         var schemaJson = TryDescribeSchema(schema);
@@ -1018,15 +1026,7 @@ public sealed partial class JsLlmFacade
             if (system is not null)
                 Messages.Add(LlmMessage.System(system));
             ThinkingPrefix = ThinkingPrefixOf(system ?? Config.SystemMessage, ToolSchemas);
-            if (facade._instance is { } instance)
-            {
-                var seedStart = Messages.Count;
-                Messages.AddRange(instance.Seed);
-                // The seed's thinking recorded the system prompt and the tools of the run that produced it: a send
-                // under others would replay it bound to a different conversation (#498).
-                if (!string.Equals(instance.SeedPrefix, ThinkingPrefix, StringComparison.Ordinal))
-                    LlmThinkingBinding.DropFrom(Messages, seedStart);
-            }
+            SeedFromInstance(facade);
             // The context goes in a user message of its own, before the prompt: the prompt stays the
             // last user message, the request the decision stages judge and route on (#276), and the
             // system message keeps its prompt-cache prefix while the context changes on every call.
@@ -1037,17 +1037,36 @@ public sealed partial class JsLlmFacade
             if (prune is not null)
                 Pruning = new ActPruning(prune, Messages, Messages.Count);
 
-            // One reader (the pump), one writer (the streaming continuation), never bounded:
-            // the writer must not block on a script that is slow to consume.
-            if (streamDeltas)
-                _deltas = Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
-            if (streamToolCallDeltas)
-                _toolCallDeltas = Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
+            (_deltas, _toolCallDeltas) = OpenDeltaChannels(streamDeltas, streamToolCallDeltas);
 
             // Taken here, on the engine thread inside act(): a spawnBackground made while this act
             // runs finds it as the innermost active act.
             Owner = facade._background?.BeginAct();
             run = () => facade.RunActAsync(this);
+        }
+
+        /// <summary>Appends the instance's seed to the conversation, dropping thinking recorded under another prefix.</summary>
+        private void SeedFromInstance(JsLlmFacade facade)
+        {
+            if (facade._instance is not { } instance)
+                return;
+            var seedStart = Messages.Count;
+            Messages.AddRange(instance.Seed);
+            // The seed's thinking recorded the system prompt and the tools of the run that produced it: a send
+            // under others would replay it bound to a different conversation (#498).
+            if (!string.Equals(instance.SeedPrefix, ThinkingPrefix, StringComparison.Ordinal))
+                LlmThinkingBinding.DropFrom(Messages, seedStart);
+        }
+
+        /// <summary>
+        /// One reader (the pump), one writer (the streaming continuation), never bounded:
+        /// the writer must not block on a script that is slow to consume.
+        /// </summary>
+        private static (Channel<string>? Deltas, Channel<string>? ToolCallDeltas) OpenDeltaChannels(bool streamDeltas, bool streamToolCallDeltas)
+        {
+            var options = new UnboundedChannelOptions { SingleReader = true, SingleWriter = true };
+            return (streamDeltas ? Channel.CreateUnbounded<string>(options) : null,
+                    streamToolCallDeltas ? Channel.CreateUnbounded<string>(options) : null);
         }
 
         /// <summary>Whether the options say <c>waitFor: "children"</c>.</summary>
@@ -1766,7 +1785,6 @@ public sealed partial class JsLlmFacade
     /// <c>onToolResult</c> sees; a refusal at preparation skips it. A call whose gate or callback faults leaves its siblings to complete;
     /// the first fault is rethrown after the group.
     /// </summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "Fault barrier: the siblings of a faulted call complete first; the first fault is rethrown after the group.")]
     private async Task RunToolCallsAsync(
         ActSession session, IReadOnlyList<Orkeon.Application.Interfaces.LLM.ParsedToolCall> calls,
         List<LlmMessage> messages, System.Diagnostics.Activity? activity)
@@ -1774,78 +1792,97 @@ public sealed partial class JsLlmFacade
         var groups = ToolCallScheduler.Partition(calls, c => IsParallelCall(FindTool(session, c.ToolName), c.ToolName, c.Arguments));
         foreach (var group in groups)
         {
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo? fault = null;
-            var prepared = new List<PreparedToolCall>(group.Calls.Count);
-            foreach (var call in group.Calls)
-            {
-                _ct.ThrowIfCancellationRequested();
-                session.ThrowIfAborted();
-                try
-                {
-                    prepared.Add(await PrepareToolCallAsync(session, call, activity).ConfigureAwait(false));
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    fault ??= System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex);
-                }
-            }
+            var (prepared, fault) = await PrepareGroupAsync(session, group, activity).ConfigureAwait(false);
+            var outputs = await RunGroupAsync(session, group, prepared).ConfigureAwait(false);
+            await AppendGroupResultsAsync(session, prepared, outputs, messages).ConfigureAwait(false);
+            fault?.Throw();
+        }
+    }
 
-            var toRun = prepared.Where(p => p.Refusal is null).ToList();
-            // #504: an onToolCall may have rewritten a call out of the reads: the group then runs one by one.
-            var parallel = group.IsParallel && toRun.TrueForAll(p => IsParallelCall(p.Tool, p.Call.ToolName, p.Arguments));
-            var spawns = parallel ? toRun.Count(p => p.Tool is SpawnToolProxy) : 0;
-            // Several children at once each take a permit of their own: the parent's is handed back for the
-            // group, so a crew gate of one still lets them run one after another, and taken again after.
-            var permit = spawns > 1 ? session.SpawnTool?.Permit : null;
-            permit?.Lend();
-            IReadOnlyList<string> outputs;
-            var failed = false;
+    /// <summary>Prepares each call of a group in call order; the first fault is kept to be rethrown after the group.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "Fault barrier: the siblings of a faulted call complete first; the first fault is rethrown after the group.")]
+    private async Task<(List<PreparedToolCall> Prepared, System.Runtime.ExceptionServices.ExceptionDispatchInfo? Fault)> PrepareGroupAsync(
+        ActSession session, ToolCallGroup<Orkeon.Application.Interfaces.LLM.ParsedToolCall> group, System.Diagnostics.Activity? activity)
+    {
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? fault = null;
+        var prepared = new List<PreparedToolCall>(group.Calls.Count);
+        foreach (var call in group.Calls)
+        {
+            _ct.ThrowIfCancellationRequested();
+            session.ThrowIfAborted();
             try
             {
-                outputs = await ToolCallScheduler.RunAsync(
-                    toRun, _ => parallel,
-                    (p, _) => parallel && spawns > 1 && p.Tool is SpawnToolProxy
-                        ? ExecuteInParallelGroupAsync(p, session.PermissionMode)
-                        : ExecuteToolAsync(p.Tool, p.Call.ToolName, p.Arguments, session.PermissionMode, p.Ask),
-                    ToolLimits.MaxParallelToolCalls, _ct).ConfigureAwait(false);
+                prepared.Add(await PrepareToolCallAsync(session, call, activity).ConfigureAwait(false));
             }
-            catch
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                failed = true;
-                throw;
+                fault ??= System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex);
             }
-            finally
-            {
-                // A cancelled re-take never hides the failure of the group: the permit is then not held,
-                // and its owner's final release has nothing to hand back.
-                if (permit is not null)
-                {
-                    try { await permit.ReclaimAsync(_ct).ConfigureAwait(false); }
-                    catch (OperationCanceledException) when (failed) { /* the group's own failure propagates */ }
-                }
-            }
+        }
+        return (prepared, fault);
+    }
 
-            var executed = 0;
-            foreach (var p in prepared)
+    /// <summary>Runs the prepared calls of a group that were not refused: together when the group is parallel, else one by one.</summary>
+    private async Task<IReadOnlyList<string>> RunGroupAsync(
+        ActSession session, ToolCallGroup<Orkeon.Application.Interfaces.LLM.ParsedToolCall> group, List<PreparedToolCall> prepared)
+    {
+        var toRun = prepared.Where(p => p.Refusal is null).ToList();
+        // #504: an onToolCall may have rewritten a call out of the reads: the group then runs one by one.
+        var parallel = group.IsParallel && toRun.TrueForAll(p => IsParallelCall(p.Tool, p.Call.ToolName, p.Arguments));
+        var spawns = parallel ? toRun.Count(p => p.Tool is SpawnToolProxy) : 0;
+        // Several children at once each take a permit of their own: the parent's is handed back for the
+        // group, so a crew gate of one still lets them run one after another, and taken again after.
+        var permit = spawns > 1 ? session.SpawnTool?.Permit : null;
+        permit?.Lend();
+        var failed = false;
+        try
+        {
+            return await ToolCallScheduler.RunAsync(
+                toRun, _ => parallel,
+                (p, _) => parallel && spawns > 1 && p.Tool is SpawnToolProxy
+                    ? ExecuteInParallelGroupAsync(p, session.PermissionMode)
+                    : ExecuteToolAsync(p.Tool, p.Call.ToolName, p.Arguments, session.PermissionMode, p.Ask),
+                ToolLimits.MaxParallelToolCalls, _ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            failed = true;
+            throw;
+        }
+        finally
+        {
+            // A cancelled re-take never hides the failure of the group: the permit is then not held,
+            // and its owner's final release has nothing to hand back.
+            if (permit is not null)
             {
-                var text = p.Refusal;
-                if (text is null)
-                {
-                    text = outputs[executed++];
-                    if (session.HasToolResultCallback)
-                        text = await ApplyToolResultCallbackAsync(session, p.Call.ToolName, p.Arguments, text).ConfigureAwait(false);
-                }
-                // Only a read that ran is offered to onContextPressure: running it again to get the result
-                // back changes nothing, unlike a write, a command or a refusal line.
-                if (p.Refusal is null && p.Tool?.Access == ToolAccess.Read)
-                {
-                    session.ToolRecords.Add(new ActToolRecord(messages.Count, $"call-{session.ToolRecords.Count + 1}", p.Call.ToolName, p.Arguments, session.Iteration));
-                    NoteReadForPruning(session, session.ToolRecords[^1]);
-                }
-                messages.Add(new LlmMessage { Role = "tool", Content = text, ToolCallId = p.Call.Id });
+                try { await permit.ReclaimAsync(_ct).ConfigureAwait(false); }
+                catch (OperationCanceledException) when (failed) { /* the group's own failure propagates */ }
             }
+        }
+    }
 
-            fault?.Throw();
+    /// <summary>Adds the tool messages of a group in call order, applying <c>onToolResult</c> to the calls that ran.</summary>
+    private async Task AppendGroupResultsAsync(
+        ActSession session, List<PreparedToolCall> prepared, IReadOnlyList<string> outputs, List<LlmMessage> messages)
+    {
+        var executed = 0;
+        foreach (var p in prepared)
+        {
+            var text = p.Refusal;
+            if (text is null)
+            {
+                text = outputs[executed++];
+                if (session.HasToolResultCallback)
+                    text = await ApplyToolResultCallbackAsync(session, p.Call.ToolName, p.Arguments, text).ConfigureAwait(false);
+            }
+            // Only a read that ran is offered to onContextPressure: running it again to get the result
+            // back changes nothing, unlike a write, a command or a refusal line.
+            if (p.Refusal is null && p.Tool?.Access == ToolAccess.Read)
+            {
+                session.ToolRecords.Add(new ActToolRecord(messages.Count, $"call-{session.ToolRecords.Count + 1}", p.Call.ToolName, p.Arguments, session.Iteration));
+                NoteReadForPruning(session, session.ToolRecords[^1]);
+            }
+            messages.Add(new LlmMessage { Role = "tool", Content = text, ToolCallId = p.Call.Id });
         }
     }
 
@@ -2334,6 +2371,16 @@ public sealed partial class JsLlmFacade
         return DefaultActMaxIterations;
     }
 
+    /// <summary>The thinking a single call gets from the agent's: an <c>auto</c> marker settles on the standing effort, anything else stands.</summary>
+    private static Orkeon.Domain.SharedKernel.ValueObjects.LlmThinkingConfig? AgentThinkingWithoutPick(
+        Orkeon.Domain.SharedKernel.ValueObjects.LlmThinkingConfig? agent,
+        Orkeon.Domain.SharedKernel.ValueObjects.LlmThinkingConfig? standing)
+    {
+        if (agent is null)
+            return standing;
+        return agent.HasAuto ? agent.Settle(null, standing) : agent;
+    }
+
     /// <summary>
     /// Builds the per-call <see cref="LlmConfig"/> from a script options bag, or <c>null</c>
     /// when the bag carries no LLM setting (the provider then uses its own configuration).
@@ -2348,7 +2395,7 @@ public sealed partial class JsLlmFacade
     /// configuration gets one built from <see cref="LlmConfig.OnProfile"/>, which names no model
     /// (GAP-18) and no sampling.
     /// </remarks>
-    private LlmConfig? ConfigFrom(JsValue? options, ILlmProvider? provider)
+    private LlmConfig? ConfigFromOptions(JsValue? options, ILlmProvider? provider)
         => ConfigFrom(options, provider, LlmOf(options));
 
     private LlmConfig? ConfigFrom(JsValue? options, ILlmProvider? provider, JsValue llm)
@@ -2360,9 +2407,7 @@ public sealed partial class JsLlmFacade
             ? null
             : Inherited() with
             {
-                Thinking = AgentSettings.Thinking is { HasAuto: true } auto
-                    ? auto.Settle(null, Inherited().Thinking)
-                    : AgentSettings.Thinking ?? Inherited().Thinking,
+                Thinking = AgentThinkingWithoutPick(AgentSettings.Thinking, Inherited().Thinking),
                 Cache = AgentSettings.Cache ?? Inherited().Cache,
             };
 

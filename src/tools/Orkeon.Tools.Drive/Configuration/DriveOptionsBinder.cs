@@ -173,9 +173,11 @@ internal static class DriveOptionsBinder
                     : $"{key} is not a list of {Names(type)}, separated by commas";
             }
 
-            return HoldsNumber(value) ? $"{key} is a number where a name is expected: write one of {Names(type)}"
-                : value.Contains(',', StringComparison.Ordinal) ? $"{key} is a list where a single name is expected: write one of {Names(type)}"
-                : $"{key} is not one of {Names(type)}";
+            if (HoldsNumber(value))
+                return $"{key} is a number where a name is expected: write one of {Names(type)}";
+            if (value.Contains(',', StringComparison.Ordinal))
+                return $"{key} is a list where a single name is expected: write one of {Names(type)}";
+            return $"{key} is not one of {Names(type)}";
         }
 
         return type == typeof(bool)

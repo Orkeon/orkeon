@@ -14,22 +14,35 @@ namespace Orkeon.Application.Crew.Execution;
 /// its guardrail raises the level of its own execution (<see cref="RaiseFrom"/>); the kept one follows when it is
 /// higher, so a concurrent execution keeps the level it started at.
 /// </remarks>
-/// <param name="thinking">The task's thinking as written, its override merged, with something left to System One.</param>
-/// <param name="standing">The thinking that stands without <c>auto</c>.</param>
-/// <param name="settled">The thinking the first attempt runs on.</param>
-/// <param name="options">The answers offered, cheapest first.</param>
-internal sealed class KeptThinking(
-    LlmThinkingConfig thinking,
-    LlmThinkingConfig? standing,
-    LlmThinkingConfig? settled,
-    ImmutableList<string> options)
+internal sealed class KeptThinking
 {
-    private readonly Lock _gate = new();
-    private LlmThinkingConfig? _settled = settled;
+    private readonly Lock _gate;
+    private readonly LlmThinkingConfig _thinking;
+    private readonly LlmThinkingConfig? _standing;
+    private readonly ImmutableList<string> _options;
+    private LlmThinkingConfig? _settled;
     private int _failures;
 
+    /// <summary>Starts the thinking a task keeps across its attempts.</summary>
+    /// <param name="thinking">The task's thinking as written, its override merged, with something left to System One.</param>
+    /// <param name="standing">The thinking that stands without <c>auto</c>.</param>
+    /// <param name="settled">The thinking the first attempt runs on.</param>
+    /// <param name="options">The answers offered, cheapest first.</param>
+    public KeptThinking(
+        LlmThinkingConfig thinking,
+        LlmThinkingConfig? standing,
+        LlmThinkingConfig? settled,
+        ImmutableList<string> options)
+    {
+        _gate = new Lock();
+        _thinking = thinking;
+        _standing = standing;
+        _settled = settled;
+        _options = options;
+    }
+
     /// <summary>The answers offered, cheapest first.</summary>
-    public ImmutableList<string> Options => options;
+    public ImmutableList<string> Options => _options;
 
     /// <summary>The thinking the next attempt runs on.</summary>
     public LlmThinkingConfig? Current
@@ -98,10 +111,10 @@ internal sealed class KeptThinking(
 
     private (LlmThinkingConfig? Settled, string? Previous, string? Raised)? Step(LlmThinkingConfig? from)
     {
-        var above = LlmThinkingConfig.Above(LlmThinkingConfig.AnswerOf(from, options), options);
+        var above = LlmThinkingConfig.Above(LlmThinkingConfig.AnswerOf(from, _options), _options);
         if (above is null)
             return null;
-        var next = thinking.Settle(above, standing);
+        var next = _thinking.Settle(above, _standing);
         // A thinking held off below stays off: the answer above changes nothing, and no raise is told.
         if (Equals(next, from))
             return null;
@@ -109,5 +122,5 @@ internal sealed class KeptThinking(
     }
 
     private int Rank(LlmThinkingConfig? settled) =>
-        LlmThinkingConfig.AnswerOf(settled, options) is { } answer ? options.IndexOf(answer) : -1;
+        LlmThinkingConfig.AnswerOf(settled, _options) is { } answer ? _options.IndexOf(answer) : -1;
 }

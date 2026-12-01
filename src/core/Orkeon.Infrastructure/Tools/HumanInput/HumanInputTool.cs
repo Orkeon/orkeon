@@ -208,24 +208,31 @@ public partial class HumanInputTool : ToolBase<HumanInputRequest, HumanInputResp
         var ids = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < questions.Count; i++)
         {
-            var q = questions[i];
-            if (string.IsNullOrWhiteSpace(q.Id))
-                return $"questions[{i}] needs an id";
-            if (!ids.Add(q.Id))
-                return $"questions[{i}] repeats the id '{q.Id}'";
-            if (string.IsNullOrWhiteSpace(q.Prompt))
-                return $"questions[{i}] needs a prompt";
-            if (q.Options.Any(o => string.IsNullOrWhiteSpace(o.Label)))
-                return $"questions[{i}] has an option without a label";
-            if (q.Options.Count == 0 && !q.AllowOther)
-                return $"questions[{i}] has no options and takes no free answer";
-            if (q.Multi && q.Options.Count == 0)
-                return $"questions[{i}] is multi but has no options";
-            if (q.Options.GroupBy(o => o.Label.Trim(), StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice)
-                return $"questions[{i}] repeats the option label '{twice.Key}' (labels are matched trimmed, ignoring case)";
-            if (q.Recommended is { } rec && (rec < 0 || rec >= q.Options.Count))
-                return $"questions[{i}].recommended index {rec} is outside its options";
+            if (ValidateFormQuestion(questions[i], i, ids) is { } problem)
+                return problem;
         }
+
+        return null;
+    }
+
+    private static string? ValidateFormQuestion(HumanInputFormQuestion q, int i, HashSet<string> ids)
+    {
+        if (string.IsNullOrWhiteSpace(q.Id))
+            return $"questions[{i}] needs an id";
+        if (!ids.Add(q.Id))
+            return $"questions[{i}] repeats the id '{q.Id}'";
+        if (string.IsNullOrWhiteSpace(q.Prompt))
+            return $"questions[{i}] needs a prompt";
+        if (q.Options.Any(o => string.IsNullOrWhiteSpace(o.Label)))
+            return $"questions[{i}] has an option without a label";
+        if (q.Options.Count == 0 && !q.AllowOther)
+            return $"questions[{i}] has no options and takes no free answer";
+        if (q.Multi && q.Options.Count == 0)
+            return $"questions[{i}] is multi but has no options";
+        if (q.Options.GroupBy(o => o.Label.Trim(), StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice)
+            return $"questions[{i}] repeats the option label '{twice.Key}' (labels are matched trimmed, ignoring case)";
+        if (q.Recommended is { } rec && (rec < 0 || rec >= q.Options.Count))
+            return $"questions[{i}].recommended index {rec} is outside its options";
 
         return null;
     }
@@ -252,26 +259,7 @@ public partial class HumanInputTool : ToolBase<HumanInputRequest, HumanInputResp
         async Task<HumanInputResponse> ExecuteTypedCoreAsync()
         {
             var inputType = NormalizeType(request.InputType) ?? HumanInputDefaults.TextInputType;
-            var metadata = new Dictionary<string, object>();
-            if (!string.IsNullOrWhiteSpace(request.EditFilePath))
-            {
-                metadata[HumanInputDefaults.EditFilePathMetadataKey] = request.EditFilePath.Trim();
-            }
-            var context = new HumanInputContext
-            {
-                Prompt = request.Prompt,
-                InputType = inputType,
-                DefaultValue = request.DefaultValue,
-                Options = inputType is HumanInputDefaults.ChoiceInputType or MultiInputType
-                    ? request.Choices
-                    : Array.Empty<string>(),
-                Recommended = request.Recommended,
-                Multi = inputType == MultiInputType,
-                Questions = inputType == HumanInputDefaults.FormInputType
-                    ? [.. request.Questions.Select(ToQuestion)]
-                    : [],
-                Metadata = metadata,
-            };
+            var context = BuildContext(request, inputType);
 
             LogPromptingHuman(Logger, inputType, request.Prompt.Length);
 
@@ -289,23 +277,9 @@ public partial class HumanInputTool : ToolBase<HumanInputRequest, HumanInputResp
                 case HumanInputDefaults.FormInputType:
                 {
                     var form = await _provider.GetFormAsync(context, cancellationToken).ConfigureAwait(false);
-                    var answers = form.Answers.Select(a => new HumanInputFormAnswerItem
-                    {
-                        Id = a.Id,
-                        Values = a.Values,
-                        Other = a.Other,
-                        Answered = a.Answered,
-                    }).ToList();
-                    raw = string.Join("; ", answers.Where(a => a.Answered).Select(a => $"{a.Id}: {string.Join(", ", a.Other is null ? a.Values : [.. a.Values, a.Other])}"));
-                    LogReceivedHumanResponse(Logger, inputType, raw.Length, false);
-                    return new HumanInputResponse
-                    {
-                        Response = raw,
-                        InputType = inputType,
-                        Answers = answers,
-                        Cancelled = form.Cancelled,
-                        WasDefault = form.WasDefault,
-                    };
+                    var formResponse = FormResponse(inputType, form);
+                    LogReceivedHumanResponse(Logger, inputType, formResponse.Response.Length, false);
+                    return formResponse;
                 }
                 case MultiInputType:
                 {
@@ -344,6 +318,51 @@ public partial class HumanInputTool : ToolBase<HumanInputRequest, HumanInputResp
     }
 
     private const string MultiInputType = HumanInputDefaults.MultiInputType;
+
+    private static HumanInputContext BuildContext(HumanInputRequest request, string inputType)
+    {
+        var metadata = new Dictionary<string, object>();
+        if (!string.IsNullOrWhiteSpace(request.EditFilePath))
+        {
+            metadata[HumanInputDefaults.EditFilePathMetadataKey] = request.EditFilePath.Trim();
+        }
+
+        return new HumanInputContext
+        {
+            Prompt = request.Prompt,
+            InputType = inputType,
+            DefaultValue = request.DefaultValue,
+            Options = inputType is HumanInputDefaults.ChoiceInputType or MultiInputType
+                ? request.Choices
+                : Array.Empty<string>(),
+            Recommended = request.Recommended,
+            Multi = inputType == MultiInputType,
+            Questions = inputType == HumanInputDefaults.FormInputType
+                ? [.. request.Questions.Select(ToQuestion)]
+                : [],
+            Metadata = metadata,
+        };
+    }
+
+    private static HumanInputResponse FormResponse(string inputType, HumanInputFormResult form)
+    {
+        var answers = form.Answers.Select(a => new HumanInputFormAnswerItem
+        {
+            Id = a.Id,
+            Values = a.Values,
+            Other = a.Other,
+            Answered = a.Answered,
+        }).ToList();
+        var raw = string.Join("; ", answers.Where(a => a.Answered).Select(a => $"{a.Id}: {string.Join(", ", a.Other is null ? a.Values : [.. a.Values, a.Other])}"));
+        return new HumanInputResponse
+        {
+            Response = raw,
+            InputType = inputType,
+            Answers = answers,
+            Cancelled = form.Cancelled,
+            WasDefault = form.WasDefault,
+        };
+    }
 
     private static string? NormalizeType(string raw)
     {

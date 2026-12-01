@@ -107,7 +107,9 @@ internal static class ArgsSchemaParser
 }
 
 /// <summary>Thrown by <see cref="ArgsSchemaParser"/> when a <c>defineCommand args</c> object is malformed.</summary>
+#pragma warning disable S3925 // BinaryFormatter serialization is obsolete in .NET 10 (SYSLIB0051); ISerializable pattern not required
 public sealed class ArgsSchemaException : Exception
+#pragma warning restore S3925
 {
     public ArgsSchemaException(string message) : base(message) { }
 

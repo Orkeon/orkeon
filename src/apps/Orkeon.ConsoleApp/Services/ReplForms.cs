@@ -11,10 +11,11 @@ internal static class ReplForms
         => string.IsNullOrWhiteSpace(question.Header) ? $"Question {index + 1}" : question.Header;
 
     /// <summary>
-    /// The panel request of <paramref name="questions"/>. With <paramref name="recommend"/> false (the caller set a
-    /// default value, its "no answer" sentinel) no question carries its recommended option, so none is preselected.
+    /// The panel request of <paramref name="questions"/>. Each question marks its recommended option; with
+    /// <paramref name="preselect"/> false (the caller set a default value, its "no answer" sentinel) none is
+    /// preselected, so a question left open still answers nothing.
     /// </summary>
-    internal static ConsoleFormRequest Request(IReadOnlyList<HumanInputQuestion> questions, string? title, bool recommend = true) => new()
+    internal static ConsoleFormRequest Request(IReadOnlyList<HumanInputQuestion> questions, string? title, bool preselect = true) => new()
     {
         Title = title,
         Questions = [.. questions.Select((q, i) => new ConsoleFormQuestion(q.Id, HeaderOf(q, i), q.Prompt)
@@ -22,7 +23,8 @@ internal static class ReplForms
             Detail = q.Detail,
             Options = [.. q.Options.Select(o => new ConsoleFormOption(o.Label) { Description = o.Description })],
             Multi = q.Multi,
-            Recommended = recommend && q.Recommended is { } r && r >= 0 && r < q.Options.Count ? r : null,
+            Recommended = q.Recommended is { } r && r >= 0 && r < q.Options.Count ? r : null,
+            PreselectRecommended = preselect,
             AllowOther = q.AllowOther || q.Options.Count == 0,
         })],
     };
@@ -93,19 +95,8 @@ internal static class ReplForms
         var rest = new List<string>();
         foreach (var part in line.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            if (ReplHumanInputProvider.Resolve(context, part) is { } value)
-            {
-                if (!picked.Contains(value, StringComparer.Ordinal))
-                    picked.Add(value);
-            }
-            else if (question.AllowOther)
-            {
-                rest.Add(part);
-            }
-            else
-            {
+            if (!TryClassify(question, context, part, picked, rest))
                 return (new HumanInputAnswer(question.Id), $"'{part}' is not in the list: pick numbers or values, comma-separated.");
-            }
         }
 
         var ordered = context.Options.Where(picked.Contains).ToList();
@@ -114,5 +105,21 @@ internal static class ReplForms
             Values = ordered,
             Other = rest.Count == 0 ? null : string.Join(", ", rest),
         }, null);
+    }
+
+    /// <summary>Sorts one comma-separated item into the picked options or the free answer; false when it fits neither.</summary>
+    private static bool TryClassify(HumanInputQuestion question, HumanInputContext context, string part, List<string> picked, List<string> rest)
+    {
+        if (ReplHumanInputProvider.Resolve(context, part) is { } value)
+        {
+            if (!picked.Contains(value, StringComparer.Ordinal))
+                picked.Add(value);
+            return true;
+        }
+
+        if (!question.AllowOther)
+            return false;
+        rest.Add(part);
+        return true;
     }
 }

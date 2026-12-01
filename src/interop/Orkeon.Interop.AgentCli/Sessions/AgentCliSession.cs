@@ -138,34 +138,7 @@ internal sealed partial class AgentCliSession : IAsyncDisposable
             var bridge = await BridgeAsync(tools, cancellationToken).ConfigureAwait(false);
             await bridge.SetToolsAsync(tools, cancellationToken).ConfigureAwait(false);
 
-            if (_delivered.Count == 0)
-            {
-                await _process.WriteLineAsync(_engine.UserLine(AgentCliHistory.Seed(history)), cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                var userLines = new List<string>();
-                foreach (var message in history.Skip(_delivered.Count))
-                {
-                    switch (AgentCliHistory.RoleOf(message))
-                    {
-                        case "tool":
-                            await bridge.ResolveAsync(message.ToolCallId ?? "", message.Content ?? "", IsRefusal(message.Content), cancellationToken).ConfigureAwait(false);
-                            _pending.Remove(message.ToolCallId ?? "");
-                            break;
-                        case "system":
-                            userLines.Add(AgentCliHistory.SystemNotePrefix + message.Content);
-                            break;
-                        default:
-                            userLines.Add(message.Content ?? "");
-                            break;
-                    }
-                }
-
-                // A user message after tool results is written once the calls are answered (plan 4.4, probe 22).
-                foreach (var line in userLines)
-                    await _process.WriteLineAsync(_engine.UserLine(line), cancellationToken).ConfigureAwait(false);
-            }
+            await DeliverAsync(bridge, history, cancellationToken).ConfigureAwait(false);
 
             _delivered.Clear();
             _delivered.AddRange(keys);
@@ -174,7 +147,7 @@ internal sealed partial class AgentCliSession : IAsyncDisposable
             if (turn.Error is not null)
             {
                 Diverged = true;
-                if (turn.ErrorType is AgentCliTurn.StreamIdleErrorType)
+                if (string.Equals(turn.ErrorType, AgentCliTurn.StreamIdleErrorType, StringComparison.Ordinal))
                     await TryInterruptAsync().ConfigureAwait(false);
                 return turn;
             }
@@ -208,6 +181,39 @@ internal sealed partial class AgentCliSession : IAsyncDisposable
             Diverged = true;
             throw;
         }
+    }
+
+    // The seed on a new session, else the tail after what was delivered: tool results resolve their calls, the other
+    // messages are written as user lines.
+    private async Task DeliverAsync(AgentCliBridge bridge, IReadOnlyList<LlmMessage> history, CancellationToken cancellationToken)
+    {
+        if (_delivered.Count == 0)
+        {
+            await _process.WriteLineAsync(_engine.UserLine(AgentCliHistory.Seed(history)), cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        var userLines = new List<string>();
+        foreach (var message in history.Skip(_delivered.Count))
+        {
+            switch (AgentCliHistory.RoleOf(message))
+            {
+                case "tool":
+                    await bridge.ResolveAsync(message.ToolCallId ?? "", message.Content ?? "", IsRefusal(message.Content), cancellationToken).ConfigureAwait(false);
+                    _pending.Remove(message.ToolCallId ?? "");
+                    break;
+                case "system":
+                    userLines.Add(AgentCliHistory.SystemNotePrefix + message.Content);
+                    break;
+                default:
+                    userLines.Add(message.Content ?? "");
+                    break;
+            }
+        }
+
+        // A user message after tool results is written once the calls are answered (plan 4.4, probe 22).
+        foreach (var line in userLines)
+            await _process.WriteLineAsync(_engine.UserLine(line), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -265,104 +271,159 @@ internal sealed partial class AgentCliSession : IAsyncDisposable
         }
     }
 
+    /// <summary>The message being read: what its stream lines have said so far.</summary>
+    private sealed class MessageState
+    {
+        public StringBuilder Text { get; } = new();
+
+        public List<AgentCliToolCall> ToolCalls { get; } = [];
+
+        public JsonObject? Usage { get; set; }
+
+        public string? StopReason { get; set; }
+
+        public string? Model { get; set; }
+
+        public string? MessageId { get; set; }
+    }
+
     /// <summary>Reads the stream to the end of one assistant message that calls tools, or to the end of the turn.</summary>
     private async Task<AgentCliTurn> ReadMessageAsync(AgentCliCallBounds bounds, CancellationToken cancellationToken)
     {
         var idle = bounds.StreamIdleSeconds is { } idleSeconds ? TimeSpan.FromSeconds(idleSeconds) : (TimeSpan?)null;
-        var text = new StringBuilder();
-        var toolCalls = new List<AgentCliToolCall>();
-        JsonObject? usage = null;
-        string? stopReason = null;
-        string? model = null;
-        string? messageId = null;
+        var state = new MessageState();
 
         while (true)
         {
-            string line;
-            try
-            {
-                var read = _process.Incoming.ReadAsync(cancellationToken);
-                // Llm:StreamIdleSeconds bounds the silence between two lines; the read left pending is the
-                // session's, which the caller closes with it.
-                line = idle is { } silence && !read.IsCompleted
-                    ? await read.AsTask().WaitAsync(silence, _time, cancellationToken).ConfigureAwait(false)
-                    : await read.ConfigureAwait(false);
-            }
-            catch (System.Threading.Channels.ChannelClosedException)
-            {
-                return AgentCliTurn.Failed(EndedMessage(), null);
-            }
-            catch (System.TimeoutException)
-            {
-                return AgentCliTurn.Failed(
-                    $"The agent CLI wrote nothing to its stream for Llm:StreamIdleSeconds = {bounds.StreamIdleSeconds?.ToString(CultureInfo.InvariantCulture)} s, "
-                    + "so this is a failed call, not an empty answer: the turn was interrupted and its process closed. A model that "
-                    + "thinks before it writes may stay silent for a while - raise Llm:StreamIdleSeconds, or leave it unset to bound "
-                    + "the call by Llm:TimeoutSeconds alone.",
-                    null, AgentCliTurn.StreamIdleErrorType);
-            }
+            var (line, failure) = await ReadLineAsync(idle, bounds, cancellationToken).ConfigureAwait(false);
+            if (failure is not null)
+                return failure;
 
-            if (_engine.ReadEvent(line) is not { } ev)
+            if (_engine.ReadEvent(line!) is not { } ev)
                 continue;
 
-            switch (ev.Kind)
-            {
-                case AgentCliEventKind.Init:
-                    model ??= ev.Model;
-                    if (_options.RequireLogin && ev.ApiKeySource is { Length: > 0 } source && !string.Equals(source, "none", StringComparison.Ordinal))
-                        return AgentCliTurn.Failed(
-                            $"The agent CLI runs on '{source}' rather than its login: sign in with 'claude /login', remove that credential from the CLI's settings, or set Llm:AgentCli:RequireLogin to false.", 401);
-                    break;
-
-                case AgentCliEventKind.AssistantBlock:
-                    messageId = ev.MessageId ?? messageId;
-                    model = ev.Model ?? model;
-                    // The usage of an assistant line is the start of the message's (probe 3): message_delta updates it.
-                    usage ??= ev.Usage;
-                    foreach (var block in ev.Blocks ?? [])
-                    {
-                        if (block is not JsonObject item)
-                            continue;
-                        if (ReadBlock(item, text, toolCalls) is { } malformed)
-                            return AgentCliTurn.Failed(malformed, null);
-                    }
-                    break;
-
-                case AgentCliEventKind.MessageDelta:
-                    // The counts the delta carries replace the start's; a count it leaves out keeps the start's.
-                    usage = MergeUsage(usage, ev.Usage);
-                    stopReason = ev.StopReason ?? stopReason;
-                    break;
-
-                case AgentCliEventKind.MessageStop:
-                    if (toolCalls.Count > 0)
-                        return new AgentCliTurn(text.ToString(), toolCalls, usage, stopReason ?? "tool_use", model, messageId, null, null, null);
-                    break;
-
-                case AgentCliEventKind.CompactBoundary:
-                    // The CLI summarised the conversation with its own prompt (probes 29, 30): Orkeon's history is no
-                    // longer what it holds. This call ends normally; the next one seeds a new session.
-                    Diverged = true;
-                    LogCompacted();
-                    break;
-
-                case AgentCliEventKind.RateLimit when string.Equals(ev.RateLimitStatus, "rejected", StringComparison.Ordinal):
-                    Diverged = true;
-                    var wait = ev.ResetsAt is { } resets ? resets - DateTimeOffset.UtcNow : TimeSpan.Zero;
-                    throw new LlmRateLimitException(
-                        $"The agent CLI's subscription limit ({ev.RateLimitType ?? "unknown"}) is reached"
-                        + (ev.ResetsAt is { } at ? $"; it resets at {at:u}." : "."),
-                        wait > TimeSpan.Zero ? wait : TimeSpan.Zero);
-
-                case AgentCliEventKind.Result:
-                    if (ev.IsError)
-                        return AgentCliTurn.Failed(
-                            $"The agent CLI's turn failed ({ev.Subtype}{(ev.ApiErrorStatus is { } status ? $", HTTP {status}" : "")}): {ev.Text}",
-                            ev.ApiErrorStatus);
-                    var answer = text.Length > 0 ? text.ToString() : ev.Text ?? "";
-                    return new AgentCliTurn(answer, [], usage ?? ev.Usage, stopReason ?? "end_turn", model, messageId, null, null, ev.NotionalCostUsd);
-            }
+            if (Apply(ev, state) is { } turn)
+                return turn;
         }
+    }
+
+    // The next line of the CLI's stream, or the failure that ended it (the stream closed, or stayed silent too long).
+    private async Task<(string? Line, AgentCliTurn? Failure)> ReadLineAsync(TimeSpan? idle, AgentCliCallBounds bounds, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var read = _process.Incoming.ReadAsync(cancellationToken);
+            // Llm:StreamIdleSeconds bounds the silence between two lines; the read left pending is the
+            // session's, which the caller closes with it.
+            var line = idle is { } silence && !read.IsCompleted
+                ? await read.AsTask().WaitAsync(silence, _time, cancellationToken).ConfigureAwait(false)
+                : await read.ConfigureAwait(false);
+            return (line, null);
+        }
+        catch (System.Threading.Channels.ChannelClosedException)
+        {
+            return (null, AgentCliTurn.Failed(EndedMessage(), null));
+        }
+        catch (System.TimeoutException)
+        {
+            return (null, AgentCliTurn.Failed(
+                $"The agent CLI wrote nothing to its stream for Llm:StreamIdleSeconds = {bounds.StreamIdleSeconds?.ToString(CultureInfo.InvariantCulture)} s, "
+                + "so this is a failed call, not an empty answer: the turn was interrupted and its process closed. A model that "
+                + "thinks before it writes may stay silent for a while - raise Llm:StreamIdleSeconds, or leave it unset to bound "
+                + "the call by Llm:TimeoutSeconds alone.",
+                null, AgentCliTurn.StreamIdleErrorType));
+        }
+    }
+
+    // Folds one event into the message; returns the turn when the event ends it.
+    private AgentCliTurn? Apply(AgentCliEvent ev, MessageState state)
+    {
+        switch (ev.Kind)
+        {
+            case AgentCliEventKind.Init:
+                state.Model ??= ev.Model;
+                return RefusedLogin(ev);
+
+            case AgentCliEventKind.AssistantBlock:
+                return ApplyAssistantBlock(ev, state);
+
+            case AgentCliEventKind.MessageDelta:
+                // The counts the delta carries replace the start's; a count it leaves out keeps the start's.
+                state.Usage = MergeUsage(state.Usage, ev.Usage);
+                state.StopReason = ev.StopReason ?? state.StopReason;
+                return null;
+
+            case AgentCliEventKind.MessageStop:
+                return state.ToolCalls.Count > 0
+                    ? new AgentCliTurn(state.Text.ToString(), state.ToolCalls, state.Usage, state.StopReason ?? "tool_use", state.Model, state.MessageId, null, null, null)
+                    : null;
+
+            case AgentCliEventKind.CompactBoundary:
+                // The CLI summarised the conversation with its own prompt (probes 29, 30): Orkeon's history is no
+                // longer what it holds. This call ends normally; the next one seeds a new session.
+                Diverged = true;
+                LogCompacted();
+                return null;
+
+            case AgentCliEventKind.RateLimit when string.Equals(ev.RateLimitStatus, "rejected", StringComparison.Ordinal):
+                Diverged = true;
+                throw RateLimited(ev);
+
+            case AgentCliEventKind.Result:
+                return EndOfTurn(ev, state);
+
+            default:
+                return null;
+        }
+    }
+
+    private AgentCliTurn? RefusedLogin(AgentCliEvent ev)
+    {
+        if (_options.RequireLogin && ev.ApiKeySource is { Length: > 0 } source && !string.Equals(source, "none", StringComparison.Ordinal))
+        {
+            return AgentCliTurn.Failed(
+                $"The agent CLI runs on '{source}' rather than its login: sign in with 'claude /login', remove that credential from the CLI's settings, or set Llm:AgentCli:RequireLogin to false.", 401);
+        }
+
+        return null;
+    }
+
+    private AgentCliTurn? ApplyAssistantBlock(AgentCliEvent ev, MessageState state)
+    {
+        state.MessageId = ev.MessageId ?? state.MessageId;
+        state.Model = ev.Model ?? state.Model;
+        // The usage of an assistant line is the start of the message's (probe 3): message_delta updates it.
+        state.Usage ??= ev.Usage;
+        foreach (var block in ev.Blocks ?? [])
+        {
+            if (block is not JsonObject item)
+                continue;
+            if (ReadBlock(item, state.Text, state.ToolCalls) is { } malformed)
+                return AgentCliTurn.Failed(malformed, null);
+        }
+
+        return null;
+    }
+
+    private static LlmRateLimitException RateLimited(AgentCliEvent ev)
+    {
+        var wait = ev.ResetsAt is { } resets ? resets - DateTimeOffset.UtcNow : TimeSpan.Zero;
+        return new LlmRateLimitException(
+            $"The agent CLI's subscription limit ({ev.RateLimitType ?? "unknown"}) is reached"
+            + (ev.ResetsAt is { } at ? $"; it resets at {at:u}." : "."),
+            wait > TimeSpan.Zero ? wait : TimeSpan.Zero);
+    }
+
+    private static AgentCliTurn EndOfTurn(AgentCliEvent ev, MessageState state)
+    {
+        if (ev.IsError)
+        {
+            var status = ev.ApiErrorStatus is { } code ? $", HTTP {code}" : "";
+            return AgentCliTurn.Failed($"The agent CLI's turn failed ({ev.Subtype}{status}): {ev.Text}", ev.ApiErrorStatus);
+        }
+
+        var answer = state.Text.Length > 0 ? state.Text.ToString() : ev.Text ?? "";
+        return new AgentCliTurn(answer, [], state.Usage ?? ev.Usage, state.StopReason ?? "end_turn", state.Model, state.MessageId, null, null, ev.NotionalCostUsd);
     }
 
     /// <summary>

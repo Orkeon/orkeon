@@ -450,50 +450,37 @@ public sealed partial class McpToolProvider : IAsyncDisposable, IDisposable
     }
 
     /// <summary>
-    /// The one path both <c>ConnectServerAsync</c> overloads share: handshake, discovery, and
-    /// registration under each tool's own name. A name already held in the registry — by a
-    /// built-in tool, a script tool or another server's tool — is refused by the registry; that
-    /// tool is left out, named on the log, and never unregistered at disconnection, so the
-    /// tool that held the name keeps it.
+    /// Connects the client and lists its tools, within the server's <c>ConnectTimeout</c> when it is configured.
     /// </summary>
-    private async Task ConnectAndRegisterAsync(
-        string serverId, McpClient client, IMcpTransport transport, bool trustAnnotations, McpServerConfig? config, CancellationToken ct,
-        IMcpSignInAuthenticator? signIn = null)
+    private static async Task<IReadOnlyList<McpToolDefinition>> ConnectAndListAsync(
+        string serverId, McpClient client, McpServerConfig? config, CancellationToken ct)
     {
-        // A person may owe a sign-in (the device flow): it waits for the code's lifetime, not for ConnectTimeout.
-        if (signIn is not null)
-            await signIn.EnsureSignedInAsync(ct).ConfigureAwait(false);
-
         // Dual-era connection: server/discover probe, legacy initialize fallback. A configured server
         // answers within its ConnectTimeout, whoever connects it: the shared HTTP client has no timeout.
         using var guard = CancellationTokenSource.CreateLinkedTokenSource(ct);
         if (config is not null)
             guard.CancelAfter(config.ConnectTimeout);
 
-        IReadOnlyList<McpToolDefinition> tools;
         try
         {
             await client.ConnectAsync(guard.Token).ConfigureAwait(false);
-            tools = await client.ListToolsAsync(guard.Token).ConfigureAwait(false);
+            return await client.ListToolsAsync(guard.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested && config is not null)
         {
             throw new TimeoutException(
                 $"MCP server '{serverId}' gave no answer within {config.ConnectTimeout.TotalSeconds:0.###} s (MCP:Servers:{serverId}:ConnectTimeout).");
         }
+    }
 
-        // The filter runs before registration: a tool it removes never reaches the registry.
-        var (kept, unmatched) = McpToolFilter.Apply(tools, config?.Tools);
-        foreach (var entry in unmatched)
-            LogMcpToolFilterUnmatched(entry, serverId);
-
-        var clientEntry = new McpClientEntry(client, transport, client.Capabilities)
-        {
-            Config = config,
-            TrustAnnotations = trustAnnotations,
-            SignIn = signIn,
-        };
-        clientEntry.SetUnmatched(unmatched);
+    /// <summary>
+    /// Registers the tools a server kept under their own names, remembering each in its entry; a failure takes
+    /// the tools registered so far out of the registry again.
+    /// </summary>
+    private async Task RegisterToolsAsync(
+        string serverId, IReadOnlyList<McpToolDefinition> kept, McpClient client, bool trustAnnotations,
+        McpServerConfig? config, IMcpSignInAuthenticator? signIn, McpClientEntry clientEntry)
+    {
         try
         {
             foreach (var toolDef in kept)
@@ -520,6 +507,38 @@ public sealed partial class McpToolProvider : IAsyncDisposable, IDisposable
                 await _toolRegistry.UnregisterToolAsync(name).ConfigureAwait(false);
             throw;
         }
+    }
+
+    /// <summary>
+    /// The one path both <c>ConnectServerAsync</c> overloads share: handshake, discovery, and
+    /// registration under each tool's own name. A name already held in the registry — by a
+    /// built-in tool, a script tool or another server's tool — is refused by the registry; that
+    /// tool is left out, named on the log, and never unregistered at disconnection, so the
+    /// tool that held the name keeps it.
+    /// </summary>
+    private async Task ConnectAndRegisterAsync(
+        string serverId, McpClient client, IMcpTransport transport, bool trustAnnotations, McpServerConfig? config, CancellationToken ct,
+        IMcpSignInAuthenticator? signIn = null)
+    {
+        // A person may owe a sign-in (the device flow): it waits for the code's lifetime, not for ConnectTimeout.
+        if (signIn is not null)
+            await signIn.EnsureSignedInAsync(ct).ConfigureAwait(false);
+
+        var tools = await ConnectAndListAsync(serverId, client, config, ct).ConfigureAwait(false);
+
+        // The filter runs before registration: a tool it removes never reaches the registry.
+        var (kept, unmatched) = McpToolFilter.Apply(tools, config?.Tools);
+        foreach (var entry in unmatched)
+            LogMcpToolFilterUnmatched(entry, serverId);
+
+        var clientEntry = new McpClientEntry(client, transport, client.Capabilities)
+        {
+            Config = config,
+            TrustAnnotations = trustAnnotations,
+            SignIn = signIn,
+        };
+        clientEntry.SetUnmatched(unmatched);
+        await RegisterToolsAsync(serverId, kept, client, trustAnnotations, config, signIn, clientEntry).ConfigureAwait(false);
 
         _clients[serverId] = clientEntry;
         clientEntry.Reader = Task.Run(() => ReadNotificationsAsync(clientEntry), CancellationToken.None);
@@ -928,71 +947,97 @@ public sealed partial class McpToolProvider : IAsyncDisposable, IDisposable
             // in the middle would leave it half synchronised (a tool unregistered and not registered again, a
             // replacement half made), so the token is checked once, here, and the mutations below do not take it.
             ct.ThrowIfCancellationRequested();
-            var apply = CancellationToken.None;
             // The held tools this listing made unreadable: read once, they are not read again below.
             var setAside = new HashSet<string>(StringComparer.Ordinal);
 
-            foreach (var (name, held) in entry.SnapshotTools())
-            {
-                // The registry holds another instance under the name (a tool bridged to another machine wraps ours):
-                // that instance stays, the server's change is not applied to it, and our adapter is never put back
-                // over it, which would run the tool here in place of where it was sent.
-                if (await _toolRegistry.GetToolByNameAsync(name, apply).ConfigureAwait(false) is { } holder && !ReferenceEquals(holder, held.Adapter))
-                {
-                    entry.Forget(name);
-                    setAside.Add(name);
-                    LogMcpToolHeldElsewhere(name, serverId);
-                    continue;
-                }
-
-                if (!current.TryGetValue(name, out var definition))
-                {
-                    await _toolRegistry.UnregisterToolAsync(name, apply).ConfigureAwait(false);
-                    entry.Forget(name);
-                }
-                else if (Fingerprint(definition) is var signature && held.Signature != signature)
-                {
-                    // A definition that can no longer be read leaves the registry, as it would never have entered
-                    // it at the connection: the schema held is no longer the server's.
-                    if (TryBuildAdapter(serverId, definition, entry.Client, entry.TrustAnnotations, entry.Config?.CallTimeout, entry.SignIn, signature) is not { } adapter)
-                    {
-                        await _toolRegistry.UnregisterToolAsync(name, apply).ConfigureAwait(false);
-                        entry.Forget(name);
-                        setAside.Add(name);
-                        continue;
-                    }
-
-                    if (await _toolRegistry.ReplaceToolAsync(held.Adapter, adapter, apply).ConfigureAwait(false))
-                        entry.Remember(name, adapter, signature);
-                    else
-                        entry.Forget(name); // the registry no longer holds our instance: the name is registered afresh below
-                }
-            }
-
+            await ReconcileHeldToolsAsync(serverId, entry, current, setAside).ConfigureAwait(false);
             entry.KeepRejected(current.Keys);
-            foreach (var (name, definition) in current)
-            {
-                if (entry.Holds(name) || setAside.Contains(name))
-                    continue;
-                var signature = Fingerprint(definition);
-                if (TryBuildAdapter(serverId, definition, entry.Client, entry.TrustAnnotations, entry.Config?.CallTimeout, entry.SignIn, signature) is not { } adapter)
-                    continue;
-                if (await _toolRegistry.RegisterToolAsync(adapter, apply).ConfigureAwait(false))
-                {
-                    entry.Remember(name, adapter, signature);
-                    LogRegisteredMcpTool(name, serverId);
-                }
-                else if (entry.Reject(name))
-                {
-                    LogMcpToolRejected(name, serverId);
-                }
-            }
+            await RegisterNewToolsAsync(serverId, entry, current, setAside).ConfigureAwait(false);
 
             entry.SetUnmatched(unmatched);
         }
         finally
         {
             entry.Gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Brings the tools an entry holds in line with a listing: one the server dropped is unregistered, one whose
+    /// definition changed is swapped, one another instance holds in the registry is left to it. The registry
+    /// steps do not take a cancellation: a half-synchronised registry is worse than a late one.
+    /// </summary>
+    private async Task ReconcileHeldToolsAsync(
+        string serverId, McpClientEntry entry, Dictionary<string, McpToolDefinition> current, HashSet<string> setAside)
+    {
+        var apply = CancellationToken.None;
+        foreach (var (name, held) in entry.SnapshotTools())
+        {
+            // The registry holds another instance under the name (a tool bridged to another machine wraps ours):
+            // that instance stays, the server's change is not applied to it, and our adapter is never put back
+            // over it, which would run the tool here in place of where it was sent.
+            if (await _toolRegistry.GetToolByNameAsync(name, apply).ConfigureAwait(false) is { } holder && !ReferenceEquals(holder, held.Adapter))
+            {
+                entry.Forget(name);
+                setAside.Add(name);
+                LogMcpToolHeldElsewhere(name, serverId);
+                continue;
+            }
+
+            if (!current.TryGetValue(name, out var definition))
+            {
+                await _toolRegistry.UnregisterToolAsync(name, apply).ConfigureAwait(false);
+                entry.Forget(name);
+            }
+            else if (Fingerprint(definition) is var signature && held.Signature != signature)
+            {
+                await SwapChangedToolAsync(serverId, entry, name, held, definition, signature, setAside).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async Task SwapChangedToolAsync(
+        string serverId, McpClientEntry entry, string name, RegisteredTool held, McpToolDefinition definition, string signature, HashSet<string> setAside)
+    {
+        var apply = CancellationToken.None;
+
+        // A definition that can no longer be read leaves the registry, as it would never have entered
+        // it at the connection: the schema held is no longer the server's.
+        if (TryBuildAdapter(serverId, definition, entry.Client, entry.TrustAnnotations, entry.Config?.CallTimeout, entry.SignIn, signature) is not { } adapter)
+        {
+            await _toolRegistry.UnregisterToolAsync(name, apply).ConfigureAwait(false);
+            entry.Forget(name);
+            setAside.Add(name);
+            return;
+        }
+
+        if (await _toolRegistry.ReplaceToolAsync(held.Adapter, adapter, apply).ConfigureAwait(false))
+            entry.Remember(name, adapter, signature);
+        else
+            entry.Forget(name); // the registry no longer holds our instance: the name is registered afresh below
+    }
+
+    /// <summary>Registers the tools of a listing that an entry does not hold yet; a name another tool holds is rejected and warned about.</summary>
+    private async Task RegisterNewToolsAsync(
+        string serverId, McpClientEntry entry, Dictionary<string, McpToolDefinition> current, HashSet<string> setAside)
+    {
+        var apply = CancellationToken.None;
+        foreach (var (name, definition) in current)
+        {
+            if (entry.Holds(name) || setAside.Contains(name))
+                continue;
+            var signature = Fingerprint(definition);
+            if (TryBuildAdapter(serverId, definition, entry.Client, entry.TrustAnnotations, entry.Config?.CallTimeout, entry.SignIn, signature) is not { } adapter)
+                continue;
+            if (await _toolRegistry.RegisterToolAsync(adapter, apply).ConfigureAwait(false))
+            {
+                entry.Remember(name, adapter, signature);
+                LogRegisteredMcpTool(name, serverId);
+            }
+            else if (entry.Reject(name))
+            {
+                LogMcpToolRejected(name, serverId);
+            }
         }
     }
 

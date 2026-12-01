@@ -113,9 +113,9 @@ internal sealed record TeamsChannelOptions
             throw new HostConfigurationException(
                 "The Teams channel is enabled but Teams:AllowedUserIds is empty — it would answer nobody.");
 
-        foreach (var id in AllowedUserIds.Where(id => !Guid.TryParseExact(id, "D", out _)))
+        if (AllowedUserIds.Where(id => !Guid.TryParseExact(id, "D", out _)).Select(id => id ?? string.Empty).FirstOrDefault() is { } badId)
             throw new HostConfigurationException(
-                $"Teams:AllowedUserIds contains '{id}', which is not an Entra object id (a GUID).");
+                $"Teams:AllowedUserIds contains '{badId}', which is not an Entra object id (a GUID).");
 
         if (!Guid.TryParseExact(AppId, "D", out _))
             throw new HostConfigurationException($"Teams:AppId is '{AppId}': write the bot's application (client) id, a GUID.");
@@ -130,12 +130,12 @@ internal sealed record TeamsChannelOptions
         if (ProgressInterval <= TimeSpan.Zero)
             throw new HostConfigurationException($"Teams:ProgressInterval must be positive; got {ProgressInterval}.");
 
-        foreach (var host in ServiceHosts.Where(host => Uri.CheckHostName(host) != UriHostNameType.Dns))
-            throw new HostConfigurationException($"Teams:ServiceHosts contains '{host}', which is not a host name.");
+        if (ServiceHosts.Where(host => Uri.CheckHostName(host) != UriHostNameType.Dns).Select(host => host ?? string.Empty).FirstOrDefault() is { } badHost)
+            throw new HostConfigurationException($"Teams:ServiceHosts contains '{badHost}', which is not a host name.");
 
-        foreach (var name in SharePointNames.Where(name => !IsSharePointName(name)))
+        if (SharePointNames.Select(name => name ?? string.Empty).FirstOrDefault(name => !IsSharePointName(name)) is { } badName)
             throw new HostConfigurationException(
-                $"Teams:SharePointNames contains '{name}': write the tenant's SharePoint name alone, such as 'contoso' for "
+                $"Teams:SharePointNames contains '{badName}': write the tenant's SharePoint name alone, such as 'contoso' for "
                 + "contoso.sharepoint.com and contoso-my.sharepoint.com.");
 
         // The variable's value is a path of the machine: never said.

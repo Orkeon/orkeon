@@ -278,6 +278,18 @@ internal sealed class RunEventObserver : ICrewExecutionHook, ILlmUsageSink, ILlm
         _ => null,
     };
 
+    private static string FailureCode(CrewHookStatus status, Exception? ex)
+    {
+        if (status == CrewHookStatus.Canceled)
+            return Orkeon.Constants.Protocol.RunEventErrorCodes.CrewCancelled;
+        return ex switch
+        {
+            Orkeon.Application.Crew.Execution.DecisionUnavailableException => Orkeon.Constants.Protocol.RunEventErrorCodes.DecisionUnavailable,
+            Orkeon.Application.Crew.Execution.DecisionCircuitMismatchException => Orkeon.Constants.Protocol.RunEventErrorCodes.DecisionCircuitMismatch,
+            _ => Orkeon.Constants.Protocol.RunEventErrorCodes.CrewFailed,
+        };
+    }
+
     /// <inheritdoc />
     public Task OnCrewFailedAsync(CrewExecutionSnapshot isPartial, Exception? ex, CancellationToken ct)
     {
@@ -291,13 +303,7 @@ internal sealed class RunEventObserver : ICrewExecutionHook, ILlmUsageSink, ILlm
             new RunEventScope { CrewId = Blank(isPartial.CrewId) },
             new
             {
-                code = isPartial.Status == CrewHookStatus.Canceled
-                    ? Orkeon.Constants.Protocol.RunEventErrorCodes.CrewCancelled
-                    : ex is Orkeon.Application.Crew.Execution.DecisionUnavailableException
-                        ? Orkeon.Constants.Protocol.RunEventErrorCodes.DecisionUnavailable
-                        : ex is Orkeon.Application.Crew.Execution.DecisionCircuitMismatchException
-                            ? Orkeon.Constants.Protocol.RunEventErrorCodes.DecisionCircuitMismatch
-                            : Orkeon.Constants.Protocol.RunEventErrorCodes.CrewFailed,
+                code = FailureCode(isPartial.Status, ex),
                 message = isPartial.FailureReason ?? ex?.Message ?? string.Empty,
                 recoverable = false,
             });

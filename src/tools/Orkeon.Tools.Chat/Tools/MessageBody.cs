@@ -39,9 +39,9 @@ internal static class MessageBody
     {
         ArgumentNullException.ThrowIfNull(text);
         // Bounded ahead of the rendering too: every character is a byte of HTML at least.
-        var html = text.Length > ChatDefaults.MaxMessageBytes
-            ? text
-            : Format(format) == PlainText ? MarkdownRenderer.FromText(text) : MarkdownRenderer.FromMarkdown(text);
+        var html = text;
+        if (text.Length <= ChatDefaults.MaxMessageBytes)
+            html = Format(format) == PlainText ? MarkdownRenderer.FromText(text) : MarkdownRenderer.FromMarkdown(text);
         if (html.Length == 0)
             throw new ChatToolException(ChatErrorCode.InvalidRequest, "`text` renders to an empty message; nothing was posted.");
         if (Encoding.UTF8.GetByteCount(html) <= ChatDefaults.MaxMessageBytes)

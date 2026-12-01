@@ -23,8 +23,18 @@ public sealed record ConsoleFormQuestion(string Id, string Header, string Questi
     /// <summary>Whether several options may be checked.</summary>
     public bool Multi { get; init; }
 
-    /// <summary>The index of the option recommended, marked in the list and selected on opening.</summary>
+    /// <summary>
+    /// The index of the option recommended: always marked in the list, and selected on opening when
+    /// <see cref="PreselectRecommended"/> holds.
+    /// </summary>
     public int? Recommended { get; init; }
+
+    /// <summary>
+    /// Whether the recommended option is selected on opening, and taken when the question is left without an answer
+    /// (an empty line where the form is typed). False when the caller has an answer of its own for a question left
+    /// open, such as a default value: the option is then marked only.
+    /// </summary>
+    public bool PreselectRecommended { get; init; } = true;
 
     /// <summary>Whether a free answer may be typed in place of the options.</summary>
     public bool AllowOther { get; init; } = true;

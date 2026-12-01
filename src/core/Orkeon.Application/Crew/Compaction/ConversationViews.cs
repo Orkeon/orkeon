@@ -162,9 +162,9 @@ internal sealed class LlmConversationView : ConversationView
     public override string TextAt(int index)
     {
         var message = _messages[index];
-        return string.IsNullOrEmpty(message.RawToolCalls)
-            ? message.Content
-            : string.IsNullOrEmpty(message.Content) ? message.RawToolCalls : $"{message.Content}\n{message.RawToolCalls}";
+        if (string.IsNullOrEmpty(message.RawToolCalls))
+            return message.Content;
+        return string.IsNullOrEmpty(message.Content) ? message.RawToolCalls : $"{message.Content}\n{message.RawToolCalls}";
     }
 
     public override bool ReplaceToolResult(int index, string text)

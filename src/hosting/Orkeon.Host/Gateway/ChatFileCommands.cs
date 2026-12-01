@@ -177,14 +177,8 @@ internal sealed class ChatFileCommands
         for (var i = 0; i < sections.Count; i++)
         {
             var (root, files, cut) = sections[i];
-            var head = root == RunnerVirtualRoots.Inbox ? "received, not sent back" : "/get sends one";
-            var title = $"{FileNotices.Path(root)} ({head})";
             var share = room / (sections.Count - i);
-            var block = files.Count == 0
-                ? $"{title}: empty"
-                : $"{title}:\n" + FileNotices.Bounded([.. files.Select(f => FileNotices.PathAndSize(f.VirtualPath, f.SizeBytes))], "\n", share - title.Length - 40);
-            if (cut)
-                block += "\nNot all of it was read.";
+            var block = SectionBlock(root, files, cut, share);
             if (block.Length > share && blocks.Count > 0)
                 block = string.Empty;
             room -= block.Length + 1;
@@ -193,6 +187,16 @@ internal sealed class ChatFileCommands
         }
 
         return string.Join('\n', [.. blocks, .. tail]);
+    }
+
+    private static string SectionBlock(string root, List<VirtualFileEntry> files, bool cut, int share)
+    {
+        var head = root == RunnerVirtualRoots.Inbox ? "received, not sent back" : "/get sends one";
+        var title = $"{FileNotices.Path(root)} ({head})";
+        var block = files.Count == 0
+            ? $"{title}: empty"
+            : $"{title}:\n" + FileNotices.Bounded([.. files.Select(f => FileNotices.PathAndSize(f.VirtualPath, f.SizeBytes))], "\n", share - title.Length - 40);
+        return cut ? block + "\nNot all of it was read." : block;
     }
 
     // ----- /get -----

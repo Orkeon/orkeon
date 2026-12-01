@@ -58,7 +58,7 @@ public sealed class HumanInputToolFormTests
     };
 
     [Theory]
-    [MemberData(nameof(Invalid))]
+    [MemberData(nameof(Invalid), DisableDiscoveryEnumeration = true)]
     public async Task ShouldRefuseTheForm_WhenItHasAnInvalidSpec(string _, Dictionary<string, object?>[] questions, string expected)
     {
         // Arrange

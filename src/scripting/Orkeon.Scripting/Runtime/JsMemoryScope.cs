@@ -32,7 +32,7 @@ public sealed class JsMemoryScope
     }
 
     // Async lambdas: a refused key or a value that does not serialise rejects the promise the script
-    // awaits, where a synchronous throw would cross its catch (SCR-25, #364).
+    // awaits, where a synchronous throw would cross its catch block (SCR-25, issue 364)
     public Func<string, object?, Task> store => async (key, value) =>
     {
         if (_durable is not null)

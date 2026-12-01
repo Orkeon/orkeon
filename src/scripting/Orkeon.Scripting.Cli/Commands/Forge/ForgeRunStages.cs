@@ -162,6 +162,14 @@ internal sealed class TestStage : IForgeStageRunner
     /// <summary>One pass to run: the circuit the bench is given (null: the host's) and the one the files name.</summary>
     private sealed record PassPlan(DecisionCircuit? Override, DecisionCircuit? Shown);
 
+    /// <summary>Which pass of which run: the run's number, the pass's number (from 1) and how many passes the trial has.</summary>
+    private readonly record struct PassSlot(int Run, int Pass, int Count);
+
+    /// <summary>What the closing <c>run.finished</c> event reports of one pass.</summary>
+    private sealed record RunFinish(
+        bool Success, string? OutputPath, long? DurationMs, long? Tokens, long? PromptTokens, long? CompletionTokens,
+        long? CacheHitTokens, long? CacheMissTokens, object MailActions);
+
     /// <inheritdoc />
     public async Task<ForgeStageOutcome> RunAsync(
         ForgeSession session, ForgeEventWriter events, CancellationToken cancellationToken)
@@ -201,7 +209,7 @@ internal sealed class TestStage : IForgeStageRunner
                 continue;
             }
 
-            var ran = await RunPassAsync(session, events, runNumber, index + 1, plans.Count, plan, passDirectory, cancellationToken)
+            var ran = await RunPassAsync(session, events, new PassSlot(runNumber, index + 1, plans.Count), plan, passDirectory, cancellationToken)
                 .ConfigureAwait(false);
             if (ran.Failure is { } failure)
                 return failure with { Usage = usage };
@@ -286,9 +294,10 @@ internal sealed class TestStage : IForgeStageRunner
 
     /// <summary>One pass: the crew run once, its output, its run file and its folders under <paramref name="passDirectory"/>.</summary>
     private async Task<(ForgeTestRun? Run, ForgeTestPass? Pass, ForgeStageOutcome? Failure)> RunPassAsync(
-        ForgeSession session, ForgeEventWriter events, int runNumber, int pass, int passCount, PassPlan plan,
+        ForgeSession session, ForgeEventWriter events, PassSlot slot, PassPlan plan,
         string passDirectory, CancellationToken cancellationToken)
     {
+        var (runNumber, pass, passCount) = slot;
         _observer.BeginTrial();
         Directory.CreateDirectory(passDirectory);
         var circuit = plan.Shown is { } shown ? ForgeCrewDecision.CircuitName(shown) : null;
@@ -320,9 +329,7 @@ internal sealed class TestStage : IForgeStageRunner
         {
             // The trial ends on a failure, but its closing event is still written: a consumer
             // of the stream waits for run.finished, whatever the verdict.
-            EmitRunFinished(events, runNumber, success: false, outputPath: null, durationMs: 0, tokens: 0,
-                promptTokens: 0, completionTokens: 0, cacheHitTokens: 0, cacheMissTokens: 0, mailActions: Array.Empty<object>(),
-                circuit, cause);
+            EmitRunFinished(events, runNumber, new RunFinish(false, null, 0, 0, 0, 0, 0, 0, Array.Empty<object>()), circuit, cause);
             _observer.SetCircuit(null, null);
             return (null, null, new ForgeStageOutcome
             {
@@ -364,8 +371,10 @@ internal sealed class TestStage : IForgeStageRunner
 
         // W-08: the closing event carries what the trial itself cost — distinct from the
         // session-cumulative cost.updated, which folds in assistant and judge usage.
-        EmitRunFinished(events, runNumber, run.Success, relativeOutput, run.DurationMs, run.Tokens, run.PromptTokens,
-            run.CompletionTokens, run.CacheHitTokens, run.CacheMissTokens, run.MailActions, circuit, cause);
+        EmitRunFinished(
+            events, runNumber,
+            new RunFinish(run.Success, relativeOutput, run.DurationMs, run.Tokens, run.PromptTokens, run.CompletionTokens, run.CacheHitTokens, run.CacheMissTokens, run.MailActions),
+            circuit, cause);
         return (run, passRecord, null);
     }
 
@@ -400,22 +409,19 @@ internal sealed class TestStage : IForgeStageRunner
     private static long? Sum(List<(ForgeTestRun Run, ForgeTestPass Pass)> passes, Func<ForgeTestRun, long?> figure) =>
         passes.All(p => figure(p.Run) is null) ? null : passes.Sum(p => figure(p.Run) ?? 0);
 
-    private void EmitRunFinished(
-        ForgeEventWriter events, int runNumber, bool success, string? outputPath, long? durationMs, long? tokens,
-        long? promptTokens, long? completionTokens, long? cacheHitTokens, long? cacheMissTokens, object mailActions,
-        string? circuit, string? cause) =>
+    private void EmitRunFinished(ForgeEventWriter events, int runNumber, RunFinish finish, string? circuit, string? cause) =>
         events.Emit("run.finished", new
         {
             run = runNumber,
-            success,
-            outputPath,
-            durationMs,
-            tokens,
-            promptTokens,
-            completionTokens,
-            cacheHitTokens,
-            cacheMissTokens,
-            mailActions,
+            success = finish.Success,
+            outputPath = finish.OutputPath,
+            durationMs = finish.DurationMs,
+            tokens = finish.Tokens,
+            promptTokens = finish.PromptTokens,
+            completionTokens = finish.CompletionTokens,
+            cacheHitTokens = finish.CacheHitTokens,
+            cacheMissTokens = finish.CacheMissTokens,
+            mailActions = finish.MailActions,
             cappedTasks = _observer.CappedTasks,
             missingDeliverables = _observer.MissingDeliverables,
             circuit,

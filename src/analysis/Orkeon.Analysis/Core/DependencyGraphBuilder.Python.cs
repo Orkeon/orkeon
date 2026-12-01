@@ -148,9 +148,9 @@ public sealed partial class DependencyGraphBuilder
         if (needsModule)
         {
             // `from . import x` with no module: the names that are no submodule come from the package itself.
-            var own = module.Length == 0
-                ? (index.TryGetValue($"{basePath}/__init__.py", out var init) ? init : null)
-                : PythonModuleFile(basePath, index);
+            RaggableNode? own;
+            if (module.Length > 0) own = PythonModuleFile(basePath, index);
+            else own = index.TryGetValue($"{basePath}/__init__.py", out var init) ? init : null;
             if (own is not null) targets.Add(own);
         }
 

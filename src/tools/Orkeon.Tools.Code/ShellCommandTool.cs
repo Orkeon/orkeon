@@ -668,11 +668,7 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
     private ToolAccess ClassifyAccess(IReadOnlyDictionary<string, object?> arguments)
     {
         // #506: each argument is read as the tool binds it, so a doubled or recased key judges what runs.
-        var rawAction = ArgumentValue(arguments, "action", out _);
-        var action = rawAction is not null
-            ? ActionName(rawAction) ?? StartJobAction
-            : RunAction;
-        if (!string.Equals(string.IsNullOrWhiteSpace(action) ? RunAction : action, RunAction, StringComparison.Ordinal))
+        if (!IsRunAction(arguments))
             return ToolAccess.Execute;
 
         if (ActionName(ArgumentValue(arguments, "command", out _)) is not { } command
@@ -690,7 +686,7 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
         // A git call reads only when the tool can neutralise every program the repository could make it
         // run: the read-only checks pass, and the git is recent enough for the whole safe set.
         if (executable.Equals("git", StringComparison.OrdinalIgnoreCase)
-            && (ValidateGitSubcommand(command) is not null || !(GitVersion() >= MinimumSafeGitVersion)))
+            && !GitCallIsKnownSafe(command))
             return ToolAccess.Execute;
 
         // A read is one the tool can place (#497): the gate lets it through without a question. An unconfined
@@ -706,6 +702,20 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
         return !workingDirectory.Contains('\0', StringComparison.Ordinal) && PlacesEveryPath(command, executable, workingDirectory)
             ? ToolAccess.Read
             : ToolAccess.Execute;
+    }
+
+    // The read-only checks pass and the installed git is recent enough for the whole safe set (an unknown one is not).
+    private bool GitCallIsKnownSafe(string command) =>
+        ValidateGitSubcommand(command) is null && GitVersion() is { } installed && installed >= MinimumSafeGitVersion;
+
+    // #506: the action as the tool binds it; a missing one is run, an unreadable one is start_job.
+    private static bool IsRunAction(IReadOnlyDictionary<string, object?> arguments)
+    {
+        var rawAction = ArgumentValue(arguments, "action", out _);
+        if (rawAction is null)
+            return true;
+        var action = ActionName(rawAction) ?? StartJobAction;
+        return string.IsNullOrWhiteSpace(action) || string.Equals(action, RunAction, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -768,10 +778,10 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
             || WithinRoot(home, home, resolvedDirectory[home.Length..]) is not { } directory)
             return false;
 
-        var windows = PlacesForWindows ?? (OperatingSystem.IsWindows() || (Wsl.IsWsl && Wsl.IsWindowsProgram(executable)));
+        var windows = PlacesForWindows ?? IsWindowsTarget(executable);
         var git = executable.Equals("git", StringComparison.OrdinalIgnoreCase);
         var where = executable.Equals("where", StringComparison.OrdinalIgnoreCase);
-        var follows = s_pathFollowingOptions.TryGetValue(executable, out var following);
+        (string Short, string[] Long)? following = s_pathFollowingOptions.TryGetValue(executable, out var followed) ? followed : null;
         bool? directoryIsReal = null;
         var options = true;
         foreach (var token in ParseCommand(command).Arguments)
@@ -782,37 +792,7 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
                 continue;
             }
 
-            // where reads a 'dir:pattern' or '$VAR:pattern' as a place to search: the tool cannot place it.
-            if (where && token.Contains(':', StringComparison.Ordinal))
-                return false;
-
-            // A <rev>:<path> whose path climbs is not placed: git resolves it in the tree, not on the disk.
-            if (git && token.IndexOf(':', StringComparison.Ordinal) is var colon and >= 0
-                && HasParentSegment(token[(colon + 1)..]))
-                return false;
-
-            var eq = token.IndexOf('=', StringComparison.Ordinal);
-            if (options && token.Length > 1 && token[0] == '-')
-            {
-                if (follows && FollowsPaths(token, following))
-                    return false;
-                if (eq > 0)
-                {
-                    if (!Places(token[(eq + 1)..]))
-                        return false;
-                    continue;
-                }
-
-                if (token.IndexOfAny(windows ? ['/', '~', '\\', '*', '?'] : ['/', '~']) >= 0)
-                    return false;
-
-                // A short option may carry its value glued (-f.env): the rest of the cluster is placed as a path.
-                if (token[1] != '-' && token.Length > 2 && !Places(token[2..]))
-                    return false;
-                continue;
-            }
-
-            if (!Places(token) || (eq > 0 && !Places(token[(eq + 1)..])))
+            if (!TokenIsPlaceable(token, options, where, git, following, windows, Places))
                 return false;
         }
 
@@ -826,6 +806,47 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
             && _fileSystem.ResolveAndValidate(placed, FileAccessRights.Read).IsAllowed;
 
         bool DirectoryIsReal() => directoryIsReal ??= HoldsNoLink(home, directory);
+    }
+
+    private bool IsWindowsTarget(string executable) =>
+        OperatingSystem.IsWindows() || (Wsl.IsWsl && Wsl.IsWindowsProgram(executable));
+
+    // Whether one argument of a read-only command can be placed (#497): see PlacesEveryPath for the rules.
+    // following is the options of the executable that follow links or read a file list, or null when it has none.
+    private static bool TokenIsPlaceable(
+        string token, bool options, bool where, bool git, (string Short, string[] Long)? following, bool windows, Func<string, bool> places)
+    {
+        // where reads a 'dir:pattern' or '$VAR:pattern' as a place to search: the tool cannot place it.
+        if (where && token.Contains(':', StringComparison.Ordinal))
+            return false;
+
+        // A <rev>:<path> whose path climbs is not placed: git resolves it in the tree, not on the disk.
+        if (git && token.IndexOf(':', StringComparison.Ordinal) is var colon and >= 0
+            && HasParentSegment(token[(colon + 1)..]))
+            return false;
+
+        var eq = token.IndexOf('=', StringComparison.Ordinal);
+        if (options && token.Length > 1 && token[0] == '-')
+            return OptionIsPlaceable(token, eq, following, windows, places);
+
+        return places(token) && (eq <= 0 || places(token[(eq + 1)..]));
+    }
+
+    // An option is skipped, but the value of --opt=value is placed, the rest of a short-option cluster is placed
+    // as a glued value (-f.env), and an option that holds a path separator or a '~' is not placeable.
+    private static bool OptionIsPlaceable(
+        string token, int eq, (string Short, string[] Long)? following, bool windows, Func<string, bool> places)
+    {
+        if (following is { } follow && FollowsPaths(token, follow))
+            return false;
+        if (eq > 0)
+            return places(token[(eq + 1)..]);
+
+        if (token.IndexOfAny(windows ? ['/', '~', '\\', '*', '?'] : ['/', '~']) >= 0)
+            return false;
+
+        // A short option may carry its value glued (-f.env): the rest of the cluster is placed as a path.
+        return token[1] == '-' || token.Length <= 2 || places(token[2..]);
     }
 
     /// <summary>
@@ -864,24 +885,29 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
                 || PlacedPath(token, directory, home, mounts, windows, directoryIsReal) is not { } placed)
                 continue;
 
-            // A file, or nothing, is not walked; a directory is, and so is what a link leads to.
-            var entry = _fileSystem.TryGetEntryAsync(placed, CancellationToken.None);
-            if (!entry.IsCompletedSuccessfully)
-                return true;
-            if (entry.Result is null or { Kind: VirtualEntryKind.File })
-                continue;
-            if (!HoldsNoLink(home, placed) || NarrowerBelow(placed, mounts))
+            if (WalksIntoNarrowerRights(placed, home, mounts))
                 return true;
         }
 
         return false;
     }
 
+    // A file, or nothing, is not walked; a directory is, and so is what a link leads to.
+    private bool WalksIntoNarrowerRights(string placed, string home, IReadOnlyList<MountInfo> mounts)
+    {
+        var entry = _fileSystem.TryGetEntryAsync(placed, CancellationToken.None);
+        if (!entry.IsCompletedSuccessfully)
+            return true;
+        if (entry.Result is null or { Kind: VirtualEntryKind.File })
+            return false;
+        return !HoldsNoLink(home, placed) || NarrowerBelow(placed, mounts);
+    }
+
     /// <summary>Whether the options of <paramref name="executable"/> make it walk the directories it reads.</summary>
     private static bool Walks(string executable, string[] arguments)
     {
         var grep = executable.Equals("grep", StringComparison.OrdinalIgnoreCase);
-        if (!grep && !executable.Equals("ls", StringComparison.OrdinalIgnoreCase) && !executable.Equals("dir", StringComparison.OrdinalIgnoreCase))
+        if (!grep && !IsListing(executable))
             return false;
 
         for (var i = 0; i < arguments.Length; i++)
@@ -894,39 +920,53 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
 
             if (token[1] == '-')
             {
-                var eq = token.IndexOf('=', StringComparison.Ordinal);
-                var name = eq > 0 ? token[..eq] : token;
-                if (name.Length > 2 && "--recursive".StartsWith(name, StringComparison.Ordinal))
-                    return true;
-                if (grep && name.Length > 3 && "--directories".StartsWith(name, StringComparison.Ordinal)
-                    && !ReadsDirectoriesFlat(eq > 0 ? token[(eq + 1)..] : i + 1 < arguments.Length ? arguments[i + 1] : ""))
+                if (LongOptionWalks(grep, token, arguments, i))
                     return true;
                 continue;
             }
 
-            if (!grep)
-            {
-                if (token.Contains('R', StringComparison.Ordinal))
-                    return true;
-                continue;
-            }
-
-            // A grep cluster: r or R walks, and a letter that takes a value ends it (-e r is a pattern).
-            for (var j = 1; j < token.Length; j++)
-            {
-                var letter = token[j];
-                if (letter is 'r' or 'R')
-                    return true;
-                if (letter is 'e' or 'f' or 'm' or 'A' or 'B' or 'C' or 'D' or 'd')
-                {
-                    if (letter == 'd' && !ReadsDirectoriesFlat(j + 1 < token.Length ? token[(j + 1)..] : i + 1 < arguments.Length ? arguments[i + 1] : ""))
-                        return true;
-                    break;
-                }
-            }
+            if (grep ? ClusterWalks(token, arguments, i) : token.Contains('R', StringComparison.Ordinal))
+                return true;
         }
 
         return false;
+    }
+
+    private static bool IsListing(string executable) =>
+        executable.Equals("ls", StringComparison.OrdinalIgnoreCase) || executable.Equals("dir", StringComparison.OrdinalIgnoreCase);
+
+    // A long option: --recursive (or an abbreviation of it) walks, and so does a grep --directories that is not read or skip.
+    private static bool LongOptionWalks(bool grep, string token, string[] arguments, int index)
+    {
+        var eq = token.IndexOf('=', StringComparison.Ordinal);
+        var name = eq > 0 ? token[..eq] : token;
+        if (name.Length > 2 && "--recursive".StartsWith(name, StringComparison.Ordinal))
+            return true;
+        return grep && name.Length > 3 && "--directories".StartsWith(name, StringComparison.Ordinal)
+            && !ReadsDirectoriesFlat(OptionValue(eq > 0 ? token[(eq + 1)..] : null, arguments, index));
+    }
+
+    // A grep cluster: r or R walks, and a letter that takes a value ends it (-e r is a pattern).
+    private static bool ClusterWalks(string token, string[] arguments, int index)
+    {
+        for (var j = 1; j < token.Length; j++)
+        {
+            var letter = token[j];
+            if (letter is 'r' or 'R')
+                return true;
+            if (letter is 'e' or 'f' or 'm' or 'A' or 'B' or 'C' or 'D' or 'd')
+                return letter == 'd' && !ReadsDirectoriesFlat(OptionValue(j + 1 < token.Length ? token[(j + 1)..] : null, arguments, index));
+        }
+
+        return false;
+    }
+
+    // The value of an option: the one glued to it, else the next argument, else empty.
+    private static string OptionValue(string? glued, string[] arguments, int index)
+    {
+        if (glued is not null)
+            return glued;
+        return index + 1 < arguments.Length ? arguments[index + 1] : "";
     }
 
     /// <summary>Whether a grep <c>--directories</c> action reads a directory without walking it.</summary>
@@ -935,9 +975,11 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
     /// <summary>Whether a Windows <c>dir</c> or <c>where</c> carries the switch that walks (<c>/s</c>, <c>/r</c>).</summary>
     private static bool WindowsWalks(string executable, string[] arguments)
     {
-        var letter = executable.Equals("dir", StringComparison.OrdinalIgnoreCase) ? 's'
-            : executable.Equals("where", StringComparison.OrdinalIgnoreCase) ? 'r'
-            : '\0';
+        var letter = '\0';
+        if (executable.Equals("dir", StringComparison.OrdinalIgnoreCase))
+            letter = 's';
+        else if (executable.Equals("where", StringComparison.OrdinalIgnoreCase))
+            letter = 'r';
         return letter != '\0' && arguments.Any(token => token.Length > 1 && token[0] == '/'
             && token.Split('/', StringSplitOptions.RemoveEmptyEntries).Any(s => s.Length > 0 && char.ToLowerInvariant(s[0]) == letter));
     }
@@ -951,18 +993,8 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
     /// </summary>
     private static bool NarrowerBelow(string directory, IReadOnlyList<MountInfo> mounts)
     {
-        foreach (var mount in mounts)
-        {
-            var root = mount.VirtualPath.TrimEnd('/');
-            if (root.Length == 0)
-                continue;
-            if (AtOrBelow(root, directory) && !string.Equals(root, directory, StringComparison.OrdinalIgnoreCase))
-                return true;
-            if (mount.Overrides.Any(subPath => !subPath.Rights.HasFlag(FileAccessRights.Read)
-                    && subPath.RelativePath.Replace('\\', '/').Trim('/') is { Length: > 0 } relative
-                    && AtOrBelow($"{root}/{relative}", directory)))
-                return true;
-        }
+        if (mounts.Any(mount => MountNarrowsBelow(mount, directory)))
+            return true;
 
         if (AgentRunScope.Current?.Root?.TrimEnd('/') is { Length: > 0 } agentRoot && !AtOrBelow(directory, agentRoot))
             return true;
@@ -976,11 +1008,24 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
         }
 
         return false;
-
-        static bool AtOrBelow(string path, string parent) =>
-            string.Equals(path, parent, StringComparison.OrdinalIgnoreCase)
-            || path.StartsWith(parent.TrimEnd('/') + "/", StringComparison.OrdinalIgnoreCase);
     }
+
+    // A nested mount below the directory, or a sub-path override of the mount below it that does not grant Read.
+    private static bool MountNarrowsBelow(MountInfo mount, string directory)
+    {
+        var root = mount.VirtualPath.TrimEnd('/');
+        if (root.Length == 0)
+            return false;
+        if (AtOrBelow(root, directory) && !string.Equals(root, directory, StringComparison.OrdinalIgnoreCase))
+            return true;
+        return mount.Overrides.Any(subPath => !subPath.Rights.HasFlag(FileAccessRights.Read)
+            && subPath.RelativePath.Replace('\\', '/').Trim('/') is { Length: > 0 } relative
+            && AtOrBelow($"{root}/{relative}", directory));
+    }
+
+    private static bool AtOrBelow(string path, string parent) =>
+        string.Equals(path, parent, StringComparison.OrdinalIgnoreCase)
+        || path.StartsWith(parent.TrimEnd('/') + "/", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// The options of a read-only command that make it read beyond the paths it names (#497): a symbolic link
@@ -1021,13 +1066,13 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "A directory the file system cannot describe makes the path unplaceable; it never throws out of the classification.")]
     private bool HoldsNoLink(string home, string directory)
     {
-        var current = home;
+        var current = new System.Text.StringBuilder(home);
         foreach (var segment in directory[home.Length..].Split('/', StringSplitOptions.RemoveEmptyEntries))
         {
-            current = current + "/" + segment;
+            current.Append('/').Append(segment);
             try
             {
-                var entry = _fileSystem.TryGetEntryAsync(current, CancellationToken.None);
+                var entry = _fileSystem.TryGetEntryAsync(current.ToString(), CancellationToken.None);
                 if (!entry.IsCompletedSuccessfully || entry.Result is not { Kind: VirtualEntryKind.Directory })
                     return false;
             }
@@ -1054,21 +1099,38 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
     private static string? PlacedPath(
         string path, string directory, string home, IReadOnlyList<MountInfo> mounts, bool windows, Func<bool> directoryIsReal)
     {
-        if (path[0] == '~' || (path.Length >= 2 && char.IsAsciiLetter(path[0]) && path[1] == ':')
-            || (windows && path.Contains('\\', StringComparison.Ordinal)))
+        if (IsUnplaceableSyntax(path, windows))
             return null;
 
         if (path[0] == '/')
             return DeepestMount(path, mounts) is { } root ? WithinRoot(root, root, path[root.Length..]) : null;
 
+        if (!TryReadClimbs(path, out var climbs) || (climbs && !directoryIsReal()))
+            return null;
+
+        return WithinRoot(home, directory, path) is { } joined
+               && string.Equals(DeepestMount(joined, mounts), home, StringComparison.Ordinal)
+            ? joined
+            : null;
+    }
+
+    // A home directory, a drive, or (for Windows) a backslash: the tool cannot tell where the process goes.
+    private static bool IsUnplaceableSyntax(string path, bool windows) =>
+        path[0] == '~' || (path.Length >= 2 && char.IsAsciiLetter(path[0]) && path[1] == ':')
+        || (windows && path.Contains('\\', StringComparison.Ordinal));
+
+    // False when a parent segment follows a named segment, as in a link followed by a parent and a name, which the
+    // kernel resolves from where the link leads. The out parameter tells whether the path holds a parent segment at all.
+    private static bool TryReadClimbs(string path, out bool climbs)
+    {
         var named = false;
-        var climbs = false;
+        climbs = false;
         foreach (var segment in path.Split('/', StringSplitOptions.RemoveEmptyEntries))
         {
             if (segment == "..")
             {
                 if (named)
-                    return null;
+                    return false;
                 climbs = true;
             }
             else if (segment != ".")
@@ -1077,13 +1139,7 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
             }
         }
 
-        if (climbs && !directoryIsReal())
-            return null;
-
-        return WithinRoot(home, directory, path) is { } joined
-               && string.Equals(DeepestMount(joined, mounts), home, StringComparison.Ordinal)
-            ? joined
-            : null;
+        return true;
     }
 
     /// <summary>The longest mount root (no trailing slash) that holds <paramref name="virtualPath"/>, or null.</summary>
@@ -1134,25 +1190,12 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
             LogInterpretersEnabled(Logger, DescribeConfinement());
         var action = string.IsNullOrWhiteSpace(request.Action) ? RunAction : request.Action;
         if (action is JobStatusAction or JobTailAction)
-            return ShellJobRegistry.Current()?.Find(request.JobId) is null ? $"Unknown job '{request.JobId}' in this run" : null;
+            return ValidateJobLookup(request.JobId);
         if (action is not (RunAction or StartJobAction))
             return $"Unknown action '{request.Action}': run, start_job, job_status or job_tail";
 
-        if (string.IsNullOrWhiteSpace(request.Command))
-            return "Command cannot be empty";
-
-        // Check for forbidden shell operators before any parsing
-        var forbiddenOp = FindForbiddenOperator(request.Command);
-        if (forbiddenOp is not null)
-            return $"Command contains forbidden shell operator: '{forbiddenOp}'";
-
-        // The executable is read with the parse the execution uses (ParseCommand), never a cheaper one:
-        // a reading that differs lets a command be validated as one program and run as another (#494).
-        var executable = ParseCommand(request.Command).Executable;
-        if (string.IsNullOrWhiteSpace(executable))
-            return "Command cannot be empty";
-        if (ExecutableTokenError(request.Command) is { } tokenError)
-            return tokenError;
+        if (ValidateCommandText(request.Command, out var executable) is { } textError)
+            return textError;
 
         var error = ValidateExecutable(request.Command, executable) ?? ValidatePlacement(request, executable);
         if (error is not null)
@@ -1162,6 +1205,29 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
             return "Timeout must be greater than 0";
 
         return action == StartJobAction ? ValidateStartJob() : null;
+    }
+
+    private static string? ValidateJobLookup(string jobId) =>
+        ShellJobRegistry.Current()?.Find(jobId) is null ? $"Unknown job '{jobId}' in this run" : null;
+
+    // Null when the command text is fit to run: not blank, no forbidden operator, an executable that parses.
+    private static string? ValidateCommandText(string? command, out string executable)
+    {
+        executable = "";
+        if (string.IsNullOrWhiteSpace(command))
+            return "Command cannot be empty";
+
+        // Check for forbidden shell operators before any parsing
+        var forbiddenOp = FindForbiddenOperator(command);
+        if (forbiddenOp is not null)
+            return $"Command contains forbidden shell operator: '{forbiddenOp}'";
+
+        // The executable is read with the parse the execution uses (ParseCommand), never a cheaper one:
+        // a reading that differs lets a command be validated as one program and run as another (#494).
+        executable = ParseCommand(command).Executable;
+        if (string.IsNullOrWhiteSpace(executable))
+            return "Command cannot be empty";
+        return ExecutableTokenError(command);
     }
 
     /// <summary>
@@ -1431,9 +1497,7 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
 
         // A confined session sees the mounts at their virtual paths; an empty directory keeps the
         // session's own (the root of the confined view, the host's directory otherwise).
-        var invocationDirectory = confined && workingDirectory.Length > 0
-            ? _fileSystem.ToVirtualPath(workingDirectory) ?? "/"
-            : workingDirectory;
+        var invocationDirectory = InvocationDirectory(confined, workingDirectory);
 
         // NOSONAR — the executable is a bare, allowlisted name (validated in ValidateTypedRequest),
         // resolved on the session's PATH by design: the allowed commands (git, dotnet, npm, etc.)
@@ -1462,28 +1526,52 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
 
         if (restrictedGit)
         {
-            // The filter drivers are named by the configuration only: read them, then empty each one.
-            var overrides = await GitFilterDriverOverridesAsync(sandbox, view, invocation, cancellationToken).ConfigureAwait(false);
-            if (overrides is null)
-            {
-                await (capture is null ? Task.CompletedTask : DiscardCaptureAsync(capture)).ConfigureAwait(false);
-                return new ShellCommandResponse
-                {
-                    ExitCode = -1,
-                    Stdout = "",
-                    Stderr = "git not run: the tool reads the repository's filter drivers (git config) to keep them from running, "
-                        + "and that read failed or named a driver it cannot override, so the call is refused rather than run with them. "
-                        + "Check that the working directory is a readable repository.",
-                    Completed = false,
-                };
-            }
-
-            invocation = invocation with { Arguments = [.. overrides, .. invocation.Arguments] };
+            var (guarded, refusal) = await WithGitFilterOverridesAsync(sandbox, view, invocation, capture, cancellationToken).ConfigureAwait(false);
+            if (refusal is not null)
+                return refusal;
+            invocation = guarded;
         }
 
         if (detached)
             return await StartJobAsync(sandbox, view, invocation, cancellationToken).ConfigureAwait(false);
 
+        return await RunCommandAsync(request, sandbox, view, invocation, capture, outboundReplacements, cancellationToken).ConfigureAwait(false);
+    }
+
+    // A confined session sees the mounts at their virtual paths; an empty directory keeps the session's own
+    // (the root of the confined view, the host's directory otherwise).
+    private string InvocationDirectory(bool confined, string workingDirectory)
+    {
+        if (!confined || workingDirectory.Length == 0)
+            return workingDirectory;
+        return _fileSystem.ToVirtualPath(workingDirectory) ?? "/";
+    }
+
+    // The filter drivers are named by the configuration only: read them, then empty each one. A refusal
+    // (the read failed or named a driver it cannot override) leaves the call unrun.
+    private async Task<(ShellInvocation Invocation, ShellCommandResponse? Refusal)> WithGitFilterOverridesAsync(
+        IShellSandbox sandbox, ShellSessionView view, ShellInvocation invocation, CaptureFile? capture, CancellationToken cancellationToken)
+    {
+        var overrides = await GitFilterDriverOverridesAsync(sandbox, view, invocation, cancellationToken).ConfigureAwait(false);
+        if (overrides is not null)
+            return (invocation with { Arguments = [.. overrides, .. invocation.Arguments] }, null);
+
+        await (capture is null ? Task.CompletedTask : DiscardCaptureAsync(capture)).ConfigureAwait(false);
+        return (invocation, new ShellCommandResponse
+        {
+            ExitCode = -1,
+            Stdout = "",
+            Stderr = "git not run: the tool reads the repository's filter drivers (git config) to keep them from running, "
+                + "and that read failed or named a driver it cannot override, so the call is refused rather than run with them. "
+                + "Check that the working directory is a readable repository.",
+            Completed = false,
+        });
+    }
+
+    private async Task<ShellCommandResponse> RunCommandAsync(
+        ShellCommandRequest request, IShellSandbox sandbox, ShellSessionView view, ShellInvocation invocation, CaptureFile? capture,
+        IReadOnlyList<(string PhysicalBase, string VirtualPrefix)> outboundReplacements, CancellationToken cancellationToken)
+    {
         ShellRunResult result;
         try
         {
@@ -1641,7 +1729,7 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
         {
             ExitCode = result.TimedOut ? -1 : result.ExitCode,
             Stdout = stdout.Text(note),
-            Stderr = stderr.Text(note) + (result.TimedOut ? "\n[Command timed out]" + (result.SessionReset ? SessionResetNote : "") : ""),
+            Stderr = stderr.Text(note) + TimeoutSuffix(result),
             Completed = !result.TimedOut,
             StdoutTruncated = stdout.Truncated,
             StderrTruncated = stderr.Truncated,
@@ -1650,6 +1738,13 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
             OutputPath = outputPath,
             AlreadyBounded = stdout.Truncated || stderr.Truncated,
         };
+    }
+
+    private static string TimeoutSuffix(ShellRunResult result)
+    {
+        if (!result.TimedOut)
+            return "";
+        return result.SessionReset ? "\n[Command timed out]" + SessionResetNote : "\n[Command timed out]";
     }
 
     /// <summary>
@@ -2023,16 +2118,7 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
         // mount no entry selects is not bound at all, so the process cannot reach what the tools refuse.
         if (AgentRunScope.EnforcedFileSystem is { } scope)
         {
-            foreach (var area in ScopedAreas(scope, virtualRoot, heldRoot))
-            {
-                if (paths.Exists(p => string.Equals(p.Destination, area, StringComparison.Ordinal)))
-                    continue;
-                var areaAccess = AddAgentRootPath(paths, area);
-                AddOverridePaths(paths, mount.Overrides, root.ResolvedPath, virtualRoot, area, RightsAt);
-                if (areaAccess is { } held && heldRoot is not null && string.Equals(area, heldRoot, StringComparison.Ordinal))
-                    await AddGitWorktreePathsAsync(paths, mount.Overrides, heldRoot, virtualRoot, root.ResolvedPath, held, cancellationToken)
-                        .ConfigureAwait(false);
-            }
+            await AddScopedMountPathsAsync(paths, mount, scope, root.ResolvedPath, heldRoot, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -2049,6 +2135,23 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
         if (rootAccess is { } heldAccess)
             await AddGitWorktreePathsAsync(paths, mount.Overrides, heldRoot, virtualRoot, root.ResolvedPath, heldAccess, cancellationToken)
                 .ConfigureAwait(false);
+    }
+
+    // The areas a file-system scope selects on the mount, each bound with the rights in force there.
+    private async Task AddScopedMountPathsAsync(
+        List<ConfinedPath> paths, MountInfo mount, AgentFileSystemScope scope, string physicalRoot, string? heldRoot, CancellationToken cancellationToken)
+    {
+        var virtualRoot = mount.VirtualPath.TrimEnd('/');
+        foreach (var area in ScopedAreas(scope, virtualRoot, heldRoot))
+        {
+            if (paths.Exists(p => string.Equals(p.Destination, area, StringComparison.Ordinal)))
+                continue;
+            var areaAccess = AddAgentRootPath(paths, area);
+            AddOverridePaths(paths, mount.Overrides, physicalRoot, virtualRoot, area, RightsAt);
+            if (areaAccess is { } held && heldRoot is not null && string.Equals(area, heldRoot, StringComparison.Ordinal))
+                await AddGitWorktreePathsAsync(paths, mount.Overrides, heldRoot, virtualRoot, physicalRoot, held, cancellationToken)
+                    .ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -2100,9 +2203,16 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
     {
         var areas = scope.Entries.Select(e => e.Path).Where(p => MatchesMountPrefix(p, virtualRoot));
         if (heldRoot is not null)
-            areas = areas.Select(p => MatchesMountPrefix(p, heldRoot) ? p : MatchesMountPrefix(heldRoot, p) ? heldRoot : null)
-                .OfType<string>();
+            areas = areas.Select(p => ClipToRoot(p, heldRoot)).OfType<string>();
         return areas.Distinct(StringComparer.Ordinal).OrderBy(p => p.Length);
+    }
+
+    // An entry inside the agent root stays as it is, the root inside an entry becomes the root, any other is dropped.
+    private static string? ClipToRoot(string path, string heldRoot)
+    {
+        if (MatchesMountPrefix(path, heldRoot))
+            return path;
+        return MatchesMountPrefix(heldRoot, path) ? heldRoot : null;
     }
 
     /// <summary>Adds the sub-path overrides of a mount that lie under <paramref name="area"/>, at their virtual path.</summary>
@@ -2803,6 +2913,8 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
     /// <see cref="s_gitFilterDriverQuery"/>) defines, so no clean, smudge or process command runs; null when a
     /// driver's name cannot be written in a <c>-c</c> (it holds <c>=</c>, a newline or a NUL).
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S1168:Empty arrays and collections should be returned instead of null",
+        Justification = "Null is the refusal: a driver name that cannot be written in a -c is told apart from no driver at all (an empty array), and the call is then not run.")]
     internal static string[]? FilterDriverOverrides(string names)
     {
         var drivers = new SortedSet<string>(StringComparer.Ordinal);
@@ -2907,34 +3019,39 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
             if (token.Length < 2 || token[0] != '-')
                 continue;
 
-            if (token[1] != '-')
-            {
-                if (status && token.Contains('v', StringComparison.Ordinal))
-                    return "-v";
-                foreach (var option in s_forbiddenGitOptions)
-                {
-                    if (!option.StartsWith("--", StringComparison.Ordinal) && token.StartsWith(option, StringComparison.Ordinal))
-                        return option;
-                }
-
-                continue;
-            }
-
-            var equals = token.IndexOf('=', StringComparison.Ordinal);
-            var name = equals > 0 ? token[..equals] : token;
-            if (s_gitOptionsBesideForbiddenOnes.Contains(name, StringComparer.Ordinal))
-                continue;
-
-            var forbidden = MatchLongOption(name, s_forbiddenGitOptions)
-                ?? (status ? MatchLongOption(name, s_forbiddenGitStatusOptions) : null);
+            var forbidden = token[1] != '-' ? ForbiddenShortOption(status, token) : ForbiddenLongOption(status, token);
             if (forbidden is not null)
                 return forbidden;
-
-            if (name.StartsWith("--no-", StringComparison.Ordinal)
-                && MatchLongOption("--" + name["--no-".Length..], s_forbiddenGitNegatedOptions) is { } negated)
-                return "--no-" + negated[2..];
         }
 
+        return null;
+    }
+
+    // A short option is matched on its prefix; after status a -v anywhere in a bundle is refused too.
+    private static string? ForbiddenShortOption(bool status, string token)
+    {
+        if (status && token.Contains('v', StringComparison.Ordinal))
+            return "-v";
+        return s_forbiddenGitOptions.FirstOrDefault(option =>
+            !option.StartsWith("--", StringComparison.Ordinal) && token.StartsWith(option, StringComparison.Ordinal));
+    }
+
+    // A long option is matched on its name and its abbreviations; its --no- form when it undoes an injected option.
+    private static string? ForbiddenLongOption(bool status, string token)
+    {
+        var equals = token.IndexOf('=', StringComparison.Ordinal);
+        var name = equals > 0 ? token[..equals] : token;
+        if (s_gitOptionsBesideForbiddenOnes.Contains(name, StringComparer.Ordinal))
+            return null;
+
+        var forbidden = MatchLongOption(name, s_forbiddenGitOptions)
+            ?? (status ? MatchLongOption(name, s_forbiddenGitStatusOptions) : null);
+        if (forbidden is not null)
+            return forbidden;
+
+        if (name.StartsWith("--no-", StringComparison.Ordinal)
+            && MatchLongOption("--" + name["--no-".Length..], s_forbiddenGitNegatedOptions) is { } negated)
+            return "--no-" + negated[2..];
         return null;
     }
 

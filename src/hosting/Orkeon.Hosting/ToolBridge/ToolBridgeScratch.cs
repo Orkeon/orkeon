@@ -215,8 +215,8 @@ internal sealed partial class ToolBridgeScratch : IDisposable
             {
                 if (IsLink(physical))
                     continue;
-                var relative = Path.GetRelativePath(folder, physical).Replace(Path.DirectorySeparatorChar, '/');
-                var virtualPath = mount.Path.TrimEnd('/') + "/" + relative;
+                var relative = Path.GetRelativePath(folder, physical).Replace(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                var virtualPath = mount.Path.TrimEnd(Path.AltDirectorySeparatorChar) + Path.AltDirectorySeparatorChar + relative;
                 var wasSent = _sent.TryGetValue(Path.GetFullPath(physical), out var sent);
                 // A file sent may be read up to its own length, to see that it is unchanged, whatever is left of the bound.
                 var bound = Math.Max(maxBytes - total, wasSent ? sent.Length : 0);
@@ -240,12 +240,13 @@ internal sealed partial class ToolBridgeScratch : IDisposable
     // The file, from one stream, or null once it is longer than the bound: never more than bound + 1 bytes are read.
     private static async Task<byte[]?> ReadBoundedAsync(string physical, long bound, CancellationToken cancellationToken)
     {
-        var stream = new FileStream(physical, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 81920, FileOptions.Asynchronous);
-        await using var _ = stream.ConfigureAwait(false);
+#pragma warning disable CA2007 // Sonar S2930 only follows a plain await using declaration; a FileStream has no context to capture.
+        await using var stream = new FileStream(physical, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 81920, FileOptions.Asynchronous);
+#pragma warning restore CA2007
         if (stream.Length > bound)
             return null;
         var buffer = new MemoryStream();
-        await using var __ = buffer.ConfigureAwait(false);
+        await using var _ = buffer.ConfigureAwait(false);
         var chunk = new byte[81920];
         int read;
         while ((read = await stream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
@@ -331,6 +332,7 @@ internal sealed partial class ToolBridgeScratch : IDisposable
 /// <summary>A file of a bridged call that cannot cross: outside the caller's mounts, or over the size limit.</summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1032", Justification = "Internal to the bridge: always built with its reason.")]
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1064", Justification = "Internal to the bridge: turned into the call's failure before it leaves the assembly.")]
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S3871:Exception types should be \"public\"", Justification = "Internal to the bridge: a public exception would add a type to the frozen public API for a failure that never leaves the assembly.")]
 internal sealed class ToolBridgeFileException : Exception
 {
     /// <summary>Builds the failure.</summary>

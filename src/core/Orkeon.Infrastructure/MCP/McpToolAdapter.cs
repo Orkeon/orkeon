@@ -210,12 +210,13 @@ public class McpToolAdapter : IBaseTool
     /// expect (#417): what it cannot read accepts any JSON value. Only a schema that expands beyond
     /// <see cref="MaxSchemaNodes"/> schemas, or copies beyond <see cref="MaxSchemaTextBytes"/> bytes of text, fails.
     /// </summary>
-    private sealed class SchemaReader(JsonElement document)
+    private sealed class SchemaReader
     {
-        private readonly HashSet<string> _expanding = new(StringComparer.Ordinal);
+        private readonly JsonElement _document;
+        private readonly HashSet<string> _expanding;
 
         /// <summary>A reference already read at a depth, with what it cost: read again, it is shared and charged again.</summary>
-        private readonly Dictionary<(string Reference, bool Required, int Depth), Memo> _memo = [];
+        private readonly Dictionary<(string Reference, bool Required, int Depth), Memo> _memo;
 
         private int _nodes;
         private long _text;
@@ -223,10 +224,17 @@ public class McpToolAdapter : IBaseTool
         /// <summary>How many references were cut as cycles: a reading that cut none does not depend on where it was made, and is kept.</summary>
         private int _cuts;
 
+        public SchemaReader(JsonElement document)
+        {
+            _document = document;
+            _expanding = new HashSet<string>(StringComparer.Ordinal);
+            _memo = [];
+        }
+
         private sealed record Memo(ParameterSchema Schema, int Nodes, long Text);
 
         /// <summary>The root schema, read as any other: its <c>Properties</c> are the tool's parameters.</summary>
-        public ParameterSchema ReadRoot() => Read(document, required: false, depth: 0);
+        public ParameterSchema ReadRoot() => Read(_document, required: false, depth: 0);
 
         private ParameterSchema Read(JsonElement schema, bool required, int depth)
         {
@@ -297,7 +305,7 @@ public class McpToolAdapter : IBaseTool
             var (maximum, exclusiveMaximum) = ReadBound(schema, "maximum", "exclusiveMaximum");
             // A schema with `properties` and no `type` member is an object; one whose `type` names another or
             // several publishes no properties: they would describe what it is not.
-            var type = schema.TryGetProperty("type", out _) ? ReadType(schema) : properties is not null ? "object" : null;
+            var type = OwnType(schema, properties);
 
             return new ParameterSchema(
                 type,
@@ -328,6 +336,13 @@ public class McpToolAdapter : IBaseTool
             };
         }
 
+        private string? OwnType(JsonElement schema, Dictionary<string, ParameterSchema>? properties)
+        {
+            if (schema.TryGetProperty("type", out _))
+                return ReadType(schema);
+            return properties is not null ? "object" : null;
+        }
+
         /// <summary>
         /// An <c>allOf</c> whose members are all objects (their <c>$ref</c> followed), beside a schema that is an
         /// object or says nothing of its type: one object, with the union of their properties (the first that
@@ -352,6 +367,21 @@ public class McpToolAdapter : IBaseTool
                 requiredNames.UnionWith(ExtractRequiredSet(Resolve(member)));
             }
 
+            var properties = UnionProperties(own, members, requiredNames);
+
+            return own with
+            {
+                Type = "object",
+                Description = own.Description.Length > 0 ? own.Description : members.Select(m => m.Description).FirstOrDefault(d => d.Length > 0) ?? "",
+                Properties = properties.Count > 0 ? properties : null,
+                AllowsAdditionalProperties = own.AllowsAdditionalProperties && members.TrueForAll(m => m.AllowsAdditionalProperties),
+            };
+        }
+
+        /// <summary>The properties of the schema and its members, the first that names one winning, each required when any member says so.</summary>
+        private static Dictionary<string, ParameterSchema> UnionProperties(
+            ParameterSchema own, List<ParameterSchema> members, HashSet<string> requiredNames)
+        {
             var properties = new Dictionary<string, ParameterSchema>(StringComparer.Ordinal);
             foreach (var part in members.Prepend(own))
             {
@@ -365,13 +395,7 @@ public class McpToolAdapter : IBaseTool
                     properties[name] = properties[name] with { Required = true };
             }
 
-            return own with
-            {
-                Type = "object",
-                Description = own.Description.Length > 0 ? own.Description : members.Select(m => m.Description).FirstOrDefault(d => d.Length > 0) ?? "",
-                Properties = properties.Count > 0 ? properties : null,
-                AllowsAdditionalProperties = own.AllowsAdditionalProperties && members.TrueForAll(m => m.AllowsAdditionalProperties),
-            };
+            return properties;
         }
 
         /// <summary>The schema a chain of <c>$ref</c> names, followed; the element itself when it is no reference or names nothing.</summary>
@@ -388,6 +412,9 @@ public class McpToolAdapter : IBaseTool
         }
 
         /// <summary>The <c>properties</c> of an object schema, each with its <c>required</c>; null when it declares none.</summary>
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S1168:Empty arrays and collections should be returned instead of null",
+            Justification = "Null is a state of its own here: a schema that declares no properties is told from one that declares an empty set, " +
+                            "since a schema with properties and no type reads as an object and one without them does not.")]
         private Dictionary<string, ParameterSchema>? ReadProperties(JsonElement schema, int depth)
         {
             if (schema.ValueKind != JsonValueKind.Object ||
@@ -406,6 +433,14 @@ public class McpToolAdapter : IBaseTool
             return result;
         }
 
+        /// <summary>The positions of a tuple: <c>items</c> as an array, else <c>prefixItems</c>; null when the schema is no tuple.</summary>
+        private static JsonElement? TupleOf(JsonElement schema, bool hasItems, JsonElement items)
+        {
+            if (hasItems && items.ValueKind == JsonValueKind.Array)
+                return items;
+            return schema.TryGetProperty("prefixItems", out var prefix) && prefix.ValueKind == JsonValueKind.Array ? prefix : null;
+        }
+
         /// <summary>
         /// The schema of an array's items: <c>items</c> as an object; a tuple (<c>items</c> as an array, or
         /// <c>prefixItems</c>, then the object <c>items</c> that follows it) as the alternatives of its positions,
@@ -416,9 +451,7 @@ public class McpToolAdapter : IBaseTool
         {
             maxItems = null;
             var hasItems = schema.TryGetProperty("items", out var items);
-            var tuple = hasItems && items.ValueKind == JsonValueKind.Array
-                ? items
-                : schema.TryGetProperty("prefixItems", out var prefix) && prefix.ValueKind == JsonValueKind.Array ? prefix : (JsonElement?)null;
+            var tuple = TupleOf(schema, hasItems, items);
 
             if (hasItems && items.ValueKind == JsonValueKind.False)
                 maxItems = tuple?.GetArrayLength() ?? 0;
@@ -455,11 +488,11 @@ public class McpToolAdapter : IBaseTool
 
             var pointer = Uri.UnescapeDataString(reference[1..]);
             if (pointer.Length == 0)
-                return document;
+                return _document;
             if (pointer[0] != '/')
                 return null;
 
-            var node = document;
+            var node = _document;
             foreach (var raw in pointer[1..].Split('/'))
             {
                 var token = raw.Replace("~1", "/", StringComparison.Ordinal).Replace("~0", "~", StringComparison.Ordinal);

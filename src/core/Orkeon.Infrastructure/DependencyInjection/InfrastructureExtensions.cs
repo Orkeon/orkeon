@@ -934,51 +934,7 @@ public static class InfrastructureExtensions
         services.TryAddSingleton<DelegationGuard>();
 
         // Guardian pipeline (singleton) - wires guards to their phases
-        services.TryAddSingleton<GuardianPipeline>(sp =>
-        {
-            var options = sp.GetService<IOptions<GuardianOptions>>()?.Value ?? new GuardianOptions();
-            var policyEngine = sp.GetRequiredService<GuardianPolicyEngine>();
-            var logger = sp.GetRequiredService<ILogger<GuardianPipeline>>();
-            var auditLogger = sp.GetService<IAuditLogger>();
-
-            var pipeline = new GuardianPipeline(policyEngine, logger, auditLogger);
-            if (!options.Enabled)
-                return pipeline;
-
-            pipeline.AddGuard(GuardPhase.Input, sp.GetRequiredService<InputGuard>());
-            // The LLM judge, beside the built-in guards: the decision model judges the input and the
-            // output of a task (Orkeon:Guardian:Llm, off by default). It follows the decision circuit
-            // (#433): off in the host, a fail-closed judge refuses to start - a judge that cannot judge must
-            // not leave the phase unguarded - and a fail-open one is left out with one warning. Built once
-            // per host, the judge reads the circuit again at each check, so a run whose scope is off
-            // (DecisionCircuitScope, #431) asks no model: a fail-closed judge blocks, a fail-open one passes.
-            if (options.Llm.Enabled)
-            {
-                var circuit = Orkeon.Application.Crew.Execution.DecisionCircuit.OfHost(sp);
-                if (circuit.Enabled)
-                {
-                    var model = sp.GetRequiredService<Orkeon.Application.Interfaces.Ports.IDecisionModel>();
-                    var judge = new LlmJudgeGuard(model, Options.Create(options.Llm), sp.GetRequiredService<ILogger<LlmJudgeGuard>>(), auditLogger)
-                    {
-                        Circuit = () => Orkeon.Application.Crew.Execution.DecisionCircuit.Of(sp),
-                    };
-                    foreach (var phase in new[] { GuardPhase.Input, GuardPhase.Output }.Where(options.Llm.Judges))
-                        pipeline.AddGuard(phase, judge);
-                }
-                else if (options.Llm.FailMode == GuardianJudgeFailMode.Closed)
-                {
-                    throw new InvalidOperationException(GuardianLlmOptions.CircuitRefusal(circuit.OffReason!));
-                }
-                else
-                {
-                    DecisionCircuitLog.JudgeLeftOut(sp.GetRequiredService<ILogger<LlmJudgeGuard>>(), circuit.OffReason!);
-                }
-            }
-            pipeline.AddGuard(GuardPhase.ToolExecution, sp.GetRequiredService<ToolGuard>());
-            pipeline.AddGuard(GuardPhase.Delegation, sp.GetRequiredService<DelegationGuard>());
-
-            return pipeline;
-        });
+        services.TryAddSingleton<GuardianPipeline>(BuildGuardianPipeline);
         services.TryAddSingleton<IGuardianPipeline>(sp => sp.GetRequiredService<GuardianPipeline>());
 
         // The decision circuit: on when Orkeon:Decision:Enabled allows it, a decision model is
@@ -986,19 +942,7 @@ public static class InfrastructureExtensions
         // settings, then the missing provider, then the missing key (#451). The --no-decision switch
         // registers its own circuit after this one, and wins.
         services.AddOrkeonSettings<Orkeon.Infrastructure.LLMs.Decision.DecisionCircuitOptions>(Orkeon.Infrastructure.LLMs.Decision.DecisionCircuitOptions.SectionName);
-        services.TryAddSingleton<Orkeon.Application.Crew.Execution.DecisionCircuit>(sp =>
-        {
-            if (!sp.GetRequiredService<IOptions<Orkeon.Infrastructure.LLMs.Decision.DecisionCircuitOptions>>().Value.Enabled)
-                return Orkeon.Application.Crew.Execution.DecisionCircuit.OffBy(Orkeon.Application.Crew.Execution.DecisionCircuitCause.Settings);
-            if (sp.GetService<Orkeon.Application.Interfaces.Ports.IDecisionModel>() is not { } model)
-                return Orkeon.Application.Crew.Execution.DecisionCircuit.OffBy(Orkeon.Application.Crew.Execution.DecisionCircuitCause.NoProvider);
-            // Only the System One model is asked for its key: a model the embedder registered needs none of
-            // Orkeon's, whatever TypeSafe or Liquid section the settings also carry (#451).
-            return model is Orkeon.Infrastructure.Decision.SystemOne.SystemOneDecisionModel systemOne
-                && systemOne.MissingKey() is { } missing
-                ? Orkeon.Application.Crew.Execution.DecisionCircuit.OffBy(Orkeon.Application.Crew.Execution.DecisionCircuitCause.NoKey) with { Detail = missing }
-                : Orkeon.Application.Crew.Execution.DecisionCircuit.On;
-        });
+        services.TryAddSingleton<Orkeon.Application.Crew.Execution.DecisionCircuit>(BuildDecisionCircuit);
         // The circuit of one run scope, set by a host that runs the same crew with and without System One (#431).
         services.TryAddScoped<Orkeon.Application.Crew.Execution.DecisionCircuitOverride>();
         // The without: relay of an optional crew's decision tasks (#430): the relay agent's own provider or profile.
@@ -1008,6 +952,66 @@ public static class InfrastructureExtensions
             BuildDecisionRunner(sp, sp.GetRequiredService<Orkeon.Application.Crew.Execution.DecisionCircuit>()));
 
         return services;
+    }
+
+    private static GuardianPipeline BuildGuardianPipeline(IServiceProvider sp)
+    {
+        var options = sp.GetService<IOptions<GuardianOptions>>()?.Value ?? new GuardianOptions();
+        var policyEngine = sp.GetRequiredService<GuardianPolicyEngine>();
+        var logger = sp.GetRequiredService<ILogger<GuardianPipeline>>();
+        var auditLogger = sp.GetService<IAuditLogger>();
+
+        var pipeline = new GuardianPipeline(policyEngine, logger, auditLogger);
+        if (!options.Enabled)
+            return pipeline;
+
+        pipeline.AddGuard(GuardPhase.Input, sp.GetRequiredService<InputGuard>());
+        // The LLM judge, beside the built-in guards: the decision model judges the input and the
+        // output of a task (Orkeon:Guardian:Llm, off by default). It follows the decision circuit
+        // (#433): off in the host, a fail-closed judge refuses to start - a judge that cannot judge must
+        // not leave the phase unguarded - and a fail-open one is left out with one warning. Built once
+        // per host, the judge reads the circuit again at each check, so a run whose scope is off
+        // (DecisionCircuitScope, #431) asks no model: a fail-closed judge blocks, a fail-open one passes.
+        if (options.Llm.Enabled)
+        {
+            var circuit = Orkeon.Application.Crew.Execution.DecisionCircuit.OfHost(sp);
+            if (circuit.Enabled)
+            {
+                var model = sp.GetRequiredService<Orkeon.Application.Interfaces.Ports.IDecisionModel>();
+                var judge = new LlmJudgeGuard(model, Options.Create(options.Llm), sp.GetRequiredService<ILogger<LlmJudgeGuard>>(), auditLogger)
+                {
+                    Circuit = () => Orkeon.Application.Crew.Execution.DecisionCircuit.Of(sp),
+                };
+                foreach (var phase in new[] { GuardPhase.Input, GuardPhase.Output }.Where(options.Llm.Judges))
+                    pipeline.AddGuard(phase, judge);
+            }
+            else if (options.Llm.FailMode == GuardianJudgeFailMode.Closed)
+            {
+                throw new InvalidOperationException(GuardianLlmOptions.CircuitRefusal(circuit.OffReason!));
+            }
+            else
+            {
+                DecisionCircuitLog.JudgeLeftOut(sp.GetRequiredService<ILogger<LlmJudgeGuard>>(), circuit.OffReason!);
+            }
+        }
+        pipeline.AddGuard(GuardPhase.ToolExecution, sp.GetRequiredService<ToolGuard>());
+        pipeline.AddGuard(GuardPhase.Delegation, sp.GetRequiredService<DelegationGuard>());
+
+        return pipeline;
+    }
+
+    private static Orkeon.Application.Crew.Execution.DecisionCircuit BuildDecisionCircuit(IServiceProvider sp)
+    {
+        if (!sp.GetRequiredService<IOptions<Orkeon.Infrastructure.LLMs.Decision.DecisionCircuitOptions>>().Value.Enabled)
+            return Orkeon.Application.Crew.Execution.DecisionCircuit.OffBy(Orkeon.Application.Crew.Execution.DecisionCircuitCause.Settings);
+        if (sp.GetService<Orkeon.Application.Interfaces.Ports.IDecisionModel>() is not { } model)
+            return Orkeon.Application.Crew.Execution.DecisionCircuit.OffBy(Orkeon.Application.Crew.Execution.DecisionCircuitCause.NoProvider);
+        // Only the System One model is asked for its key: a model the embedder registered needs none of
+        // Orkeon's, whatever TypeSafe or Liquid section the settings also carry (#451).
+        return model is Orkeon.Infrastructure.Decision.SystemOne.SystemOneDecisionModel systemOne
+            && systemOne.MissingKey() is { } missing
+            ? Orkeon.Application.Crew.Execution.DecisionCircuit.OffBy(Orkeon.Application.Crew.Execution.DecisionCircuitCause.NoKey) with { Detail = missing }
+            : Orkeon.Application.Crew.Execution.DecisionCircuit.On;
     }
 
     /// <summary>

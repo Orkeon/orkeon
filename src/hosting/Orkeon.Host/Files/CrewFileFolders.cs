@@ -181,13 +181,10 @@ internal sealed partial class CrewFileFolders
             .OrderByDescending(m => m.VirtualPath.Length)
             .First();
         var relative = path[mount.VirtualPath.Length..].TrimStart('/');
-        foreach (var bound in mount.Overrides)
-        {
-            if (Claims(relative, bound.RelativePath))
-                return bound.Rights.HasFlag(right) ? null : $"the mount of '{mount.VirtualPath}' does not grant {right} on '{bound.RelativePath}'";
-        }
-
-        return null;
+        var claimed = mount.Overrides.FirstOrDefault(bound => Claims(relative, bound.RelativePath));
+        if (claimed is null)
+            return null;
+        return claimed.Rights.HasFlag(right) ? null : $"the mount of '{mount.VirtualPath}' does not grant {right} on '{claimed.RelativePath}'";
     }
 
     /// <summary>

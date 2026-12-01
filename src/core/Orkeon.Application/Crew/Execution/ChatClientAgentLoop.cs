@@ -133,11 +133,7 @@ internal sealed class ChatClientAgentLoop
         agentActivity?.SetTag(GenAiAttributes.AgentId, agent.Id.ToString());
         agentActivity?.SetTag(GenAiAttributes.ProviderName, Telemetry.OrkeonActivitySources.ProviderName(_llmGate.ProviderName));
         agentActivity?.SetTag(GenAiAttributes.RequestModel, options.ModelId);
-        agentActivity?.SetTag(
-            Telemetry.OrkeonRunSpans.TaskId,
-            agentActivity.Parent is { OperationName: Telemetry.OrkeonRunSpans.TaskRun } owner
-                ? owner.GetTagItem(Telemetry.OrkeonRunSpans.TaskId)
-                : task.Id.ToString());
+        agentActivity?.SetTag(Telemetry.OrkeonRunSpans.TaskId, TaskIdOf(agentActivity, task));
         var totalTokensUsed = 0;
         var toolCallShapedAnswers = 0;
         // Prompt/completion split accumulated from UsageDetails when the provider reports
@@ -171,28 +167,18 @@ internal sealed class ChatClientAgentLoop
             CacheMissTokens = cacheMissTotal,
         };
 
-        bool budgetNoteInjected = false;
         for (int iteration = 0; iteration < maxIter; iteration++)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (!softBudgetSteeringInjected)
-            {
-                softBudgetSteeringInjected = TryInjectSoftBudgetSteering(agent, task, messages, totalTokensUsed);
-            }
+            softBudgetSteeringInjected = softBudgetSteeringInjected
+                || TryInjectSoftBudgetSteering(agent, task, messages, totalTokensUsed);
 
-            if (!budgetNoteInjected && maxIter > 2 && maxIter - iteration == 2)
-            {
-                budgetNoteInjected = true;
-                messages.Add(new ChatMessage(ChatRole.User,
-                    "2 iterations left on this task. If its deliverable needs a tool (writing a file, sending a message), " +
-                    "call it now; after that, tools are no longer available."));
-            }
+            AddLastIterationsNote(messages, iteration, maxIter);
 
             ExecutionLog.LogChatClientIteration(_logger, agent.Role, iteration + 1, maxIter, messages.Count);
 
-            if (compactor is not null)
-                totalTokensUsed += await compactor.BeforeCallAsync(view!, cancellationToken).ConfigureAwait(false);
+            totalTokensUsed += await BeforeCallTokensAsync(compactor, view, cancellationToken).ConfigureAwait(false);
 
             var iterSw = System.Diagnostics.Stopwatch.StartNew();
             var (chatResponse, failedCall) = await CallChatClientAsync(
@@ -253,13 +239,35 @@ internal sealed class ChatClientAgentLoop
 
         // The synthesis call at the cap goes through the same measure as every call: the last iteration's results
         // were added after the last one, and with compaction on no trim bounds them (#432).
-        if (compactor is not null)
-            totalTokensUsed += await compactor.BeforeCallAsync(view!, cancellationToken).ConfigureAwait(false);
+        totalTokensUsed += await BeforeCallTokensAsync(compactor, view, cancellationToken).ConfigureAwait(false);
 
         var maxIterResult = await HandleMaxIterExhaustedAsync(
             agent, messages, options, maxIter, task.Id, totalTokensUsed, cancellationToken).ConfigureAwait(false);
         return WithTokenSplit(maxIterResult);
     }
+
+    /// <summary>The task id a span carries: the owning task-run span's when the agent runs under one, else the task's.</summary>
+    private static object? TaskIdOf(Activity agentActivity, CrewTask task) =>
+        agentActivity.Parent is { OperationName: Telemetry.OrkeonRunSpans.TaskRun } owner
+            ? owner.GetTagItem(Telemetry.OrkeonRunSpans.TaskId)
+            : task.Id.ToString();
+
+    /// <summary>
+    /// The note that tells the agent two iterations remain, added at the one iteration where exactly two remain
+    /// (never with fewer than three iterations in all).
+    /// </summary>
+    private static void AddLastIterationsNote(List<ChatMessage> messages, int iteration, int maxIter)
+    {
+        if (maxIter > 2 && maxIter - iteration == 2)
+            messages.Add(new ChatMessage(ChatRole.User,
+                "2 iterations left on this task. If its deliverable needs a tool (writing a file, sending a message), " +
+                "call it now; after that, tools are no longer available."));
+    }
+
+    /// <summary>The tokens a compaction spent before a call: none when compaction is off.</summary>
+    private static async System.Threading.Tasks.Task<int> BeforeCallTokensAsync(
+        Compaction.ContextCompactor? compactor, Compaction.ConversationView? view, CancellationToken cancellationToken) =>
+        compactor is null ? 0 : await compactor.BeforeCallAsync(view!, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// The summary call of a compaction on the loop's own client (#432): the task's model and output
