@@ -18,7 +18,9 @@ Pour la version narrative — quoi écrire, dans quel ordre, et pourquoi — voi
 Un fichier `.ork.ts` est confié à l'un de **deux moteurs différents**, choisi par la façon
 dont le fichier se termine. `orkeon run` renifle la source (`RunCommand.DeclaresCrewHandoffAsync`)
 à la recherche d'une affectation à `globalThis.crew` — `(globalThis as any).crew = …` compte
-aussi — et route selon ce qu'il trouve.
+aussi — et route selon ce qu'il trouve. La lecture est textuelle : une remise passant par un alias
+(`const g: any = globalThis; g.crew = crew`) n'est pas vue, et le fichier s'exécute en procédural,
+ses tâches, son processus et son manager ignorés. Écrire l'affectation sur `globalThis` lui-même.
 
 | | **Procédurale** | **Déclarative** |
 |---|---|---|

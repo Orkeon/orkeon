@@ -12,8 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The host `orkeon run` builds for a `.ork.ts` script never registered the `human_input` tool: a procedural script,
   and a crew it runs with its bodies (one whose `globalThis.crew = …` handoff the source sniff does not see, such as
   through an alias of `globalThis`), found no `tools.humanInput`, while `--list-tools`, the shared runner and the REPL
-  had it. That host now registers it as the shared runner does: the auto-approver without `--events`, the event
-  stream with it.
+  had it. That host now registers it as the shared runner does: with `--events` the question goes on the stream as
+  `input.needed`; without it (a run recorded by the history included) it is auto-approved.
+- `docs/reference/scripting-dsl.md` says that the handoff is read in the source text: a handoff through an alias
+  (`const g: any = globalThis; g.crew = crew`) is not seen, and the file runs procedurally, tasks ignored.
 
 ### Fixed — a `human_input` form nobody replies to under `orkeon run --events` says so (#519)
 
