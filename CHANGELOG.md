@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed — a script run by `orkeon run` reaches `tools.humanInput` (#521)
+
+- The host `orkeon run` builds for a `.ork.ts` script never registered the `human_input` tool: a procedural script,
+  and a crew it runs with its bodies (one whose `globalThis.crew = …` handoff the source sniff does not see, such as
+  through an alias of `globalThis`), found no `tools.humanInput`, while `--list-tools`, the shared runner and the REPL
+  had it. That host now registers it as the shared runner does: the auto-approver without `--events`, the event
+  stream with it.
+
 ### Fixed — a `human_input` form nobody replies to under `orkeon run --events` says so (#519)
 
 - Under the observed runner, a form whose questions got no reply on the event stream came back as if a person had

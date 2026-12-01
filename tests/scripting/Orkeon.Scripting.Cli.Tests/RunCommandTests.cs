@@ -124,6 +124,58 @@ public sealed class RunCommandTests
         Assert.Contains("\"result\"", console.Stdout, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// #521: the script host registers the <c>human_input</c> tool as the shared runner does, so a
+    /// procedural script reaches <c>tools.humanInput</c> (it found 121 tools, none to ask a person with).
+    /// </summary>
+    [Fact]
+    [Trait("BR", "CH-01")]
+    public async Task ShouldExposeHumanInput_WhenAProceduralScriptReadsTheToolsNamespace()
+    {
+        using var scratch = new ScriptScratch();
+        var script = scratch.WriteScript("ask.ork.ts", """
+            /// <reference orkeon-script="1.0" />
+            var result = "humanInput=" + typeof (globalThis as any).tools.humanInput;
+            """);
+        using var console = new TestConsole();
+
+        var exit = await RunCommand.ExecuteAsync(console, new RunCommandOptions
+        {
+            ScriptPath = script,
+        });
+
+        Assert.Equal(Program.ExitOk, exit);
+        Assert.Contains("humanInput=function", console.Stdout, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// #521: a crew whose handoff the source sniff does not see (through an alias of
+    /// <c>globalThis</c>) runs on the script host with its bodies: a body reaches <c>tools.humanInput</c> too.
+    /// </summary>
+    [Fact]
+    [Trait("BR", "CH-01")]
+    public async Task ShouldExposeHumanInput_WhenACrewBodyRunsOnTheScriptHost()
+    {
+        using var scratch = new ScriptScratch();
+        var script = scratch.WriteScript("crew-body.ork.ts", """
+            /// <reference orkeon-script="1.0" />
+            const g: any = globalThis as any;
+            const agent = g.agentBuilder().name("probe").role("probe").goal("probe")
+              .body(async () => "body humanInput=" + typeof g.tools.humanInput)
+              .build();
+            g.crew = g.crewBuilder().name("probe").process("sequential").withAgent(agent).build();
+            """);
+        using var console = new TestConsole();
+
+        var exit = await RunCommand.ExecuteAsync(console, new RunCommandOptions
+        {
+            ScriptPath = script,
+        });
+
+        Assert.Equal(Program.ExitOk, exit);
+        Assert.Contains("body humanInput=function", console.Stdout, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Script_writes_output_through_mounted_directory()
     {
