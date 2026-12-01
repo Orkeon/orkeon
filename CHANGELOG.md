@@ -10,12 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.5.0] - 2026-12-01
 
 A minor release: it adds public members (`PublicAPI.Shipped.txt` grows), so it is not a patch. It also carries
-nine changes marked **[breaking]** below: behaviours that change outside the frozen surface of
+ten changes marked **[breaking]** below: behaviours that change outside the frozen surface of
 [the stability policy](docs/reference/stability.md), none of them removing or changing a line of it; each entry gives
 the migration:
 
 - The `firefox` tool is `browser`; `firefox` stays a deprecated name of it (#440).
 - `CommandInstanceState` has a sixth value, `Queued`, which a switch over the enumeration must handle (#502).
+- `IndexBuildPhase` has a seventh value, `Done`, which a switch over the enumeration must handle (#515).
 - A script's tools belong to the crew that defines them and are no longer in `IToolRegistry` (#484).
 - `shell_command` checks the command it runs: some commands 1.4.0 accepted are refused (#494).
 - A session rule reads its argument under every spelling the tool binds: an allow rule no longer covers a call
@@ -80,12 +81,15 @@ the migration:
   answers the context's default value when one is set (nothing on a `multi` question), the recommended option
   otherwise; a default value also leaves the recommended option unselected when the panel opens.
 
-### Fixed — the indexing bar leaves the status line when `index_codebase` ends (#515)
+### Fixed — the indexing bar leaves the status line when `index_codebase` ends **[breaking]** (#515)
 
 - The REPL's "Indexing codebase" bar stayed on the status line, frozen on its last phase, until the crew that called
   `index_codebase` ended. `RaggableTreeBuilder` now reports a last phase, `IndexBuildPhase.Done`, once the build has
-  ended, completed, failed or cancelled, and the REPL clears the bar on it.
-- `IndexBuildPhase` has a seventh value, `Done`: a sink that maps every phase handles it.
+  ended, completed, failed or cancelled, and the REPL clears the bar on it: only its own, through the new
+  `ProgressBroker.ClearLabel(label, ticket)`, so another crew's indexing bar and the crew's own `progress_report` bar
+  stay. On the cache path the cache is saved after `Done`, without the bar.
+- **[breaking]** For an `IProgress<IndexBuildProgress>` sink: `IndexBuildPhase` has a seventh value, `Done`, which a
+  switch over the enumeration must handle; ignoring it keeps the 1.4.0 behaviour.
 
 ### Fixed — two spawns of one agent from the same caller are no longer refused as a recursion (#512)
 

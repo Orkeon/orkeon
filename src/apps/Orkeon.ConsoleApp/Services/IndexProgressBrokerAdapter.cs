@@ -6,7 +6,8 @@ namespace Orkeon.ConsoleApp.Services;
 /// <summary>
 /// Routes the codebase indexer's build notifications (<see cref="IndexBuildProgress"/>)
 /// into the CLI <see cref="ProgressBroker"/>, so a long <c>index_codebase</c> run drives
-/// the TUI status-line bar like any scripted operation.
+/// the TUI status-line bar like any scripted operation. <see cref="IndexBuildPhase.Done"/>,
+/// the builder's last report, clears that bar, only when it is still this instance's.
 /// </summary>
 /// <remarks>
 /// Implements <see cref="IProgress{T}"/> directly (no <see cref="Progress{T}"/> base):
@@ -31,7 +32,8 @@ internal sealed class IndexProgressBrokerAdapter : IProgress<IndexBuildProgress>
         if (value.Phase == IndexBuildPhase.Done)
         {
             // The build has ended: the bar goes, rather than staying frozen on its last phase until the crew ends (#515).
-            _broker.ClearLabel(Label);
+            // Label and ticket both: another crew's indexing bar, or this crew's own progress_report bar, stays.
+            _broker.ClearLabel(Label, ProgressAmbient.CurrentInstance?.Ticket);
             return;
         }
         var counted = value.Total > 0;

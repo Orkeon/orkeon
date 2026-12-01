@@ -77,4 +77,20 @@ public sealed class ProgressBroker
                 _current = null;
         }
     }
+
+    /// <summary>
+    /// Clears the slot only if the current snapshot carries both <paramref name="label"/> and
+    /// <paramref name="ticket"/> (null matching an unticketed snapshot): a publisher clears its own bar without
+    /// hiding the same label another instance is still reporting, nor the other bars of its own instance.
+    /// </summary>
+    public void ClearLabel(string label, string? ticket)
+    {
+        if (string.IsNullOrEmpty(label)) return;
+        lock (_gate)
+        {
+            if (string.Equals(_current?.Label, label, StringComparison.Ordinal)
+                && string.Equals(_current?.Ticket, ticket, StringComparison.Ordinal))
+                _current = null;
+        }
+    }
 }

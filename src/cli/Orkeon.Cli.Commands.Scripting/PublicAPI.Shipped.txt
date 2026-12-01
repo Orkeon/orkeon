@@ -350,6 +350,7 @@ Orkeon.Cli.Commands.Scripting.Progress.ProgressAmbient
 Orkeon.Cli.Commands.Scripting.Progress.ProgressBroker
 Orkeon.Cli.Commands.Scripting.Progress.ProgressBroker.Clear() -> void
 Orkeon.Cli.Commands.Scripting.Progress.ProgressBroker.ClearLabel(string! label) -> void
+Orkeon.Cli.Commands.Scripting.Progress.ProgressBroker.ClearLabel(string! label, string? ticket) -> void
 Orkeon.Cli.Commands.Scripting.Progress.ProgressBroker.ClearTicket(string! ticket) -> void
 Orkeon.Cli.Commands.Scripting.Progress.ProgressBroker.Current.get -> Orkeon.Cli.Commands.Scripting.Progress.ProgressSnapshot?
 Orkeon.Cli.Commands.Scripting.Progress.ProgressBroker.ProgressBroker() -> void
