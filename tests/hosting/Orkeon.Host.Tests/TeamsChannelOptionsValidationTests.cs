@@ -27,9 +27,27 @@ public sealed class TeamsChannelOptionsValidationTests
     [Fact]
     public void Validate_NullServiceHost_IsRefused()
     {
-        Environment.SetEnvironmentVariable(SecretVariable, "secret");
-        var options = Valid() with { ServiceHosts = ["smba.trafficmanager.net", null!] };
-        var ex = Assert.Throws<HostConfigurationException>(options.Validate);
+        var ex = RefusalWithSecret(Valid() with { ServiceHosts = ["smba.trafficmanager.net", null!] });
         Assert.Contains("Teams:ServiceHosts contains ''", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Validate_NullSharePointName_IsRefused()
+    {
+        var ex = RefusalWithSecret(Valid() with { SharePointNames = ["contoso", null!] });
+        Assert.Contains("Teams:SharePointNames contains ''", ex.Message, StringComparison.Ordinal);
+    }
+
+    private static HostConfigurationException RefusalWithSecret(TeamsChannelOptions options)
+    {
+        Environment.SetEnvironmentVariable(SecretVariable, "secret");
+        try
+        {
+            return Assert.Throws<HostConfigurationException>(options.Validate);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(SecretVariable, null);
+        }
     }
 }

@@ -304,7 +304,7 @@ internal static class PromptDispatcher
     // (its number or its label) picks it. Several options are comma-separated items; the items that name no option
     // are joined back with ", " into the free answer, so "Paris, France" stays one answer. Null when the line is
     // invalid, with the reason in error.
-    private static ConsoleFormAnswer? ParseFormLine(ConsoleFormQuestion question, string line, out string? error)
+    internal static ConsoleFormAnswer? ParseFormLine(ConsoleFormQuestion question, string line, out string? error)
     {
         error = null;
         if (line.Length == 0)

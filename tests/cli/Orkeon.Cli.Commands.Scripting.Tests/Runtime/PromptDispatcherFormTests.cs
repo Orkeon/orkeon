@@ -330,4 +330,29 @@ public sealed class PromptDispatcherFormTests : IDisposable
             """[{"id":"db","values":["sqlite"],"other":null,"answered":true},{"id":"mods","values":["core","docs"],"other":null,"answered":true}]""",
             Json(result));
     }
+
+    [Theory]
+    [InlineData(true, "postgres")]
+    [InlineData(false, null)]
+    public void An_empty_typed_line_takes_the_recommended_option_only_when_it_is_preselected(bool preselect, string? expected)
+    {
+        // Arrange
+        var question = new ConsoleFormQuestion("db", "DB", "Which database?")
+        {
+            Options = [new ConsoleFormOption("sqlite"), new ConsoleFormOption("postgres")],
+            Recommended = 1,
+            PreselectRecommended = preselect,
+        };
+
+        string[] wanted = expected is null ? [] : [expected];
+
+        // Act
+        var answer = PromptDispatcher.ParseFormLine(question, string.Empty, out var error);
+
+        // Assert
+        Assert.Null(error);
+        Assert.NotNull(answer);
+        Assert.Equal(wanted, answer.Values);
+        Assert.Null(answer.Other);
+    }
 }

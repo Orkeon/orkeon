@@ -115,7 +115,6 @@ public static class DecisionTaskRules
         if (agentKeys is not null && mode is CrewDecisionMode.Optional or CrewDecisionMode.Required)
             CheckRelayAgents(decisions, agentKeys, refusals);
 
-
         return new DecisionModeFindings(refusals, warnings);
     }
 

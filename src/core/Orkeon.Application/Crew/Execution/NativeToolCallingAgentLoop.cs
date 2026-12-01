@@ -170,10 +170,6 @@ internal sealed class NativeToolCallingAgentLoop
             LastError: "Agent did not produce a final answer within the allowed iterations");
     }
 
-    /// <summary>
-    /// One chat call, after its turn in the agent's and the crew's windows (GAP-38), nothing held past it; the run's
-    /// images of the turn are marked answered when the call did not fail.
-    /// </summary>
     private static async System.Threading.Tasks.Task BeforeCallAsync(
         Compaction.ContextCompactor? compactor,
         Compaction.LlmConversationView? view,
@@ -202,6 +198,10 @@ internal sealed class NativeToolCallingAgentLoop
             compactor?.Rewritten();
     }
 
+    /// <summary>
+    /// One chat call, after its turn in the agent's and the crew's windows (GAP-38), nothing held past it; the run's
+    /// images of the turn are marked answered when the call did not fail.
+    /// </summary>
     private async System.Threading.Tasks.Task<Domain.SharedKernel.ValueObjects.LlmResponse> ChatTurnAsync(
         DomainAgent agent,
         List<Domain.SharedKernel.ValueObjects.LlmMessage> messages,

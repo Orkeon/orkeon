@@ -297,9 +297,10 @@ internal static class ForgeTeamReader
         // A crew promoted before the hand-off rule still reopens: the rule is enforced at the next validation. The binary
         // deliverable rule is not skipped: the error names the file to fix (#392).
         // The crew's decision mode (#431): the one its settings declare, else the one its plan implies.
-        var declaresMode = crew.Decision?.Mode is { } declared && ForgeCrewDecision.IsKnown(declared);
-        crewDecision = declaresMode
-            ? ForgeCrewDecision.Normalize(crew.Decision!.Mode)
+        var declared = crew.Decision?.Mode is { } mode && ForgeCrewDecision.IsKnown(mode) ? mode : null;
+        var declaresMode = declared is not null;
+        crewDecision = declared is not null
+            ? ForgeCrewDecision.Normalize(declared)
             : ForgeCrewDecision.Derive(candidate);
         var structural = candidate.Validate(existingPaths, enforceHandOffs: false, crewDecision: crewDecision);
         if (structural.Count > 0)

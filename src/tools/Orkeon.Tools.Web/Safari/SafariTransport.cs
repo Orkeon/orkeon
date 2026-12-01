@@ -207,7 +207,7 @@ internal sealed class SafariTransport : IBiDiTransport
                     continue;
 
                 var parameters = command["params"] as JsonObject ?? [];
-                var answer = await AnswerAsync(id, method.GetValue<string>(), parameters).ConfigureAwait(false);
+                var answer = await AnswerAsync(id, method, parameters).ConfigureAwait(false);
 
                 var gone = answer["error"]?.GetValue<string>() is "invalid session id";
                 if (!gone && !_ended)
@@ -229,12 +229,12 @@ internal sealed class SafariTransport : IBiDiTransport
     }
 
     /// <summary>The answer to one command: its result, or the error the driver or the run raised.</summary>
-    private async Task<JsonObject> AnswerAsync(JsonValue id, string method, JsonObject parameters)
+    private async Task<JsonObject> AnswerAsync(JsonValue id, JsonValue method, JsonObject parameters)
     {
         var answer = new JsonObject { ["id"] = id.DeepClone() };
         try
         {
-            answer["result"] = await RunAsync(method, parameters, _stopping.Token).ConfigureAwait(false);
+            answer["result"] = await RunAsync(method.GetValue<string>(), parameters, _stopping.Token).ConfigureAwait(false);
             answer["type"] = "success";
         }
         catch (Exception ex) when (ex is not HttpRequestException && !_stopping.IsCancellationRequested)

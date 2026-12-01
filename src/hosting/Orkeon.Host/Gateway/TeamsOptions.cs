@@ -133,7 +133,7 @@ internal sealed record TeamsChannelOptions
         if (ServiceHosts.Where(host => Uri.CheckHostName(host) != UriHostNameType.Dns).Select(host => host ?? string.Empty).FirstOrDefault() is { } badHost)
             throw new HostConfigurationException($"Teams:ServiceHosts contains '{badHost}', which is not a host name.");
 
-        if (SharePointNames.FirstOrDefault(name => !IsSharePointName(name)) is { } badName)
+        if (SharePointNames.Select(name => name ?? string.Empty).FirstOrDefault(name => !IsSharePointName(name)) is { } badName)
             throw new HostConfigurationException(
                 $"Teams:SharePointNames contains '{badName}': write the tenant's SharePoint name alone, such as 'contoso' for "
                 + "contoso.sharepoint.com and contoso-my.sharepoint.com.");
