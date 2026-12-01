@@ -6194,3 +6194,6 @@ static Orkeon.Application.Crew.Execution.RunImages.Current.get -> System.Collect
 static Orkeon.Application.Crew.Execution.RunImages.Unseen.get -> System.Collections.Generic.IReadOnlyList<Orkeon.Application.Interfaces.Services.UnseenImage!>!
 static Orkeon.Application.Crew.Execution.RunImages.NoteAllUnseen(string! reader, string! reason) -> void
 static Orkeon.Application.Crew.Execution.RunImages.OpenTurn(string! reader) -> Orkeon.Application.Crew.Execution.RunImageTurn?
+Orkeon.Application.Interfaces.Ports.HumanInputForms
+Orkeon.Application.Interfaces.Ports.IHumanInputProvider.GetFormAsync(Orkeon.Domain.HumanInput.HumanInputContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Orkeon.Domain.HumanInput.HumanInputFormResult!>!
+static Orkeon.Application.Interfaces.Ports.HumanInputForms.AskOneByOneAsync(Orkeon.Application.Interfaces.Ports.IHumanInputProvider! provider, Orkeon.Domain.HumanInput.HumanInputContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Orkeon.Domain.HumanInput.HumanInputFormResult!>!

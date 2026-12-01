@@ -7,7 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added — questions asked together in a tabbed form
+## [1.5.0] - 2026-12-01
+
+A minor release: it adds public members (`PublicAPI.Shipped.txt` grows), so it is not a patch. It also carries
+nine changes marked **[breaking]** below: behaviours that change outside the frozen surface of
+[the stability policy](docs/reference/stability.md), none of them removing or changing a line of it; each entry gives
+the migration:
+
+- The `firefox` tool is `browser`; `firefox` stays a deprecated name of it (#440).
+- `CommandInstanceState` has a sixth value, `Queued`, which a switch over the enumeration must handle (#502).
+- A script's tools belong to the crew that defines them and are no longer in `IToolRegistry` (#484).
+- `shell_command` checks the command it runs: some commands 1.4.0 accepted are refused (#494).
+- A session rule reads its argument under every spelling the tool binds: an allow rule no longer covers a call
+  naming its argument twice, and a deny rule catches every spelling (#506).
+- With `AllowInterpreters`, `shell_command` git reads run restricted (#497).
+- The shell session's restricted environment drops the empty, `.` and relative entries of `PATH` (#497).
+- Anthropic: a config caching `system` or `tools` now caches the conversation of a tool loop too (#490).
+- `RawThinkingBlocks` holds the assistant turn in order, `text` blocks and `tool_use` placeholders included (#498).
+
+### Added — questions asked together in a tabbed form (#514)
 
 - `human_input` takes `input_type: "form"` with `questions[]` (`id`, `header`, `prompt`, `detail`, `options` of
   `{ label, description }`, `multi`, `recommended`, `allow_other`) and answers `answers[]` (`id`, `values`,
@@ -55,30 +73,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`id`, `values`, `other`, `answered`), in question order, or `null` when the form was left; `cancellable: false`
   keeps Esc from leaving it.
 
-### Changed — REPL choice and multi questions open a panel
+### Changed — REPL choice and multi questions open a panel (#514)
 
 - In the REPL's split-pane console, a `human_input` `choice` or `multi` question opens a question panel instead of
   a typed line: a `multi` question has checkboxes in place of typed comma-separated numbers. Esc on such a panel
   answers the context's default value when one is set (nothing on a `multi` question), the recommended option
   otherwise; a default value also leaves the recommended option unselected when the panel opens.
-
-## [1.5.0] - 2026-11-30
-
-A minor release: it adds public members (`PublicAPI.Shipped.txt` grows), so it is not a patch. It also carries
-nine changes marked **[breaking]** below: behaviours that change outside the frozen surface of
-[the stability policy](docs/reference/stability.md), none of them removing or changing a line of it; each entry gives
-the migration:
-
-- The `firefox` tool is `browser`; `firefox` stays a deprecated name of it (#440).
-- `CommandInstanceState` has a sixth value, `Queued`, which a switch over the enumeration must handle (#502).
-- A script's tools belong to the crew that defines them and are no longer in `IToolRegistry` (#484).
-- `shell_command` checks the command it runs: some commands 1.4.0 accepted are refused (#494).
-- A session rule reads its argument under every spelling the tool binds: an allow rule no longer covers a call
-  naming its argument twice, and a deny rule catches every spelling (#506).
-- With `AllowInterpreters`, `shell_command` git reads run restricted (#497).
-- The shell session's restricted environment drops the empty, `.` and relative entries of `PATH` (#497).
-- Anthropic: a config caching `system` or `tools` now caches the conversation of a tool loop too (#490).
-- `RawThinkingBlocks` holds the assistant turn in order, `text` blocks and `tool_use` placeholders included (#498).
 
 ### Fixed — two spawns of one agent from the same caller are no longer refused as a recursion (#512)
 

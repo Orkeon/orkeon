@@ -4738,3 +4738,77 @@ Orkeon.Infrastructure.Orchestration.CrewExecutionStateDocument.InputImages.get -
 Orkeon.Infrastructure.Orchestration.CrewExecutionStateDocument.InputImages.init -> void
 Orkeon.Infrastructure.Configuration.CacheYamlConfig.Conversation.get -> bool?
 Orkeon.Infrastructure.Configuration.CacheYamlConfig.Conversation.set -> void
+Orkeon.Infrastructure.HumanInput.DeadlinePausingHumanInputProvider.GetFormAsync(Orkeon.Domain.HumanInput.HumanInputContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Orkeon.Domain.HumanInput.HumanInputFormResult!>!
+Orkeon.Infrastructure.HumanInput.DurableHumanInputProvider.GetFormAsync(Orkeon.Domain.HumanInput.HumanInputContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Orkeon.Domain.HumanInput.HumanInputFormResult!>!
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem.Answered.get -> bool
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem.Answered.init -> void
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem.HumanInputFormAnswerItem() -> void
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem.HumanInputFormAnswerItem(Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem! original) -> void
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem.Id.get -> string!
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem.Id.init -> void
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem.Other.get -> string?
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem.Other.init -> void
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem.Values.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem.Values.init -> void
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormOption
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormOption.Description.get -> string?
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormOption.Description.init -> void
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormOption.HumanInputFormOption() -> void
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormOption.HumanInputFormOption(Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormOption! original) -> void
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormOption.Label.get -> string!
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormOption.Label.init -> void
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.AllowOther.get -> bool
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.AllowOther.init -> void
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.Detail.get -> string?
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.Detail.init -> void
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.Header.get -> string!
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.Header.init -> void
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.HumanInputFormQuestion() -> void
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.HumanInputFormQuestion(Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion! original) -> void
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.Id.get -> string!
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.Id.init -> void
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.Multi.get -> bool
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.Multi.init -> void
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.Options.get -> System.Collections.Generic.IReadOnlyList<Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormOption!>!
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.Options.init -> void
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.Prompt.get -> string!
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.Prompt.init -> void
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.Recommended.get -> int?
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.Recommended.init -> void
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputRequest.Questions.get -> System.Collections.Generic.IReadOnlyList<Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion!>!
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputRequest.Questions.init -> void
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputResponse.Answers.get -> System.Collections.Generic.IReadOnlyList<Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem!>!
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputResponse.Answers.init -> void
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputResponse.Cancelled.get -> bool
+Orkeon.Infrastructure.Tools.HumanInput.HumanInputResponse.Cancelled.init -> void
+override Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem.Equals(object? obj) -> bool
+override Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem.GetHashCode() -> int
+override Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem.ToString() -> string!
+override Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormOption.Equals(object? obj) -> bool
+override Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormOption.GetHashCode() -> int
+override Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormOption.ToString() -> string!
+override Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.Equals(object? obj) -> bool
+override Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.GetHashCode() -> int
+override Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.ToString() -> string!
+static Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem.operator !=(Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem? left, Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem? right) -> bool
+static Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem.operator ==(Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem? left, Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem? right) -> bool
+static Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormOption.operator !=(Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormOption? left, Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormOption? right) -> bool
+static Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormOption.operator ==(Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormOption? left, Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormOption? right) -> bool
+static Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.operator !=(Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion? left, Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion? right) -> bool
+static Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.operator ==(Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion? left, Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion? right) -> bool
+virtual Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem.<Clone>$() -> Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem!
+virtual Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem.EqualityContract.get -> System.Type!
+virtual Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem.Equals(Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem? other) -> bool
+virtual Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormAnswerItem.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormOption.<Clone>$() -> Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormOption!
+virtual Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormOption.EqualityContract.get -> System.Type!
+virtual Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormOption.Equals(Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormOption? other) -> bool
+virtual Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormOption.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.<Clone>$() -> Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion!
+virtual Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.EqualityContract.get -> System.Type!
+virtual Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.Equals(Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion? other) -> bool
+virtual Orkeon.Infrastructure.Tools.HumanInput.HumanInputFormQuestion.PrintMembers(System.Text.StringBuilder! builder) -> bool
+Orkeon.Infrastructure.HumanInput.AutoApproveHumanInputProvider.GetFormAsync(Orkeon.Domain.HumanInput.HumanInputContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Orkeon.Domain.HumanInput.HumanInputFormResult!>!
+Orkeon.Infrastructure.HumanInput.DeadlinePausingHumanInputProvider.AsksAPerson.get -> bool
