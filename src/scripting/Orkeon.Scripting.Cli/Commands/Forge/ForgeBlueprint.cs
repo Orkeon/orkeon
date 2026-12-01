@@ -307,8 +307,9 @@ internal sealed record ForgeBlueprint
             var prefix = $"tasks[{i}] ('{task.Key}'): its deliverable '{path}' is a binary file, which the final answer's text cannot be, "
                 + $"and {who}, which may run the task, cannot write it — ";
             var writers = Orkeon.Application.Crew.DeliverableToolCheck.WritersOf(path);
+            var them = lacking.Count == 1 ? "it" : "each of them";
             errors.Add(writers.Count > 0
-                ? prefix + $"give {(lacking.Count == 1 ? "it" : "each of them")} {writers[0]}, or deliver a text format (.md, .html, .csv) instead."
+                ? prefix + $"give {them} {writers[0]}, or deliver a text format (.md, .html, .csv) instead."
                 : prefix + $"no built-in tool writes that format: deliver a text format (.md, .html, .csv) instead.");
         }
     }
@@ -392,6 +393,13 @@ internal sealed record ForgeBlueprint
         if (roots.Count == 0)
             return;
 
+        ValidateTaskHandOffs(errors, tasks, roots, existingPaths);
+        ValidateAgentHandOffs(errors, tasks, roots, existingPaths);
+    }
+
+    // A task names only the deliverable-root files its dependencies declare (or that an output folder holds).
+    private void ValidateTaskHandOffs(List<string> errors, IReadOnlyList<ForgeBlueprintTask> tasks, HashSet<string> roots, IReadOnlyCollection<string> existingPaths)
+    {
         var sequential = string.IsNullOrWhiteSpace(Crew?.Process)
             || string.Equals(Crew.Process.Trim(), "sequential", StringComparison.OrdinalIgnoreCase);
 
@@ -402,19 +410,23 @@ internal sealed record ForgeBlueprint
 
             foreach (var path in NamedPaths(roots, task.Description, task.ExpectedOutput).Distinct(StringComparer.Ordinal))
             {
-                if (!IsDeclared(path, allowed, existingPaths))
-                {
-                    var earlierWriter = sequential && tasks.Take(i).Any(t => string.Equals(t.Deliverable, path, StringComparison.Ordinal));
-                    errors.Add(
-                        $"tasks[{i}] ('{task.Key}'): names '{path}', which no task it depends on declares as its deliverable — "
-                        + (earlierWriter
-                            ? "being listed earlier is not enough: a reader must list its writer, directly or transitively, among its dependencies, whatever the process. "
-                            : string.Empty)
-                        + "make it the deliverable of the task that writes it and list that task in dependencies.");
-                }
+                if (IsDeclared(path, allowed, existingPaths))
+                    continue;
+
+                var earlierWriter = sequential && tasks.Take(i).Any(t => string.Equals(t.Deliverable, path, StringComparison.Ordinal));
+                errors.Add(
+                    $"tasks[{i}] ('{task.Key}'): names '{path}', which no task it depends on declares as its deliverable — "
+                    + (earlierWriter
+                        ? "being listed earlier is not enough: a reader must list its writer, directly or transitively, among its dependencies, whatever the process. "
+                        : string.Empty)
+                    + "make it the deliverable of the task that writes it and list that task in dependencies.");
             }
         }
+    }
 
+    // An agent's goal and backstory follow the same rule over the tasks it is given.
+    private void ValidateAgentHandOffs(List<string> errors, IReadOnlyList<ForgeBlueprintTask> tasks, HashSet<string> roots, IReadOnlyCollection<string> existingPaths)
+    {
         var coordinated = Crew?.Process is { } mode
             && (string.Equals(mode.Trim(), "hierarchical", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(mode.Trim(), "consensual", StringComparison.OrdinalIgnoreCase)
@@ -435,20 +447,20 @@ internal sealed record ForgeBlueprint
             {
                 foreach (var path in NamedPaths(roots, text).Distinct(StringComparer.Ordinal))
                 {
-                    if (IsDeclared(path, allowed, existingPaths))
-                        continue;
-
-                    errors.Add(
-                        own.Count == 0
-                            ? $"agents[{i}] ('{agent.Key}'): its {field} names '{path}', which no task of the plan delivers and no output folder holds — "
-                                + "name no file in the goal or the backstory, or make it the deliverable of a task."
-                            : $"agents[{i}] ('{agent.Key}'): its {field} names '{path}', which none of its tasks, nor a task they depend on, "
-                                + "declares as its deliverable — name no file in the goal or the backstory, or make it the deliverable of "
-                                + "a task of this agent (or of one it depends on).");
+                    if (!IsDeclared(path, allowed, existingPaths))
+                        errors.Add(UndeclaredAgentPath(i, agent, field, path, own.Count == 0));
                 }
             }
         }
     }
+
+    private static string UndeclaredAgentPath(int index, ForgeBlueprintAgent agent, string field, string path, bool hasNoTask)
+        => hasNoTask
+            ? $"agents[{index}] ('{agent.Key}'): its {field} names '{path}', which no task of the plan delivers and no output folder holds — "
+                + "name no file in the goal or the backstory, or make it the deliverable of a task."
+            : $"agents[{index}] ('{agent.Key}'): its {field} names '{path}', which none of its tasks, nor a task they depend on, "
+                + "declares as its deliverable — name no file in the goal or the backstory, or make it the deliverable of "
+                + "a task of this agent (or of one it depends on).";
 
     /// <summary>A named path is declared when it is allowed or existing, or when a folder it names holds one.</summary>
     private static bool IsDeclared(string path, HashSet<string> allowed, IReadOnlyCollection<string> existingPaths)
@@ -499,25 +511,30 @@ internal sealed record ForgeBlueprint
 
             for (var at = text.IndexOf('/', StringComparison.Ordinal); at >= 0; at = text.IndexOf('/', at + 1))
             {
-                var before = at > 0 ? text[at - 1] : ' ';
-                if (before == ':' && at >= 2 && char.IsLetter(text[at - 2]) && (at == 2 || !char.IsLetterOrDigit(text[at - 3])))
-                    continue; // a drive letter (C:/...), not a label
-                if (!char.IsWhiteSpace(before) && Array.IndexOf(PathEnd, before) < 0 && Array.IndexOf(PathStart, before) < 0)
-                    continue;
-
-                var end = IndexOfPathEnd(text, at);
-                var candidate = text[at..(end < 0 ? text.Length : end)].TrimEnd('.', ':', '!', '?');
-                var slash = candidate.IndexOf('/', 1);
-                if (slash > 1
-                    && roots.Contains(candidate[1..slash])
-                    && candidate.Length > slash + 1
-                    && candidate[^1] != '/'
-                    && candidate.IndexOfAny(['*', '?']) < 0)
-                {
+                if (PathCandidateAt(text, at, roots) is { } candidate)
                     yield return candidate;
-                }
             }
         }
+    }
+
+    // The path starting at the slash at <at>, when something that may precede a path precedes it and it lies under a root.
+    private static string? PathCandidateAt(string text, int at, HashSet<string> roots)
+    {
+        var before = at > 0 ? text[at - 1] : ' ';
+        if (before == ':' && at >= 2 && char.IsLetter(text[at - 2]) && (at == 2 || !char.IsLetterOrDigit(text[at - 3])))
+            return null; // a drive letter (C:/...), not a label
+        if (!char.IsWhiteSpace(before) && Array.IndexOf(PathEnd, before) < 0 && Array.IndexOf(PathStart, before) < 0)
+            return null;
+
+        var end = IndexOfPathEnd(text, at);
+        var candidate = text[at..(end < 0 ? text.Length : end)].TrimEnd('.', ':', '!', '?');
+        var slash = candidate.IndexOf('/', 1);
+        var underRoot = slash > 1
+            && roots.Contains(candidate[1..slash])
+            && candidate.Length > slash + 1
+            && candidate[^1] != '/'
+            && candidate.IndexOfAny(['*', '?']) < 0;
+        return underRoot ? candidate : null;
     }
 
     private static int IndexOfPathEnd(string text, int from)

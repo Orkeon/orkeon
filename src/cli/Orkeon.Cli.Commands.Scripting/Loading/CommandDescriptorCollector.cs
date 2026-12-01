@@ -123,36 +123,42 @@ public sealed class CommandDescriptorCollector
     private (CommandBusyPolicy WhenBusy, int MaxQueued) ParseBusyPolicy(Jint.Native.Object.ObjectInstance obj, string name, int? maxConcurrent)
     {
         var where = $"defineAsyncCommand({{name:'{name}'}}) in {_sourceVirtualPath}";
-        var whenBusy = CommandBusyPolicy.Reject;
+        var whenBusy = ParseWhenBusy(obj, where, maxConcurrent);
+        return (whenBusy, ParseMaxQueued(obj, where, whenBusy));
+    }
+
+    private static CommandBusyPolicy ParseWhenBusy(Jint.Native.Object.ObjectInstance obj, string where, int? maxConcurrent)
+    {
         var busyVal = obj.Get("whenBusy");
-        if (!busyVal.IsUndefined() && !busyVal.IsNull())
-        {
-            whenBusy = busyVal.IsString() ? busyVal.AsString() switch
-            {
-                "reject" => CommandBusyPolicy.Reject,
-                "queue" => CommandBusyPolicy.Queue,
-                _ => throw new ArgumentException($"{where}: 'whenBusy' must be \"reject\" or \"queue\"."),
-            }
-            : throw new ArgumentException($"{where}: 'whenBusy' must be \"reject\" or \"queue\".");
-            if (whenBusy == CommandBusyPolicy.Queue && maxConcurrent is null)
-                throw new ArgumentException($"{where}: 'whenBusy: \"queue\"' needs 'maxConcurrent': without a quota no line ever waits.");
-        }
+        if (busyVal.IsUndefined() || busyVal.IsNull())
+            return CommandBusyPolicy.Reject;
 
-        var maxQueued = CommandDescriptor.DefaultMaxQueued;
+        var whenBusy = busyVal.IsString() ? busyVal.AsString() switch
+        {
+            "reject" => CommandBusyPolicy.Reject,
+            "queue" => CommandBusyPolicy.Queue,
+            _ => throw new ArgumentException($"{where}: 'whenBusy' must be \"reject\" or \"queue\"."),
+        }
+        : throw new ArgumentException($"{where}: 'whenBusy' must be \"reject\" or \"queue\".");
+        if (whenBusy == CommandBusyPolicy.Queue && maxConcurrent is null)
+            throw new ArgumentException($"{where}: 'whenBusy: \"queue\"' needs 'maxConcurrent': without a quota no line ever waits.");
+        return whenBusy;
+    }
+
+    private static int ParseMaxQueued(Jint.Native.Object.ObjectInstance obj, string where, CommandBusyPolicy whenBusy)
+    {
         var queuedVal = obj.Get("maxQueued");
-        if (!queuedVal.IsUndefined() && !queuedVal.IsNull())
-        {
-            if (whenBusy != CommandBusyPolicy.Queue)
-                throw new ArgumentException($"{where}: 'maxQueued' needs 'whenBusy: \"queue\"'.");
-            if (!queuedVal.IsNumber())
-                throw new ArgumentException($"{where}: 'maxQueued' must be a number.");
-            var raw = queuedVal.AsNumber();
-            if (raw < 1 || !double.IsInteger(raw) || raw > int.MaxValue)
-                throw new ArgumentException($"{where}: 'maxQueued' must be an integer ≥ 1.");
-            maxQueued = (int)raw;
-        }
+        if (queuedVal.IsUndefined() || queuedVal.IsNull())
+            return CommandDescriptor.DefaultMaxQueued;
 
-        return (whenBusy, maxQueued);
+        if (whenBusy != CommandBusyPolicy.Queue)
+            throw new ArgumentException($"{where}: 'maxQueued' needs 'whenBusy: \"queue\"'.");
+        if (!queuedVal.IsNumber())
+            throw new ArgumentException($"{where}: 'maxQueued' must be a number.");
+        var raw = queuedVal.AsNumber();
+        if (raw < 1 || !double.IsInteger(raw) || raw > int.MaxValue)
+            throw new ArgumentException($"{where}: 'maxQueued' must be an integer ≥ 1.");
+        return (int)raw;
     }
 
     /// <summary>Parses the fields common to both command shapes: name, description, aliases, args.</summary>

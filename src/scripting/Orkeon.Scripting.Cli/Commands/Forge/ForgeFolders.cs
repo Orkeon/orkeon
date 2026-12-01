@@ -70,6 +70,7 @@ internal sealed record ForgeFolder
     [JsonInclude]
     [JsonPropertyName("existing")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S1168:Empty collections should be returned instead of null", Justification = "Null is the wire's 'absent': the property is serialised with WhenWritingNull, so an empty list leaves the key out.")]
     internal IReadOnlyList<string>? ExistingOnWire
     {
         get => Existing.Count > 0 ? Existing : null;
@@ -428,23 +429,28 @@ internal static class ForgeFolders
             if (!moved)
                 break;
 
-            try
-            {
-                var file = files.Current;
-                var relative = System.IO.Path.GetRelativePath(directory, file.FullName).Replace('\\', '/');
-                var length = file.Length;
-                if (existing.Count < MaxExisting)
-                    existing.Add(relative);
-                if (length >= LargeFileBytes)
-                    found.Add(new ForgeLargeFile { Name = relative, Bytes = length });
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // this entry is skipped; the walk goes on with the next one
-            }
+            Record(directory, files.Current, found, existing);
         }
 
         return ([.. found.OrderByDescending(f => f.Bytes).ThenBy(f => f.Name, StringComparer.Ordinal).Take(MaxContents)], existing);
+    }
+
+    // One file of the walk: listed, and kept as large when it is. A file this process cannot read is skipped.
+    private static void Record(string directory, System.IO.FileInfo file, List<ForgeLargeFile> found, List<string> existing)
+    {
+        try
+        {
+            var relative = System.IO.Path.GetRelativePath(directory, file.FullName).Replace('\\', '/');
+            var length = file.Length;
+            if (existing.Count < MaxExisting)
+                existing.Add(relative);
+            if (length >= LargeFileBytes)
+                found.Add(new ForgeLargeFile { Name = relative, Bytes = length });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // this entry is skipped; the walk goes on with the next one
+        }
     }
 
     /// <summary>Every file the folders already hold, as <c>&lt;folder&gt;/&lt;entry&gt;</c>.</summary>

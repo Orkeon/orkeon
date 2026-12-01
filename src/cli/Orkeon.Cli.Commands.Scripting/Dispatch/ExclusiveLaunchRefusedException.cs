@@ -1,7 +1,9 @@
 namespace Orkeon.Cli.Commands.Scripting.Dispatch;
 
 /// <summary>An exclusive launch found another exclusive launch of the same target still running (#239).</summary>
+#pragma warning disable S3925 // BinaryFormatter serialization is obsolete in .NET 10 (SYSLIB0051); ISerializable pattern not required
 public sealed class ExclusiveLaunchRefusedException : InvalidOperationException
+#pragma warning restore S3925
 {
     public ExclusiveLaunchRefusedException()
     {

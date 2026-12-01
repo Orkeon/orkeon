@@ -70,19 +70,7 @@ internal static class AgentCliHistory
             {
                 if (call.ValueKind != JsonValueKind.Object)
                     continue;
-                var id = call.TryGetProperty("id", out var idElement) ? idElement.GetString() ?? "" : "";
-                if (call.TryGetProperty("function", out var function) && function.ValueKind == JsonValueKind.Object)
-                {
-                    calls.Add((id,
-                        function.TryGetProperty("name", out var fn) ? fn.GetString() ?? "" : "",
-                        function.TryGetProperty("arguments", out var args) ? args.ToString() : "{}"));
-                }
-                else
-                {
-                    calls.Add((id,
-                        call.TryGetProperty("name", out var name) ? name.GetString() ?? "" : "",
-                        call.TryGetProperty("input", out var input) ? input.GetRawText() : "{}"));
-                }
+                calls.Add(ReadToolCall(call));
             }
 
             return calls;
@@ -91,6 +79,22 @@ internal static class AgentCliHistory
         {
             return [];
         }
+    }
+
+    // One tool call, in the OpenAI shape ({id, function: {name, arguments}}) or the Anthropic one ({id, name, input}).
+    private static (string Id, string Name, string Arguments) ReadToolCall(JsonElement call)
+    {
+        var id = call.TryGetProperty("id", out var idElement) ? idElement.GetString() ?? "" : "";
+        if (call.TryGetProperty("function", out var function) && function.ValueKind == JsonValueKind.Object)
+        {
+            return (id,
+                function.TryGetProperty("name", out var fn) ? fn.GetString() ?? "" : "",
+                function.TryGetProperty("arguments", out var args) ? args.ToString() : "{}");
+        }
+
+        return (id,
+            call.TryGetProperty("name", out var name) ? name.GetString() ?? "" : "",
+            call.TryGetProperty("input", out var input) ? input.GetRawText() : "{}");
     }
 
     /// <summary>

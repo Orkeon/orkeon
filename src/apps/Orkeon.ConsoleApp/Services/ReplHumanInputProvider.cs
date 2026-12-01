@@ -221,7 +221,9 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
     private static string? FormTitle((string Ticket, string Name)? origin, string? prompt)
     {
         var text = string.IsNullOrWhiteSpace(prompt) ? null : prompt.Trim();
-        return origin is { } task ? (text is null ? $"[{task.Ticket}] {task.Name} asks" : $"[{task.Ticket}] {task.Name} asks: {text}") : text;
+        if (origin is not { } task)
+            return text;
+        return text is null ? $"[{task.Ticket}] {task.Name} asks" : $"[{task.Ticket}] {task.Name} asks: {text}";
     }
 
     // A choice or a multiple choice asked as a form of one question, without a free answer.
@@ -305,7 +307,11 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
 
     // A multiple choice left: nothing when the caller set a default, the recommended option otherwise.
     private static IReadOnlyList<string> LeftMulti(HumanInputContext c)
-        => !string.IsNullOrEmpty(c.DefaultValue) ? [] : Recommended(c) is { } r ? [r] : [];
+    {
+        if (!string.IsNullOrEmpty(c.DefaultValue))
+            return [];
+        return Recommended(c) is { } r ? [r] : [];
+    }
 
     private static string? Recommended(HumanInputContext c)
         => c.Recommended is { } i && i >= 0 && i < c.Options.Count ? c.Options[i] : null;
@@ -420,10 +426,18 @@ internal sealed class ReplHumanInputProvider : IHumanInputProvider, IReplLineInt
             console.WriteLine(text);
     }
 
-    private sealed class Pending((string Ticket, string Name)? origin, Func<string, string?> accept)
+    private sealed class Pending
     {
-        public (string Ticket, string Name)? Origin { get; } = origin;
+        private readonly Func<string, string?> _accept;
 
-        public string? Accept(string answer) => accept(answer);
+        public Pending((string Ticket, string Name)? origin, Func<string, string?> accept)
+        {
+            Origin = origin;
+            _accept = accept;
+        }
+
+        public (string Ticket, string Name)? Origin { get; }
+
+        public string? Accept(string answer) => _accept(answer);
     }
 }

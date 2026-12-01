@@ -93,19 +93,8 @@ internal static class ReplForms
         var rest = new List<string>();
         foreach (var part in line.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            if (ReplHumanInputProvider.Resolve(context, part) is { } value)
-            {
-                if (!picked.Contains(value, StringComparer.Ordinal))
-                    picked.Add(value);
-            }
-            else if (question.AllowOther)
-            {
-                rest.Add(part);
-            }
-            else
-            {
+            if (!TryClassify(question, context, part, picked, rest))
                 return (new HumanInputAnswer(question.Id), $"'{part}' is not in the list: pick numbers or values, comma-separated.");
-            }
         }
 
         var ordered = context.Options.Where(picked.Contains).ToList();
@@ -114,5 +103,21 @@ internal static class ReplForms
             Values = ordered,
             Other = rest.Count == 0 ? null : string.Join(", ", rest),
         }, null);
+    }
+
+    /// <summary>Sorts one comma-separated item into the picked options or the free answer; false when it fits neither.</summary>
+    private static bool TryClassify(HumanInputQuestion question, HumanInputContext context, string part, List<string> picked, List<string> rest)
+    {
+        if (ReplHumanInputProvider.Resolve(context, part) is { } value)
+        {
+            if (!picked.Contains(value, StringComparer.Ordinal))
+                picked.Add(value);
+            return true;
+        }
+
+        if (!question.AllowOther)
+            return false;
+        rest.Add(part);
+        return true;
     }
 }

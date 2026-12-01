@@ -48,11 +48,11 @@ internal sealed partial class LlmProbeRunner
             steps.Add(await RunReasoningStepAsync(spec, config, cancellationToken).ConfigureAwait(false));
         }
 
-        var outcome = steps.Any(s => s.Outcome == LlmReasoningOutcome.Rejected)
-            ? LlmProbeOutcome.Failed
-            : steps.Any(s => s.Outcome is LlmReasoningOutcome.Sent or LlmReasoningOutcome.Lowered)
-                ? LlmProbeOutcome.Passed
-                : LlmProbeOutcome.NotApplicable;
+        var outcome = LlmProbeOutcome.NotApplicable;
+        if (steps.Any(s => s.Outcome == LlmReasoningOutcome.Rejected))
+            outcome = LlmProbeOutcome.Failed;
+        else if (steps.Any(s => s.Outcome is LlmReasoningOutcome.Sent or LlmReasoningOutcome.Lowered))
+            outcome = LlmProbeOutcome.Passed;
 
         return (outcome, FormatSteps(steps), steps);
     }

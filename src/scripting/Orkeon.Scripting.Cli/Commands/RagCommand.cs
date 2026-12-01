@@ -314,20 +314,8 @@ internal static class RagCommand
                 return Program.ExitScriptError;
             }
 
-            // Offline mode: a deterministic extractive IChatClient wins over the
-            // TryAdd/last-wins defaults so the whole run needs zero network. It is
-            // registered before the caller's test seam so hand-written doubles keep
-            // the last word.
             if (options.Offline)
-            {
-                var userSeam = options.ConfigureTestServices;
-                options.ConfigureTestServices = (ctx, services) =>
-                {
-                    services.AddSingleton<Microsoft.Extensions.AI.IChatClient>(
-                        new Orkeon.Rag.Evaluation.ExtractiveOfflineChatClient());
-                    userSeam?.Invoke(ctx, services);
-                };
-            }
+                UseOfflineChatClient(options);
 
             var cwd = ResolveCwd(options);
             using var host = BuildHost(console, options, cwd);
@@ -337,15 +325,7 @@ internal static class RagCommand
             var fileSystem = host.Services.GetRequiredService<IFileSystemService>();
             var datasetPath = ToVirtualSource(options.Dataset, cwd, fileSystem.GetAvailableMounts());
 
-            // --compare wins over --profile; neither given means "the default pipeline".
-            var singleProfile = string.IsNullOrWhiteSpace(options.Profile)
-                ? ImmutableList<string>.Empty
-                : ImmutableList.Create(options.Profile!);
-
-            var profiles = string.IsNullOrWhiteSpace(options.Compare)
-                ? singleProfile
-                : options.Compare!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                    .ToImmutableList();
+            var profiles = ProfilesOf(options);
 
             // Same drift check as `rag ingest`, for a named collection: --no-ingest reads the stored vectors,
             // an ingest without --reindex adds to them. Without -c the collection is only known to the
@@ -375,6 +355,33 @@ internal static class RagCommand
 
             return await ApplyGatesAsync(console.ErrorOutput, options, result).ConfigureAwait(false);
         });
+    }
+
+    // Offline mode: a deterministic extractive IChatClient wins over the
+    // TryAdd/last-wins defaults so the whole run needs zero network. It is
+    // registered before the caller's test seam so hand-written doubles keep
+    // the last word.
+    private static void UseOfflineChatClient(RagEvalCommandOptions options)
+    {
+        var userSeam = options.ConfigureTestServices;
+        options.ConfigureTestServices = (ctx, services) =>
+        {
+            services.AddSingleton<Microsoft.Extensions.AI.IChatClient>(
+                new Orkeon.Rag.Evaluation.ExtractiveOfflineChatClient());
+            userSeam?.Invoke(ctx, services);
+        };
+    }
+
+    // --compare wins over --profile; neither given means "the default pipeline".
+    private static ImmutableList<string> ProfilesOf(RagEvalCommandOptions options)
+    {
+        if (!string.IsNullOrWhiteSpace(options.Compare))
+        {
+            return options.Compare.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToImmutableList();
+        }
+
+        return string.IsNullOrWhiteSpace(options.Profile) ? ImmutableList<string>.Empty : ImmutableList.Create(options.Profile);
     }
 
     /// <summary>

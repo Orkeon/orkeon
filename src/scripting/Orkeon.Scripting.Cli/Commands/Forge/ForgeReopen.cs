@@ -282,30 +282,9 @@ internal static class ForgeTeamReader
 
         // Inline entries first (single-file layout), then one file per entity; an entity
         // spelled in both places keeps the inline one. An agents: in a folder's settings is refused by the loader.
-        var agents = new Dictionary<string, AgentYamlConfig>(StringComparer.Ordinal);
-        foreach (var (key, agent) in crew.Agents ?? [])
-            agents[key] = agent;
         var fileOf = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var (key, path) in EntityFiles(Path.Combine(crewDirectory, "agents")))
-        {
-            if (!agents.ContainsKey(key) && Read<AgentYamlConfig>(serializer, path, problems) is { } agent)
-            {
-                agents[key] = agent;
-                fileOf[$"agents/{key}"] = $"agents/{Path.GetFileName(path)}";
-            }
-        }
-
-        var tasks = new Dictionary<string, TaskYamlConfig>(StringComparer.Ordinal);
-        foreach (var (key, task) in crew.Tasks ?? [])
-            tasks[key] = task;
-        foreach (var (key, path) in EntityFiles(Path.Combine(crewDirectory, "tasks")))
-        {
-            if (!tasks.ContainsKey(key) && Read<TaskYamlConfig>(serializer, path, problems) is { } task)
-            {
-                tasks[key] = task;
-                fileOf[$"tasks/{key}"] = $"tasks/{Path.GetFileName(path)}";
-            }
-        }
+        var agents = ReadEntities(serializer, crewDirectory, "agents", crew.Agents, problems, fileOf);
+        var tasks = ReadEntities(serializer, crewDirectory, "tasks", crew.Tasks, problems, fileOf);
 
         if (problems.Count > 0)
         {
@@ -313,7 +292,31 @@ internal static class ForgeTeamReader
             return false;
         }
 
-        var candidate = new ForgeBlueprint
+        var candidate = ToBlueprint(crew, crewDirectory, agents, tasks);
+
+        // A crew promoted before the hand-off rule still reopens: the rule is enforced at the next validation. The binary
+        // deliverable rule is not skipped: the error names the file to fix (#392).
+        // The crew's decision mode (#431): the one its settings declare, else the one its plan implies.
+        var declaresMode = crew.Decision?.Mode is { } declared && ForgeCrewDecision.IsKnown(declared);
+        crewDecision = declaresMode
+            ? ForgeCrewDecision.Normalize(crew.Decision!.Mode)
+            : ForgeCrewDecision.Derive(candidate);
+        var structural = candidate.Validate(existingPaths, enforceHandOffs: false, crewDecision: crewDecision);
+        if (structural.Count > 0)
+        {
+            errors = [.. structural.Select(error => $"{OriginOf(error, fileOf, Path.GetFileName(settingsPath))}: {error}")];
+            return false;
+        }
+
+        blueprint = candidate;
+        crewDecisionDerived = !declaresMode && crewDecision == ForgeCrewDecision.Required;
+        errors = [];
+        return true;
+    }
+
+    private static ForgeBlueprint ToBlueprint(
+        CrewYamlConfig crew, string crewDirectory, Dictionary<string, AgentYamlConfig> agents, Dictionary<string, TaskYamlConfig> tasks)
+        => new()
         {
             Crew = new ForgeBlueprintCrew
             {
@@ -349,24 +352,25 @@ internal static class ForgeTeamReader
             Rationale = "Plan read back from the team's crew files: what they describe, not what an assistant proposed.",
         };
 
-        // A crew promoted before the hand-off rule still reopens: the rule is enforced at the next validation. The binary
-        // deliverable rule is not skipped: the error names the file to fix (#392).
-        // The crew's decision mode (#431): the one its settings declare, else the one its plan implies.
-        var declaresMode = crew.Decision?.Mode is { } declared && ForgeCrewDecision.IsKnown(declared);
-        crewDecision = declaresMode
-            ? ForgeCrewDecision.Normalize(crew.Decision!.Mode)
-            : ForgeCrewDecision.Derive(candidate);
-        var structural = candidate.Validate(existingPaths, enforceHandOffs: false, crewDecision: crewDecision);
-        if (structural.Count > 0)
+    /// <summary>The entities of one kind: the inline ones first, then one file per entity; an entity spelled in both places keeps the inline one.</summary>
+    private static Dictionary<string, T> ReadEntities<T>(
+        YamlDotNetSerializer serializer, string crewDirectory, string folder, IEnumerable<KeyValuePair<string, T>>? inline,
+        List<string> problems, Dictionary<string, string> fileOf)
+        where T : class
+    {
+        var entities = new Dictionary<string, T>(StringComparer.Ordinal);
+        foreach (var (key, entity) in inline ?? [])
+            entities[key] = entity;
+        foreach (var (key, path) in EntityFiles(Path.Combine(crewDirectory, folder)))
         {
-            errors = [.. structural.Select(error => $"{OriginOf(error, fileOf, Path.GetFileName(settingsPath))}: {error}")];
-            return false;
+            if (!entities.ContainsKey(key) && Read<T>(serializer, path, problems) is { } entity)
+            {
+                entities[key] = entity;
+                fileOf[$"{folder}/{key}"] = $"{folder}/{Path.GetFileName(path)}";
+            }
         }
 
-        blueprint = candidate;
-        crewDecisionDerived = !declaresMode && crewDecision == ForgeCrewDecision.Required;
-        errors = [];
-        return true;
+        return entities;
     }
 
     /// <summary>The file an entity error comes from: its own file for an entity read from one, else the settings file.</summary>

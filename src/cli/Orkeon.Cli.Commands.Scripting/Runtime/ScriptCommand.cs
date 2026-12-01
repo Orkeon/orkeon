@@ -214,9 +214,11 @@ public sealed partial class ScriptCommand : IInteractiveCommand
 
         // Behind the line queued last, else behind the oldest running instance of the command.
         var running = registry.List(new CommandInstanceFilter(CommandInstanceState.Running, Name: _descriptor.Name));
-        var ahead = waiting.Count > 0
-            ? waiting[^1].Placeholder.Ticket
-            : running.Count > 0 ? running[^1].ticket : null;
+        string? ahead = null;
+        if (waiting.Count > 0)
+            ahead = waiting[^1].Placeholder.Ticket;
+        else if (running.Count > 0)
+            ahead = running[^1].ticket;
         var placeholder = registry.RegisterQueued(_descriptor.Name, ahead is null ? "queued" : $"queued behind {ahead}");
         placeholder.LaunchInput = context.RawInput;
         _queued.Enqueue(new QueuedLine(context, argsObj, placeholder));

@@ -232,8 +232,12 @@ internal static class LlmProbeReport
     }
 
     // "wire only": the vendor sent a trace that the provider did not surface.
-    private static string TraceCell(LlmReasoningStep step) =>
-        step.Trace ? "yes" : step.Vendor?.Trace == true ? "wire only" : "no";
+    private static string TraceCell(LlmReasoningStep step)
+    {
+        if (step.Trace)
+            return "yes";
+        return step.Vendor?.Trace == true ? "wire only" : "no";
+    }
 
     private static string Symbol(LlmProbeOutcome outcome) => outcome switch
     {

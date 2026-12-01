@@ -228,6 +228,36 @@ internal static class LlmCommand
 
     // ── orkeon llm probe ────────────────────────────────────────────────────
 
+    // The --raw-reasoning file's labelled bodies: none without the option; Failed when the file is unreadable or invalid
+    // (the reason already written to the error output).
+    private static async Task<(IReadOnlyList<(string Label, JsonObject Body)> Fragments, bool Failed)> ReadRawReasoningAsync(
+        IRunnerConsole console, string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return ([], false);
+
+        string text;
+        try
+        {
+            // EXCEPTION-BOOTSTRAP. The probe runs outside a host, so no IFileSystemService exists  -
+            // the file is a path the operator passed explicitly.
+            text = await File.ReadAllTextAsync(path).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            await console.ErrorOutput.WriteLineAsync(
+                $"orkeon llm probe: cannot read --raw-reasoning file: {ex.Message}").ConfigureAwait(false);
+            return ([], true);
+        }
+
+        if (TryParseRawReasoning(text, out var fragments, out var rawError))
+            return (fragments, false);
+
+        await console.ErrorOutput.WriteLineAsync(
+            $"orkeon llm probe: invalid --raw-reasoning file: {rawError}").ConfigureAwait(false);
+        return ([], true);
+    }
+
     private static async Task<int> ExecuteProbeAsync(IRunnerConsole console, LlmProbeCommandOptions options)
     {
         if (DecisionProviderDescriptor.Find(options.Provider) is { } decisionProvider)
@@ -262,30 +292,9 @@ internal static class LlmCommand
             return Program.ExitScriptError;
         }
 
-        IReadOnlyList<(string Label, JsonObject Body)> rawReasoning = [];
-        if (!string.IsNullOrWhiteSpace(options.RawReasoning))
-        {
-            string text;
-            try
-            {
-                // EXCEPTION-BOOTSTRAP. The probe runs outside a host, so no IFileSystemService exists  -
-                // the file is a path the operator passed explicitly.
-                text = await File.ReadAllTextAsync(options.RawReasoning!).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                await console.ErrorOutput.WriteLineAsync(
-                    $"orkeon llm probe: cannot read --raw-reasoning file: {ex.Message}").ConfigureAwait(false);
-                return Program.ExitScriptError;
-            }
-
-            if (!TryParseRawReasoning(text, out rawReasoning, out var rawError))
-            {
-                await console.ErrorOutput.WriteLineAsync(
-                    $"orkeon llm probe: invalid --raw-reasoning file: {rawError}").ConfigureAwait(false);
-                return Program.ExitScriptError;
-            }
-        }
+        var (rawReasoning, rawFailed) = await ReadRawReasoningAsync(console, options.RawReasoning).ConfigureAwait(false);
+        if (rawFailed)
+            return Program.ExitScriptError;
 
         using var cts = new CancellationTokenSource();
         using var interrupt = CancelOnInterrupt(console, cts);
@@ -444,6 +453,7 @@ internal static class LlmCommand
     }
 
     /// <summary>Splits <c>--sweep-efforts</c>: trimmed, non-empty entries; null when the option is absent or empty.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S1168:Empty collections should be returned instead of null", Justification = "Null means the option was not given, which the probe reads as 'no sweep' (its own default levels); an empty list would mean a sweep of nothing.")]
     internal static IReadOnlyList<string>? ParseSweepEfforts(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
