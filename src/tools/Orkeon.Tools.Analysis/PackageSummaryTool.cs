@@ -168,19 +168,25 @@ public sealed class PackageSummaryTool : ToolBase<PackageSummaryRequest, Package
         {
             var page = await _store.QueryAsync(
                 new NodeQuery { Level = NodeLevel.L1_Package, Tags = tags, Skip = skip, Take = PackagePage }, cancellationToken).ConfigureAwait(false);
-            foreach (var candidate in page.Where(p => p.Tags.TryGetValue("marker", out var m) && m == marker))
-            {
-                var name = npm
-                    ? await ManifestDependencyReader.ReadPackageNameAsync(candidate, _readManifest!, cancellationToken).ConfigureAwait(false)
-                    : candidate.Name;
-                if (string.IsNullOrEmpty(name)) continue;
-                if (!byName.TryGetValue(name, out var fqns)) byName[name] = fqns = [];
-                fqns.Add(candidate.Fqn);
-            }
+            await AddPageAsync(byName, page, marker, npm, cancellationToken).ConfigureAwait(false);
             if (page.Count < PackagePage) break;
         }
 
         return byName;
+    }
+
+    private async Task AddPageAsync(
+        Dictionary<string, List<string>> byName, IReadOnlyList<RaggableNode> page, string marker, bool npm, CancellationToken cancellationToken)
+    {
+        foreach (var candidate in page.Where(p => p.Tags.TryGetValue("marker", out var m) && m == marker))
+        {
+            var name = npm
+                ? await ManifestDependencyReader.ReadPackageNameAsync(candidate, _readManifest!, cancellationToken).ConfigureAwait(false)
+                : candidate.Name;
+            if (string.IsNullOrEmpty(name)) continue;
+            if (!byName.TryGetValue(name, out var fqns)) byName[name] = fqns = [];
+            fqns.Add(candidate.Fqn);
+        }
     }
 
     private const string ExternalPrefix = "ext::";

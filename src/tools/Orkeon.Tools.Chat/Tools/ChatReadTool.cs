@@ -115,24 +115,36 @@ internal sealed class ChatReadTool : ToolBase<ChatReadRequest, ChatReadResponse>
     private sealed record DateWindow(DateTimeOffset? Since, DateTimeOffset? Until);
 
     /// <summary>What a scan of the pages of one read carries: the limits, and the messages kept so far.</summary>
-    private sealed class PageScan(
-        ChatTarget target, DateWindow window, ChatMessageDescriber describer, int textChars, int limit, int budget, List<ChatMessageDto> messages, int length)
+    private sealed class PageScan
     {
-        public ChatTarget Target { get; } = target;
+        public PageScan(
+            ChatTarget target, DateWindow window, ChatMessageDescriber describer, int textChars, int limit, int budget, List<ChatMessageDto> messages, int length)
+        {
+            Target = target;
+            Window = window;
+            Describer = describer;
+            TextChars = textChars;
+            Limit = limit;
+            Budget = budget;
+            Messages = messages;
+            Length = length;
+        }
 
-        public DateWindow Window { get; } = window;
+        public ChatTarget Target { get; }
 
-        public ChatMessageDescriber Describer { get; } = describer;
+        public DateWindow Window { get; }
 
-        public int TextChars { get; } = textChars;
+        public ChatMessageDescriber Describer { get; }
 
-        public int Limit { get; } = limit;
+        public int TextChars { get; }
 
-        public int Budget { get; } = budget;
+        public int Limit { get; }
 
-        public List<ChatMessageDto> Messages { get; } = messages;
+        public int Budget { get; }
 
-        public int Length { get; set; } = length;
+        public List<ChatMessageDto> Messages { get; }
+
+        public int Length { get; set; }
     }
 
     /// <summary>

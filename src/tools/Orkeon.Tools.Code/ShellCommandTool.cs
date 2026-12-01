@@ -907,7 +907,7 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
     private static bool Walks(string executable, string[] arguments)
     {
         var grep = executable.Equals("grep", StringComparison.OrdinalIgnoreCase);
-        if (!grep && !executable.Equals("ls", StringComparison.OrdinalIgnoreCase) && !executable.Equals("dir", StringComparison.OrdinalIgnoreCase))
+        if (!grep && !IsListing(executable))
             return false;
 
         for (var i = 0; i < arguments.Length; i++)
@@ -931,6 +931,9 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
 
         return false;
     }
+
+    private static bool IsListing(string executable) =>
+        executable.Equals("ls", StringComparison.OrdinalIgnoreCase) || executable.Equals("dir", StringComparison.OrdinalIgnoreCase);
 
     // A long option: --recursive (or an abbreviation of it) walks, and so does a grep --directories that is not read or skip.
     private static bool LongOptionWalks(bool grep, string token, string[] arguments, int index)
@@ -1116,8 +1119,8 @@ public partial class ShellCommandTool : ToolBase<ShellCommandRequest, ShellComma
         path[0] == '~' || (path.Length >= 2 && char.IsAsciiLetter(path[0]) && path[1] == ':')
         || (windows && path.Contains('\\', StringComparison.Ordinal));
 
-    // False when a '..' follows a named segment (link/../x), which the kernel resolves from where the link leads;
-    // climbs tells whether the path holds a '..' at all.
+    // False when a parent segment follows a named segment, as in a link followed by a parent and a name, which the
+    // kernel resolves from where the link leads. The out parameter tells whether the path holds a parent segment at all.
     private static bool TryReadClimbs(string path, out bool climbs)
     {
         var named = false;

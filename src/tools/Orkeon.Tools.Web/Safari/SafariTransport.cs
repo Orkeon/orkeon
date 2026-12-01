@@ -623,7 +623,8 @@ internal sealed class SafariTransport : IBiDiTransport
 
     [SuppressMessage("Design", "CA1032", Justification = "Never leaves the transport, and always carries the error code of the driver.")]
     [SuppressMessage("Design", "CA1064", Justification = "Never leaves the transport.")]
-    public sealed class WebDriverException : Exception
+    [SuppressMessage("Critical Code Smell", "S3871:Exception types should be \"public\"", Justification = "Never leaves the transport: every catch is inside this class, and a public type would widen the surface for nothing.")]
+    private sealed class WebDriverException : Exception
     {
         public WebDriverException(string code, string message)
             : base(string.IsNullOrEmpty(message) ? code : message)
