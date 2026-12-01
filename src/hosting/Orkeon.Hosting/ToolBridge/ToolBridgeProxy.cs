@@ -230,50 +230,82 @@ internal sealed partial class ToolBridgeProxy : IBaseTool, IToolWrapper
     private async System.Threading.Tasks.Task<(ImmutableList<BridgeFile> Files, string? Problem)> FilesOfAsync(
         IReadOnlyDictionary<string, object?> arguments, CancellationToken cancellationToken)
     {
-        var files = ImmutableList.CreateBuilder<BridgeFile>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        long total = 0;
-        var tooLarge = $"the files its arguments name exceed {ToolBridgeClientOptions.SectionName}:MaxFileBytes ({ToolBridgeProtocol.Describe(_maxFileBytes)}).";
+        var collected = new CollectedFiles();
         var named = new HashSet<string>(ToolBridgePathArguments.Of(arguments, Inner.Schema), StringComparer.Ordinal);
         var roots = Roots();
         using var _ = AgentRunScope.EnterToolCall();
         foreach (var candidate in Strings(arguments.Values))
         {
-            if (candidate.Length > MaxPathLength || candidate.Contains("://", StringComparison.Ordinal) || candidate.Any(char.IsControl)
-                || !UnderAMount(candidate))
+            if (!IsSendableCandidate(candidate))
                 continue;
             if (await ReadableAsync(candidate, cancellationToken).ConfigureAwait(false) is not { } entry)
                 continue;
-            if (entry.Kind == VirtualEntryKind.File)
-            {
-                if (!seen.Add(entry.Path) || await ReadAsync(entry.Path, cancellationToken).ConfigureAwait(false) is not { } content)
-                    continue;
-                total += content.Length;
-                if (total > _maxFileBytes)
-                    return ([], tooLarge);
-                files.Add(new BridgeFile { Path = entry.Path, Content = content });
-                continue;
-            }
-
-            if (entry.Kind != VirtualEntryKind.Directory || !named.Contains(candidate)
-                || VirtualPaths.Normalize(entry.Path, "/") is not { } directory || roots.Any(root => VirtualPaths.IsAtOrUnder(root, directory)))
-                continue;
-            var count = 0;
-            await foreach (var found in UnderAsync(directory, cancellationToken).ConfigureAwait(false))
-            {
-                if (++count > MaxDirectoryFiles)
-                    return ([], $"the directory '{directory}' its arguments name holds more than {MaxDirectoryFiles} files, the most a bridged call sends from one directory.");
-                if (!seen.Add(found) || await ReadableAsync(found, cancellationToken).ConfigureAwait(false) is not { Kind: VirtualEntryKind.File } file
-                    || await ReadAsync(file.Path, cancellationToken).ConfigureAwait(false) is not { } content)
-                    continue;
-                total += content.Length;
-                if (total > _maxFileBytes)
-                    return ([], tooLarge);
-                files.Add(new BridgeFile { Path = file.Path, Content = content });
-            }
+            var problem = entry.Kind == VirtualEntryKind.File
+                ? await AddFileAsync(collected, entry.Path, cancellationToken).ConfigureAwait(false)
+                : await AddDirectoryAsync(collected, entry, candidate, named, roots, cancellationToken).ConfigureAwait(false);
+            if (problem is not null)
+                return ([], problem);
         }
 
-        return (files.ToImmutable(), null);
+        return (collected.Files.ToImmutable(), null);
+    }
+
+    /// <summary>The files a call sends so far: those read, their paths and their total size.</summary>
+    private sealed class CollectedFiles
+    {
+        public ImmutableList<BridgeFile>.Builder Files { get; } = ImmutableList.CreateBuilder<BridgeFile>();
+
+        public HashSet<string> Seen { get; } = new(StringComparer.Ordinal);
+
+        public long Total { get; set; }
+    }
+
+    private bool IsSendableCandidate(string candidate) =>
+        candidate.Length <= MaxPathLength && !candidate.Contains("://", StringComparison.Ordinal) && !candidate.Any(char.IsControl)
+        && UnderAMount(candidate);
+
+    private string TooLarge() =>
+        $"the files its arguments name exceed {ToolBridgeClientOptions.SectionName}:MaxFileBytes ({ToolBridgeProtocol.Describe(_maxFileBytes)}).";
+
+    // Reads the file at path into collected; the problem when the files then exceed the size limit, else null.
+    private async System.Threading.Tasks.Task<string?> AddFileAsync(CollectedFiles collected, string path, CancellationToken cancellationToken)
+    {
+        if (!collected.Seen.Add(path) || await ReadAsync(path, cancellationToken).ConfigureAwait(false) is not { } content)
+            return null;
+        collected.Total += content.Length;
+        if (collected.Total > _maxFileBytes)
+            return TooLarge();
+        collected.Files.Add(new BridgeFile { Path = path, Content = content });
+        return null;
+    }
+
+    // Reads the files under the directory an argument names, when it is one the call may send; the problem, else null.
+    private async System.Threading.Tasks.Task<string?> AddDirectoryAsync(
+        CollectedFiles collected,
+        (string Path, VirtualEntryKind Kind) entry,
+        string candidate,
+        HashSet<string> named,
+        List<string> roots,
+        CancellationToken cancellationToken)
+    {
+        if (entry.Kind != VirtualEntryKind.Directory || !named.Contains(candidate)
+            || VirtualPaths.Normalize(entry.Path, "/") is not { } directory || roots.Any(root => VirtualPaths.IsAtOrUnder(root, directory)))
+            return null;
+        var count = 0;
+        await foreach (var found in UnderAsync(directory, cancellationToken).ConfigureAwait(false))
+        {
+            if (++count > MaxDirectoryFiles)
+                return $"the directory '{directory}' its arguments name holds more than {MaxDirectoryFiles} files, the most a bridged call sends from one directory.";
+            if (!collected.Seen.Add(found) || await ReadableAsync(found, cancellationToken).ConfigureAwait(false) is not { Kind: VirtualEntryKind.File } file
+                || await ReadAsync(file.Path, cancellationToken).ConfigureAwait(false) is not { } content)
+                continue;
+            collected.Total += content.Length;
+            if (collected.Total > _maxFileBytes)
+                return TooLarge();
+            collected.Files.Add(new BridgeFile { Path = file.Path, Content = content });
+        }
+
+        return null;
     }
 
     /// <summary>The working directory, the mounts' roots and <c>/</c>, normalised: a folder at or above one names nothing.</summary>
@@ -403,11 +435,11 @@ internal sealed partial class ToolBridgeProxy : IBaseTool, IToolWrapper
         if (asked.Sum(f => (long)f.Content.Length) > _maxFileBytes)
             return $"the files it wrote exceed {ToolBridgeClientOptions.SectionName}:MaxFileBytes ({ToolBridgeProtocol.Describe(_maxFileBytes)}): none of them was written here.";
         using var _ = AgentRunScope.EnterToolCall();
-        foreach (var file in asked)
+        foreach (var path in asked.Select(f => f.Path))
         {
-            var check = _fileSystem.ResolveAndValidate(file.Path, FileAccessRights.Write);
+            var check = _fileSystem.ResolveAndValidate(path, FileAccessRights.Write);
             if (!check.IsAllowed)
-                return $"the file '{file.Path}' it wrote is refused here: {check.DenialReason ?? "the path is refused by the file system policy"}; none of its files was written here.";
+                return $"the file '{path}' it wrote is refused here: {check.DenialReason ?? "the path is refused by the file system policy"}; none of its files was written here.";
         }
 
         var written = new List<string>();
@@ -445,11 +477,7 @@ internal sealed partial class ToolBridgeProxy : IBaseTool, IToolWrapper
         foreach (var file in files)
         {
             var path = file?.Path is { } raw ? VirtualPaths.Normalize(raw, "/") : null;
-            var reason = !_carriesFiles ? "this tool carries no files"
-                : !succeeded ? "the call failed"
-                : !writes ? $"the call was classed {access}, not a write"
-                : path is null || !named.Any(n => VirtualPaths.IsAtOrUnder(path, n)) ? "no argument of the call names that path"
-                : null;
+            var reason = RefusalReason(path, named, writes, succeeded, access);
             if (reason is null)
                 asked.Add(file! with { Path = path! });
             else
@@ -457,6 +485,18 @@ internal sealed partial class ToolBridgeProxy : IBaseTool, IToolWrapper
         }
 
         return asked;
+    }
+
+    // Why the file at path is not written here, or null when it is.
+    private string? RefusalReason(string? path, HashSet<string> named, bool writes, bool succeeded, ToolAccess access)
+    {
+        if (!_carriesFiles)
+            return "this tool carries no files";
+        if (!succeeded)
+            return "the call failed";
+        if (!writes)
+            return $"the call was classed {access}, not a write";
+        return path is null || !named.Any(n => VirtualPaths.IsAtOrUnder(path, n)) ? "no argument of the call names that path" : null;
     }
 
     /// <summary>

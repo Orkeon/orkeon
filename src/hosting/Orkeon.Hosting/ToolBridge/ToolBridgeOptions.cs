@@ -276,6 +276,9 @@ internal static class ToolBridgeAddress
         return string.Equals(uri.IdnHost, DockerHost, StringComparison.OrdinalIgnoreCase);
     }
 
+    private const string HttpScheme = "http://";
+    private const string RootPath = "/";
+
     /// <summary>Whether <paramref name="value"/> is a host with an optional port, and nothing else.</summary>
     /// <param name="value">The value of a <c>Host</c> header.</param>
     /// <returns>True for <c>127.0.0.1:7410</c>, <c>localhost</c>, <c>[::1]:7410</c>.</returns>
@@ -284,7 +287,7 @@ internal static class ToolBridgeAddress
         ArgumentNullException.ThrowIfNull(value);
         if (value.Length == 0 || value.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c is '/' or '@' or '?' or '#' or '\\'))
             return false;
-        return Uri.TryCreate("http://" + value + "/", UriKind.Absolute, out var uri)
-            && uri.UserInfo.Length == 0 && uri.PathAndQuery == "/" && uri.Host.Length > 0;
+        return Uri.TryCreate(HttpScheme + value + RootPath, UriKind.Absolute, out var uri)
+            && uri.UserInfo.Length == 0 && uri.PathAndQuery == RootPath && uri.Host.Length > 0;
     }
 }

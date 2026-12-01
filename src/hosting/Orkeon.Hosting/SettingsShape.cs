@@ -56,7 +56,9 @@ internal sealed class SettingsShape
         get
         {
             var types = Values.Select(type => Nullable.GetUnderlyingType(type) ?? type).ToList();
-            return types.Contains(typeof(float)) ? typeof(float) : types.Contains(typeof(double)) ? typeof(double) : null;
+            if (types.Contains(typeof(float)))
+                return typeof(float);
+            return types.Contains(typeof(double)) ? typeof(double) : null;
         }
     }
 

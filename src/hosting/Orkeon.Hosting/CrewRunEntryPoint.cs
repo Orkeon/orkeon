@@ -206,36 +206,12 @@ internal sealed class CrewRunEntryPoint : IDisposable
         var ladder = services.GetService<Microsoft.Extensions.Options.IOptions<Orkeon.Application.Crew.Routing.AgentRouteOptions>>()?.Value.Ladder ?? [];
         var offenders = new List<string>();
         foreach (var agent in agents)
-        {
-            if (agent.Llm is { } own)
-            {
-                if (!IsMock(own))
-                    offenders.Add($"agent '{agent.Role.Value}' (profile 'its own provider', provider '{MeteredLlmProvider.Unwrap(own).Name}')");
-                continue;
-            }
+            CollectAgentOffenders(agent, crew, tasks, ladder, registry, offenders);
 
-            // An agent on auto may run on the default or on any rung of the ladder (#434), each of which must be the
-            // mock; a manager or a relay with no task of its own, or any agent of a decision.mode: none crew, runs on
-            // the default alone.
-            foreach (var candidate in Orkeon.Application.Crew.Routing.AgentRoutes.ProfilesOf(crew, agent, tasks, ladder))
-            {
-                var provider = registry.Resolve(candidate).Provider;
-                if (!IsMock(provider))
-                    offenders.Add($"agent '{agent.Role.Value}' (profile '{candidate}', provider '{MeteredLlmProvider.Unwrap(provider).Name}')");
-            }
-        }
-
-        // A task's llm_override.profile replaces the profile of whichever agent runs it, its own provider included;
-        // an override on auto runs on the rung System One picks for the task, the default or a rung of the ladder.
+        // The llm_override profile of a task replaces the profile of whichever agent runs it, its own provider
+        // included. An override on auto runs on the rung System One picks for the task: the default or a rung of the ladder.
         foreach (var task in tasks)
-        {
-            foreach (var candidate in OverrideProfilesOf(crew, task, ladder))
-            {
-                var provider = registry.Resolve(candidate).Provider;
-                if (!IsMock(provider))
-                    offenders.Add($"task '{(task.Key is { } key ? key : task.Description.Value)}' (profile '{candidate}', provider '{MeteredLlmProvider.Unwrap(provider).Name}')");
-            }
-        }
+            CollectTaskOffenders(task, crew, ladder, registry, offenders);
 
         if (crew.ManagerLlm is { } manager && !IsMock(manager))
             offenders.Add($"the manager (provider '{MeteredLlmProvider.Unwrap(manager).Name}')");
@@ -244,6 +220,48 @@ internal sealed class CrewRunEntryPoint : IDisposable
             ? null
             : "an offline run needs every model on the mock provider, and " + string.Join("; ", offenders)
                 + " would call a real one: point the profile at the mock (--llm-mock <file> turns every profile into the mock) or drop --offline.";
+    }
+
+    private static void CollectAgentOffenders(
+        Agent agent,
+        Domain.Crew.Crew crew,
+        IReadOnlyList<Orkeon.Domain.Task.CrewTask> tasks,
+        IEnumerable<string> ladder,
+        ILlmProfileRegistry registry,
+        List<string> offenders)
+    {
+        if (agent.Llm is { } own)
+        {
+            if (!IsMock(own))
+                offenders.Add($"agent '{agent.Role.Value}' (profile 'its own provider', provider '{MeteredLlmProvider.Unwrap(own).Name}')");
+            return;
+        }
+
+        // An agent on auto may run on the default or on any rung of the ladder (#434), each of which must be the
+        // mock; a manager or a relay with no task of its own, or any agent of a decision.mode: none crew, runs on
+        // the default alone.
+        foreach (var candidate in Orkeon.Application.Crew.Routing.AgentRoutes.ProfilesOf(crew, agent, tasks, ladder))
+        {
+            var provider = registry.Resolve(candidate).Provider;
+            if (!IsMock(provider))
+                offenders.Add($"agent '{agent.Role.Value}' (profile '{candidate}', provider '{MeteredLlmProvider.Unwrap(provider).Name}')");
+        }
+    }
+
+    private static void CollectTaskOffenders(
+        Orkeon.Domain.Task.CrewTask task,
+        Domain.Crew.Crew crew,
+        IEnumerable<string> ladder,
+        ILlmProfileRegistry registry,
+        List<string> offenders)
+    {
+        var label = task.Key is { } key ? key : task.Description.Value;
+        foreach (var candidate in OverrideProfilesOf(crew, task, ladder))
+        {
+            var provider = registry.Resolve(candidate).Provider;
+            if (!IsMock(provider))
+                offenders.Add($"task '{label}' (profile '{candidate}', provider '{MeteredLlmProvider.Unwrap(provider).Name}')");
+        }
     }
 
     /// <summary>

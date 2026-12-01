@@ -500,27 +500,10 @@ internal static class SettingsValidation
 
         var value = child.Value;
         if (value is null)
-        {
-            // JSON null and {} read alike: no value, no child, and the binder writes the type's default.
-            var bound = below.TakesKeys ? null : below.Values.FirstOrDefault(IsDefaultedWhenEmpty);
-            return bound is null
-                ? null
-                : $"{child.Path} is written without a value, which would bind it to {Default(bound)}: "
-                  + $"write {Expected(bound)}, or leave the key out and its default applies.";
-        }
+            return NoValueRefusal(child, below);
 
         if (below.Values.Count == 0)
-        {
-            // An empty JSON array reads as an empty value.
-            // A list whose reader splits one comma-separated value takes that form (an environment variable's).
-            if (!below.TakesKeys || value.Length == 0 || (below.IsList && below.TakesCommaSeparated))
-                return null;
-
-            // The value is not echoed: written where a section is expected, it may be a secret.
-            return below.IsList
-                ? $"{child.Path} is a single value where a list is expected: write its items as a list, or leave the key out."
-                : $"{child.Path} is a single value where a section of keys is expected: write its keys, or leave the key out.";
-        }
+            return UndeclaredValueRefusal(child, below, value);
 
         if (IsNotFinite(value, below.Number))
             // The value is not echoed (#465): every refusal of the check leaves out what the key holds.
@@ -541,20 +524,51 @@ internal static class SettingsValidation
         return null;
     }
 
+    /// <summary>What is wrong with a key that holds no value, or null.</summary>
+    private static string? NoValueRefusal(IConfigurationSection child, SettingsShape below)
+    {
+        // JSON null and {} read alike: no value, no child, and the binder writes the type's default.
+        var bound = below.TakesKeys ? null : below.Values.FirstOrDefault(IsDefaultedWhenEmpty);
+        return bound is null
+            ? null
+            : $"{child.Path} is written without a value, which would bind it to {Default(bound)}: "
+              + $"write {Expected(bound)}, or leave the key out and its default applies.";
+    }
+
+    /// <summary>What is wrong with a value written where no reader declares a value type, or null.</summary>
+    private static string? UndeclaredValueRefusal(IConfigurationSection child, SettingsShape below, string value)
+    {
+        // An empty JSON array reads as an empty value.
+        // A list whose reader splits one comma-separated value takes that form (an environment variable's).
+        if (!below.TakesKeys || value.Length == 0 || (below.IsList && below.TakesCommaSeparated))
+            return null;
+
+        // The value is not echoed: written where a section is expected, it may be a secret.
+        return below.IsList
+            ? $"{child.Path} is a single value where a list is expected: write its items as a list, or leave the key out."
+            : $"{child.Path} is a single value where a section of keys is expected: write its keys, or leave the key out.";
+    }
+
     /// <summary>A value type the binder writes its default to when the key holds no value: <c>false</c>, <c>0</c>, the first member.</summary>
     private static bool IsDefaultedWhenEmpty(Type type) => type.IsValueType && Nullable.GetUnderlyingType(type) is null;
 
-    private static string Default(Type type) =>
-        type == typeof(bool) ? "false"
-        : IsNumber(type) ? "0"
-        : type.IsEnum ? Enum.ToObject(type, 0).ToString() ?? type.Name
-        : $"the default of {type.Name}";
+    private static string Default(Type type)
+    {
+        if (type == typeof(bool))
+            return "false";
+        if (IsNumber(type))
+            return "0";
+        return type.IsEnum ? Enum.ToObject(type, 0).ToString() ?? type.Name : $"the default of {type.Name}";
+    }
 
-    private static string Expected(Type type) =>
-        type == typeof(bool) ? "true or false"
-        : type.IsEnum ? "one of " + string.Join(", ", Enum.GetNames(type))
-        : IsNumber(type) ? "a number"
-        : $"a {type.Name}";
+    private static string Expected(Type type)
+    {
+        if (type == typeof(bool))
+            return "true or false";
+        if (type.IsEnum)
+            return "one of " + string.Join(", ", Enum.GetNames(type));
+        return IsNumber(type) ? "a number" : $"a {type.Name}";
+    }
 
     private static bool IsNumber(Type type) =>
         !type.IsEnum && Type.GetTypeCode(type) is >= TypeCode.SByte and <= TypeCode.Decimal;

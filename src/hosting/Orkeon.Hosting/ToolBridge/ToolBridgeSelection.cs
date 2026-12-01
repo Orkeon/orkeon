@@ -130,17 +130,8 @@ internal static class ToolBridgeSelection
         var denied = new HashSet<string>(deny, StringComparer.OrdinalIgnoreCase);
         foreach (var name in allow.Where(e => e != All && !denied.Contains(e)).Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            if (!byName.TryGetValue(name, out var tool))
-                continue;
-            switch (KindOf(tool))
-            {
-                case ToolBridgeKind.Delegation:
-                    problems.Add($"{side}:Allow names '{name}', a coworker delegation tool: it stands for this crew and is never bridged.");
-                    break;
-                case ToolBridgeKind.StaysWithCaller:
-                    problems.Add($"{side}:Allow names '{name}', a tool of the caller's own run (its human, memory, session, budget, sub-agents or progress): it is never bridged.");
-                    break;
-            }
+            if (byName.TryGetValue(name, out var tool) && NeverBridgedProblem(side, name, tool) is { } problem)
+                problems.Add(problem);
         }
 
         var everything = allow.Contains(All);
@@ -154,20 +145,25 @@ internal static class ToolBridgeSelection
             var kind = KindOf(tool);
             if (kind is ToolBridgeKind.Delegation or ToolBridgeKind.StaysWithCaller)
                 continue;
-            if (explicitNames.Contains(tool.Name))
-            {
-                selected.Add(tool);
-                if (Warning(side, tool.Name, kind) is { } warning)
-                    warnings.Add(warning);
-            }
-            else if (everything && kind == ToolBridgeKind.Bridgeable)
-            {
-                selected.Add(tool);
-            }
+            var named = explicitNames.Contains(tool.Name);
+            if (!named && !(everything && kind == ToolBridgeKind.Bridgeable))
+                continue;
+            selected.Add(tool);
+            if (named && Warning(side, tool.Name, kind) is { } warning)
+                warnings.Add(warning);
         }
 
         return new ToolBridgeSelectionResult(selected.ToImmutable(), warnings.ToImmutable(), problems.ToImmutable());
     }
+
+    private static string? NeverBridgedProblem(string side, string name, IBaseTool tool) => KindOf(tool) switch
+    {
+        ToolBridgeKind.Delegation =>
+            $"{side}:Allow names '{name}', a coworker delegation tool: it stands for this crew and is never bridged.",
+        ToolBridgeKind.StaysWithCaller =>
+            $"{side}:Allow names '{name}', a tool of the caller's own run (its human, memory, session, budget, sub-agents or progress): it is never bridged.",
+        _ => null,
+    };
 
     private static string? Warning(string side, string name, ToolBridgeKind kind) => kind switch
     {
