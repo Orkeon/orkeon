@@ -7,7 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added — questions asked together in a tabbed form
+## [1.5.0] - 2026-12-01
+
+A minor release: it adds public members (`PublicAPI.Shipped.txt` grows), so it is not a patch. It also carries
+ten changes marked **[breaking]** below: behaviours that change outside the frozen surface of
+[the stability policy](docs/reference/stability.md), none of them removing or changing a line of it; each entry gives
+the migration:
+
+- The `firefox` tool is `browser`; `firefox` stays a deprecated name of it (#440).
+- `CommandInstanceState` has a sixth value, `Queued`, which a switch over the enumeration must handle (#502).
+- `IndexBuildPhase` has a seventh value, `Done`, which a switch over the enumeration must handle (#515).
+- A script's tools belong to the crew that defines them and are no longer in `IToolRegistry` (#484).
+- `shell_command` checks the command it runs: some commands 1.4.0 accepted are refused (#494).
+- A session rule reads its argument under every spelling the tool binds: an allow rule no longer covers a call
+  naming its argument twice, and a deny rule catches every spelling (#506).
+- With `AllowInterpreters`, `shell_command` git reads run restricted (#497).
+- The shell session's restricted environment drops the empty, `.` and relative entries of `PATH` (#497).
+- Anthropic: a config caching `system` or `tools` now caches the conversation of a tool loop too (#490).
+- `RawThinkingBlocks` holds the assistant turn in order, `text` blocks and `tool_use` placeholders included (#498).
+
+### Added — questions asked together in a tabbed form (#514)
 
 - `human_input` takes `input_type: "form"` with `questions[]` (`id`, `header`, `prompt`, `detail`, `options` of
   `{ label, description }`, `multi`, `recommended`, `allow_other`) and answers `answers[]` (`id`, `values`,
@@ -17,7 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `recommended` out of range.
 - In the REPL the questions open together in a panel, one tab each, the recommended option preselected (none when
   the context sets a default value): arrows move, Tab and Shift+Tab change tab, Space checks a `multi` option and
-  picks a single one, a digit moves the cursor to option N when it is in range and no free answer is being typed,
+  picks a single one, off the free-answer row a digit from 1 to the number of options moves to that option and the next number to the
+  free-answer row (any other digit is typed into the free answer),
   typing fills the free answer (erased, it gives a single question back the option it had picked), Enter on a
   `multi` row the person moved to takes that row in place of the preselected recommended option unless the
   person checked or unchecked one, and a last tab reviews the
@@ -40,7 +60,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   answer unanswered, as in the panel. Inside a checkpointed task each question is a durable
   question of its own, with its own `request_id`; under the `Suspend` pause policy the run suspends once per
   question, and a resume does not ask again the questions already answered. A provider that decorates another
-  must forward `GetFormAsync` (`DeadlinePausingHumanInputProvider` and `DurableHumanInputProvider` do): otherwise
+  must forward `GetFormAsync` (`DeadlinePausingHumanInputProvider` does; `DurableHumanInputProvider` does outside a
+  checkpointed task and asks one durable question per question inside one): otherwise
   the inner provider's panel is skipped and the questions are asked one by one.
 - `IChoiceConsole.CanAskForms` (default `false`) and `IChoiceConsole.AskFormAsync`, whose default body faults with
   `NotSupportedException`: an existing implementation keeps compiling and working, not a breaking change. A caller
@@ -55,30 +76,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`id`, `values`, `other`, `answered`), in question order, or `null` when the form was left; `cancellable: false`
   keeps Esc from leaving it.
 
-### Changed — REPL choice and multi questions open a panel
+### Changed — REPL choice and multi questions open a panel (#514)
 
 - In the REPL's split-pane console, a `human_input` `choice` or `multi` question opens a question panel instead of
   a typed line: a `multi` question has checkboxes in place of typed comma-separated numbers. Esc on such a panel
   answers the context's default value when one is set (nothing on a `multi` question), the recommended option
   otherwise; a default value also leaves the recommended option unselected when the panel opens.
 
-## [1.5.0] - 2026-11-30
+### Fixed — the indexing bar leaves the status line when `index_codebase` ends **[breaking]** (#515)
 
-A minor release: it adds public members (`PublicAPI.Shipped.txt` grows), so it is not a patch. It also carries
-nine changes marked **[breaking]** below: behaviours that change outside the frozen surface of
-[the stability policy](docs/reference/stability.md), none of them removing or changing a line of it; each entry gives
-the migration:
-
-- The `firefox` tool is `browser`; `firefox` stays a deprecated name of it (#440).
-- `CommandInstanceState` has a sixth value, `Queued`, which a switch over the enumeration must handle (#502).
-- A script's tools belong to the crew that defines them and are no longer in `IToolRegistry` (#484).
-- `shell_command` checks the command it runs: some commands 1.4.0 accepted are refused (#494).
-- A session rule reads its argument under every spelling the tool binds: an allow rule no longer covers a call
-  naming its argument twice, and a deny rule catches every spelling (#506).
-- With `AllowInterpreters`, `shell_command` git reads run restricted (#497).
-- The shell session's restricted environment drops the empty, `.` and relative entries of `PATH` (#497).
-- Anthropic: a config caching `system` or `tools` now caches the conversation of a tool loop too (#490).
-- `RawThinkingBlocks` holds the assistant turn in order, `text` blocks and `tool_use` placeholders included (#498).
+- The REPL's "Indexing codebase" bar stayed on the status line, frozen on its last phase, until the crew that called
+  `index_codebase` ended. `RaggableTreeBuilder` now reports a last phase, `IndexBuildPhase.Done`, once the build has
+  ended, completed, failed or cancelled, and the REPL clears the bar on it: only its own, through the new
+  `ProgressBroker.ClearLabel(label, ticket)`, so another crew's indexing bar and the crew's own `progress_report` bar
+  stay. On the cache path the cache is saved after `Done`, without the bar.
+- **[breaking]** For an `IProgress<IndexBuildProgress>` sink: `IndexBuildPhase` has a seventh value, `Done`, which a
+  switch over the enumeration must handle; a sink with a default arm keeps the 1.4.0 behaviour.
 
 ### Fixed — two spawns of one agent from the same caller are no longer refused as a recursion (#512)
 

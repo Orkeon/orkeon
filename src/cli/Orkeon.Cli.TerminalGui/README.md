@@ -54,17 +54,17 @@ See the [publication matrix](https://github.com/Orkeon/orkeon/blob/main/docs/ref
 ### Question panel and form tabs
 
 A `human_input` `choice` or `multi` question, a `form`, and a script's `ctx.prompt` form open a question
-panel in place of the prompt rows, the recommended option preselected.
+panel in place of the prompt rows, the recommended option preselected (none when the context sets a default value).
 
 | Shortcut | Action |
 |---|---|
 | `↑` / `↓` | Move between the options |
 | `←` / `→`, `Tab` / `Shift+Tab` (form) | Change tab; the tab row scrolls to keep the current tab visible |
 | `Space` | Check or uncheck a `multi` option; pick a single option |
-| digit | On an option row, move to option N when it is in range; out of range, typed into the free answer when the question takes one. On the free-answer row, typed text. On the review tab, pick Submit or Cancel |
-| printable key / `Backspace` | Type / delete the free answer |
-| `Enter` | Confirm and move to the next tab; on the last review tab, which names the questions left unanswered, submit |
-| `Esc` | Single `choice` / `multi` panel: answer the context's default value when one is set (nothing on a `multi`), the recommended option otherwise. Form: leave it when cancellable (`cancelled: true`, empty `answers`) |
+| digit | Off the free-answer row, 1 to the number of options moves to that option and the next number to the free-answer row; 0 or a higher digit is typed into the free answer when the question takes one. On the free-answer row, typed text. On the review tab, pick Submit or Cancel |
+| printable key / `Backspace` | Type / delete the free answer; on the free-answer row every printable key, `Space` and digits included, is typed text |
+| `Enter` | Confirm and move to the next tab: nothing on an empty free answer; a `multi` question with nothing checked checks the row under the cursor. On the last review tab, which names the questions left unanswered, submit on Submit, leave the form on Cancel |
+| `Esc` | Single `choice` / `multi` panel: answer the context's default value when one is set (nothing on a `multi`; no option is then preselected), the recommended option otherwise. Form: leave it when cancellable (`cancelled: true`, empty `answers`) |
 
 Cancelling the turn, the task or the REPL while a panel is open withdraws the question; it is never answered.
 

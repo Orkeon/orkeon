@@ -256,12 +256,16 @@ lignes tapées, un contrôle répond la valeur sur laquelle il s'est ouvert, car
 Un `form` pose plusieurs questions ensemble, un onglet chacune, comme un bandeau de questions, et un dernier
 onglet relit les réponses. L'option recommandée est sélectionnée à l'ouverture. `←`/`→`, Tab ou Maj+Tab passent
 d'un onglet à l'autre, `↑`/`↓` se déplacent dans un onglet, Espace coche une option d'une question `multi` et
-retient l'option d'une question simple, un chiffre sur une ligne d'option va à l'option N quand elle existe (hors
-bornes, il va à la réponse libre quand il y en a une), toute touche sur la ligne de réponse libre est du texte tapé, la frappe remplit la réponse libre (« Type something. ») et
+retient l'option d'une question simple, un chiffre de 1 au nombre d'options va à cette option et le
+nombre suivant à la ligne de réponse libre (quand il y en a une), tandis que 0 ou un chiffre plus grand s'écrit dans
+la réponse libre (quand il y en a une), toute touche imprimable sur la ligne de réponse libre, Espace et chiffres
+compris, est du texte tapé, la frappe remplit la réponse libre (« Type something. ») et
 Retour arrière efface (une réponse libre effacée rend à une question simple l'option qu'elle retenait avant), et
-Entrée confirme et passe à l'onglet suivant : sur une question `multi` qui ne tient encore que son option
+Entrée confirme et passe à l'onglet suivant : une réponse libre vide ne fait rien, une question `multi` sans case
+cochée coche la ligne sous le curseur, et sur une question `multi` qui ne tient encore que son option
 recommandée présélectionnée, Entrée sur une autre ligne prend cette ligne à sa place. L'onglet de relecture nomme les questions
-restées sans réponse (un chiffre y choisit Submit ou Cancel) et les envoie ; la rangée d'onglets défile pour garder
+restées sans réponse (un chiffre y choisit Submit ou Cancel) ; Entrée sur Submit les envoie, sur Cancel quitte le
+formulaire ; la rangée d'onglets défile pour garder
 l'onglet courant visible. Échap quitte le formulaire sauf si `cancellable` vaut `false` (il vaut `true` par
 défaut). Une question seule n'affiche pas d'onglets et Entrée y répond.
 
