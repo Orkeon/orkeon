@@ -17,8 +17,10 @@ public static class HumanInputForms
     /// that takes a free answer gets one more option, picked to type that answer as a text asked next: a free answer
     /// never goes through a choice, which a provider may replace by one of its options. The context's
     /// <see cref="HumanInputContext.DefaultValue"/> (an empty one is none) is each question's default: an answer equal
-    /// to it answers nothing, and no question then carries its recommended option, so that a provider falling back on
-    /// it cannot answer on the person's behalf. A form where every question got the default was answered by nobody
+    /// to it answers nothing. Each question carries its recommended option for a provider that asks a person to mark,
+    /// a person's provider answering a question left open with the default, never with that option; a provider that
+    /// asks no person gets no recommended option when a default is set, so that it cannot answer on the person's
+    /// behalf. A form where every question got the default was answered by nobody
     /// only when the provider asks no person (<see cref="IHumanInputProvider.AsksAPerson"/>): a person who leaves
     /// every question open answered the form, with nothing.
     /// </summary>
@@ -33,7 +35,8 @@ public static class HumanInputForms
         foreach (var question in context.Questions)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var (answer, wasDefault) = await AskAsync(provider, context, question, cancellationToken).ConfigureAwait(false);
+            var asked = provider.AsksAPerson || string.IsNullOrEmpty(context.DefaultValue) ? question : question with { Recommended = null };
+            var (answer, wasDefault) = await AskAsync(provider, context, asked, cancellationToken).ConfigureAwait(false);
             answers.Add(answer);
             if (wasDefault) defaulted++;
         }
@@ -127,7 +130,7 @@ public static class HumanInputForms
         Prompt = prompt,
         InputType = type,
         Options = options,
-        Recommended = string.IsNullOrEmpty(form.DefaultValue) ? question.Recommended : null,
+        Recommended = question.Recommended,
         Multi = question.Multi,
         DefaultValue = string.IsNullOrEmpty(form.DefaultValue) ? null : form.DefaultValue,
         Timeout = form.Timeout,

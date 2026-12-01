@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed — `human_input` shows its recommended option when a default value is set (#517)
+
+- Since #514, a `choice`, `multi` or `form` question that set `default_value` lost its recommendation: the REPL
+  neither marked nor preselected it. The recommended option is now always marked: `(Recommended)` in the panel and
+  its tabs, `(recommended)` on typed lines, the one-by-one path of a form included. It is preselected, and taken by
+  an empty line, only when no default value is set; with one, an empty submit, an empty line, Esc or a cancel still
+  answers the default, and `was_default` keeps its meaning.
+- `ConsoleFormQuestion.PreselectRecommended` (`true` by default) says whether a form question selects its
+  recommended option on opening; `false` only marks it.
+- A form asked one question at a time carries each question's `recommended` to a provider that asks a person, a
+  default value set or not; a provider that asks no person still gets none when a default is set, so the
+  auto-approver answers as before. On the run event stream (`input.needed`), such questions now carry
+  `recommended` alongside `defaultValue`.
+
 ## [1.5.0] - 2026-12-01
 
 A minor release: it adds public members (`PublicAPI.Shipped.txt` grows), so it is not a patch. It also carries

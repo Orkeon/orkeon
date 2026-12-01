@@ -11,10 +11,11 @@ internal static class ReplForms
         => string.IsNullOrWhiteSpace(question.Header) ? $"Question {index + 1}" : question.Header;
 
     /// <summary>
-    /// The panel request of <paramref name="questions"/>. With <paramref name="recommend"/> false (the caller set a
-    /// default value, its "no answer" sentinel) no question carries its recommended option, so none is preselected.
+    /// The panel request of <paramref name="questions"/>. Each question marks its recommended option; with
+    /// <paramref name="preselect"/> false (the caller set a default value, its "no answer" sentinel) none is
+    /// preselected, so a question left open still answers nothing.
     /// </summary>
-    internal static ConsoleFormRequest Request(IReadOnlyList<HumanInputQuestion> questions, string? title, bool recommend = true) => new()
+    internal static ConsoleFormRequest Request(IReadOnlyList<HumanInputQuestion> questions, string? title, bool preselect = true) => new()
     {
         Title = title,
         Questions = [.. questions.Select((q, i) => new ConsoleFormQuestion(q.Id, HeaderOf(q, i), q.Prompt)
@@ -22,7 +23,8 @@ internal static class ReplForms
             Detail = q.Detail,
             Options = [.. q.Options.Select(o => new ConsoleFormOption(o.Label) { Description = o.Description })],
             Multi = q.Multi,
-            Recommended = recommend && q.Recommended is { } r && r >= 0 && r < q.Options.Count ? r : null,
+            Recommended = q.Recommended is { } r && r >= 0 && r < q.Options.Count ? r : null,
+            PreselectRecommended = preselect,
             AllowOther = q.AllowOther || q.Options.Count == 0,
         })],
     };

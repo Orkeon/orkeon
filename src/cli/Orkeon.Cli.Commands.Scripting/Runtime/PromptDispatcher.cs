@@ -300,7 +300,7 @@ internal static class PromptDispatcher
         }
     }
 
-    // An empty line answers the recommended option, or leaves the question unanswered. A whole line naming an option
+    // An empty line answers the recommended option when the question preselects it, or leaves the question unanswered. A whole line naming an option
     // (its number or its label) picks it. Several options are comma-separated items; the items that name no option
     // are joined back with ", " into the free answer, so "Paris, France" stays one answer. Null when the line is
     // invalid, with the reason in error.
@@ -309,7 +309,7 @@ internal static class PromptDispatcher
         error = null;
         if (line.Length == 0)
         {
-            return question.Recommended is { } r
+            return question.PreselectRecommended && question.Recommended is { } r
                 ? new ConsoleFormAnswer(question.Id, [question.Options[r].Label], null)
                 : new ConsoleFormAnswer(question.Id, [], null);
         }

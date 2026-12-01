@@ -490,8 +490,9 @@ internal sealed class QuestionFormModel : IPanelRows
         {
             Question = question;
             Checked = new bool[question.Options.Count];
-            // The recommended option is selected on opening: a tab never shown answers with it.
-            if (question.Recommended is { } r && r >= 0 && r < question.Options.Count)
+            // The recommended option is selected on opening, unless the caller has its own answer for a question left
+            // open: a tab never shown then answers nothing, and the option is only marked.
+            if (question.PreselectRecommended && question.Recommended is { } r && r >= 0 && r < question.Options.Count)
             {
                 Cursor = r;
                 if (question.Multi)

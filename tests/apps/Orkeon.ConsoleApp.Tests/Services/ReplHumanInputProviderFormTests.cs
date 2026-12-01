@@ -373,7 +373,7 @@ public sealed class ReplHumanInputProviderFormTests
         Assert.Equal("free", result[1].Other);
     }
     [Fact]
-    public async Task A_form_with_a_default_value_preselects_no_recommended_option_in_the_panel()
+    public async Task A_form_with_a_default_value_marks_its_recommended_option_in_the_panel_without_preselecting_it()
     {
         // Arrange
         var console = new FakeChoiceConsole { FormAnswers = [] };
@@ -384,21 +384,60 @@ public sealed class ReplHumanInputProviderFormTests
         await provider.GetFormAsync(context, Ct);
 
         // Assert
-        Assert.Null(console.FormRequest!.Questions[0].Recommended);
+        var question = console.FormRequest!.Questions[0];
+        Assert.Equal((1, false), (question.Recommended, question.PreselectRecommended));
     }
 
     [Fact]
-    public async Task A_choice_with_a_default_value_preselects_no_recommended_option_in_the_panel()
+    public async Task A_form_without_a_default_value_preselects_its_recommended_option_in_the_panel()
+    {
+        // Arrange
+        var console = new FakeChoiceConsole { FormAnswers = [] };
+        var provider = new ReplHumanInputProvider(() => console);
+
+        // Act
+        await provider.GetFormAsync(Form(Db() with { Recommended = 1 }), Ct);
+
+        // Assert
+        var question = console.FormRequest!.Questions[0];
+        Assert.Equal((1, true), (question.Recommended, question.PreselectRecommended));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_choice_with_a_default_value_marks_its_recommended_option_in_the_panel_without_preselecting_it(bool multi)
     {
         // Arrange
         var console = new FakeChoiceConsole { FormAnswers = null };
         var provider = new ReplHumanInputProvider(() => console);
 
         // Act
-        await provider.GetMultiChoiceAsync(Choice("__none__"), Ct);
+        if (multi)
+            await provider.GetMultiChoiceAsync(Choice("__none__"), Ct);
+        else
+            await provider.GetChoiceAsync(Choice("__none__"), Ct);
 
         // Assert
-        Assert.Null(console.FormRequest!.Questions[0].Recommended);
+        var question = console.FormRequest!.Questions[0];
+        Assert.Equal((1, false), (question.Recommended, question.PreselectRecommended));
+    }
+
+    [Fact]
+    public async Task A_typed_form_question_with_a_default_value_marks_its_recommended_option()
+    {
+        // Arrange
+        var console = new FakeChoiceConsole { CanChoose = false };
+        var provider = new ReplHumanInputProvider(() => console);
+        var context = new HumanInputContext { Prompt = "A few questions", InputType = "form", Questions = [Db() with { Recommended = 2 }], DefaultValue = "__none__" };
+        var form = provider.GetFormAsync(context, Ct);
+
+        // Act
+        await Polling.WaitUntilAsync(() => provider.TryConsume(""));
+
+        // Assert
+        await form.WaitAsync(Polling.DefaultTimeout, Ct);
+        Assert.Contains("  3. mysql (recommended)", console.Lines);
     }
 
     [Fact]
