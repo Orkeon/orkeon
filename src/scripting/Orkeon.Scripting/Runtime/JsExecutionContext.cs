@@ -210,8 +210,8 @@ public class JsExecutionContext
             options.Set("charge", opts.Get("charge"));
             options.Set("caller", JsValue.FromObject(_engine, new CallerBudget(_budget)));
         }
-        // #349: the delegated run stays inside this context's file-system scope, as delegate_work's does;
-        // its own .filesystem([...]) can only narrow it. Its working root stays its own (RT-06 hands a
+        // #349: the delegated run stays inside this context's file-system scope, as delegate_work's does,
+        // and its own .filesystem([...]) can only narrow it. Its working root stays its own (RT-06 hands a
         // root down to spawned children alone).
         options.Set("root", JsValue.FromObject(_engine, new InheritedWorkingRoot(null, _fileSystem)));
         if (!_lineage.IsEmpty)

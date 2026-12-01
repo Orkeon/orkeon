@@ -123,16 +123,24 @@ public sealed partial class JsLlmFacade
     }
 
     /// <summary>The state of the pruning of one call: its numbers, its view of the messages and its tally.</summary>
-    internal sealed class ActPruning(PruneSettings settings, List<LlmMessage> messages, int firstIndex)
+    internal sealed class ActPruning
     {
+        /// <summary>Holds the state of one call's pruning.</summary>
+        public ActPruning(PruneSettings settings, List<LlmMessage> messages, int firstIndex)
+        {
+            Settings = settings;
+            View = new ActConversationView(messages);
+            FirstIndex = firstIndex;
+        }
+
         /// <summary>The call's numbers.</summary>
-        public PruneSettings Settings { get; } = settings;
+        public PruneSettings Settings { get; }
 
         /// <summary>The view the pruning reads and rewrites; it holds what was settled, so one per call.</summary>
-        public ActConversationView View { get; } = new(messages);
+        public ActConversationView View { get; }
 
         /// <summary>The first message whose result may be offered: the one after the prompt.</summary>
-        public int FirstIndex { get; } = firstIndex;
+        public int FirstIndex { get; }
 
         /// <summary>What was judged and done so far.</summary>
         public JsPruneTally Tally { get; } = new();

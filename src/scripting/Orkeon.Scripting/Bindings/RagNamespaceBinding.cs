@@ -49,6 +49,29 @@ internal static partial class RagNamespaceBinding
         engine.SetValue(GlobalName, ns);
     }
 
+    private static bool ReadFlag(Jint.Native.Object.ObjectInstance obj, string name)
+    {
+        var value = obj.Get(name);
+        return value.IsBoolean() && value.AsBoolean();
+    }
+
+    private static async Task<IReadOnlyList<SourceDescriptor>> ResolveSourcesAsync(
+        RagScriptingBackend backend,
+        List<string> locations,
+        Orkeon.Domain.FileSystem.AgentFileSystemScope? scope)
+    {
+        IReadOnlyList<SourceDescriptor> sources = locations.Any(SourceGlobExpander.HasWildcard)
+            ? await ExpandHeldAsync(backend.FileSystem, locations, scope).ConfigureAwait(false)
+            : locations.Select(l => new SourceDescriptor { Location = l }).ToList();
+
+        if (sources.Count == 0)
+            throw new InvalidOperationException($"rag.ingest: no source matched: {string.Join(", ", locations)}");
+        if (scope is not null
+            && sources.FirstOrDefault(s => s.Location.StartsWith('/') && !scope.Allows(s.Location, Orkeon.Domain.FileSystem.FileAccessRights.Read)) is { } outside)
+            throw new InvalidOperationException("rag.ingest: " + scope.DescribeDenial(outside.Location, Orkeon.Domain.FileSystem.FileAccessRights.Read));
+        return sources;
+    }
+
     private static Func<JsValue?, Task<object>> BuildIngest(Engine engine, RagScriptingBackend? backend)
     {
         return async options =>
@@ -78,20 +101,10 @@ internal static partial class RagNamespaceBinding
                 throw new ArgumentException("rag.ingest: 'sources' must be a non-empty array of paths or glob patterns.");
 
             var chunking = GetOptionalString(obj, "chunkingStrategy");
-            var reindexValue = obj.Get("reindex");
-            var reindex = reindexValue.IsBoolean() && reindexValue.AsBoolean();
-            var pruneValue = obj.Get("prune");
-            var prune = pruneValue.IsBoolean() && pruneValue.AsBoolean();
+            var reindex = ReadFlag(obj, "reindex");
+            var prune = ReadFlag(obj, "prune");
 
-            IReadOnlyList<SourceDescriptor> sources = locations.Any(SourceGlobExpander.HasWildcard)
-                ? await ExpandHeldAsync(backend.FileSystem, locations, scope).ConfigureAwait(false)
-                : locations.Select(l => new SourceDescriptor { Location = l }).ToList();
-
-            if (sources.Count == 0)
-                throw new InvalidOperationException($"rag.ingest: no source matched: {string.Join(", ", locations)}");
-            if (scope is not null
-                && sources.FirstOrDefault(s => s.Location.StartsWith('/') && !scope.Allows(s.Location, Orkeon.Domain.FileSystem.FileAccessRights.Read)) is { } outside)
-                throw new InvalidOperationException("rag.ingest: " + scope.DescribeDenial(outside.Location, Orkeon.Domain.FileSystem.FileAccessRights.Read));
+            var sources = await ResolveSourcesAsync(backend, locations, scope).ConfigureAwait(false);
 
             var report = await backend.IngestionPipeline.IngestAsync(new IngestionRequest
             {
@@ -127,7 +140,7 @@ internal static partial class RagNamespaceBinding
     /// one: the file system enforces it as it does during an agent's tool call (#349).
     /// </summary>
     private static async Task<IReadOnlyList<SourceDescriptor>> ExpandHeldAsync(
-        Orkeon.Domain.FileSystem.IFileSystemService fileSystem, IReadOnlyList<string> locations,
+        Orkeon.Domain.FileSystem.IFileSystemService fileSystem, List<string> locations,
         Orkeon.Domain.FileSystem.AgentFileSystemScope? scope)
     {
         if (scope is null)

@@ -4,7 +4,9 @@ namespace Orkeon.Scripting.Exceptions;
 /// Thrown when <c>crew.add(agent)</c> would introduce a second agent that shares its
 /// human-readable name with one already in the crew.
 /// </summary>
+#pragma warning disable S3925 // BinaryFormatter serialization is obsolete in .NET 10 (SYSLIB0051); ISerializable pattern not required
 public sealed class DuplicateAgentNameException : Exception
+#pragma warning restore S3925
 {
     /// <summary>Conflicting name.</summary>
     public string AgentName { get; }

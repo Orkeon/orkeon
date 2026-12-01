@@ -4,7 +4,9 @@ namespace Orkeon.Scripting.Exceptions;
 /// Thrown when <c>crew.remove(agent)</c> is called on a crew that does not contain
 /// the agent — including the case where the agent belongs to a different crew.
 /// </summary>
+#pragma warning disable S3925 // BinaryFormatter serialization is obsolete in .NET 10 (SYSLIB0051); ISerializable pattern not required
 public sealed class AgentNotInThisCrewException : Exception
+#pragma warning restore S3925
 {
     /// <summary>Name of the agent.</summary>
     public string AgentName { get; }

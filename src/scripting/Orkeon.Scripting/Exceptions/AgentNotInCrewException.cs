@@ -5,7 +5,9 @@ namespace Orkeon.Scripting.Exceptions;
 /// agent currently detached from any crew (e.g. <c>ctx.delegate</c>, <c>ctx.send</c>,
 /// <c>ctx.receive</c> outside a crew).
 /// </summary>
+#pragma warning disable S3925 // BinaryFormatter serialization is obsolete in .NET 10 (SYSLIB0051); ISerializable pattern not required
 public sealed class AgentNotInCrewException : Exception
+#pragma warning restore S3925
 {
     /// <summary>Name of the agent.</summary>
     public string AgentName { get; }

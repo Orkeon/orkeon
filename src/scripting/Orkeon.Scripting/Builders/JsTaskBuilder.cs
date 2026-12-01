@@ -271,18 +271,20 @@ internal sealed class JsTaskBuilder
         return this;
     });
 
-    public JsTask build() => Guarded(() =>
+    private void ApplyDecisionDefaults()
     {
-        if (_decisionSpec is not null)
-        {
-            if (string.IsNullOrWhiteSpace(_name))
-                throw new InvalidScriptException("taskBuilder() decision task requires .name(...).");
-            _description ??= _name;
-            // Blank counts as absent, as it does for a YAML decision task (CrewFactory, #476).
-            if (string.IsNullOrWhiteSpace(_expectedOutput))
-                _expectedOutput = "decision";
-        }
+        if (_decisionSpec is null)
+            return;
+        if (string.IsNullOrWhiteSpace(_name))
+            throw new InvalidScriptException("taskBuilder() decision task requires .name(...).");
+        _description ??= _name;
+        // Blank counts as absent, as it does for a YAML decision task (CrewFactory, #476).
+        if (string.IsNullOrWhiteSpace(_expectedOutput))
+            _expectedOutput = "decision";
+    }
 
+    private void ValidateRequiredParts()
+    {
         if (_decisionSpec is not null && _retry is not null)
             throw new InvalidScriptException($"taskBuilder() decision task '{_name}' cannot have .retry(...): a decision runs no agent.");
 
@@ -292,6 +294,12 @@ internal sealed class JsTaskBuilder
             throw new InvalidScriptException("taskBuilder() requires .agent(...).");
         if (string.IsNullOrWhiteSpace(_expectedOutput))
             throw new InvalidScriptException("taskBuilder() requires .expectedOutput(...).");
+    }
+
+    public JsTask build() => Guarded(() =>
+    {
+        ApplyDecisionDefaults();
+        ValidateRequiredParts();
 
         var domain = DomainCrewTask.Create(
             DomainTaskDescription.From(_description!),

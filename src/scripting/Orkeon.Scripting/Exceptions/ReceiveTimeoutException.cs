@@ -5,7 +5,9 @@ namespace Orkeon.Scripting.Exceptions;
 /// <summary>
 /// Thrown when <c>ctx.receive({ timeout })</c> expires before a message arrives.
 /// </summary>
+#pragma warning disable S3925 // BinaryFormatter serialization is obsolete in .NET 10 (SYSLIB0051); ISerializable pattern not required
 public sealed class ReceiveTimeoutException : Exception
+#pragma warning restore S3925
 {
     /// <summary>Timeout that elapsed.</summary>
     public TimeSpan Timeout { get; }
