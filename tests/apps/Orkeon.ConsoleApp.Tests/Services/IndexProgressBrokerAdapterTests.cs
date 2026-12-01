@@ -81,6 +81,40 @@ public sealed class IndexProgressBrokerAdapterTests
         Assert.Equal("Drafting", broker.Current?.Label);
     }
 
+    [Fact]
+    public async Task Reports_from_parallel_workers_and_a_later_done_share_the_instance_ticket()
+    {
+        // The builder's shape: Parse reports from Parallel.ForEachAsync workers, awaits with
+        // ConfigureAwait(false), then Done from a finally, all inside the instance's flow.
+        var broker = new ProgressBroker();
+        var adapter = new IndexProgressBrokerAdapter(broker);
+        string? ticketWhileBuilding = null;
+
+        await Task.Run(async () =>
+        {
+            ProgressAmbient.CurrentInstance = new CommandInstance(
+                "t1", "dev-spec", CommandInstanceKind.Async, "agent", "intent", Guid.NewGuid(), DateTimeOffset.UtcNow);
+            try
+            {
+                await Parallel.ForEachAsync(Enumerable.Range(1, 16), new ParallelOptions { MaxDegreeOfParallelism = 4 },
+                    async (i, ct) =>
+                    {
+                        await Task.Yield();
+                        adapter.Report(new IndexBuildProgress(IndexBuildPhase.Parse, i, 16));
+                    }).ConfigureAwait(false);
+                await Task.Delay(1, TestContext.Current.CancellationToken).ConfigureAwait(false);
+                ticketWhileBuilding = broker.Current?.Ticket;
+            }
+            finally
+            {
+                adapter.Report(new IndexBuildProgress(IndexBuildPhase.Done, 0, 0));
+            }
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal("t1", ticketWhileBuilding);
+        Assert.Null(broker.Current);
+    }
+
     // Runs inside Task.Run so the ambient instance never leaks into another test's flow.
     private static void AsInstance(string ticket, Action report)
     {

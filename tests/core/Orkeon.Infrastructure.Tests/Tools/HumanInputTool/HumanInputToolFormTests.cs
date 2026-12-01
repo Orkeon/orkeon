@@ -54,6 +54,7 @@ public sealed class HumanInputToolFormTests
         { "a multi question without options", [Multi(Question("a", options: false))], "is multi but has no options" },
         { "a repeated option label", [Twice(Question("a"))], "repeats the option label 'sqlite'" },
         { "an option label repeated in another case", [Twice(Question("a"), "SQLite")], "repeats the option label" },
+        { "an option label repeated with spaces around it", [Twice(Question("a"), " sqlite ")], "repeats the option label" },
     };
 
     [Theory]

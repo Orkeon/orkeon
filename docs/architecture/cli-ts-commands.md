@@ -254,13 +254,16 @@ lines a control answers the value it opened on, since nothing adjusts it there.
 
 A `form` asks several questions together, one tab each, as a question banner, and a last tab reviews the
 answers. The recommended option is selected on opening. `←`/`→`, Tab or Shift+Tab move between the tabs, `↑`/`↓`
-move in a tab, Space checks an option of a `multi` question and picks the option of a single one, a digit on an
-option row moves to option N when it is in range (out of range it goes to the free answer, when there is one), every
-key on the free-answer row is typed text, typing fills the free
+move in a tab, Space checks an option of a `multi` question and picks the option of a single one, a digit from 1
+to the number of options moves to that option and the next number to the free-answer row (when there is one), while
+0 or a higher digit is typed into the free answer (when there is one), every printable key on the free-answer row,
+Space and digits included, is typed text, typing fills the free
 answer ("Type something.") and Backspace deletes (a free answer erased gives a single question back the option it
-had picked before), and Enter confirms and goes to the next tab: on a `multi` question still holding only its
+had picked before), and Enter confirms and goes to the next tab: an empty free answer does nothing, a `multi`
+question with nothing checked checks the row under the cursor, and on a `multi` question still holding only its
 preselected recommended option, Enter on another row takes that row instead. The review tab names
-the questions left without an answer (a digit picks Submit or Cancel there) and submits; the tab row scrolls to keep the
+the questions left without an answer (a digit picks Submit or Cancel there); Enter on Submit submits, on Cancel
+leaves the form; the tab row scrolls to keep the
 current tab visible. Esc leaves the form unless `cancellable` is `false` (it is `true` by default). A single
 question shows no tabs and Enter answers it.
 

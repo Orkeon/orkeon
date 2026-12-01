@@ -14,6 +14,8 @@ namespace Orkeon.ConsoleApp.Services;
 /// the BCL class marshals through the captured SynchronizationContext, which under
 /// Terminal.Gui would queue every per-file tick onto the UI loop — the broker is already
 /// thread-safe and the UI polls it, so reports must stay on the calling thread.
+/// Two builds of one instance at once share the label and the ticket: the first Done clears
+/// the bar until the other build reports again, as the broker's single slot implies.
 /// </remarks>
 internal sealed class IndexProgressBrokerAdapter : IProgress<IndexBuildProgress>
 {

@@ -36,7 +36,8 @@ the migration:
   `recommended` out of range.
 - In the REPL the questions open together in a panel, one tab each, the recommended option preselected (none when
   the context sets a default value): arrows move, Tab and Shift+Tab change tab, Space checks a `multi` option and
-  picks a single one, a digit moves the cursor to option N when it is in range and no free answer is being typed,
+  picks a single one, off the free-answer row a digit from 1 to the number of options moves to that option and the next number to the
+  free-answer row (any other digit is typed into the free answer),
   typing fills the free answer (erased, it gives a single question back the option it had picked), Enter on a
   `multi` row the person moved to takes that row in place of the preselected recommended option unless the
   person checked or unchecked one, and a last tab reviews the
@@ -59,7 +60,8 @@ the migration:
   answer unanswered, as in the panel. Inside a checkpointed task each question is a durable
   question of its own, with its own `request_id`; under the `Suspend` pause policy the run suspends once per
   question, and a resume does not ask again the questions already answered. A provider that decorates another
-  must forward `GetFormAsync` (`DeadlinePausingHumanInputProvider` and `DurableHumanInputProvider` do): otherwise
+  must forward `GetFormAsync` (`DeadlinePausingHumanInputProvider` does; `DurableHumanInputProvider` does outside a
+  checkpointed task and asks one durable question per question inside one): otherwise
   the inner provider's panel is skipped and the questions are asked one by one.
 - `IChoiceConsole.CanAskForms` (default `false`) and `IChoiceConsole.AskFormAsync`, whose default body faults with
   `NotSupportedException`: an existing implementation keeps compiling and working, not a breaking change. A caller
@@ -89,7 +91,7 @@ the migration:
   `ProgressBroker.ClearLabel(label, ticket)`, so another crew's indexing bar and the crew's own `progress_report` bar
   stay. On the cache path the cache is saved after `Done`, without the bar.
 - **[breaking]** For an `IProgress<IndexBuildProgress>` sink: `IndexBuildPhase` has a seventh value, `Done`, which a
-  switch over the enumeration must handle; ignoring it keeps the 1.4.0 behaviour.
+  switch over the enumeration must handle; a sink with a default arm keeps the 1.4.0 behaviour.
 
 ### Fixed — two spawns of one agent from the same caller are no longer refused as a recursion (#512)
 

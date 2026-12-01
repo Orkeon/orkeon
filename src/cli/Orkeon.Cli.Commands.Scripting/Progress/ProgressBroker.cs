@@ -66,7 +66,9 @@ public sealed class ProgressBroker
 
     /// <summary>
     /// Clears the slot only if the current snapshot carries <paramref name="label"/> —
-    /// same guard as <see cref="ClearTicket"/> for publishers that have no ticket.
+    /// same guard as <see cref="ClearTicket"/> for publishers that have no ticket. A publisher that
+    /// stamps a ticket clears with <see cref="ClearLabel(string, string?)"/>, so it leaves the same
+    /// label another instance is reporting.
     /// </summary>
     public void ClearLabel(string label)
     {

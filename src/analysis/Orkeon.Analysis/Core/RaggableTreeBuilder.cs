@@ -167,17 +167,31 @@ public sealed class RaggableTreeBuilder
     }
 
     // Reports Done once the build has ended, however it ended, so a progress bar never outlives the build (#515).
+    // A failed build keeps its own exception: a sink throwing on Done then is ignored rather than hiding it.
     private async Task<BuildResult> ReportingDoneAsync(Task<BuildResult> build)
     {
+        BuildResult result;
         try
         {
-            return await build.ConfigureAwait(false);
+            result = await build.ConfigureAwait(false);
         }
-        finally
+        catch
         {
-            _buildProgress?.Report(new IndexBuildProgress(IndexBuildPhase.Done, 0, 0));
+            try
+            {
+                ReportDone();
+            }
+            catch (Exception sinkFailure) when (sinkFailure is not OutOfMemoryException)
+            {
+                // The build's exception is the one the caller must see.
+            }
+            throw;
         }
+        ReportDone();
+        return result;
     }
+
+    private void ReportDone() => _buildProgress?.Report(new IndexBuildProgress(IndexBuildPhase.Done, 0, 0));
 
     private async Task<BuildResult> BuildCoreAsync(
         string virtualRoot,

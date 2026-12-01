@@ -351,6 +351,24 @@ public class RaggableTreeBuilderTests
     }
 
     [Fact]
+    public async Task A_sink_throwing_on_done_does_not_hide_the_build_failure()
+    {
+        var dir = await TestFixtures.WriteDirectoryAsync([.. ParallelFixture()]);
+        try
+        {
+            using var cts = new CancellationTokenSource();
+            await cts.CancelAsync();
+            var progress = new ThrowingOnDoneIndexBuildProgress();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => BuildAsync(dir, 2, cts.Token, progress));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task A_cancelled_build_still_reports_done()
     {
         var dir = await TestFixtures.WriteDirectoryAsync([.. ParallelFixture()]);
