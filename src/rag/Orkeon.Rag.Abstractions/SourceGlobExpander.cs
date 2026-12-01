@@ -66,13 +66,9 @@ public static class SourceGlobExpander
             if (string.IsNullOrWhiteSpace(location))
                 continue;
 
-            if (!IsWebAddress(location) && !HasWildcard(location))
-                PrivateMountGuard.ThrowIfReached(fileSystem, location);
-
             if (!HasWildcard(location))
             {
-                if (seen.Add(location))
-                    descriptors.Add(new SourceDescriptor { Location = location });
+                AddLiteral(fileSystem, location, seen, descriptors);
                 continue;
             }
 
@@ -86,6 +82,17 @@ public static class SourceGlobExpander
         }
 
         return descriptors;
+    }
+
+    // A wildcard-free location goes out verbatim, after the private-mount guard (a web address is no mount path).
+    private static void AddLiteral(
+        IFileSystemService fileSystem, string location, HashSet<string> seen, List<SourceDescriptor> descriptors)
+    {
+        if (!IsWebAddress(location))
+            PrivateMountGuard.ThrowIfReached(fileSystem, location);
+
+        if (seen.Add(location))
+            descriptors.Add(new SourceDescriptor { Location = location });
     }
 
     private static async Task<IReadOnlyList<string>> ExpandPatternAsync(

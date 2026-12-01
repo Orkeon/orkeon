@@ -519,6 +519,7 @@ public sealed class TeamsFilesTests : IAsyncDisposable
     {
         await StartAsync(certificate: false);
         await Polling.WaitUntilAsync(() => _logs.Logger.Entries.Any(e => e.Message.Contains("2027-03-01", StringComparison.Ordinal)), Polling.DefaultTimeout);
+        Assert.Contains(_logs.Logger.Entries, e => e.Message.Contains("2027-03-01", StringComparison.Ordinal));
     }
 
     // ---- Where files are not taken ---------------------------------------------------------

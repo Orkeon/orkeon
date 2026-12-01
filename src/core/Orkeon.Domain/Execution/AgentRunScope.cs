@@ -113,6 +113,14 @@ public sealed class AgentRunScope : IAsyncDisposable
     public static AgentRunScope Create(string? agentId, string? agentRole, string? root)
         => new(agentId, agentRole, s_current.Value, root);
 
+    /// <summary>Creates a scope with a virtual working root and a file-system scope without making it current (see <see cref="Create(string?, string?)"/>).</summary>
+    /// <param name="agentId">The agent's identifier, for diagnostics.</param>
+    /// <param name="agentRole">The agent's role or name, for diagnostics.</param>
+    /// <param name="root">The virtual working root, or <c>null</c>.</param>
+    /// <param name="fileSystem">The file-system scope of the run (#349), or <c>null</c>.</param>
+    public static AgentRunScope Create(string? agentId, string? agentRole, string? root, FileSystem.AgentFileSystemScope? fileSystem)
+        => new(agentId, agentRole, s_current.Value, root, fileSystem);
+
     /// <summary>
     /// Creates a scope and makes it current for the calling flow. Disposing it restores the scope
     /// that was current before, then ends it: use it with <c>await using</c> at a run's entry point.
@@ -128,14 +136,6 @@ public sealed class AgentRunScope : IAsyncDisposable
     /// <param name="root">The virtual working root, or <c>null</c>.</param>
     public static AgentRunScope Begin(string? agentId, string? agentRole, string? root)
         => Begin(agentId, agentRole, root, fileSystem: null);
-
-    /// <summary>Creates a scope with a virtual working root and a file-system scope without making it current (see <see cref="Create(string?, string?)"/>).</summary>
-    /// <param name="agentId">The agent's identifier, for diagnostics.</param>
-    /// <param name="agentRole">The agent's role or name, for diagnostics.</param>
-    /// <param name="root">The virtual working root, or <c>null</c>.</param>
-    /// <param name="fileSystem">The file-system scope of the run (#349), or <c>null</c>.</param>
-    public static AgentRunScope Create(string? agentId, string? agentRole, string? root, FileSystem.AgentFileSystemScope? fileSystem)
-        => new(agentId, agentRole, s_current.Value, root, fileSystem);
 
     /// <summary>Creates a scope with a virtual working root and a file-system scope and makes it current.</summary>
     /// <param name="agentId">The agent's identifier, for diagnostics.</param>

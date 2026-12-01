@@ -291,8 +291,10 @@ public sealed class AgentBuilder
             throw new ArgumentException("A file-system scope declares at least one entry.", nameof(entries));
         foreach (var entry in entries)
         {
-            ArgumentNullException.ThrowIfNull(entry, nameof(entries));
-            ArgumentException.ThrowIfNullOrWhiteSpace(entry.Path, nameof(entries));
+            if (entry is null) throw new ArgumentNullException(nameof(entries));
+            if (entry.Path is null) throw new ArgumentNullException(nameof(entries));
+            if (string.IsNullOrWhiteSpace(entry.Path))
+                throw new ArgumentException("The value cannot be an empty string or composed entirely of whitespace.", nameof(entries));
         }
         _fileSystemScope = [.. entries];
         return this;

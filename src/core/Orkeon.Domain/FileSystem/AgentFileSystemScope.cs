@@ -67,32 +67,41 @@ public sealed class AgentFileSystemScope
 
         var entries = new List<FileSystemScopeEntry>(declared.Count);
         foreach (var entry in declared)
-        {
-            ArgumentNullException.ThrowIfNull(entry);
-            var path = NormalizeDeclared(agentName, entry.Path);
-            if (entries.Any(e => e.Path.Equals(path, StringComparison.Ordinal)))
-                throw Refused(agentName, entry.Path, "is declared twice");
-
-            if (entry.Access == FileAccessRights.None)
-                throw Refused(agentName, entry.Path, "grants no right; leave the path out of the scope instead");
-            var mountRights = MountRightsAt(mounts, path)
-                ?? throw Refused(agentName, entry.Path, "is not under any mount of the file system");
-            if (entry.Access is { } access && (access & ~mountRights) != FileAccessRights.None)
-                throw Refused(agentName, entry.Path, $"asks {FormatRights(access)} but the mount grants {FormatRights(mountRights)} there");
-
-            if (parent is not null)
-            {
-                var parentRights = parent.RightsAt(path);
-                if (parentRights == FileAccessRights.None)
-                    throw Refused(agentName, entry.Path, $"lies outside the file-system scope of '{parent.AgentName}' that started it");
-                if (entry.Access is { } narrowed && (narrowed & ~parentRights) != FileAccessRights.None)
-                    throw Refused(agentName, entry.Path, $"asks {FormatRights(narrowed)} but the scope of '{parent.AgentName}' grants {FormatRights(parentRights)} there");
-            }
-
-            entries.Add(new FileSystemScopeEntry(path, entry.Access));
-        }
+            entries.Add(ResolveEntry(agentName, entry, entries, mounts, parent));
 
         return new AgentFileSystemScope(agentName, [.. entries.OrderBy(e => e.Path, StringComparer.Ordinal)], parent);
+    }
+
+    // Validates one declared entry against the entries already accepted, the mounts and the parent's scope.
+    private static FileSystemScopeEntry ResolveEntry(
+        string agentName,
+        FileSystemScopeEntry entry,
+        List<FileSystemScopeEntry> accepted,
+        IReadOnlyList<MountInfo> mounts,
+        AgentFileSystemScope? parent)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        var path = NormalizeDeclared(agentName, entry.Path);
+        if (accepted.Any(e => e.Path.Equals(path, StringComparison.Ordinal)))
+            throw Refused(agentName, entry.Path, "is declared twice");
+
+        if (entry.Access == FileAccessRights.None)
+            throw Refused(agentName, entry.Path, "grants no right; leave the path out of the scope instead");
+        var mountRights = MountRightsAt(mounts, path)
+            ?? throw Refused(agentName, entry.Path, "is not under any mount of the file system");
+        if (entry.Access is { } access && (access & ~mountRights) != FileAccessRights.None)
+            throw Refused(agentName, entry.Path, $"asks {FormatRights(access)} but the mount grants {FormatRights(mountRights)} there");
+
+        if (parent is not null)
+        {
+            var parentRights = parent.RightsAt(path);
+            if (parentRights == FileAccessRights.None)
+                throw Refused(agentName, entry.Path, $"lies outside the file-system scope of '{parent.AgentName}' that started it");
+            if (entry.Access is { } narrowed && (narrowed & ~parentRights) != FileAccessRights.None)
+                throw Refused(agentName, entry.Path, $"asks {FormatRights(narrowed)} but the scope of '{parent.AgentName}' grants {FormatRights(parentRights)} there");
+        }
+
+        return new FileSystemScopeEntry(path, entry.Access);
     }
 
     /// <summary>
@@ -134,6 +143,7 @@ public sealed class AgentFileSystemScope
 
     /// <summary>The most backslashes a checked path may hold off Windows; past it, the path is refused.</summary>
     private const int MaxBackslashReadings = 32;
+    private const string Separator = "/";
 
     /// <summary>
     /// The normalised paths the host may read <paramref name="virtualPath"/> as. On Windows a backslash is
@@ -220,26 +230,26 @@ public sealed class AgentFileSystemScope
     {
         ArgumentNullException.ThrowIfNull(mounts);
         var visible = new List<MountInfo>(Entries.Count);
-        foreach (var entry in Entries)
+        foreach (var entryPath in Entries.Select(e => e.Path))
         {
-            if (MountRightsAt(mounts, entry.Path) is not { } mountRights)
+            if (MountRightsAt(mounts, entryPath) is not { } mountRights)
                 continue;
-            var rights = mountRights & RightsAt(entry.Path);
+            var rights = mountRights & RightsAt(entryPath);
             if (rights == FileAccessRights.None)
                 continue;
 
-            var mount = mounts.Where(m => Contains(Normalize(m.VirtualPath), entry.Path, StringComparison.Ordinal)).MaxBy(m => Normalize(m.VirtualPath).Length)!;
+            var mount = mounts.Where(m => Contains(Normalize(m.VirtualPath), entryPath, StringComparison.Ordinal)).MaxBy(m => Normalize(m.VirtualPath).Length)!;
             var mountRoot = Normalize(mount.VirtualPath);
             var overrides = mount.Overrides
-                .Select(o => mountRoot == "/" ? Normalize("/" + o.RelativePath) : Normalize(mountRoot + "/" + o.RelativePath))
-                .Where(path => path.StartsWith(entry.Path == "/" ? "/" : entry.Path + "/", StringComparison.Ordinal) && path != entry.Path)
+                .Select(o => mountRoot == Separator ? Normalize(Separator + o.RelativePath) : Normalize(mountRoot + Separator + o.RelativePath))
+                .Where(path => path.StartsWith(entryPath == Separator ? Separator : entryPath + Separator, StringComparison.Ordinal) && path != entryPath)
                 .Distinct(StringComparer.Ordinal)
                 .Select(path => new SubPathOverride(
-                    path[(entry.Path == "/" ? 1 : entry.Path.Length + 1)..],
+                    path[(entryPath == Separator ? 1 : entryPath.Length + 1)..],
                     (MountRightsAt(mounts, path) ?? FileAccessRights.None) & RightsAt(path)))
                 .OrderBy(o => o.RelativePath, StringComparer.Ordinal)
                 .ToList();
-            visible.Add(new MountInfo(entry.Path, rights, overrides));
+            visible.Add(new MountInfo(entryPath, rights, overrides));
         }
         return visible;
     }
@@ -264,7 +274,9 @@ public sealed class AgentFileSystemScope
             return null;
 
         var root = Normalize(mount.VirtualPath);
-        var relative = root == "/" ? path.TrimStart('/') : path.Length == root.Length ? "" : path[(root.Length + 1)..];
+        string relative;
+        if (root == Separator) relative = path.TrimStart('/');
+        else relative = path.Length == root.Length ? "" : path[(root.Length + 1)..];
         var matching = mount.Overrides
             .Where(o => OverrideHolds(o, relative))
             .MaxBy(o => o.RelativePath.Replace('\\', '/').Trim('/').Length);

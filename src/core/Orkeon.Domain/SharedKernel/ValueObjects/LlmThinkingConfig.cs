@@ -147,7 +147,9 @@ public sealed record LlmThinkingConfig
         if (!HasAuto)
             return [];
 
-        var levels = AutoEffort is { } auto ? auto.Allowed(hostLevels) : Effort is { } written ? [written] : [];
+        IReadOnlyList<string> levels;
+        if (AutoEffort is { } auto) levels = auto.Allowed(hostLevels);
+        else levels = Effort is { } written ? [written] : [];
         if (!AutoEnabled)
             return levels;
         if (AutoEffort is not null && levels.Count == 0)

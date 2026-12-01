@@ -333,10 +333,7 @@ public sealed record ParameterSchema(
                 schema["required"] = required;
         }
 
-        if (Values != null)
-            schema["additionalProperties"] = ValuesJsonSchema(Values);
-        else if (!AllowsAdditionalProperties)
-            schema["additionalProperties"] = false;
+        WriteAdditionalProperties(schema);
 
         if (AnyOf is { Count: > 0 })
             schema["anyOf"] = AnyOf.Select(a => (object)a.ToJsonSchema()).ToList();
@@ -371,6 +368,41 @@ public sealed record ParameterSchema(
 
     private static List<string> RequiredNames(IReadOnlyDictionary<string, ParameterSchema> properties) =>
         properties.Where(p => p.Value.Required).Select(p => p.Key).ToList();
+
+    private void WriteAdditionalProperties(Dictionary<string, object> schema)
+    {
+        if (Values != null)
+            schema["additionalProperties"] = ValuesJsonSchema(Values);
+        else if (!AllowsAdditionalProperties)
+            schema["additionalProperties"] = false;
+    }
+
+    private void WriteDocumentItems(Dictionary<string, object> doc)
+    {
+        if (Items != null)
+        {
+            doc["items"] = Items.ToJsonSchema();
+        }
+        else if (ItemsType != null)
+        {
+            var items = new Dictionary<string, object> { ["type"] = ItemsType };
+            if (ItemsFormat != null) items["format"] = ItemsFormat;
+            // An array inside an array: what the inner one holds is not known, and `{}` says so.
+            if (ItemsType == "array") items["items"] = new Dictionary<string, object>();
+            if (ItemProperties is { Count: > 0 })
+            {
+                items["properties"] = ItemProperties.ToDictionary(p => p.Key, p => (object)p.Value.ToDocument());
+                if (RequiredItemProperties() is { Count: > 0 } required)
+                    items["required"] = required;
+            }
+            doc["items"] = items;
+        }
+        else if (Type == "array")
+        {
+            // An array always says what it holds: `{}`, any JSON value, when its item type is not known.
+            doc["items"] = new Dictionary<string, object>();
+        }
+    }
 
     private void WriteBounds(Dictionary<string, object> schema)
     {
@@ -410,35 +442,10 @@ public sealed record ParameterSchema(
         else if (Enum is { Count: > 0 })
             doc["enum"] = Enum;
         WriteBounds(doc);
-        if (Items != null)
-        {
-            doc["items"] = Items.ToJsonSchema();
-        }
-        else if (ItemsType != null)
-        {
-            var items = new Dictionary<string, object> { ["type"] = ItemsType };
-            if (ItemsFormat != null) items["format"] = ItemsFormat;
-            // An array inside an array: what the inner one holds is not known, and `{}` says so.
-            if (ItemsType == "array") items["items"] = new Dictionary<string, object>();
-            if (ItemProperties is { Count: > 0 })
-            {
-                items["properties"] = ItemProperties.ToDictionary(p => p.Key, p => (object)p.Value.ToDocument());
-                if (RequiredItemProperties() is { Count: > 0 } required)
-                    items["required"] = required;
-            }
-            doc["items"] = items;
-        }
-        else if (Type == "array")
-        {
-            // An array always says what it holds: `{}`, any JSON value, when its item type is not known.
-            doc["items"] = new Dictionary<string, object>();
-        }
+        WriteDocumentItems(doc);
         if (Properties is { Count: > 0 })
             doc["properties"] = Properties.ToDictionary(p => p.Key, p => (object)p.Value.ToDocument());
-        if (Values != null)
-            doc["additionalProperties"] = ValuesJsonSchema(Values);
-        else if (!AllowsAdditionalProperties)
-            doc["additionalProperties"] = false;
+        WriteAdditionalProperties(doc);
         if (AnyOf is { Count: > 0 })
             doc["anyOf"] = AnyOf.Select(a => (object)a.ToJsonSchema()).ToList();
         if (Example != null)

@@ -3,7 +3,9 @@ using System.Text.RegularExpressions;
 
 namespace Orkeon.Analysis.Core.Structural;
 
+#pragma warning disable S3925 // BinaryFormatter serialization is obsolete in .NET 10 (SYSLIB0051); ISerializable pattern not required
 public sealed class UnboundMetavariableException : Exception
+#pragma warning restore S3925
 {
     public UnboundMetavariableException(string name)
         : base($"The fix uses the metavariable '{name}', which the rule does not bind.")

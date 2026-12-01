@@ -730,9 +730,8 @@ public static class TeamLauncherScript
             for (var i = 0; i < state.note.Length; i++)
             {
                 var c = state.note[i];
-                span[i] = char.IsControl(c) || c is '\u2028' or '\u2029'
-                    ? ' '
-                    : state.windows && !char.IsAscii(c) ? '?' : c;
+                if (char.IsControl(c) || c is '\u2028' or '\u2029') span[i] = ' ';
+                else span[i] = state.windows && !char.IsAscii(c) ? '?' : c;
             }
         });
 

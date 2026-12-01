@@ -1,6 +1,8 @@
 namespace Orkeon.Analysis.Core.Structural;
 
+#pragma warning disable S3925 // BinaryFormatter serialization is obsolete in .NET 10 (SYSLIB0051); ISerializable pattern not required
 public sealed class UnsupportedRuleKeyException : Exception
+#pragma warning restore S3925
 {
     public UnsupportedRuleKeyException()
     {

@@ -95,59 +95,15 @@ public static class DecisionTaskRules
         switch (mode)
         {
             case CrewDecisionMode.None:
-                foreach (var task in decisions)
-                {
-                    refusals.Add($"Task '{task.Name}' is a decision task, which a crew with decision.mode: none refuses.");
-                    if (task.Decision!.Without is not null)
-                        refusals.Add($"Task '{task.Name}' declares a without: relay, which a crew with decision.mode: none refuses.");
-                }
-
-                refusals.AddRange(uses.DecideToolHolders.Select(h =>
-                    $"{Capitalized(h)} lists {SystemOneUses.DecideToolName}, which a crew with decision.mode: none refuses."));
-                refusals.AddRange(profiles.Select(p => string.Equals(p.Profile, Orkeon.Constants.Llm.LlmProfileNames.Auto, StringComparison.OrdinalIgnoreCase)
-                    ? $"{Capitalized(p.Holder)} names the profile '{p.Profile}', which System One picks and a crew with decision.mode: none refuses."
-                    : $"{Capitalized(p.Holder)} names the decision profile '{p.Profile}', which a crew with decision.mode: none refuses."));
-                refusals.AddRange(uses.SkillsAutoHolders.Select(h =>
-                    $"{Capitalized(h)} declares skills: {{ auto: true }}, which System One picks and a crew with decision.mode: none refuses: list its skills instead."));
-                refusals.AddRange(uses.PruneHolders.Select(h =>
-                    $"{Capitalized(h)} declares compaction: {{ prune: true }}, which the decision model judges and a crew with decision.mode: none refuses."));
-                refusals.AddRange(uses.EffortAutoHolders.Select(h =>
-                    $"{Capitalized(h)} declares thinking: {{ effort: auto }}, which System One picks and a crew with decision.mode: none refuses: write a level instead."));
-                refusals.AddRange(uses.EnabledAutoHolders.Select(h =>
-                    $"{Capitalized(h)} declares thinking: {{ enabled: auto }}, which System One picks and a crew with decision.mode: none refuses: write true or false instead."));
+                CheckNoneMode(decisions, uses, profiles, refusals);
                 break;
 
             case CrewDecisionMode.Optional:
-                if (!process.RunsDecisionTasks())
-                    refusals.Add($"A crew with decision.mode: optional needs a decision task, which the {process} process does not support.");
-                else if (decisions.Count == 0)
-                    refusals.Add("A crew with decision.mode: optional declares at least one decision task, and this one has none.");
-
-                foreach (var task in decisions)
-                {
-                    if (task.Decision!.Without is null)
-                        refusals.Add($"Decision task '{task.Name}' has no without: relay, which a crew with decision.mode: optional requires on every decision task.");
-                    if (task.Decision.HasExplicitFallback)
-                        refusals.Add($"Decision task '{task.Name}' declares a fallback, which a crew with decision.mode: optional never uses (the model answers with the circuit on, the relay with it off): remove it.");
-                }
-
-                refusals.AddRange(uses.DecideToolHolders.Select(h =>
-                    $"{Capitalized(h)} lists {SystemOneUses.DecideToolName}, which a crew with decision.mode: optional refuses: a run without System One must not call it."));
+                CheckOptionalMode(process, decisions, uses, refusals);
                 break;
 
             case CrewDecisionMode.Required:
-                foreach (var task in decisions)
-                {
-                    if (task.Decision!.HasExplicitFallback)
-                        warnings.Add($"Decision task '{task.Name}' declares a fallback, which a crew with decision.mode: required never uses.");
-                    if (task.Decision.Without is not null)
-                        warnings.Add($"Decision task '{task.Name}' declares a without: relay, which a crew with decision.mode: required never uses.");
-                }
-
-                if (uses.DecisionProfiles is not null && decisions.Count == 0 && uses.DecideToolHolders.Count == 0 && profiles.Count == 0
-                    && uses.SkillsAutoHolders.Count == 0 && uses.PruneHolders.Count == 0 && uses.EffortAutoHolders.Count == 0 && uses.EnabledAutoHolders.Count == 0)
-                    warnings.Add("The crew requires System One but asks it nothing: it has no decision task, no system_one_decide, no decision profile, " +
-                        "no skills: { auto: true }, no compaction: { prune: true } and no thinking: { effort: auto } or { enabled: auto }.");
+                CheckRequiredMode(decisions, uses, profiles, warnings);
                 break;
 
             default:
@@ -157,14 +113,92 @@ public static class DecisionTaskRules
         }
 
         if (agentKeys is not null && mode is CrewDecisionMode.Optional or CrewDecisionMode.Required)
-        {
-            refusals.AddRange(decisions
-                .Where(t => t.Decision!.Without is { } relay && !agentKeys.Contains(relay.Agent, StringComparer.Ordinal))
-                .Select(t => $"Task '{t.Name}' without.agent '{t.Decision!.Without!.Agent}' is not an agent of the crew; " +
-                    $"its agents: {(agentKeys.Count == 0 ? "none" : string.Join(", ", agentKeys.Order(StringComparer.Ordinal)))}."));
-        }
+            CheckRelayAgents(decisions, agentKeys, refusals);
+
 
         return new DecisionModeFindings(refusals, warnings);
+    }
+
+    private static void CheckNoneMode(
+        List<DecisionTaskDeclaration> decisions,
+        SystemOneUses uses,
+        IReadOnlyList<DecisionProfileUse> profiles,
+        List<string> refusals)
+    {
+        foreach (var task in decisions)
+        {
+            refusals.Add($"Task '{task.Name}' is a decision task, which a crew with decision.mode: none refuses.");
+            if (task.Decision!.Without is not null)
+                refusals.Add($"Task '{task.Name}' declares a without: relay, which a crew with decision.mode: none refuses.");
+        }
+
+        refusals.AddRange(uses.DecideToolHolders.Select(h =>
+            $"{Capitalized(h)} lists {SystemOneUses.DecideToolName}, which a crew with decision.mode: none refuses."));
+        refusals.AddRange(profiles.Select(p => string.Equals(p.Profile, Orkeon.Constants.Llm.LlmProfileNames.Auto, StringComparison.OrdinalIgnoreCase)
+            ? $"{Capitalized(p.Holder)} names the profile '{p.Profile}', which System One picks and a crew with decision.mode: none refuses."
+            : $"{Capitalized(p.Holder)} names the decision profile '{p.Profile}', which a crew with decision.mode: none refuses."));
+        refusals.AddRange(uses.SkillsAutoHolders.Select(h =>
+            $"{Capitalized(h)} declares skills: {{ auto: true }}, which System One picks and a crew with decision.mode: none refuses: list its skills instead."));
+        refusals.AddRange(uses.PruneHolders.Select(h =>
+            $"{Capitalized(h)} declares compaction: {{ prune: true }}, which the decision model judges and a crew with decision.mode: none refuses."));
+        refusals.AddRange(uses.EffortAutoHolders.Select(h =>
+            $"{Capitalized(h)} declares thinking: {{ effort: auto }}, which System One picks and a crew with decision.mode: none refuses: write a level instead."));
+        refusals.AddRange(uses.EnabledAutoHolders.Select(h =>
+            $"{Capitalized(h)} declares thinking: {{ enabled: auto }}, which System One picks and a crew with decision.mode: none refuses: write true or false instead."));
+    }
+
+    private static void CheckOptionalMode(
+        ProcessType process,
+        List<DecisionTaskDeclaration> decisions,
+        SystemOneUses uses,
+        List<string> refusals)
+    {
+        if (!process.RunsDecisionTasks())
+            refusals.Add($"A crew with decision.mode: optional needs a decision task, which the {process} process does not support.");
+        else if (decisions.Count == 0)
+            refusals.Add("A crew with decision.mode: optional declares at least one decision task, and this one has none.");
+
+        foreach (var task in decisions)
+        {
+            if (task.Decision!.Without is null)
+                refusals.Add($"Decision task '{task.Name}' has no without: relay, which a crew with decision.mode: optional requires on every decision task.");
+            if (task.Decision.HasExplicitFallback)
+                refusals.Add($"Decision task '{task.Name}' declares a fallback, which a crew with decision.mode: optional never uses (the model answers with the circuit on, the relay with it off): remove it.");
+        }
+
+        refusals.AddRange(uses.DecideToolHolders.Select(h =>
+            $"{Capitalized(h)} lists {SystemOneUses.DecideToolName}, which a crew with decision.mode: optional refuses: a run without System One must not call it."));
+    }
+
+    private static void CheckRequiredMode(
+        List<DecisionTaskDeclaration> decisions,
+        SystemOneUses uses,
+        IReadOnlyList<DecisionProfileUse> profiles,
+        List<string> warnings)
+    {
+        foreach (var task in decisions)
+        {
+            if (task.Decision!.HasExplicitFallback)
+                warnings.Add($"Decision task '{task.Name}' declares a fallback, which a crew with decision.mode: required never uses.");
+            if (task.Decision.Without is not null)
+                warnings.Add($"Decision task '{task.Name}' declares a without: relay, which a crew with decision.mode: required never uses.");
+        }
+
+        if (uses.DecisionProfiles is not null && decisions.Count == 0 && uses.DecideToolHolders.Count == 0 && profiles.Count == 0
+            && uses.SkillsAutoHolders.Count == 0 && uses.PruneHolders.Count == 0 && uses.EffortAutoHolders.Count == 0 && uses.EnabledAutoHolders.Count == 0)
+            warnings.Add("The crew requires System One but asks it nothing: it has no decision task, no system_one_decide, no decision profile, " +
+                "no skills: { auto: true }, no compaction: { prune: true } and no thinking: { effort: auto } or { enabled: auto }.");
+    }
+
+    private static void CheckRelayAgents(
+        List<DecisionTaskDeclaration> decisions,
+        IReadOnlyCollection<string> agentKeys,
+        List<string> refusals)
+    {
+        refusals.AddRange(decisions
+            .Where(t => t.Decision!.Without is { } relay && !agentKeys.Contains(relay.Agent, StringComparer.Ordinal))
+            .Select(t => $"Task '{t.Name}' without.agent '{t.Decision!.Without!.Agent}' is not an agent of the crew; " +
+                $"its agents: {(agentKeys.Count == 0 ? "none" : string.Join(", ", agentKeys.Order(StringComparer.Ordinal)))}."));
     }
 
     private static string Capitalized(string holder) =>
