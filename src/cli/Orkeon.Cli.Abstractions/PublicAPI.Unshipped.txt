@@ -1,3 +1,1 @@
 #nullable enable
-Orkeon.Cli.Abstractions.Console.ConsoleFormQuestion.PreselectRecommended.get -> bool
-Orkeon.Cli.Abstractions.Console.ConsoleFormQuestion.PreselectRecommended.init -> void
