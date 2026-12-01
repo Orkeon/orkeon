@@ -360,11 +360,17 @@ public partial class CrewFactory : ICrewFactory
 
     private static string? NamedModel(LlmConfig? config) => string.IsNullOrWhiteSpace(config?.Model) ? null : config.Model;
 
+    private List<string> CandidateProfiles(string? profile)
+    {
+        var defaultProfile = Orkeon.Application.Interfaces.Ports.LlmProfiles.Default;
+        if (Orkeon.Application.Interfaces.Ports.LlmProfiles.IsAuto(profile))
+            return [.. _routeLadder, defaultProfile];
+        return [string.IsNullOrWhiteSpace(profile) ? defaultProfile : profile];
+    }
+
     private void EnsureThinks(string? profile, string? model, string where)
     {
-        List<string> candidates = Orkeon.Application.Interfaces.Ports.LlmProfiles.IsAuto(profile)
-            ? [.. _routeLadder, Orkeon.Application.Interfaces.Ports.LlmProfiles.Default]
-            : [string.IsNullOrWhiteSpace(profile) ? Orkeon.Application.Interfaces.Ports.LlmProfiles.Default : profile];
+        var candidates = CandidateProfiles(profile);
         if (candidates.Any(name => Thinks(name, model)))
             return;
 

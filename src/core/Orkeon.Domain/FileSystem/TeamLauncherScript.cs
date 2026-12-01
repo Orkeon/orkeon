@@ -728,15 +728,19 @@ public static class TeamLauncherScript
         var line = string.Create(note.Length, (note, windows), static (span, state) =>
         {
             for (var i = 0; i < state.note.Length; i++)
-            {
-                var c = state.note[i];
-                if (char.IsControl(c) || c is '\u2028' or '\u2029') span[i] = ' ';
-                else span[i] = state.windows && !char.IsAscii(c) ? '?' : c;
-            }
+                span[i] = NoteChar(state.note[i], state.windows);
         });
 
         line = windows ? line.Trim().TrimEnd('^', ' ') : line.Trim();
         return line.Length == 0 ? null : line;
+    }
+
+    /// <summary>One character of a note: a space for a control or separator character, a question mark for a non-ASCII one on Windows.</summary>
+    private static char NoteChar(char c, bool windows)
+    {
+        if (char.IsControl(c) || c is '\u2028' or '\u2029')
+            return ' ';
+        return windows && !char.IsAscii(c) ? '?' : c;
     }
 
     /// <summary>What <c>cmd</c> reads outside quotes: a caret escapes it.</summary>

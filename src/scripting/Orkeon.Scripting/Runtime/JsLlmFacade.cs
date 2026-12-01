@@ -765,7 +765,7 @@ public sealed partial class JsLlmFacade
     /// </summary>
     private LlmConfig ConfigForExtract(JsValue? options, JsValue? schema, ILlmProvider provider)
     {
-        var cfg = ConfigFrom(options, provider) ?? provider.BaseConfig ?? LlmConfig.OnProfile();
+        var cfg = ConfigFromOptions(options, provider) ?? provider.BaseConfig ?? LlmConfig.OnProfile();
         if (cfg.ResponseFormat is not null || CallerForcedText(options))
             return cfg;
         var schemaJson = TryDescribeSchema(schema);
@@ -2371,6 +2371,16 @@ public sealed partial class JsLlmFacade
         return DefaultActMaxIterations;
     }
 
+    /// <summary>The thinking a single call gets from the agent's: an <c>auto</c> marker settles on the standing effort, anything else stands.</summary>
+    private static Orkeon.Domain.SharedKernel.ValueObjects.LlmThinkingConfig? AgentThinkingWithoutPick(
+        Orkeon.Domain.SharedKernel.ValueObjects.LlmThinkingConfig? agent,
+        Orkeon.Domain.SharedKernel.ValueObjects.LlmThinkingConfig? standing)
+    {
+        if (agent is null)
+            return standing;
+        return agent.HasAuto ? agent.Settle(null, standing) : agent;
+    }
+
     /// <summary>
     /// Builds the per-call <see cref="LlmConfig"/> from a script options bag, or <c>null</c>
     /// when the bag carries no LLM setting (the provider then uses its own configuration).
@@ -2385,18 +2395,8 @@ public sealed partial class JsLlmFacade
     /// configuration gets one built from <see cref="LlmConfig.OnProfile"/>, which names no model
     /// (GAP-18) and no sampling.
     /// </remarks>
-    private LlmConfig? ConfigFrom(JsValue? options, ILlmProvider? provider)
+    private LlmConfig? ConfigFromOptions(JsValue? options, ILlmProvider? provider)
         => ConfigFrom(options, provider, LlmOf(options));
-
-    /// <summary>The thinking a single call gets from the agent's: an <c>auto</c> marker settles on the standing effort, anything else stands.</summary>
-    private static Orkeon.Domain.SharedKernel.ValueObjects.LlmThinkingConfig? AgentThinkingWithoutPick(
-        Orkeon.Domain.SharedKernel.ValueObjects.LlmThinkingConfig? agent,
-        Orkeon.Domain.SharedKernel.ValueObjects.LlmThinkingConfig? standing)
-    {
-        if (agent is { HasAuto: true } auto)
-            return auto.Settle(null, standing);
-        return agent ?? standing;
-    }
 
     private LlmConfig? ConfigFrom(JsValue? options, ILlmProvider? provider, JsValue llm)
     {

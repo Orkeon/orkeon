@@ -100,8 +100,14 @@ public static class NativeToolCallTranscript
             }
         }
 
-        public string? ToJsonArray() =>
-            _thinking.Count == 0 ? null : "[" + string.Join(",", _rebuildable ? _thinking : _ordered) + "]";
+        public string? ToJsonArray()
+        {
+            if (_thinking.Count == 0)
+                return null;
+
+            var blocks = _rebuildable ? _thinking : _ordered;
+            return "[" + string.Join(",", blocks) + "]";
+        }
 
         private static string? TypeOf(JsonElement block) =>
             block.ValueKind == JsonValueKind.Object &&

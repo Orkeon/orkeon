@@ -139,6 +139,21 @@ internal sealed class AgentProfileRouter
         return new TaskRoute(profile, route.Effort);
     }
 
+    private (Ask Ask, AgentRouteNotice Unrouted) WithoutLadder(Ask ask, string role, string fallback)
+    {
+        if (RunWarnings.Of(_warnings).First("route.no-ladder"))
+            AgentRouteLog.NoLadder(_logger, role, LlmProfiles.RouteLadderKey);
+        return (ask with { RouteProfile = false }, Standing(AgentRouteReasons.NoLadder, ask.Ladder, fallback));
+    }
+
+    private void LogPickFailed(Ask ask, string role, Exception ex)
+    {
+        if (ask.RouteProfile)
+            AgentRouteLog.PickFailed(_logger, role, ex.Message);
+        if (ask.AskEffort)
+            AgentRouteLog.EffortPickFailed(_logger, role, ex.Message);
+    }
+
     /// <summary>
     /// What System One picks, per call: a rung of <paramref name="ladder"/> when given (empty: no ladder), a level of
     /// <paramref name="levels"/> when given, both in one decision call when both are asked. A task's route passes the
@@ -165,12 +180,7 @@ internal sealed class AgentProfileRouter
 
         AgentRouteNotice? unrouted = null;
         if (ask.RouteProfile && ask.Ladder.Count == 0)
-        {
-            if (RunWarnings.Of(_warnings).First("route.no-ladder"))
-                AgentRouteLog.NoLadder(_logger, role, LlmProfiles.RouteLadderKey);
-            unrouted = Standing(AgentRouteReasons.NoLadder, ask.Ladder, fallback);
-            ask = ask with { RouteProfile = false };
-        }
+            (ask, unrouted) = WithoutLadder(ask, role, fallback);
 
         if (!ask.RouteProfile && !ask.AskEffort)
             return new TaskRoute(unrouted, ask.FixedEffort);
@@ -191,10 +201,7 @@ internal sealed class AgentProfileRouter
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            if (ask.RouteProfile)
-                AgentRouteLog.PickFailed(_logger, role, ex.Message);
-            if (ask.AskEffort)
-                AgentRouteLog.EffortPickFailed(_logger, role, ex.Message);
+            LogPickFailed(ask, role, ex);
             return StandingRoute(ask, AgentRouteReasons.NoAnswer, AgentEffortReasons.NoAnswer, unrouted, fallback);
         }
 

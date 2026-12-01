@@ -54,9 +54,10 @@ public static class ServiceCollectionExtensions
                 sp.GetService<IOptions<Crew.Skills.AgentSkillsOptions>>()?.Value ?? new Crew.Skills.AgentSkillsOptions(),
                 sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Crew.Skills.AgentSkillsResolver>>())
             : null!);
-        // One router per host; its warnings (the circuit off, no ladder) are said once per run, held by the run's
-        // System One run scope (#434). Its ladder and its thinking levels (#439) are bound by AddOrkeonInfrastructure;
-        // without them, no ladder, and an auto task runs on the default profile, and the three default levels.
+        // One router per host. Its warnings, about a circuit that is off or a missing ladder, are said once per run
+        // and held by the run's System One run scope, see issue 434. AddOrkeonInfrastructure binds its ladder and
+        // its thinking levels, see issue 439. Without them there is no ladder, an auto task runs on the default
+        // profile, and the three default levels apply.
         services.TryAddSingleton(sp => new Crew.Routing.AgentProfileRouter(
             sp,
             sp.GetService<IOptions<Crew.Routing.AgentRouteOptions>>()?.Value ?? new Crew.Routing.AgentRouteOptions(),

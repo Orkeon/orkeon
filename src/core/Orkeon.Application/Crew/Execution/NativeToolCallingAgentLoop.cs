@@ -100,8 +100,7 @@ internal sealed class NativeToolCallingAgentLoop
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (compactor is not null)
-                await compactor.BeforeCallAsync(view!, cancellationToken).ConfigureAwait(false);
+            await BeforeCallAsync(compactor, view, cancellationToken).ConfigureAwait(false);
 
             var response = await ChatTurnAsync(agent, messages, config, cancellationToken).ConfigureAwait(false);
 
@@ -141,8 +140,7 @@ internal sealed class NativeToolCallingAgentLoop
 
             AppendAssistantToolCallMessage(messages, response, doc.RootElement);
             // The pruning stage reads each result's call from the view (#434).
-            foreach (var call in parsedCalls)
-                view?.NoteToolCall(call.Id, call.ToolName, call.Arguments);
+            NoteToolCalls(view, parsedCalls);
 
             // Execute each tool call
             ExecutionLog.LogLegacyToolCallsDetected(turnLogger, agent.Role, iteration + 1, parsedCalls.Count);
@@ -159,9 +157,7 @@ internal sealed class NativeToolCallingAgentLoop
             }
             // With compaction on, the token measure replaces the message count; the trim is its fallback (#432).
             // A trim rewrites the conversation: the next estimate counts it again.
-            if (compactor is not { ReplacesTrim: true }
-                && ConversationPolicy.TrimConversationHistory(messages, AgentDefaults.MaxContextMessages))
-                compactor?.Rewritten();
+            TrimHistory(compactor, messages);
             sw.Restart();
         }
 
@@ -178,6 +174,34 @@ internal sealed class NativeToolCallingAgentLoop
     /// One chat call, after its turn in the agent's and the crew's windows (GAP-38), nothing held past it; the run's
     /// images of the turn are marked answered when the call did not fail.
     /// </summary>
+    private static async System.Threading.Tasks.Task BeforeCallAsync(
+        Compaction.ContextCompactor? compactor,
+        Compaction.LlmConversationView? view,
+        CancellationToken cancellationToken)
+    {
+        if (compactor is not null)
+            await compactor.BeforeCallAsync(view!, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static void NoteToolCalls(
+        Compaction.LlmConversationView? view,
+        IReadOnlyList<Orkeon.Application.Interfaces.LLM.ParsedToolCall> parsedCalls)
+    {
+        if (view is null)
+            return;
+        foreach (var call in parsedCalls)
+            view.NoteToolCall(call.Id, call.ToolName, call.Arguments);
+    }
+
+    private static void TrimHistory(
+        Compaction.ContextCompactor? compactor,
+        List<Domain.SharedKernel.ValueObjects.LlmMessage> messages)
+    {
+        if (compactor is not { ReplacesTrim: true }
+            && ConversationPolicy.TrimConversationHistory(messages, AgentDefaults.MaxContextMessages))
+            compactor?.Rewritten();
+    }
+
     private async System.Threading.Tasks.Task<Domain.SharedKernel.ValueObjects.LlmResponse> ChatTurnAsync(
         DomainAgent agent,
         List<Domain.SharedKernel.ValueObjects.LlmMessage> messages,

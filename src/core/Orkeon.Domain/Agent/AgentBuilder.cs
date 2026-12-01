@@ -284,6 +284,8 @@ public sealed class AgentBuilder
     /// against the mounts when the run starts. Replaces any scope declared before.
     /// </summary>
     /// <param name="entries">The entries; at least one.</param>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S3236:Caller information arguments should not be provided explicitly",
+        Justification = "The parameter name is deliberately the collection, not the element: the caller passed a bad entries array.")]
     public AgentBuilder FileSystem(params FileSystem.FileSystemScopeEntry[] entries)
     {
         ArgumentNullException.ThrowIfNull(entries);
@@ -291,10 +293,8 @@ public sealed class AgentBuilder
             throw new ArgumentException("A file-system scope declares at least one entry.", nameof(entries));
         foreach (var entry in entries)
         {
-            if (entry is null) throw new ArgumentNullException(nameof(entries));
-            if (entry.Path is null) throw new ArgumentNullException(nameof(entries));
-            if (string.IsNullOrWhiteSpace(entry.Path))
-                throw new ArgumentException("The value cannot be an empty string or composed entirely of whitespace.", nameof(entries));
+            ArgumentNullException.ThrowIfNull(entry, nameof(entries));
+            ArgumentException.ThrowIfNullOrWhiteSpace(entry.Path, nameof(entries));
         }
         _fileSystemScope = [.. entries];
         return this;
