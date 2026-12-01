@@ -69,9 +69,11 @@ internal static class HostFilesStartup
         ArgumentNullException.ThrowIfNull(configuration);
         // By name or by number, as the settings are read; what is neither refuses the start elsewhere.
         var written = configuration["Orkeon:Tools:Shell:Confinement:Mode"];
-        var mode = string.IsNullOrWhiteSpace(written) ? ShellConfinementMode.Auto
-            : Enum.TryParse<ShellConfinementMode>(written, ignoreCase: true, out var read) ? read
-            : (ShellConfinementMode?)null;
+        ShellConfinementMode? mode = null;
+        if (string.IsNullOrWhiteSpace(written))
+            mode = ShellConfinementMode.Auto;
+        else if (Enum.TryParse<ShellConfinementMode>(written, ignoreCase: true, out var read))
+            mode = read;
         var tools = new List<string>();
         if (mode == ShellConfinementMode.None || (inContainer && mode == ShellConfinementMode.Auto))
             tools.Add("the shell is not confined (shell_command)");

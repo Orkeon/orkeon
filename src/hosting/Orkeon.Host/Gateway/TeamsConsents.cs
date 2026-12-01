@@ -18,7 +18,7 @@ internal sealed class PendingConsent
 /// The files waiting for an answer, in memory: bounded, each one for an hour, and taken by one answer at a time, of
 /// the person and in the conversation it was offered to; what could not be sent is given back. A restart of the host loses them.
 /// </summary>
-internal sealed class TeamsConsents(TimeProvider time)
+internal sealed class TeamsConsents
 {
     internal const int PerConversation = 10;
     internal const int Total = 256;
@@ -26,6 +26,10 @@ internal sealed class TeamsConsents(TimeProvider time)
 
     private readonly Lock _lock = new();
     private readonly Dictionary<string, PendingConsent> _pending = new(StringComparer.Ordinal);
+    private readonly TimeProvider _time;
+
+    /// <summary>Builds the store over a clock.</summary>
+    public TeamsConsents(TimeProvider time) => _time = time;
 
     /// <summary>Holds a file under an identifier nobody can guess; null when too many wait.</summary>
     public string? TryAdd(string senderId, TeamsReplyTarget replyTo, OutboundFile file)
@@ -33,7 +37,7 @@ internal sealed class TeamsConsents(TimeProvider time)
         ArgumentNullException.ThrowIfNull(replyTo);
         lock (_lock)
         {
-            var now = time.GetUtcNow();
+            var now = _time.GetUtcNow();
             foreach (var expired in _pending.Where(p => p.Value.ExpiresAt <= now).Select(p => p.Key).ToList())
                 _pending.Remove(expired);
             if (_pending.Count >= Total || _pending.Values.Count(p => p.ReplyTo.ConversationId == replyTo.ConversationId) >= PerConversation)
@@ -61,7 +65,7 @@ internal sealed class TeamsConsents(TimeProvider time)
                 return null;
             }
 
-            if (pending.ExpiresAt <= time.GetUtcNow())
+            if (pending.ExpiresAt <= _time.GetUtcNow())
             {
                 _pending.Remove(id);
                 return null;

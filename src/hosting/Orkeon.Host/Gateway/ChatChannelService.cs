@@ -38,6 +38,7 @@ internal sealed partial class ChatChannelService : BackgroundService
     internal Func<CancellationToken, Task<string>>? TeamsCertificate { get; }
 
     /// <summary>Builds the service over the channel configuration and the runner.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters", Justification = "Dependency-injection constructor of an internal service; the optional file collaborators are resolved by the container.")]
     public ChatChannelService(
         IOptions<DiscordChannelOptions> discord,
         IOptions<TeamsChannelOptions> teams,
@@ -118,11 +119,10 @@ internal sealed partial class ChatChannelService : BackgroundService
         // the silent limit it used to be.
         foreach (var (channel, routes) in routed)
         {
-            foreach (var crew in routes.UnreachableCrews(_registry.Crews))
-            {
-                if (routed.All(r => r.Routes.UnreachableCrews(_registry.Crews).Contains(crew)))
-                    LogUnreachableCrew(crew, channel);
-            }
+            var unreachable = routes.UnreachableCrews(_registry.Crews)
+                .Where(crew => routed.All(r => r.Routes.UnreachableCrews(_registry.Crews).Contains(crew)));
+            foreach (var crew in unreachable)
+                LogUnreachableCrew(crew, channel);
         }
 
         return base.StartAsync(cancellationToken);

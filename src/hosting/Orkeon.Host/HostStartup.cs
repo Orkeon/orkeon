@@ -180,22 +180,8 @@ internal static class HostStartup
         if (ValidateMounts(command.Mounts) is { } mountError)
             return Refused(report, mountError);
 
-        // An operator --mount claiming a root the daemon needs for its own crews would otherwise
-        // surface as a raw "Duplicate virtual paths" exception thrown out of a DI factory (ADR-008,
-        // decision 5). /sandbox is in this list because AddOrkeonFileSystem mounts it unconditionally,
-        // in every host — so the guard has to run even when the daemon hosts no crew of its own.
-        // settingsPath, not just --mount: the daemon is the most settings-driven entry point in the
-        // repo and was the one the guard could not see, so a /crews claimed in appsettings.json met the
-        // host's own crew mount and came back as "Duplicate virtual paths" out of a DI factory.
-        var reservedRoots = CheckReservedRoots(
-            command.Mounts, settingsPath, [.. crewPlan.Roots, RunnerVirtualRoots.Sandbox, .. hostOptions.Files.Enabled ? Files.HostFilesStartup.Roots : []]);
-        if (reservedRoots.Error is { } reservedRootsError)
-            return Refused(report, reservedRootsError);
-
-        // Accepted, but the guard still had something to say: re-emitted so the terminal and journald
-        // contracts stay byte-identical to the CLI's.
-        if (reservedRoots.Warnings is { } reservedRootsWarnings)
-            HostConsole.Error.Write(reservedRootsWarnings);
+        if (GuardReservedRoots(command, settingsPath, crewPlan, hostOptions, report) is { } reservedRefusal)
+            return reservedRefusal;
 
         var mounts = new List<string>(command.Mounts);
         mounts.AddRange(crewPlan.Mounts);
@@ -238,6 +224,30 @@ internal static class HostStartup
         {
             host?.Dispose();
         }
+    }
+
+    /// <summary>The refusal of an operator mount that claims a root the daemon needs, null when none does.</summary>
+    private static HostLaunch? GuardReservedRoots(
+        HostCommandLine command, string? settingsPath, HostCrewMountPlan crewPlan, OrkeonHostOptions hostOptions, Action<string> report)
+    {
+        // An operator --mount claiming a root the daemon needs for its own crews would otherwise
+        // surface as a raw "Duplicate virtual paths" exception thrown out of a DI factory (ADR-008,
+        // decision 5). /sandbox is in this list because AddOrkeonFileSystem mounts it unconditionally,
+        // in every host — so the guard has to run even when the daemon hosts no crew of its own.
+        // settingsPath, not just --mount: the daemon is the most settings-driven entry point in the
+        // repo and was the one the guard could not see, so a /crews claimed in appsettings.json met the
+        // host's own crew mount and came back as "Duplicate virtual paths" out of a DI factory.
+        var reservedRoots = CheckReservedRoots(
+            command.Mounts, settingsPath, [.. crewPlan.Roots, RunnerVirtualRoots.Sandbox, .. hostOptions.Files.Enabled ? Files.HostFilesStartup.Roots : []]);
+        if (reservedRoots.Error is { } reservedRootsError)
+            return Refused(report, reservedRootsError);
+
+        // Accepted, but the guard still had something to say: re-emitted so the terminal and journald
+        // contracts stay byte-identical to the CLI's.
+        if (reservedRoots.Warnings is { } reservedRootsWarnings)
+            HostConsole.Error.Write(reservedRootsWarnings);
+
+        return null;
     }
 
     /// <summary>

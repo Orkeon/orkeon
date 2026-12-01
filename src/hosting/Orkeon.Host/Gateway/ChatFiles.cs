@@ -146,11 +146,18 @@ internal static class FileNotices
     public static string Inline(string text, int limit)
     {
         ArgumentNullException.ThrowIfNull(text);
-        var line = string.Concat(text.EnumerateRunes().Select(r => IsPlain(r) ? r.Value == '`' ? "'" : r.ToString() : "_"));
+        var line = string.Concat(text.EnumerateRunes().Select(PlainRune));
         if (line.Length <= limit)
             return line;
         var end = char.IsHighSurrogate(line[limit - 2]) ? limit - 2 : limit - 1;
         return line[..end] + "\u2026";
+    }
+
+    private static string PlainRune(System.Text.Rune r)
+    {
+        if (!IsPlain(r))
+            return "_";
+        return r.Value == '`' ? "'" : r.ToString();
     }
 
     /// <summary>Whether the text shows as it is: no control, no invisible or direction mark, no line break.</summary>

@@ -7,13 +7,23 @@ namespace Orkeon.Host.Gateway;
 /// redirection, no credential. The addresses are signed and expire: they live here as long as the message, and no
 /// exception carries one.
 /// </summary>
-/// <param name="http">The client, over <see cref="NewHandler"/>.</param>
-/// <param name="addresses">The address of each file, by identifier.</param>
-/// <param name="idle">How long a file may send nothing before it is given up; 30 seconds by default.</param>
-internal sealed class DiscordAttachmentSource(HttpClient http, IReadOnlyDictionary<string, string> addresses, TimeSpan? idle = null) : IAttachmentSource
+internal sealed class DiscordAttachmentSource : IAttachmentSource
 {
     private const string FileHost = "cdn.discordapp.com";
-    private readonly TimeSpan _idle = idle ?? TimeSpan.FromSeconds(30);
+    private readonly HttpClient _http;
+    private readonly IReadOnlyDictionary<string, string> _addresses;
+    private readonly TimeSpan _idle;
+
+    /// <summary>Builds the source over a client and the address of each file.</summary>
+    /// <param name="http">The client, over <see cref="NewHandler"/>.</param>
+    /// <param name="addresses">The address of each file, by identifier.</param>
+    /// <param name="idle">How long a file may send nothing before it is given up; 30 seconds by default.</param>
+    public DiscordAttachmentSource(HttpClient http, IReadOnlyDictionary<string, string> addresses, TimeSpan? idle = null)
+    {
+        _http = http;
+        _addresses = addresses;
+        _idle = idle ?? TimeSpan.FromSeconds(30);
+    }
 
     /// <summary>
     /// The handler of the client. No diagnostic activity: a trace of the request would carry the address.
@@ -30,7 +40,7 @@ internal sealed class DiscordAttachmentSource(HttpClient http, IReadOnlyDictiona
     public async Task<Stream> OpenAsync(InboundAttachment attachment, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(attachment);
-        if (!addresses.TryGetValue(attachment.Id, out var written)
+        if (!_addresses.TryGetValue(attachment.Id, out var written)
             || !Uri.TryCreate(written, UriKind.Absolute, out var address)
             || address.Scheme != Uri.UriSchemeHttps
             || !address.IsDefaultPort
@@ -43,7 +53,7 @@ internal sealed class DiscordAttachmentSource(HttpClient http, IReadOnlyDictiona
         HttpResponseMessage? response = null;
         try
         {
-            response = await http.GetAsync(address, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            response = await _http.GetAsync(address, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
             if (response.StatusCode != HttpStatusCode.OK)
                 throw new IOException(FormattableString.Invariant($"Discord's file server answered {(int)response.StatusCode}."));
 

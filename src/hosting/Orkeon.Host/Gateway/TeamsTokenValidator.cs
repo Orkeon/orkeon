@@ -69,21 +69,9 @@ internal sealed class TeamsTokenValidator
             return Refused("not a signed token");
 
         // Read unverified only to find which listed key to verify with, and to refuse without a fetch what no key could save.
-        string keyId;
-        try
-        {
-            var unverified = _handler.ReadJsonWebToken(token);
-            if (unverified.Alg != SecurityAlgorithms.RsaSha256)
-                return Refused("the token is not signed with RS256");
-            if (unverified.Issuer != BotConnectorKeys.Issuer || !unverified.Audiences.Contains(_appId, StringComparer.Ordinal))
-                return Refused("the token is not the Bot Connector's for this bot");
-            keyId = unverified.Kid;
-        }
-        catch (Exception ex) when (ex is ArgumentException or SecurityTokenException or JsonException)
-        {
-            return Refused("not a signed token");
-        }
-
+        var (keyId, unreadable) = ReadKeyId(token);
+        if (unreadable is not null)
+            return unreadable;
         if (string.IsNullOrEmpty(keyId))
             return Refused("the token names no key");
 
@@ -108,6 +96,24 @@ internal sealed class TeamsTokenValidator
         return ServiceUrlOf(claim.Value) is { } serviceUrl
             ? new TeamsTokenResult(TeamsTokenOutcome.Accepted, string.Empty, serviceUrl, claim.Value, EndorsementsOf(key))
             : Refused("the serviceurl claim names no accepted https service host (Teams:ServiceHosts)");
+    }
+
+    /// <summary>The key a token names, read unverified, or the refusal of a token no key could save.</summary>
+    private (string? KeyId, TeamsTokenResult? Refusal) ReadKeyId(string token)
+    {
+        try
+        {
+            var unverified = _handler.ReadJsonWebToken(token);
+            if (unverified.Alg != SecurityAlgorithms.RsaSha256)
+                return (null, Refused("the token is not signed with RS256"));
+            if (unverified.Issuer != BotConnectorKeys.Issuer || !unverified.Audiences.Contains(_appId, StringComparer.Ordinal))
+                return (null, Refused("the token is not the Bot Connector's for this bot"));
+            return (unverified.Kid, null);
+        }
+        catch (Exception ex) when (ex is ArgumentException or SecurityTokenException or JsonException)
+        {
+            return (null, Refused("not a signed token"));
+        }
     }
 
     private TokenValidationParameters Parameters(JsonWebKey key) => new()
@@ -137,10 +143,12 @@ internal sealed class TeamsTokenValidator
     }
 
     /// <summary>A moment moved by the skew, held within what a date can express.</summary>
-    private static DateTime Shifted(DateTime moment, TimeSpan by) =>
-        by > TimeSpan.Zero
-            ? moment > DateTime.MaxValue - by ? DateTime.MaxValue : moment + by
-            : moment < DateTime.MinValue - by ? DateTime.MinValue : moment + by;
+    private static DateTime Shifted(DateTime moment, TimeSpan by)
+    {
+        if (by > TimeSpan.Zero)
+            return moment > DateTime.MaxValue - by ? DateTime.MaxValue : moment + by;
+        return moment < DateTime.MinValue - by ? DateTime.MinValue : moment + by;
+    }
 
     private Uri? ServiceUrlOf(string value) =>
         Uri.TryCreate(value, UriKind.Absolute, out var uri)

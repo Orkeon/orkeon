@@ -81,6 +81,8 @@ internal sealed class PreparationStoppedException : OperationCanceledException
 }
 
 /// <summary>A preparation that failed for a reason the person is told: the message is shown as it is.</summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Critical Code Smell", "S3871:Exception types should be \"public\"",
+    Justification = "orkeon-host is an executable, not a library: no assembly outside it can reference this type, and CA1515 would flag the public form (same reasoning as HostConfigurationException).")]
 internal sealed class ConversationPreparationException : Exception
 {
     /// <summary>Builds the failure without a reason to show.</summary>

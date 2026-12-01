@@ -50,10 +50,15 @@ internal sealed partial class TeamsFileAccess : IDisposable
     }
 
     /// <summary>Why no file can be exchanged at all, null when one may be.</summary>
-    public string? Unavailable =>
-        _hosts.Count == 0 ? NoNames
-        : _certificate is null && _time.GetUtcNow() >= TemporaryUntil ? NoCertificate
-        : null;
+    public string? Unavailable
+    {
+        get
+        {
+            if (_hosts.Count == 0)
+                return NoNames;
+            return _certificate is null && _time.GetUtcNow() >= TemporaryUntil ? NoCertificate : null;
+        }
+    }
 
     /// <summary>An address of the tenant's SharePoint, null when it is not one, or is of another tenant. Nothing is sent to it.</summary>
     public Uri? Address(TeamsFileAddress file) => OfTenant(file, _hosts);

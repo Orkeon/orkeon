@@ -65,6 +65,7 @@ internal interface ICrewRunner
     /// token — linking the two is how SIGTERM used to kill every run at t=0 while the grace
     /// period waited for corpses.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters", Justification = "Internal port; each parameter is an independent optional input of one run, and the implementation mirrors this signature.")]
     Task<HostedRunResult> RunAsync(
         string crewName,
         string prompt,
@@ -122,6 +123,7 @@ internal sealed partial class CrewRunner : ICrewRunner
     private readonly Files.DownloadableFiles? _downloads;
 
     /// <summary>Builds the runner over the host's services and its registry.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters", Justification = "Dependency-injection constructor of an internal service; optional collaborators are resolved by the container.")]
     public CrewRunner(
         IServiceScopeFactory scopes,
         CrewHostRegistry registry,
@@ -174,6 +176,7 @@ internal sealed partial class CrewRunner : ICrewRunner
     /// The chat conversation the run belongs to, null for a run of the host API or of an A2A peer. It is prepared after
     /// <paramref name="onStarted"/>, under the run's token and deadline.
     /// </param>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters", Justification = "Implements the internal ICrewRunner port; the parameters are independent optional inputs of one run.")]
     public async Task<HostedRunResult> RunAsync(
         string crewName,
         string prompt,
@@ -243,8 +246,7 @@ internal sealed partial class CrewRunner : ICrewRunner
                     return ended!;
                 (prompt, variables) = prepared;
                 refusedFiles = prepared.RefusedFiles;
-                if (folders is not null)
-                    folders.Images = prepared.Images;
+                folders?.Images = prepared.Images;
             }
 
             // Read at each call of chat_attach, by everything the run starts and by no other run; closed with the run, even
@@ -305,6 +307,7 @@ internal sealed partial class CrewRunner : ICrewRunner
     /// The run in its own mount namespace, entered here and left when this returns, and what it changed in
     /// <c>/outbox</c> and did not send, read before the namespace is left, whatever the outcome.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters", Justification = "Private helper that threads the run's already-built pieces to RunCrewAsync; a parameter object would only restate the caller's locals.")]
     private async Task<HostedRunResult> RunMountedAsync(
         HostedCrewOptions hosted,
         HostedRun run,
