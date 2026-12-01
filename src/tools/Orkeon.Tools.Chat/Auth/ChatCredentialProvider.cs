@@ -92,41 +92,48 @@ internal sealed class ChatCredentialProvider
             if (tokens?.RefreshToken is not { } refreshToken)
                 throw new ChatToolException(ChatErrorCode.SignInRequired, LoginHint(account));
 
-            ChatTokenSet refreshed;
-            try
-            {
-                refreshed = ToChat(await _oauth.RefreshAsync(account.OAuth, clientSecret: null, refreshToken, cancellationToken).ConfigureAwait(false));
-            }
-            catch (OAuthException ex) when (ex.Failure == OAuthFailure.LoginRequired && !IsConsent(ex))
-            {
-                throw new ChatToolException(ChatErrorCode.SignInRequired, $"{LoginHint(account)} ({ex.Message})", ex);
-            }
-            catch (OAuthException ex)
-            {
-                throw Translate(ex);
-            }
-
-            // A sign-out or a sign-in made during the refresh, by another process too, wins.
-            var current = await _store.ReadAsync(key, cancellationToken).ConfigureAwait(false);
-            if (current is null)
-                throw new ChatToolException(ChatErrorCode.SignInRequired, LoginHint(account));
-            if (current.AccessToken != tokens.AccessToken || current.RefreshToken != tokens.RefreshToken)
-            {
-                if (!_oauth.IsFresh(current.ExpiresAt) || current.AccessToken == refused)
-                    throw new ChatToolException(ChatErrorCode.ServerError, $"The tokens of chat account '{account.Name}' changed during their refresh: call again.");
-                refreshed = current;
-            }
-            else
-            {
-                await _store.WriteAsync(key, refreshed, cancellationToken).ConfigureAwait(false);
-            }
-
-            return refreshed.AccessToken;
+            return await RefreshStoredAsync(account, key, tokens, refreshToken, refused, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
             gate.Release();
         }
+    }
+
+    /// <summary>Refreshes the stored tokens, and keeps whatever another sign-in or sign-out made meanwhile.</summary>
+    private async Task<string> RefreshStoredAsync(
+        ResolvedChatAccount account, string key, ChatTokenSet tokens, string refreshToken, string? refused, CancellationToken cancellationToken)
+    {
+        ChatTokenSet refreshed;
+        try
+        {
+            refreshed = ToChat(await _oauth.RefreshAsync(account.OAuth, clientSecret: null, refreshToken, cancellationToken).ConfigureAwait(false));
+        }
+        catch (OAuthException ex) when (ex.Failure == OAuthFailure.LoginRequired && !IsConsent(ex))
+        {
+            throw new ChatToolException(ChatErrorCode.SignInRequired, $"{LoginHint(account)} ({ex.Message})", ex);
+        }
+        catch (OAuthException ex)
+        {
+            throw Translate(ex);
+        }
+
+        // A sign-out or a sign-in made during the refresh, by another process too, wins.
+        var current = await _store.ReadAsync(key, cancellationToken).ConfigureAwait(false);
+        if (current is null)
+            throw new ChatToolException(ChatErrorCode.SignInRequired, LoginHint(account));
+        if (current.AccessToken != tokens.AccessToken || current.RefreshToken != tokens.RefreshToken)
+        {
+            if (!_oauth.IsFresh(current.ExpiresAt) || current.AccessToken == refused)
+                throw new ChatToolException(ChatErrorCode.ServerError, $"The tokens of chat account '{account.Name}' changed during their refresh: call again.");
+            refreshed = current;
+        }
+        else
+        {
+            await _store.WriteAsync(key, refreshed, cancellationToken).ConfigureAwait(false);
+        }
+
+        return refreshed.AccessToken;
     }
 
     /// <summary>An application's token: asked for when none is fresh, and kept in memory alone.</summary>

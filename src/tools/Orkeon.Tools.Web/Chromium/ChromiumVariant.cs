@@ -93,7 +93,8 @@ internal sealed record ChromiumVariant
     /// <summary>The user's own data folders on this platform, which the browser never opens to a remote protocol.</summary>
     public IReadOnlyList<string> UserDataFolders(bool windows, bool macOS, string home, string localData)
     {
-        var (root, folders) = windows ? (localData, WindowsData) : (home, macOS ? MacData : LinuxData);
+        var unixFolders = macOS ? MacData : LinuxData;
+        var (root, folders) = windows ? (localData, WindowsData) : (home, unixFolders);
         return string.IsNullOrEmpty(root) ? [] : [.. folders.Select(folder => Path.Combine([root, .. folder.Split('/')]))];
     }
 }

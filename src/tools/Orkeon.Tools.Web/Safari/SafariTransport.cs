@@ -207,18 +207,7 @@ internal sealed class SafariTransport : IBiDiTransport
                     continue;
 
                 var parameters = command["params"] as JsonObject ?? [];
-                var answer = new JsonObject { ["id"] = id.DeepClone() };
-                try
-                {
-                    answer["result"] = await RunAsync(method.GetValue<string>(), parameters, _stopping.Token).ConfigureAwait(false);
-                    answer["type"] = "success";
-                }
-                catch (Exception ex) when (ex is not HttpRequestException && !_stopping.IsCancellationRequested)
-                {
-                    answer["type"] = "error";
-                    answer["error"] = ex is WebDriverException refused ? BiDiCode(refused.Code) : ex is OperationCanceledException ? BiDiException.Timeout : "unknown error";
-                    answer["message"] = ex.Message;
-                }
+                var answer = await AnswerAsync(id, method.GetValue<string>(), parameters).ConfigureAwait(false);
 
                 var gone = answer["error"]?.GetValue<string>() is "invalid session id";
                 if (!gone && !_ended)
@@ -237,6 +226,32 @@ internal sealed class SafariTransport : IBiDiTransport
             _commands.Writer.TryComplete();
             _messages.Writer.TryComplete();
         }
+    }
+
+    /// <summary>The answer to one command: its result, or the error the driver or the run raised.</summary>
+    private async Task<JsonObject> AnswerAsync(JsonValue id, string method, JsonObject parameters)
+    {
+        var answer = new JsonObject { ["id"] = id.DeepClone() };
+        try
+        {
+            answer["result"] = await RunAsync(method, parameters, _stopping.Token).ConfigureAwait(false);
+            answer["type"] = "success";
+        }
+        catch (Exception ex) when (ex is not HttpRequestException && !_stopping.IsCancellationRequested)
+        {
+            answer["type"] = "error";
+            answer["error"] = ErrorCodeOf(ex);
+            answer["message"] = ex.Message;
+        }
+
+        return answer;
+    }
+
+    private static string ErrorCodeOf(Exception ex)
+    {
+        if (ex is WebDriverException refused)
+            return BiDiCode(refused.Code);
+        return ex is OperationCanceledException ? BiDiException.Timeout : "unknown error";
     }
 
     private async Task<JsonObject> RunAsync(string method, JsonObject parameters, CancellationToken cancellationToken)
@@ -608,9 +623,15 @@ internal sealed class SafariTransport : IBiDiTransport
 
     [SuppressMessage("Design", "CA1032", Justification = "Never leaves the transport, and always carries the error code of the driver.")]
     [SuppressMessage("Design", "CA1064", Justification = "Never leaves the transport.")]
-    private sealed class WebDriverException(string code, string message) : Exception(string.IsNullOrEmpty(message) ? code : message)
+    public sealed class WebDriverException : Exception
     {
-        public string Code { get; } = code;
+        public WebDriverException(string code, string message)
+            : base(string.IsNullOrEmpty(message) ? code : message)
+        {
+            Code = code;
+        }
+
+        public string Code { get; }
 
         public string? AlertText { get; init; }
     }

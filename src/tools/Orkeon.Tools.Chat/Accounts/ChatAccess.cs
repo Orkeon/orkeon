@@ -27,15 +27,13 @@ internal sealed class ChatAccess
     public ChatSession Authorize(string? account, params ReadOnlySpan<ChatRights> rights)
     {
         var resolved = _accounts.Resolve(account);
-        foreach (var right in rights)
-        {
-            if (resolved.Grants(right))
-                return _sessions.Get(resolved);
-        }
+        var wanted = rights.ToArray();
+        if (wanted.Any(resolved.Grants))
+            return _sessions.Get(resolved);
 
         throw new ChatToolException(
             ChatErrorCode.RightMissing,
-            $"Chat account '{resolved.Name}' does not grant the {string.Join(" or ", rights.ToArray())} right (it grants: {resolved.Rights}). " +
+            $"Chat account '{resolved.Name}' does not grant the {string.Join(" or ", wanted)} right (it grants: {resolved.Rights}). " +
             $"An operator adds it under {ChatDefaults.SectionName}:Accounts:{resolved.Name}:Rights.");
     }
 

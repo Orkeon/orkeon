@@ -177,11 +177,16 @@ internal sealed class ChatMeetingsTool : ToolBase<ChatMeetingsRequest, ChatMeeti
         {
             TranscriptId = id,
             NoSpeakers = transcript.HasSpeakers ? null : true,
-            Screening = screening.Verdict == "rejected" || envelope.Screening is null
-                ? (screening.Verdict == "clean" ? null : screening.Verdict)
-                : envelope.Screening,
+            Screening = ScreeningOf(screening.Verdict, envelope.Screening),
         };
         return screening.Withhold ? envelope with { Withheld = true, Reason = RejectedReason } : Page(envelope, read.Lines, cursor);
+    }
+
+    private static string? ScreeningOf(string verdict, string? current)
+    {
+        if (verdict != "rejected" && current is not null)
+            return current;
+        return verdict == "clean" ? null : verdict;
     }
 
     private ChatMeetingsResponse Page(ChatMeetingsResponse envelope, IReadOnlyList<string> lines, ChatCursor cursor)

@@ -17,6 +17,11 @@ internal sealed record ChatAccountResolution(ResolvedChatAccount? Account, IRead
 internal static class ChatAccountResolver
 {
     private const int MaxNameLength = 64;
+    private const string GovLoginHost = "https://login.microsoftonline.us/";
+    private const string GlobalLoginHost = "https://login.microsoftonline.com/";
+    private const string GovGraphApi = "https://graph.microsoft.us/v1.0/";
+    private const string DodGraphApi = "https://dod-graph.microsoft.us/v1.0/";
+    private const string GlobalGraphApi = "https://graph.microsoft.com/v1.0/";
     private const string CapProblem = "Send:MaxPerHour must be positive";
 
     private static readonly string[] GrantNames = Enum.GetNames<ChatAdminGrants>().Where(name => name != nameof(ChatAdminGrants.None)).ToArray();
@@ -218,11 +223,11 @@ internal static class ChatAccountResolver
         switch (cloud)
         {
             case ChatCloud.UsGov:
-                return (new Uri("https://graph.microsoft.us/v1.0/"), new Uri("https://login.microsoftonline.us/"));
+                return (new Uri(GovGraphApi), new Uri(GovLoginHost));
             case ChatCloud.UsGovDoD:
-                return (new Uri("https://dod-graph.microsoft.us/v1.0/"), new Uri("https://login.microsoftonline.us/"));
+                return (new Uri(DodGraphApi), new Uri(GovLoginHost));
             case ChatCloud.Global:
-                return (new Uri("https://graph.microsoft.com/v1.0/"), new Uri("https://login.microsoftonline.com/"));
+                return (new Uri(GlobalGraphApi), new Uri(GlobalLoginHost));
             default:
                 problems.Add("Cloud China is not supported: Microsoft's pages give two different sign-in hosts for it");
                 return null;

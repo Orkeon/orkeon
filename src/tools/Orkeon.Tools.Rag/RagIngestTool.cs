@@ -133,12 +133,8 @@ public class RagIngestTool : IBaseTool
             }
             if (sources.Count == 0)
                 return new ToolCallResponse(false, null, $"no source matched: {string.Join(", ", locations)}");
-            // Every source but a web address is a file: a Windows-rooted, relative or backslashed spelling
-            // resolves through the mounts too, and is judged like any virtual path (the scope's entries are
-            // all '/'-rooted, so a spelling no entry covers is refused).
-            if (Orkeon.Domain.Execution.AgentRunScope.Current?.FileSystem is { } scope
-                && sources.FirstOrDefault(s => !SourceGlobExpander.IsWebAddress(s.Location) && !scope.Allows(s.Location, FileAccessRights.Read)) is { } outside)
-                return new ToolCallResponse(false, null, scope.DescribeDenial(outside.Location, FileAccessRights.Read));
+            if (ScopeRefusal(sources) is { } refusal)
+                return new ToolCallResponse(false, null, refusal);
 
             var report = await _ingestionPipeline.IngestAsync(
                 new IngestionRequest
@@ -153,6 +149,17 @@ public class RagIngestTool : IBaseTool
 
             return new ToolCallResponse(true, FormatReport(report), null);
         }
+    }
+
+    // Every source but a web address is a file: a Windows-rooted, relative or backslashed spelling
+    // resolves through the mounts too, and is judged like any virtual path (the scope's entries are
+    // all '/'-rooted, so a spelling no entry covers is refused).
+    private static string? ScopeRefusal(IReadOnlyList<SourceDescriptor> sources)
+    {
+        if (Orkeon.Domain.Execution.AgentRunScope.Current?.FileSystem is not { } scope)
+            return null;
+        var outside = sources.FirstOrDefault(source => !SourceGlobExpander.IsWebAddress(source.Location) && !scope.Allows(source.Location, FileAccessRights.Read));
+        return outside is null ? null : scope.DescribeDenial(outside.Location, FileAccessRights.Read);
     }
 
     private static string? StringParameter(ToolCallRequest request, string name) =>

@@ -237,12 +237,7 @@ public sealed class ChatAccountAdministration
     /// </summary>
     public async Task<ChatLogoutResult> LogoutAsync(string account, CancellationToken cancellationToken)
     {
-        var target = string.IsNullOrWhiteSpace(account) ? _accounts.DefaultName : account.Trim();
-        if (target is null || _accounts.Names.Count == 0)
-            target = _accounts.Resolve(account).Name;
-        var resolved = _accounts.Inspect(target).Account;
-        if (resolved is null && !ChatAccountResolver.IsValidName(target))
-            resolved = _accounts.Resolve(target);
+        var (target, resolved) = LogoutTarget(account);
 
         var name = resolved?.Name ?? target;
         // A webhook has no token; those of earlier settings of the same name go all the same.
@@ -269,24 +264,7 @@ public sealed class ChatAccountAdministration
             };
         }
 
-        var revoked = false;
-        string? notice = null;
-        var stored = resolved is null ? null : await _credentials.StoredAsync(resolved, cancellationToken).ConfigureAwait(false);
-        if (resolved is not null && stored?.RefreshToken is { } refreshToken)
-        {
-            try
-            {
-                revoked = await _oauth.RevokeAsync(resolved.OAuth, null, refreshToken, cancellationToken).ConfigureAwait(false);
-            }
-            catch (OAuthException ex)
-            {
-                notice = ex.Message;
-            }
-            catch (OperationCanceledException)
-            {
-                notice = "the revocation was interrupted";
-            }
-        }
+        var (revoked, notice) = await RevokeStoredAsync(resolved, cancellationToken).ConfigureAwait(false);
 
         // Not the caller's token: an interruption during the revocation must not keep the tokens.
         var deleted = await _credentials.ForgetAsync(name, resolved, CancellationToken.None).ConfigureAwait(false);
@@ -295,6 +273,41 @@ public sealed class ChatAccountAdministration
         if (!revoked)
             notice = notice is null ? ChatDefaults.RemoveAccessHint : $"The provider did not revoke the token: {notice}";
         return new ChatLogoutResult { Deleted = deleted, Revoked = revoked, Notice = notice };
+    }
+
+    /// <summary>The name a logout targets and the account it resolves to, when the settings still resolve it.</summary>
+    private (string Target, ResolvedChatAccount? Resolved) LogoutTarget(string account)
+    {
+        var target = string.IsNullOrWhiteSpace(account) ? _accounts.DefaultName : account.Trim();
+        if (target is null || _accounts.Names.Count == 0)
+            target = _accounts.Resolve(account).Name;
+        var resolved = _accounts.Inspect(target).Account;
+        if (resolved is null && !ChatAccountResolver.IsValidName(target))
+            resolved = _accounts.Resolve(target);
+        return (target, resolved);
+    }
+
+    /// <summary>Asks the provider to revoke the stored refresh token; a failure is a notice, never an error.</summary>
+    private async Task<(bool Revoked, string? Notice)> RevokeStoredAsync(ResolvedChatAccount? resolved, CancellationToken cancellationToken)
+    {
+        if (resolved is null)
+            return (false, null);
+        var stored = await _credentials.StoredAsync(resolved, cancellationToken).ConfigureAwait(false);
+        if (stored?.RefreshToken is not { } refreshToken)
+            return (false, null);
+
+        try
+        {
+            return (await _oauth.RevokeAsync(resolved.OAuth, null, refreshToken, cancellationToken).ConfigureAwait(false), null);
+        }
+        catch (OAuthException ex)
+        {
+            return (false, ex.Message);
+        }
+        catch (OperationCanceledException)
+        {
+            return (false, "the revocation was interrupted");
+        }
     }
 
     /// <summary>Forgets an account that stores no token itself: a host that has no token store holds none of its name either.</summary>

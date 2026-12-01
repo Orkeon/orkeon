@@ -57,19 +57,28 @@ public partial class MongoDbTool : ToolBase<MongoDbRequest, MongoDbResponse>
         if (string.IsNullOrWhiteSpace(request.Collection))
             return "Collection name cannot be empty";
 
-        // Limit and Skip are read by Find only. MongoDB reads a Limit of 0 as "no limit": a small
-        // model that fills every field would read the whole collection, with nothing to say rows
-        // were left out, so a Limit below 1 is refused like every other result limit; a negative
-        // Skip is meaningless (the server rejects it).
-        if (request.Operation == MongoDbOperation.Find)
-        {
-            if (request.Limit < 1)
-                return $"limit must be at least 1 (got {request.Limit}); omit it for the default of 100";
+        return ValidateFindWindow(request) ?? ValidateJsonFields(request);
+    }
 
-            if (request.Skip < 0)
-                return $"skip must be at least 0 (got {request.Skip}); omit it for the default of 0";
-        }
+    // Limit and Skip are read by Find only. MongoDB reads a Limit of 0 as "no limit": a small
+    // model that fills every field would read the whole collection, with nothing to say rows
+    // were left out, so a Limit below 1 is refused like every other result limit; a negative
+    // Skip is meaningless (the server rejects it).
+    private static string? ValidateFindWindow(MongoDbRequest request)
+    {
+        if (request.Operation != MongoDbOperation.Find)
+            return null;
 
+        if (request.Limit < 1)
+            return $"limit must be at least 1 (got {request.Limit}); omit it for the default of 100";
+
+        return request.Skip < 0
+            ? $"skip must be at least 0 (got {request.Skip}); omit it for the default of 0"
+            : null;
+    }
+
+    private static string? ValidateJsonFields(MongoDbRequest request)
+    {
         if (request.Filter is not null && !IsValidJson(request.Filter))
             return "Filter must be valid JSON";
 
@@ -85,10 +94,9 @@ public partial class MongoDbTool : ToolBase<MongoDbRequest, MongoDbResponse>
         if (request.Pipeline is not null && !IsValidJsonArray(request.Pipeline))
             return "Pipeline must be a valid JSON array";
 
-        if (request.Sort is not null && !IsValidJson(request.Sort))
-            return "Sort must be valid JSON";
-
-        return null;
+        return request.Sort is not null && !IsValidJson(request.Sort)
+            ? "Sort must be valid JSON"
+            : null;
     }
 
     /// <inheritdoc />
