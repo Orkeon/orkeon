@@ -120,20 +120,8 @@ internal static class ToolBridgeSelection
         foreach (var tool in tools)
             byName.TryAdd(tool.Name, tool);
 
-        var problems = ImmutableList.CreateBuilder<string>();
-        foreach (var (key, entries) in new[] { ("Allow", allow), ("Deny", deny) })
-        {
-            foreach (var name in entries.Where(e => e != All && !byName.ContainsKey(e)))
-                problems.Add($"{side}:{key} names '{name}', which is no tool of this Orkeon.");
-        }
-
         var denied = new HashSet<string>(deny, StringComparer.OrdinalIgnoreCase);
-        foreach (var name in allow.Where(e => e != All && !denied.Contains(e)).Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            if (byName.TryGetValue(name, out var tool) && NeverBridgedProblem(side, name, tool) is { } problem)
-                problems.Add(problem);
-        }
-
+        var problems = ProblemsOf(side, byName, allow, deny, denied);
         var everything = allow.Contains(All);
         var explicitNames = new HashSet<string>(allow.Where(e => e != All), StringComparer.OrdinalIgnoreCase);
         var selected = ImmutableList.CreateBuilder<IBaseTool>();
@@ -143,18 +131,40 @@ internal static class ToolBridgeSelection
             if (denied.Contains(tool.Name) || selected.Any(t => string.Equals(t.Name, tool.Name, StringComparison.OrdinalIgnoreCase)))
                 continue;
             var kind = KindOf(tool);
-            if (kind is ToolBridgeKind.Delegation or ToolBridgeKind.StaysWithCaller)
-                continue;
-            var named = explicitNames.Contains(tool.Name);
-            if (!named && !(everything && kind == ToolBridgeKind.Bridgeable))
+            if (!IsSelected(tool, kind, explicitNames, everything))
                 continue;
             selected.Add(tool);
-            if (named && Warning(side, tool.Name, kind) is { } warning)
+            if (explicitNames.Contains(tool.Name) && Warning(side, tool.Name, kind) is { } warning)
                 warnings.Add(warning);
         }
 
         return new ToolBridgeSelectionResult(selected.ToImmutable(), warnings.ToImmutable(), problems.ToImmutable());
     }
+
+    // The entries that name no tool, then the allowed tools that are never bridged.
+    private static ImmutableList<string>.Builder ProblemsOf(
+        string side, Dictionary<string, IBaseTool> byName, IReadOnlyCollection<string> allow, IReadOnlyCollection<string> deny, HashSet<string> denied)
+    {
+        var problems = ImmutableList.CreateBuilder<string>();
+        foreach (var (key, entries) in new[] { ("Allow", allow), ("Deny", deny) })
+        {
+            foreach (var name in entries.Where(e => e != All && !byName.ContainsKey(e)))
+                problems.Add($"{side}:{key} names '{name}', which is no tool of this Orkeon.");
+        }
+
+        foreach (var name in allow.Where(e => e != All && !denied.Contains(e)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (byName.TryGetValue(name, out var tool) && NeverBridgedProblem(side, name, tool) is { } problem)
+                problems.Add(problem);
+        }
+
+        return problems;
+    }
+
+    // A tool the caller keeps is never selected; any other is when it is named, or when everything is allowed and it is bridgeable.
+    private static bool IsSelected(IBaseTool tool, ToolBridgeKind kind, HashSet<string> explicitNames, bool everything) =>
+        kind is not (ToolBridgeKind.Delegation or ToolBridgeKind.StaysWithCaller)
+        && (explicitNames.Contains(tool.Name) || (everything && kind == ToolBridgeKind.Bridgeable));
 
     private static string? NeverBridgedProblem(string side, string name, IBaseTool tool) => KindOf(tool) switch
     {

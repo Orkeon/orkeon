@@ -113,7 +113,7 @@ internal sealed record TeamsChannelOptions
             throw new HostConfigurationException(
                 "The Teams channel is enabled but Teams:AllowedUserIds is empty — it would answer nobody.");
 
-        if (AllowedUserIds.FirstOrDefault(id => !Guid.TryParseExact(id, "D", out _)) is { } badId)
+        if (AllowedUserIds.Where(id => !Guid.TryParseExact(id, "D", out _)).Select(id => id ?? string.Empty).FirstOrDefault() is { } badId)
             throw new HostConfigurationException(
                 $"Teams:AllowedUserIds contains '{badId}', which is not an Entra object id (a GUID).");
 
@@ -130,7 +130,7 @@ internal sealed record TeamsChannelOptions
         if (ProgressInterval <= TimeSpan.Zero)
             throw new HostConfigurationException($"Teams:ProgressInterval must be positive; got {ProgressInterval}.");
 
-        if (ServiceHosts.FirstOrDefault(host => Uri.CheckHostName(host) != UriHostNameType.Dns) is { } badHost)
+        if (ServiceHosts.Where(host => Uri.CheckHostName(host) != UriHostNameType.Dns).Select(host => host ?? string.Empty).FirstOrDefault() is { } badHost)
             throw new HostConfigurationException($"Teams:ServiceHosts contains '{badHost}', which is not a host name.");
 
         if (SharePointNames.FirstOrDefault(name => !IsSharePointName(name)) is { } badName)

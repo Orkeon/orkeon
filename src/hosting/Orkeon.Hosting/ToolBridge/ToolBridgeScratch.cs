@@ -215,8 +215,8 @@ internal sealed partial class ToolBridgeScratch : IDisposable
             {
                 if (IsLink(physical))
                     continue;
-                var relative = Path.GetRelativePath(folder, physical).Replace(Path.DirectorySeparatorChar, '/');
-                var virtualPath = mount.Path.TrimEnd('/') + '/' + relative;
+                var relative = Path.GetRelativePath(folder, physical).Replace(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                var virtualPath = mount.Path.TrimEnd(Path.AltDirectorySeparatorChar) + Path.AltDirectorySeparatorChar + relative;
                 var wasSent = _sent.TryGetValue(Path.GetFullPath(physical), out var sent);
                 // A file sent may be read up to its own length, to see that it is unchanged, whatever is left of the bound.
                 var bound = Math.Max(maxBytes - total, wasSent ? sent.Length : 0);
@@ -240,28 +240,23 @@ internal sealed partial class ToolBridgeScratch : IDisposable
     // The file, from one stream, or null once it is longer than the bound: never more than bound + 1 bytes are read.
     private static async Task<byte[]?> ReadBoundedAsync(string physical, long bound, CancellationToken cancellationToken)
     {
-        var stream = new FileStream(physical, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 81920, FileOptions.Asynchronous);
-        try
+#pragma warning disable CA2007 // Sonar S2930 only follows a plain await using declaration; a FileStream has no context to capture.
+        await using var stream = new FileStream(physical, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 81920, FileOptions.Asynchronous);
+#pragma warning restore CA2007
+        if (stream.Length > bound)
+            return null;
+        var buffer = new MemoryStream();
+        await using var _ = buffer.ConfigureAwait(false);
+        var chunk = new byte[81920];
+        int read;
+        while ((read = await stream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
         {
-            if (stream.Length > bound)
+            await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+            if (buffer.Length > bound)
                 return null;
-            var buffer = new MemoryStream();
-            await using var _ = buffer.ConfigureAwait(false);
-            var chunk = new byte[81920];
-            int read;
-            while ((read = await stream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
-            {
-                await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-                if (buffer.Length > bound)
-                    return null;
-            }
+        }
 
-            return buffer.ToArray();
-        }
-        finally
-        {
-            await stream.DisposeAsync().ConfigureAwait(false);
-        }
+        return buffer.ToArray();
     }
 
     // Every file under a folder, without entering a linked folder nor listing a linked file.

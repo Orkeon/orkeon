@@ -139,24 +139,13 @@ public static partial class RunnerExecution
                 var tasks = await taskRepository.GetByIdsAsync(crew.Tasks, cts.Token).ConfigureAwait(false);
                 var findings = Orkeon.Application.Crew.DeliverableToolCheck.Check(
                     tasks, agents, crew.ProcessType, crew.ManagerAgentId);
-                foreach (var finding in findings)
-                    await console.ErrorOutput.WriteLineAsync($"WARNING: {finding.Message}").ConfigureAwait(false);
-                string[] withheldTools;
-                lock (withheld)
-                    withheldTools = [.. withheld.Distinct(StringComparer.Ordinal)];
-                foreach (var message in withheldTools)
-                    await console.ErrorOutput.WriteLineAsync($"WARNING: {message}").ConfigureAwait(false);
-
-                string[] modeWarnings;
-                lock (decisionWarnings)
-                    modeWarnings = [.. decisionWarnings.Distinct(StringComparer.Ordinal)];
-                foreach (var message in modeWarnings)
-                    await console.ErrorOutput.WriteLineAsync($"WARNING: {message}").ConfigureAwait(false);
+                await WriteWarningsAsync(console.ErrorOutput, findings.Select(f => f.Message)).ConfigureAwait(false);
+                await WriteWarningsAsync(console.ErrorOutput, DistinctSnapshot(withheld)).ConfigureAwait(false);
+                await WriteWarningsAsync(console.ErrorOutput, DistinctSnapshot(decisionWarnings)).ConfigureAwait(false);
                 var circuit = Orkeon.Application.Crew.Execution.DecisionCircuit.Of(scope.ServiceProvider);
                 var decisionProfiles = scope.ServiceProvider
                     .GetService<Microsoft.Extensions.Options.IOptions<Orkeon.Infrastructure.LLMs.Decision.DecisionProfilesOptions>>()?.Value;
-                foreach (var message in RefusalsUnderTheCircuit(crew, tasks, agents, decisionProfiles, circuit))
-                    await console.ErrorOutput.WriteLineAsync($"WARNING: {message}").ConfigureAwait(false);
+                await WriteWarningsAsync(console.ErrorOutput, RefusalsUnderTheCircuit(crew, tasks, agents, decisionProfiles, circuit)).ConfigureAwait(false);
 
                 await console.Output.WriteLineAsync(
                     $"VALIDATION OK: {configPath} (agents={crew.Agents.Count}, tasks={crew.Tasks.Count}, tools resolved={toolsResolved}, " +
@@ -176,6 +165,19 @@ public static partial class RunnerExecution
                 return 1;
             }
         }
+    }
+
+    // The distinct entries of a list other threads fill, copied under its lock.
+    private static string[] DistinctSnapshot(List<string> messages)
+    {
+        lock (messages)
+            return [.. messages.Distinct(StringComparer.Ordinal)];
+    }
+
+    private static async Task WriteWarningsAsync(TextWriter writer, IEnumerable<string> messages)
+    {
+        foreach (var message in messages)
+            await writer.WriteLineAsync($"WARNING: {message}").ConfigureAwait(false);
     }
 
     /// <summary>

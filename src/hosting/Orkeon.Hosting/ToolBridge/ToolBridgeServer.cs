@@ -406,11 +406,8 @@ internal sealed partial class ToolBridgeServer : IAsyncDisposable
             try
             {
                 AgentRunScope? run = null;
-                if (call.RunId is { Length: > 0 } runId)
-                {
-                    if (ScopeRefusal(sessions.ScopeOf(session, runId, out run)) is { } noScope)
-                        return noScope;
-                }
+                if (call.RunId is { Length: > 0 } runId && ScopeRefusal(sessions.ScopeOf(session, runId, out run)) is { } noScope)
+                    return noScope;
 
                 return await RunAuditedAsync(served.Tool, call, run, $"{session.Label}/{call.CallId}", cancellation.Token).ConfigureAwait(false);
             }

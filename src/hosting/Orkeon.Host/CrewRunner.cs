@@ -246,7 +246,8 @@ internal sealed partial class CrewRunner : ICrewRunner
                     return ended!;
                 (prompt, variables) = prepared;
                 refusedFiles = prepared.RefusedFiles;
-                folders?.Images = prepared.Images;
+                if (folders is not null)
+                    folders.Images = prepared.Images;
             }
 
             // Read at each call of chat_attach, by everything the run starts and by no other run; closed with the run, even

@@ -1701,8 +1701,8 @@ public static partial class RunnerExecution
                 AgentInstances = configuration.GetSection(Orkeon.Scripting.Configuration.ScriptAgentInstanceOptions.SectionName).Get<Orkeon.Scripting.Configuration.ScriptAgentInstanceOptions>(),
                 // RT-06: the working root of a script agent is checked against these mounts.
                 FileSystem = sp.GetService<IFileSystemService>(),
-                // ctx.llm.pick (#460): the run scope's pick, its circuit and its observer (agent.route, agent.effort);
-                // a load without a run scope wires none, and a pick made there is refused.
+                // The pick of ctx.llm (#460): the run scope's pick, its circuit and its observer, which writes the route and
+                // the effort of the agent. A load without a run scope wires none, and a pick made there is refused.
                 SystemOnePicker = scopeServices?.GetService<Orkeon.Application.Crew.Routing.ISystemOnePicker>(),
             },
             ragBackend: Orkeon.Scripting.Bindings.RagScriptingBackendFactory.Build(sp));
