@@ -421,7 +421,7 @@ public sealed class JsAgentBuilder
         if (MaxExecutionTimeSeconds is not { } seconds)
             return;
         var ceiling = Orkeon.Domain.Constants.Agent.AgentDefaults.MaxExecutionTimeCeiling.TotalSeconds;
-        if (seconds <= 0 || seconds != Math.Floor(seconds) || seconds > ceiling)
+        if (seconds <= 0 || !double.IsInteger(seconds) || seconds > ceiling)
         {
             throw new InvalidScriptException(
                 $"agentBuilder() '{AgentName}': .maxExecutionTime({seconds.ToString(System.Globalization.CultureInfo.InvariantCulture)}) — " +
