@@ -62,6 +62,9 @@ public interface IModelPricingRegistry
     /// </summary>
     ModelPricing? TryGetPricing(string model);
 
+    /// <summary>Tries to get pricing for a model called through the given provider.</summary>
+    ModelPricing? TryGetPricing(string? provider, string model) => TryGetPricing(model);
+
     /// <summary>
     /// Registers pricing for a model pattern.
     /// </summary>
@@ -76,9 +79,6 @@ public interface IModelPricingRegistry
     /// Calculates the cost for the given token usage on the specified model.
     /// </summary>
     decimal CalculateCost(string model, int promptTokens, int completionTokens);
-
-    /// <summary>Tries to get pricing for a model called through the given provider.</summary>
-    ModelPricing? TryGetPricing(string? provider, string model) => TryGetPricing(model);
 
     /// <summary>Calculates the cost of a call made through the given provider.</summary>
     decimal CalculateCost(string? provider, string model, int promptTokens, int completionTokens)

@@ -75,12 +75,19 @@ public static class RunImages
         public void Dispose() => s_ambient.Value = enclosing;
     }
 
-    private sealed class Run(IReadOnlyList<CrewInputImage> images)
+    private sealed class Run
     {
-        private readonly Lock _sync = new();
-        private readonly List<UnseenImage> _unseen = [];
+        private readonly Lock _sync;
+        private readonly List<UnseenImage> _unseen;
 
-        public IReadOnlyList<CrewInputImage> Images { get; } = images;
+        public Run(IReadOnlyList<CrewInputImage> images)
+        {
+            _sync = new Lock();
+            _unseen = [];
+            Images = images;
+        }
+
+        public IReadOnlyList<CrewInputImage> Images { get; }
 
         public void Note(IEnumerable<UnseenImage> unseen)
         {

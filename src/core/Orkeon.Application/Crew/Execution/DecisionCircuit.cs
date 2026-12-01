@@ -93,10 +93,11 @@ public sealed record DecisionCircuit(bool Enabled)
     {
         ArgumentNullException.ThrowIfNull(services);
         var registered = services.GetService<DecisionCircuit>();
-        if (registered is { Enabled: false })
+        var hasProvider = services.GetService<IDecisionModel>() is not null;
+        if (registered is null)
+            return hasProvider ? On : OffBy(DecisionCircuitCause.NoProvider);
+        if (!registered.Enabled)
             return registered;
-        return services.GetService<IDecisionModel>() is null
-            ? OffBy(DecisionCircuitCause.NoProvider)
-            : registered ?? On;
+        return hasProvider ? registered : OffBy(DecisionCircuitCause.NoProvider);
     }
 }

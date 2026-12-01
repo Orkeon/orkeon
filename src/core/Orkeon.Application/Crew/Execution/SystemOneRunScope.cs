@@ -38,13 +38,21 @@ public static class SystemOneRunScope
 }
 
 /// <summary>One run of a crew, as System One's consumers read it.</summary>
-internal sealed class SystemOneRun(CrewDecisionMode mode)
+internal sealed class SystemOneRun
 {
+    /// <summary>Starts the run in the crew's decision mode.</summary>
+    /// <param name="mode">The crew's decision mode.</param>
+    internal SystemOneRun(CrewDecisionMode mode)
+    {
+        Mode = mode;
+        Warnings = new RunWarnings();
+    }
+
     /// <summary>The crew's decision mode.</summary>
-    internal CrewDecisionMode Mode { get; } = mode;
+    internal CrewDecisionMode Mode { get; }
 
     /// <summary>The warnings said in this run.</summary>
-    internal RunWarnings Warnings { get; } = new();
+    internal RunWarnings Warnings { get; }
 }
 
 /// <summary>Warnings said once: in a run, or by one consumer outside a run.</summary>

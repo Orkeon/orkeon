@@ -90,10 +90,13 @@ public partial class ExecutionOrchestrator : IExecutionOrchestrator
     /// <see cref="ContextWindows"/> is unset — an orchestrator built by hand —: the loops then trim
     /// their conversation to the last 40 messages, as they did before compaction.
     /// </summary>
-    private Compaction.ContextCompactionServices? CompactionServices =>
-        CompactionOptions is null || ContextWindows is null
-            ? null
-            : _compactionServices ??= new Compaction.ContextCompactionServices
+    private Compaction.ContextCompactionServices? CompactionServices
+    {
+        get
+        {
+            if (CompactionOptions is null || ContextWindows is null)
+                return null;
+            _compactionServices ??= new Compaction.ContextCompactionServices
             {
                 Options = CompactionOptions,
                 Windows = ContextWindows,
@@ -105,6 +108,9 @@ public partial class ExecutionOrchestrator : IExecutionOrchestrator
                     ? null
                     : LlmProfiles.Resolve(CompactionOptions.Profile).Provider,
             };
+            return _compactionServices;
+        }
+    }
 
     private Compaction.ContextCompactionServices? _compactionServices;
 
@@ -654,9 +660,7 @@ public partial class ExecutionOrchestrator : IExecutionOrchestrator
                 // this execution - its turns, its correction round - runs on it.
                 // A task that leaves nothing to System One opens a scope too, so that its correction rounds never raise
                 // the level of a task it runs inside (a delegated sub-task).
-                using var thinkingScope = llm.Kept is { } kept
-                    ? Execution.TaskThinkingScope.Begin(new RaisingThinking(this, agent.Role.Value, task.Id.ToString(), kept))
-                    : Execution.TaskThinkingScope.Begin(llm.Thinking?.Thinking);
+                using var thinkingScope = BeginThinkingScope(agent, task, llm);
                 keptThinking = llm.Kept;
                 var toolbelt = TaskToolbelt.Compose(agent, task, _registeredTools, MemoryRegistry?.IsMemoryEnabled(context.CrewId) == true);
 
@@ -755,25 +759,37 @@ public partial class ExecutionOrchestrator : IExecutionOrchestrator
                     $"Agent exceeded its maximum execution time of {max.TotalSeconds}s",
                     AgentExitReason.ExecutionTimeExceeded, toolsUsed, startTime);
             }
-            catch (Exception ex) when (BudgetRefusal.Find(ex) is { } spent)
-            {
-                // The host refused the call before it was sent: the budget does not come back by
-                // asking again, so the task ends on that reason and the retry layer stops there.
-                return ExitedResult(spent.Message, AgentExitReason.BudgetExhausted, toolsUsed, startTime);
-            }
             catch (Exception ex)
             {
-                ExecutionLog.LogTaskExecutionError(_logger, ex, task.Id, agent.Id);
-
-                return new TaskResult(
-                    Success: false,
-                    Output: string.Empty,
-                    StructuredOutput: null,
-                    ToolsUsed: toolsUsed,
-                    ExecutionTime: DateTime.UtcNow - startTime,
-                    Error: ex.Message);
+                return FailedResult(ex, agent, task, toolsUsed, startTime);
             }
         }
+    }
+
+    // The scope the task's calls read their thinking from: the kept one raised by the task's own failed rounds when its
+    // effort is left to System One, else the task's thinking as written.
+    private IDisposable BeginThinkingScope(DomainAgent agent, CrewTask task, TaskLlm llm) =>
+        llm.Kept is { } kept
+            ? Execution.TaskThinkingScope.Begin(new RaisingThinking(this, agent.Role.Value, task.Id.ToString(), kept))
+            : Execution.TaskThinkingScope.Begin(llm.Thinking?.Thinking);
+
+    // What a task that threw ends as: a refused call (the host's budget does not come back by asking again, so the retry
+    // layer stops there) or a failed execution, logged.
+    private TaskResult FailedResult(
+        Exception ex, DomainAgent agent, CrewTask task, List<Domain.Tools.ToolUsage> toolsUsed, DateTime startTime)
+    {
+        if (BudgetRefusal.Find(ex) is { } spent)
+            return ExitedResult(spent.Message, AgentExitReason.BudgetExhausted, toolsUsed, startTime);
+
+        ExecutionLog.LogTaskExecutionError(_logger, ex, task.Id, agent.Id);
+
+        return new TaskResult(
+            Success: false,
+            Output: string.Empty,
+            StructuredOutput: null,
+            ToolsUsed: toolsUsed,
+            ExecutionTime: DateTime.UtcNow - startTime,
+            Error: ex.Message);
     }
 
     // The agent's time limit (CH-01), when it declares one.
@@ -1123,19 +1139,16 @@ public partial class ExecutionOrchestrator : IExecutionOrchestrator
         Domain.SharedKernel.ILlmProvider? own, Domain.SharedKernel.ValueObjects.LlmThinkingConfig? thinking,
         CancellationToken cancellationToken)
     {
-        var routeProfile = own is null && fixedProfile is null && Interfaces.Ports.LlmProfiles.IsAuto(
-            string.IsNullOrWhiteSpace(task.LlmOverride?.Profile) ? agent.LlmConfig?.Profile : task.LlmOverride.Profile);
+        var routeProfile = RoutesProfile(agent, task, fixedProfile, own);
         var autoThinking = thinking is { HasAuto: true } ? thinking : null;
         var taskId = task.Id.ToString();
         var fixedProvider = routeProfile ? null : own ?? ProfileLlm(agent, fixedProfile).Provider;
 
         // A thinking written off below - the agent's, or the profile's when it is not routed - stays off whatever the
         // pick (#439): no level is asked, and the task runs on it switched off.
-        SettledThinking? heldOff = null;
-        if (autoThinking is not null && (!routeProfile || WrittenStanding(agent, task) is not null)
-            && StandingThinking(agent, task, fixedProvider) is var known && autoThinking.IsHeldOffBy(known))
+        var heldOff = HeldOffThinking(agent, task, routeProfile, autoThinking, fixedProvider);
+        if (heldOff is not null)
         {
-            heldOff = new SettledThinking(autoThinking.Settle(null, known));
             autoThinking = null;
             if (!routeProfile)
                 return new RoutedTask(fixedProfile, null, heldOff);
@@ -1148,14 +1161,7 @@ public partial class ExecutionOrchestrator : IExecutionOrchestrator
 
         var routed = await Picks.OnceAsync(RoutePick, taskId, agent.Id.ToString(), async token =>
         {
-            Routing.TaskRoute? route = null;
-            if (ProfileRouter is { } router)
-            {
-                route = await router.RouteAsync(
-                    agent, taskId, AgentPromptComposer.BuildKnowledgeQueryText(task, context), routeProfile, autoThinking, ScopeCircuit, token).ConfigureAwait(false);
-                if (route.Profile is { } notice)
-                    RouteObserver?.ProfileRouted(notice);
-            }
+            var route = await RouteTaskAsync(agent, task, context, routeProfile, autoThinking, token).ConfigureAwait(false);
 
             var profile = routeProfile ? route?.Profile?.Profile ?? Interfaces.Ports.LlmProfiles.Default : fixedProfile;
             if (autoThinking is null)
@@ -1167,18 +1173,7 @@ public partial class ExecutionOrchestrator : IExecutionOrchestrator
             var options = route?.Effort?.Levels
                 ?? [.. autoThinking.AutoOptions(ProfileRouter?.EffortLevels ?? Routing.AgentEffortOptions.DefaultLevels)];
             if (route?.Effort is { } pick)
-            {
-                RouteObserver?.EffortPicked(new AgentEffortNotice
-                {
-                    TaskId = taskId,
-                    AgentRole = agent.Role.Value,
-                    Level = Execution.KeptThinking.LevelOf(settled),
-                    Reason = pick.Reason,
-                    Picked = pick.Picked,
-                    Probability = pick.Probability,
-                    Levels = pick.Levels,
-                });
-            }
+                TellEffortPicked(taskId, agent.Role.Value, settled, pick);
 
             return new RoutedTask(profile, new Execution.KeptThinking(autoThinking, standing, settled, options));
         }, cancellationToken).ConfigureAwait(false);
@@ -1189,6 +1184,55 @@ public partial class ExecutionOrchestrator : IExecutionOrchestrator
 
         return routed;
     }
+
+    // Whether the task's profile is left to System One: neither the agent's own provider nor a fixed profile holds, and
+    // the profile the task (else its agent) names is auto.
+    private static bool RoutesProfile(DomainAgent agent, CrewTask task, string? fixedProfile, Domain.SharedKernel.ILlmProvider? own)
+    {
+        if (own is not null || fixedProfile is not null)
+            return false;
+        var named = string.IsNullOrWhiteSpace(task.LlmOverride?.Profile) ? agent.LlmConfig?.Profile : task.LlmOverride.Profile;
+        return Interfaces.Ports.LlmProfiles.IsAuto(named);
+    }
+
+    // The thinking a task on effort: auto is held off at, when the written one (the agent's, or the profile's when it is
+    // not routed) is off: no level is asked then. Null when nothing holds it off.
+    private static SettledThinking? HeldOffThinking(
+        DomainAgent agent, CrewTask task, bool routeProfile,
+        Domain.SharedKernel.ValueObjects.LlmThinkingConfig? autoThinking, Domain.SharedKernel.ILlmProvider? fixedProvider)
+    {
+        if (autoThinking is null || (routeProfile && WrittenStanding(agent, task) is null))
+            return null;
+        var known = StandingThinking(agent, task, fixedProvider);
+        return autoThinking.IsHeldOffBy(known) ? new SettledThinking(autoThinking.Settle(null, known)) : null;
+    }
+
+    // The router's route for the task, when the host has one; the profile it picks is told to the observer.
+    private async System.Threading.Tasks.Task<Routing.TaskRoute?> RouteTaskAsync(
+        DomainAgent agent, CrewTask task, SimpleExecutionContext context, bool routeProfile,
+        Domain.SharedKernel.ValueObjects.LlmThinkingConfig? autoThinking, CancellationToken cancellationToken)
+    {
+        if (ProfileRouter is not { } router)
+            return null;
+        var route = await router.RouteAsync(
+            agent, task.Id.ToString(), AgentPromptComposer.BuildKnowledgeQueryText(task, context), routeProfile, autoThinking, ScopeCircuit, cancellationToken).ConfigureAwait(false);
+        if (route.Profile is { } notice)
+            RouteObserver?.ProfileRouted(notice);
+        return route;
+    }
+
+    private void TellEffortPicked(
+        string taskId, string agentRole, Domain.SharedKernel.ValueObjects.LlmThinkingConfig? settled, Routing.EffortPick pick) =>
+        RouteObserver?.EffortPicked(new AgentEffortNotice
+        {
+            TaskId = taskId,
+            AgentRole = agentRole,
+            Level = Execution.KeptThinking.LevelOf(settled),
+            Reason = pick.Reason,
+            Picked = pick.Picked,
+            Probability = pick.Probability,
+            Levels = pick.Levels,
+        });
 
     /// <summary>Logs a raise of a task's thinking and tells the observer, <c>agent.effort</c> with <c>reason: raised</c> (#439).</summary>
     private void TellRaised(string agentRole, string taskId, Execution.KeptThinking kept, (string? Previous, string? Raised) raise)
@@ -1210,11 +1254,24 @@ public partial class ExecutionOrchestrator : IExecutionOrchestrator
     /// execution starts, raised a step when a round of its output fails its guardrail. Its own: a concurrent execution of
     /// the same task by the same agent never changes it mid-run.
     /// </summary>
-    private sealed class RaisingThinking(ExecutionOrchestrator orchestrator, string agentRole, string taskId, Execution.KeptThinking kept)
-        : Execution.ITaskThinking
+    private sealed class RaisingThinking : Execution.ITaskThinking
     {
-        private readonly Lock _gate = new();
-        private Domain.SharedKernel.ValueObjects.LlmThinkingConfig? _current = kept.Current;
+        private readonly Lock _gate;
+        private readonly ExecutionOrchestrator _orchestrator;
+        private readonly string _agentRole;
+        private readonly string _taskId;
+        private readonly Execution.KeptThinking _kept;
+        private Domain.SharedKernel.ValueObjects.LlmThinkingConfig? _current;
+
+        public RaisingThinking(ExecutionOrchestrator orchestrator, string agentRole, string taskId, Execution.KeptThinking kept)
+        {
+            _gate = new Lock();
+            _orchestrator = orchestrator;
+            _agentRole = agentRole;
+            _taskId = taskId;
+            _kept = kept;
+            _current = kept.Current;
+        }
 
         public Domain.SharedKernel.ValueObjects.LlmThinkingConfig? Current
         {
@@ -1230,13 +1287,13 @@ public partial class ExecutionOrchestrator : IExecutionOrchestrator
             (Domain.SharedKernel.ValueObjects.LlmThinkingConfig? Settled, string? Previous, string? Raised)? raise;
             lock (_gate)
             {
-                raise = kept.RaiseFrom(_current);
+                raise = _kept.RaiseFrom(_current);
                 if (raise is { } raised)
                     _current = raised.Settled;
             }
 
             if (raise is { } told)
-                orchestrator.TellRaised(agentRole, taskId, kept, (told.Previous, told.Raised));
+                _orchestrator.TellRaised(_agentRole, _taskId, _kept, (told.Previous, told.Raised));
         }
     }
 

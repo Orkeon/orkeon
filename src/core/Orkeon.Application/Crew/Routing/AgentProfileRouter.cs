@@ -155,70 +155,88 @@ internal sealed class AgentProfileRouter
         string role, string request, ImmutableList<string>? ladder, string fallback, ImmutableList<string>? levels,
         DecisionCircuit? scopeCircuit, CancellationToken cancellationToken)
     {
-        var routeProfile = ladder is not null;
-        ladder ??= [];
-        // One answer offered is no choice (#439): that answer, with no call; none left, the effort without auto.
-        var askEffort = levels is { Count: > 1 };
-        EffortPick? fixedEffort = null;
-        if (levels is not null && !askEffort)
-            fixedEffort = levels.Count == 1
-                ? new EffortPick(levels[0], AgentEffortReasons.SingleLevel, null, null, levels)
-                : new EffortPick(null, AgentEffortReasons.NoAnswer, null, null, levels);
-        if (!routeProfile && !askEffort)
-            return new TaskRoute(null, fixedEffort);
+        var ask = Ask.Of(ladder, levels);
+        if (!ask.RouteProfile && !ask.AskEffort)
+            return new TaskRoute(null, ask.FixedEffort);
 
         // A crew on decision.mode: none asks System One nothing (#429), as its pruning does: no call, no warning.
         if (SystemOneRunScope.Current?.Mode == CrewDecisionMode.None)
-            return new TaskRoute(
-                routeProfile ? Standing(AgentRouteReasons.DecisionNone, ladder, fallback) : null,
-                askEffort ? EffortStanding(AgentEffortReasons.DecisionNone, levels!) : fixedEffort);
+            return StandingRoute(ask, AgentRouteReasons.DecisionNone, AgentEffortReasons.DecisionNone, null, fallback);
 
         AgentRouteNotice? unrouted = null;
-        if (routeProfile && ladder.Count == 0)
+        if (ask.RouteProfile && ask.Ladder.Count == 0)
         {
             if (RunWarnings.Of(_warnings).First("route.no-ladder"))
                 AgentRouteLog.NoLadder(_logger, role, LlmProfiles.RouteLadderKey);
-            unrouted = Standing(AgentRouteReasons.NoLadder, ladder, fallback);
-            routeProfile = false;
+            unrouted = Standing(AgentRouteReasons.NoLadder, ask.Ladder, fallback);
+            ask = ask with { RouteProfile = false };
         }
 
-        if (!routeProfile && !askEffort)
-            return new TaskRoute(unrouted, fixedEffort);
+        if (!ask.RouteProfile && !ask.AskEffort)
+            return new TaskRoute(unrouted, ask.FixedEffort);
 
         var circuit = DecisionCircuit.Of(_services, scopeCircuit);
         var model = circuit.Enabled ? _services.GetService<IDecisionModel>() : null;
         if (model is null)
         {
-            var reason = circuit.OffReason ?? DecisionCircuit.OffBy(DecisionCircuitCause.NoProvider).OffReason!;
-            if (routeProfile && RunWarnings.Of(_warnings).First("route.circuit-off"))
-                AgentRouteLog.CircuitOff(_logger, reason);
-            if (askEffort && RunWarnings.Of(_warnings).First("effort.circuit-off"))
-                AgentRouteLog.EffortCircuitOff(_logger, reason);
-            return new TaskRoute(
-                routeProfile ? Standing(AgentRouteReasons.CircuitOff, ladder, fallback) : unrouted,
-                askEffort ? EffortStanding(AgentEffortReasons.CircuitOff, levels!) : fixedEffort);
+            WarnCircuitOff(ask, circuit.OffReason ?? DecisionCircuit.OffBy(DecisionCircuitCause.NoProvider).OffReason!);
+            return StandingRoute(ask, AgentRouteReasons.CircuitOff, AgentEffortReasons.CircuitOff, unrouted, fallback);
         }
 
         DecisionResponse response;
         try
         {
             response = await model.DecideAsync(
-                Question(routeProfile ? ladder : null, askEffort ? levels : null, role, request), cancellationToken).ConfigureAwait(false);
+                Question(ask.RouteProfile ? ask.Ladder : null, ask.AskEffort ? ask.Levels : null, role, request), cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            if (routeProfile)
+            if (ask.RouteProfile)
                 AgentRouteLog.PickFailed(_logger, role, ex.Message);
-            if (askEffort)
+            if (ask.AskEffort)
                 AgentRouteLog.EffortPickFailed(_logger, role, ex.Message);
-            return new TaskRoute(
-                routeProfile ? Standing(AgentRouteReasons.NoAnswer, ladder, fallback) : unrouted,
-                askEffort ? EffortStanding(AgentEffortReasons.NoAnswer, levels!) : fixedEffort);
+            return StandingRoute(ask, AgentRouteReasons.NoAnswer, AgentEffortReasons.NoAnswer, unrouted, fallback);
         }
 
         return new TaskRoute(
-            routeProfile ? Decide(response, ladder, fallback) : unrouted,
-            askEffort ? DecideEffort(response, levels!) : fixedEffort);
+            ask.RouteProfile ? Decide(response, ask.Ladder, fallback) : unrouted,
+            ask.AskEffort ? DecideEffort(response, ask.Levels!) : ask.FixedEffort);
+    }
+
+    /// <summary>What a pick asks: the profile (a ladder, possibly empty), the effort (two levels or more), or neither.</summary>
+    /// <param name="RouteProfile">Whether a profile is asked.</param>
+    /// <param name="AskEffort">Whether the decision model is asked for a level.</param>
+    /// <param name="Ladder">The rungs; empty when none is given.</param>
+    /// <param name="Levels">The levels offered, or null when no effort is concerned.</param>
+    /// <param name="FixedEffort">The effort that needs no call: one answer offered is no choice (#439), none left, the effort without auto.</param>
+    private sealed record Ask(bool RouteProfile, bool AskEffort, ImmutableList<string> Ladder, ImmutableList<string>? Levels, EffortPick? FixedEffort)
+    {
+        public static Ask Of(ImmutableList<string>? ladder, ImmutableList<string>? levels)
+        {
+            var askEffort = levels is { Count: > 1 };
+            EffortPick? fixedEffort = null;
+            if (levels is not null && !askEffort)
+                fixedEffort = levels.Count == 1
+                    ? new EffortPick(levels[0], AgentEffortReasons.SingleLevel, null, null, levels)
+                    : new EffortPick(null, AgentEffortReasons.NoAnswer, null, null, levels);
+            return new Ask(ladder is not null, askEffort, ladder ?? [], levels, fixedEffort);
+        }
+    }
+
+    // The route that stands without a pick: the fallback profile when a profile was asked, the effort without auto when
+    // an effort was, each for its reason.
+    private static TaskRoute StandingRoute(Ask ask, string profileReason, string effortReason, AgentRouteNotice? unrouted, string fallback) =>
+        new(
+            ask.RouteProfile ? Standing(profileReason, ask.Ladder, fallback) : unrouted,
+            ask.AskEffort ? EffortStanding(effortReason, ask.Levels!) : ask.FixedEffort);
+
+    // One warning per run and per answer asked when the decision circuit is off.
+    private void WarnCircuitOff(Ask ask, string reason)
+    {
+        if (ask.RouteProfile && RunWarnings.Of(_warnings).First("route.circuit-off"))
+            AgentRouteLog.CircuitOff(_logger, reason);
+        if (ask.AskEffort && RunWarnings.Of(_warnings).First("effort.circuit-off"))
+            AgentRouteLog.EffortCircuitOff(_logger, reason);
     }
 
     private static AgentRouteNotice Standing(string reason, ImmutableList<string> ladder, string fallback) =>
@@ -313,7 +331,7 @@ internal sealed class AgentProfileRouter
                 LlmThinkingConfig.Off => EffortPrompts.Off,
                 LlmThinkingConfig.On => EffortPrompts.On,
                 _ when levels.Count == 1 => EffortPrompts.Only,
-                _ => place == 0 ? EffortPrompts.Lowest : place == levels.Count - 1 ? EffortPrompts.Highest : EffortPrompts.Middle,
+                _ => ByPlace(place, levels.Count, EffortPrompts.Lowest, EffortPrompts.Middle, EffortPrompts.Highest),
             });
         }
 
@@ -324,11 +342,19 @@ internal sealed class AgentProfileRouter
         };
     }
 
+    // The description of an option by its place: the first is the lowest, the last the highest, the others the middle.
+    private static string ByPlace(int place, int count, string lowest, string middle, string highest)
+    {
+        if (place == 0)
+            return lowest;
+        return place == count - 1 ? highest : middle;
+    }
+
     private static ChoiceQuestion Choice(string instructions, IReadOnlyList<string> options, string lowest, string middle, string highest)
     {
         var criteria = ImmutableDictionary.CreateBuilder<string, JsonNode?>(StringComparer.Ordinal);
         for (var i = 0; i < options.Count; i++)
-            criteria[options[i]] = JsonValue.Create(i == 0 ? lowest : i == options.Count - 1 ? highest : middle);
+            criteria[options[i]] = JsonValue.Create(ByPlace(i, options.Count, lowest, middle, highest));
         return new ChoiceQuestion
         {
             Instructions = JsonValue.Create(instructions),

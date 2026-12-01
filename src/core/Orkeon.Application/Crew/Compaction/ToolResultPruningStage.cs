@@ -96,7 +96,7 @@ internal sealed class ToolResultPruningStage : IContextPressureStage, IConversat
     private sealed record PruneScope(ToolResultPruningOptions Options, string Task, int FirstIndex);
 
     /// <summary>What one pruning asked and did.</summary>
-    private sealed record PruneOutcome(int Threshold, int Offered, int Judged, int Kept, int Cut, int Dropped, int FreedTokens);
+    private sealed record PruneOutcome(int Threshold, int Offered, int Judged, int Kept, int Truncated, int Dropped, int FreedTokens);
 
     /// <inheritdoc />
     public async ValueTask<bool> RelieveAsync(ContextPressure pressure, ConversationView conversation, CancellationToken cancellationToken)
@@ -108,7 +108,7 @@ internal sealed class ToolResultPruningStage : IContextPressureStage, IConversat
         // A crew loop: index 0 is the system prompt and index 1 the task, neither a tool result.
         var task = conversation.Count > 1 ? conversation.TextAt(1) : string.Empty;
         var outcome = await PruneAsync(pressure, conversation, new PruneScope(_options, task, 2), cancellationToken).ConfigureAwait(false);
-        return outcome is { } done && done.Cut + done.Dropped > 0;
+        return outcome is { } done && done.Truncated + done.Dropped > 0;
     }
 
     /// <summary>
@@ -154,7 +154,7 @@ internal sealed class ToolResultPruningStage : IContextPressureStage, IConversat
                 Offered = outcome.Offered,
                 Judged = outcome.Judged,
                 Kept = outcome.Kept,
-                Cut = outcome.Cut,
+                Cut = outcome.Truncated,
                 Dropped = outcome.Dropped,
                 FreedTokens = outcome.FreedTokens,
             };
@@ -224,12 +224,12 @@ internal sealed class ToolResultPruningStage : IContextPressureStage, IConversat
         }
 
         var tally = Apply(conversation, memory, candidates, verdicts, scope.Options.HeadChars);
-        var outcome = new PruneOutcome(threshold, candidates.Count, verdicts.Count, tally.Kept, tally.Cut, tally.Dropped, tally.FreedTokens);
+        var outcome = new PruneOutcome(threshold, candidates.Count, verdicts.Count, tally.Kept, tally.Truncated, tally.Dropped, tally.FreedTokens);
         // A turn that changed nothing is no event: agent.pruned says what was cut or dropped (#434).
-        if (tally.Cut + tally.Dropped == 0)
+        if (tally.Truncated + tally.Dropped == 0)
             return outcome;
 
-        PruneLog.Pruned(_logger, pressure.AgentRole, pressure.TaskId, candidates.Count, verdicts.Count, tally.Dropped, tally.Cut, tally.FreedTokens);
+        PruneLog.Pruned(_logger, pressure.AgentRole, pressure.TaskId, candidates.Count, verdicts.Count, tally.Dropped, tally.Truncated, tally.FreedTokens);
         _observer?.Pruned(new AgentPruneNotice
         {
             TaskId = pressure.TaskId,
@@ -239,7 +239,7 @@ internal sealed class ToolResultPruningStage : IContextPressureStage, IConversat
             Offered = candidates.Count,
             Judged = verdicts.Count,
             Kept = tally.Kept,
-            Cut = tally.Cut,
+            Cut = tally.Truncated,
             Dropped = tally.Dropped,
             FreedTokens = tally.FreedTokens,
         });
@@ -321,14 +321,21 @@ internal sealed class ToolResultPruningStage : IContextPressureStage, IConversat
         {
             if (Yes(response, NeededName(i + 1)) is not { } needed || Yes(response, WholeName(i + 1)) is not { } whole)
                 continue;
-            yield return (batch[i].Call.CallId, !needed ? PruneVerdict.Drop : whole ? PruneVerdict.Keep : PruneVerdict.Head);
+            yield return (batch[i].Call.CallId, VerdictOf(needed, whole));
         }
+    }
+
+    private static PruneVerdict VerdictOf(bool needed, bool whole)
+    {
+        if (!needed)
+            return PruneVerdict.Drop;
+        return whole ? PruneVerdict.Keep : PruneVerdict.Head;
     }
 
     private static bool? Yes(DecisionResponse response, string name) =>
         response.Answers.TryGetValue(name, out var answer) && answer is NoulAnswer noul ? noul.Noul >= YesProbability : null;
 
-    private readonly record struct Tally(int Kept, int Cut, int Dropped, int FreedTokens);
+    private readonly record struct Tally(int Kept, int Truncated, int Dropped, int FreedTokens);
 
     private static Tally Apply(
         ConversationView conversation, Memory memory, List<Candidate> candidates, Dictionary<string, PruneVerdict> verdicts, int headChars)

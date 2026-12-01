@@ -145,12 +145,7 @@ internal sealed class AgentSkillsResolver
         var (cards, fault) = await CardsAsync(cancellationToken).ConfigureAwait(false);
         if (cards.Count == 0)
         {
-            var empty = fault is null
-                ? $"the library {_options.Library} holds no skill"
-                : $"the library {_options.Library} could not be read: {fault}";
-            if (RunWarnings.Of(_warnings).First("skills.empty-library"))
-                AgentSkillsLog.EmptyLibrary(_logger, empty);
-            return Fallback(skills, AgentSkillsReasons.EmptyLibrary, empty);
+            return EmptyLibrary(skills, fault);
         }
 
         DecisionResponse response;
@@ -174,6 +169,17 @@ internal sealed class AgentSkillsResolver
         }
 
         return new Choice(AgentSkillsModes.Auto, picks, cards.Count, null, null);
+    }
+
+    // The fallback when the library holds no card: said once per run, with the fault when the library could not be read.
+    private Choice EmptyLibrary(Domain.Agent.AgentSkills skills, string? fault)
+    {
+        var empty = fault is null
+            ? $"the library {_options.Library} holds no skill"
+            : $"the library {_options.Library} could not be read: {fault}";
+        if (RunWarnings.Of(_warnings).First("skills.empty-library"))
+            AgentSkillsLog.EmptyLibrary(_logger, empty);
+        return Fallback(skills, AgentSkillsReasons.EmptyLibrary, empty);
     }
 
     // What a read of the library or of a skill may throw: a path outside the mounts, a missing file or folder,
@@ -208,6 +214,8 @@ internal sealed class AgentSkillsResolver
     /// none when the model chose that none fits. Null when the answer is no usable choice: missing, of another
     /// kind, an option that was not offered, or no share at all.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S1168:Empty arrays and collections should be returned instead of null",
+        Justification = "Null is the answer that is no usable choice and sends the caller to the fallback; an empty list is the model's own answer that no skill fits.")]
     internal static IReadOnlyList<string>? Picks(DecisionResponse response, IReadOnlyList<SkillCard> cards)
     {
         if (!response.Answers.TryGetValue(QuestionName, out var answer) || answer is not ChoiceAnswer choice)

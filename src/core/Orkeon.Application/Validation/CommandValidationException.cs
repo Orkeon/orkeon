@@ -3,7 +3,9 @@ namespace Orkeon.Application.Validation;
 /// <summary>
 /// Exception thrown when command validation fails.
 /// </summary>
+#pragma warning disable S3925 // BinaryFormatter serialization is obsolete in .NET 10 (SYSLIB0051); ISerializable pattern not required
 public class CommandValidationException : Exception
+#pragma warning restore S3925
 {
     /// <summary>
     /// Gets the validation errors.

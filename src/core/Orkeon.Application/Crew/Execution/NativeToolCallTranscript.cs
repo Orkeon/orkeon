@@ -51,51 +51,67 @@ public static class NativeToolCallTranscript
             contentArray.ValueKind != JsonValueKind.Array)
             return null;
 
-        var thinking = new List<string>();
-        var ordered = new List<string>();
-        // 0: thinking blocks, 1: the one text block, 2: tool calls. The rebuild order holds while it never goes back.
-        var phase = 0;
-        var texts = 0;
-        var rebuildable = true;
+        var log = new ThinkingBlockLog();
         foreach (var block in contentArray.EnumerateArray())
+            log.Add(block);
+        return log.ToJsonArray();
+    }
+
+    /// <summary>
+    /// The blocks of one Anthropic response, kept two ways: the thinking blocks alone, and every block in the order
+    /// received. The first is replayed while the provider's rebuild order (thinking, one text, tool calls) holds.
+    /// </summary>
+    private sealed class ThinkingBlockLog
+    {
+        private readonly List<string> _thinking = [];
+        private readonly List<string> _ordered = [];
+        // 0: thinking blocks, 1: the one text block, 2: tool calls. The rebuild order holds while it never goes back.
+        private int _phase;
+        private int _texts;
+        private bool _rebuildable = true;
+
+        public void Add(JsonElement block)
         {
-            var type = block.ValueKind == JsonValueKind.Object &&
-                block.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String
-                    ? t.GetString()
-                    : null;
-            switch (type)
+            switch (TypeOf(block))
             {
                 case "thinking" or "redacted_thinking":
-                    thinking.Add(block.GetRawText());
-                    ordered.Add(block.GetRawText());
-                    rebuildable &= phase == 0;
+                    _thinking.Add(block.GetRawText());
+                    _ordered.Add(block.GetRawText());
+                    _rebuildable &= _phase == 0;
                     break;
                 case "text":
-                    ordered.Add(block.GetRawText());
-                    texts++;
-                    rebuildable &= phase <= 1 && texts == 1
-                        && block.TryGetProperty("text", out var text) && text.ValueKind == JsonValueKind.String
-                        && text.GetString() is { Length: > 0 };
-                    phase = Math.Max(phase, 1);
+                    _ordered.Add(block.GetRawText());
+                    _texts++;
+                    _rebuildable &= _phase <= 1 && _texts == 1 && HasText(block);
+                    _phase = Math.Max(_phase, 1);
                     break;
                 case "tool_use":
-                    ordered.Add(JsonSerializer.Serialize(new Dictionary<string, string?>
+                    _ordered.Add(JsonSerializer.Serialize(new Dictionary<string, string?>
                     {
                         ["type"] = "tool_use",
                         ["id"] = block.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String
                             ? id.GetString()
                             : null,
                     }));
-                    phase = 2;
+                    _phase = 2;
                     break;
                 default:
                     break;
             }
         }
 
-        if (thinking.Count == 0)
-            return null;
-        return "[" + string.Join(",", rebuildable ? thinking : ordered) + "]";
+        public string? ToJsonArray() =>
+            _thinking.Count == 0 ? null : "[" + string.Join(",", _rebuildable ? _thinking : _ordered) + "]";
+
+        private static string? TypeOf(JsonElement block) =>
+            block.ValueKind == JsonValueKind.Object &&
+            block.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String
+                ? t.GetString()
+                : null;
+
+        private static bool HasText(JsonElement block) =>
+            block.TryGetProperty("text", out var text) && text.ValueKind == JsonValueKind.String
+            && text.GetString() is { Length: > 0 };
     }
 
     private static string RawToolCalls(JsonElement root)
