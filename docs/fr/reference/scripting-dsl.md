@@ -18,9 +18,12 @@ Pour la version narrative — quoi écrire, dans quel ordre, et pourquoi — voi
 Un fichier `.ork.ts` est confié à l'un de **deux moteurs différents**, choisi par la façon
 dont le fichier se termine. `orkeon run` renifle la source (`RunCommand.DeclaresCrewHandoffAsync`)
 à la recherche d'une affectation à `globalThis.crew` — `(globalThis as any).crew = …` compte
-aussi — et route selon ce qu'il trouve. La lecture est textuelle : une remise passant par un alias
-(`const g: any = globalThis; g.crew = crew`) n'est pas vue, et le fichier s'exécute en procédural,
-ses tâches, son processus et son manager ignorés. Écrire l'affectation sur `globalThis` lui-même.
+aussi — et route selon ce qu'il trouve. Un nom que le script déclare à partir de `globalThis` compte aussi :
+`const g: any = globalThis; g.crew = crew` (ou `(g as any).crew = crew`) est une remise. La lecture
+est textuelle : un nom lié à une valeur lue sur `globalThis` (`const t = globalThis.tools`) n'est
+pas un alias, et une remise faite autrement (`Object.assign(globalThis, { crew })`, `g["crew"] = crew`)
+n'est pas vue : le fichier s'exécute alors en procédural, ses tâches, son processus et son manager
+ignorés.
 
 | | **Procédurale** | **Déclarative** |
 |---|---|---|

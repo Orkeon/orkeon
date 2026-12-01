@@ -17,9 +17,11 @@ For the narrative version — what to write, in what order, and why — see
 A `.ork.ts` file is dispatched to one of **two different engines**, chosen by how the file
 ends. `orkeon run` reads the source (`RunCommand.DeclaresCrewHandoffAsync`) looking for an
 assignment to `globalThis.crew` — `(globalThis as any).crew = …` counts too — and routes on
-what it finds. The read is textual: a handoff through an alias (`const g: any = globalThis; g.crew = crew`)
-is not seen, and the file runs procedurally, its tasks, process and manager ignored. Write the
-assignment on `globalThis` itself.
+what it finds. A name the script declares from `globalThis` counts as well: `const g: any = globalThis;
+g.crew = crew` (or `(g as any).crew = crew`) is a handoff. The read is textual: a name bound to
+something read off `globalThis` (`const t = globalThis.tools`) is not an alias, and a handoff
+made any other way (`Object.assign(globalThis, { crew })`, `g["crew"] = crew`) is not seen: the file
+then runs procedurally, its tasks, process and manager ignored.
 
 | | **Procedural** | **Declarative** |
 |---|---|---|
