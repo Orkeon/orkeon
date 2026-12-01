@@ -1418,6 +1418,7 @@ Orkeon.Analysis.Abstractions.Models.FingerprintRule.Tags.init -> void
 Orkeon.Analysis.Abstractions.Models.FingerprintRule.TagsOrEmpty.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Orkeon.Analysis.Abstractions.Models.IndexBuildPhase
 Orkeon.Analysis.Abstractions.Models.IndexBuildPhase.Discovery = 0 -> Orkeon.Analysis.Abstractions.Models.IndexBuildPhase
+Orkeon.Analysis.Abstractions.Models.IndexBuildPhase.Done = 6 -> Orkeon.Analysis.Abstractions.Models.IndexBuildPhase
 Orkeon.Analysis.Abstractions.Models.IndexBuildPhase.Embed = 4 -> Orkeon.Analysis.Abstractions.Models.IndexBuildPhase
 Orkeon.Analysis.Abstractions.Models.IndexBuildPhase.Enrich = 3 -> Orkeon.Analysis.Abstractions.Models.IndexBuildPhase
 Orkeon.Analysis.Abstractions.Models.IndexBuildPhase.Parse = 1 -> Orkeon.Analysis.Abstractions.Models.IndexBuildPhase

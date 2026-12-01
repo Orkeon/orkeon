@@ -303,6 +303,45 @@ public class RaggableTreeBuilderTests
     }
 
     [Fact]
+    public async Task A_build_reports_done_last_once()
+    {
+        var dir = await TestFixtures.WriteDirectoryAsync([.. ParallelFixture()]);
+        try
+        {
+            var progress = new FakeIndexBuildProgress();
+            await BuildAsync(dir, 2, CancellationToken.None, progress);
+
+            var reports = progress.Reports.ToList();
+            Assert.Equal(IndexBuildPhase.Done, reports[^1].Phase);
+            Assert.Single(reports, r => r.Phase == IndexBuildPhase.Done);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_cancelled_build_still_reports_done()
+    {
+        var dir = await TestFixtures.WriteDirectoryAsync([.. ParallelFixture()]);
+        try
+        {
+            using var cts = new CancellationTokenSource();
+            await cts.CancelAsync();
+            var progress = new FakeIndexBuildProgress();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => BuildAsync(dir, 2, cts.Token, progress));
+
+            Assert.Equal(IndexBuildPhase.Done, progress.Reports.Last().Phase);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Parallel_build_stops_when_cancelled()
     {
         var dir = await TestFixtures.WriteDirectoryAsync([.. ParallelFixture()]);

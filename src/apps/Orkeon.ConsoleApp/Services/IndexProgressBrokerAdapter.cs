@@ -28,6 +28,12 @@ internal sealed class IndexProgressBrokerAdapter : IProgress<IndexBuildProgress>
     public void Report(IndexBuildProgress value)
     {
         ArgumentNullException.ThrowIfNull(value);
+        if (value.Phase == IndexBuildPhase.Done)
+        {
+            // The build has ended: the bar goes, rather than staying frozen on its last phase until the crew ends (#515).
+            _broker.ClearLabel(Label);
+            return;
+        }
         var counted = value.Total > 0;
         _broker.Report(new ProgressSnapshot
         {

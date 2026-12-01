@@ -20,6 +20,11 @@ public enum IndexBuildPhase
 
     /// <summary>Persisting embedded documents to the vector store.</summary>
     Persist,
+
+    /// <summary>
+    /// The build has ended, completed, failed or cancelled: reported once, last, so a sink can clear what it shows.
+    /// </summary>
+    Done,
 }
 
 /// <summary>

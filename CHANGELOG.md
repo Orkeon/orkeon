@@ -80,6 +80,13 @@ the migration:
   answers the context's default value when one is set (nothing on a `multi` question), the recommended option
   otherwise; a default value also leaves the recommended option unselected when the panel opens.
 
+### Fixed — the indexing bar leaves the status line when `index_codebase` ends (#515)
+
+- The REPL's "Indexing codebase" bar stayed on the status line, frozen on its last phase, until the crew that called
+  `index_codebase` ended. `RaggableTreeBuilder` now reports a last phase, `IndexBuildPhase.Done`, once the build has
+  ended, completed, failed or cancelled, and the REPL clears the bar on it.
+- `IndexBuildPhase` has a seventh value, `Done`: a sink that maps every phase handles it.
+
 ### Fixed — two spawns of one agent from the same caller are no longer refused as a recursion (#512)
 
 - `spawn_agent`, `ctx.spawnBackground` and `ctx.delegate` judge re-entrance against the caller's own chain (the

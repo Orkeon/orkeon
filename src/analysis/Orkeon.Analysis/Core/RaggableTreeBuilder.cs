@@ -90,7 +90,7 @@ public sealed class RaggableTreeBuilder
         ArgumentException.ThrowIfNullOrEmpty(virtualRoot);
         ArgumentNullException.ThrowIfNull(opts);
         ArgumentOutOfRangeException.ThrowIfNegative(opts.MaxParallelism);
-        return BuildCoreAsync(virtualRoot, opts, ct);
+        return ReportingDoneAsync(BuildCoreAsync(virtualRoot, opts, ct));
     }
 
     /// <summary>
@@ -105,7 +105,7 @@ public sealed class RaggableTreeBuilder
         ArgumentNullException.ThrowIfNull(discovery);
         ArgumentNullException.ThrowIfNull(opts);
         ArgumentOutOfRangeException.ThrowIfNegative(opts.MaxParallelism);
-        return BuildFromDiscoveryAsync(discovery, opts, ct);
+        return ReportingDoneAsync(BuildFromDiscoveryAsync(discovery, opts, ct));
     }
 
     /// <summary>The discovery request <see cref="BuildAsync(string, IndexCodebaseRequest, CancellationToken)"/> runs.</summary>
@@ -164,6 +164,19 @@ public sealed class RaggableTreeBuilder
 
         GetOrCreateBuilder(graphBuildersByGroup, extracted.Adapter)
             .RegisterFile(extracted.File.VirtualPath, extracted.Source!, extracted.Nodes, extracted.Adapter);
+    }
+
+    // Reports Done once the build has ended, however it ended, so a progress bar never outlives the build (#515).
+    private async Task<BuildResult> ReportingDoneAsync(Task<BuildResult> build)
+    {
+        try
+        {
+            return await build.ConfigureAwait(false);
+        }
+        finally
+        {
+            _buildProgress?.Report(new IndexBuildProgress(IndexBuildPhase.Done, 0, 0));
+        }
     }
 
     private async Task<BuildResult> BuildCoreAsync(
