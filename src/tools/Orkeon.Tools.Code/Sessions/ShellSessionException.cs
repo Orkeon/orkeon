@@ -1,7 +1,9 @@
 namespace Orkeon.Tools.Code.Sessions;
 
 /// <summary>A shell session could not start, is closed, or its shell died while running a command.</summary>
+#pragma warning disable S3925 // BinaryFormatter serialization is obsolete in .NET 10 (SYSLIB0051); ISerializable pattern not required
 public sealed class ShellSessionException : Exception
+#pragma warning restore S3925
 {
     /// <summary>Initializes a new instance with no message.</summary>
     public ShellSessionException()

@@ -15,6 +15,8 @@ internal static class OAuthSignIn
     /// <param name="loginHint">The address the provider may pre-fill, or null.</param>
     /// <param name="interaction">The terminal conversation.</param>
     /// <param name="cancellationToken">Cancels the sign-in.</param>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters",
+        Justification = "Internal entry shared by the email, chat and drive administrations; every argument is a distinct input of one sign-in and a parameter object would only restate them.")]
     public static Task<OAuthTokenSet> RunAsync(
         OAuth2Client oauth, OAuthSettings settings, string? clientSecret, string account, string? loginHint,
         IOAuthLoginInteraction interaction, CancellationToken cancellationToken)

@@ -142,7 +142,7 @@ internal static class ManifestDependencyReader
     }
 
     // The Include and the version (attribute or child element, VersionOverride first) of each item named itemName;
-    // an Include list (A;B) is one item per name, with the same version.
+    // an Include list of several names is one item per name, with the same version.
     private static IEnumerable<(string Name, string? Version)> Items(XDocument document, string itemName)
     {
         foreach (var item in document.Descendants().Where(e => e.Name.LocalName == itemName))

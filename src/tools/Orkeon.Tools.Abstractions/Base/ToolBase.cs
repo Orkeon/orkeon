@@ -128,11 +128,8 @@ public abstract partial class ToolBase : IBaseTool
         }
 
         object? bound = null;
-        foreach (var key in spellings)
-        {
-            if (string.Equals(SnakeCaseKey(key), name, StringComparison.OrdinalIgnoreCase))
-                bound = merged[key];
-        }
+        foreach (var key in spellings.Where(k => string.Equals(SnakeCaseKey(k), name, StringComparison.OrdinalIgnoreCase)))
+            bound = merged[key];
         present = bound is not null;
         return bound;
     }
