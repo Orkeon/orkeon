@@ -107,7 +107,7 @@ Une commande du hub qui arrive avant que le hub du run existe est retenue — ju
 
 Sans `--events`, une tâche déclarée `humanInput: true` est **approuvée d'office** — un repli défendable pour un run non surveillé, et la mauvaise réponse dès qu'un écran regarde. Demander le protocole remplace ce fournisseur : la question part sur le flux et le run attend.
 
-Si aucune réponse ne vient — canal fermé, run annulé — la confirmation est **refusée**, jamais accordée.
+Si aucune réponse ne vient — canal fermé, run annulé — la confirmation est **refusée**, jamais accordée. Un `form` de `human_input` dont aucune question ne reçoit de réponse revient avec toutes ses questions sans réponse et `was_default: true` : personne n'a répondu, ce que ne produit jamais un client qui répond à chaque question par une `value` vide — une personne qui laisse le formulaire ouvert (#519).
 
 ---
 

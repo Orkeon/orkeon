@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed — a `human_input` form nobody replies to under `orkeon run --events` says so (#519)
+
+- Under the observed runner, a form whose questions got no reply on the event stream came back as if a person had
+  answered it: `was_default: false`, each question unanswered, or answered with its first option when no default
+  value was set. It now comes back with `was_default: true`, as under the auto-approver, every question
+  unanswered, so a caller can stop and report the step as blocked. A client that answers each question with an empty
+  `value` still gets `was_default: false`; a form where some questions got a reply keeps them, and the options
+  checked before a free text that gets no reply are kept. The console provider treats the end of its input the
+  same way, and a checkpointed task that holds its question passes the silence on only when the answer it keeps is
+  the provider's. A held question whose channel stayed silent is still recorded with the provider's fallback, which a
+  resumed run reads back as an answer (`docs/reference/limitations.md`).
+- `HumanInputForms.NoteNoReply()` lets a provider whose questions travel on a channel that can stay silent say that
+  the question being asked got no reply; `HumanInputForms.ListenForNoReplyAsync` runs one provider call and tells
+  whether it got none.
+
 ### Fixed — `human_input` shows its recommended option when a default value is set (#517)
 
 - Since #514, a `choice`, `multi` or `form` question that set `default_value` lost its recommendation: the REPL

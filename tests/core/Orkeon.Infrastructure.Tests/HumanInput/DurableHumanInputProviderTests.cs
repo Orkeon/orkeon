@@ -1,6 +1,7 @@
 using Orkeon.Application.Crew;
 using Orkeon.Application.Interfaces.Checkpointing;
 using Orkeon.Application.Interfaces.Services;
+using Orkeon.Application.Interfaces.Ports;
 using Orkeon.Infrastructure.HumanInput;
 using Orkeon.Infrastructure.Tests.Doubles;
 using Orkeon.Tests.Shared.Timing;
@@ -349,6 +350,56 @@ public sealed class DurableHumanInputProviderTests
         var state = await fx.StateAsync();
         Assert.Equal("typed", state!.AnsweredInputs["ask#1.1"].Answer);
         Assert.Equal("typed", state.AnsweredInputs["ask#1.2"].Answer);
+    }
+
+    [Fact]
+    [Trait("BR", "FWK-23")]
+    public async System.Threading.Tasks.Task ShouldSayNobodyAnsweredTheForm_WhenThePersonsChannelStaysSilentOnAHeldForm()
+    {
+        // Arrange: the person's provider gets no reply and falls back (#519)
+        using var fx = new DurableHumanInputFixture(HumanInputPause.Hold);
+        fx.Inner.AsksAPerson = true;
+        fx.Inner.SetInputResult("fallback");
+        fx.Inner.OnGetInput = HumanInputForms.NoteNoReply;
+        fx.EnterRun();
+
+        // Act
+        var result = await fx.Provider.GetFormAsync(TwoTextQuestions(), Ct);
+
+        // Assert
+        Assert.True(result.WasDefault);
+        Assert.All(result.Answers, a => Assert.False(a.Answered));
+    }
+
+    [Fact]
+    [Trait("BR", "FWK-23")]
+    public async System.Threading.Tasks.Task ShouldKeepTheHeldAnswer_WhenThePersonsChannelNotesNoReplyAfterTheBrokerAnswered()
+    {
+        // Arrange: the person's provider waits, the broker answers, then the provider notes silence late
+        using var fx = new DurableHumanInputFixture(HumanInputPause.Hold);
+        fx.Inner.AsksAPerson = true;
+        fx.Inner.SetInputResult("typed");
+        var pending = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        fx.Inner.PendingInput = pending;
+        fx.EnterRun();
+        var one = new Orkeon.Domain.HumanInput.HumanInputContext
+        {
+            Prompt = "Form",
+            InputType = "form",
+            Questions = [new Orkeon.Domain.HumanInput.HumanInputQuestion { Id = "one", Prompt = "One?" }],
+        };
+
+        // Act
+        var call = fx.Provider.GetFormAsync(one, Ct);
+        await fx.Inner.InputEntered.Task.WaitAsync(Polling.DefaultTimeout, Ct);
+        Assert.True(fx.Broker.TryComplete(fx.Id.ToString(), "ask#1.1", "red"));
+        var result = await call.WaitAsync(Polling.DefaultTimeout, Ct);
+        fx.Inner.OnGetInput = HumanInputForms.NoteNoReply;
+        pending.TrySetResult("fallback");
+
+        // Assert
+        Assert.False(result.WasDefault);
+        Assert.Equal("red", Assert.Single(result.Answers).Other);
     }
 
     [Fact]
