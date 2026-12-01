@@ -16,6 +16,11 @@ public class CrewHandoffDetectorTests
     [InlineData("(globalThis as any).crew = crew;")]
     [InlineData("globalThis . crew  =  crew ;")]
     [InlineData("const crew = crewBuilder().build();\nglobalThis.crew = crew;\n")]
+    // #521: through a name declared from globalThis.
+    [InlineData("const g: any = globalThis as any;\ng.crew = g.crewBuilder().build();")]
+    [InlineData("const g = globalThis;\n(g as any).crew = crew;")]
+    [InlineData("let root = (globalThis as any);\nroot . crew = crew;")]
+    [InlineData("var $g: Record<string, unknown> = globalThis;\n$g.crew = crew;")]
     public void Detects_a_real_handoff(string source)
         => Assert.True(CrewHandoffDetector.DeclaresHandoff(source));
 
@@ -28,6 +33,14 @@ public class CrewHandoffDetectorTests
     [InlineData("const help = `globalThis.crew = crew`;\nawait crew.run();")]
     [InlineData("await crew.run();")]
     [InlineData("")]
+    // #521: what an alias must not turn into a handoff.
+    [InlineData("const g: any = globalThis as any;\nconst crew = g.crewBuilder().build();\nawait crew.run();")]
+    [InlineData("const t = globalThis.tools;\nt.crew = crew;\nawait crew.run();")]
+    [InlineData("const g: any = globalThis;\nif (g.crew == null) { await crew.run(); }")]
+    [InlineData("const g: any = globalThis;\nconst state = { crew: null };\nstate.crew = crew;\nawait crew.run();")]
+    [InlineData("const g: any = globalThis;\nother.g.crew = crew;\nawait crew.run();")]
+    [InlineData("const notAlias = 1;\nnotAlias.crew = crew;")]
+    [InlineData("// const g = globalThis;\ng.crew = crew;")]
     public void Ignores_a_mention_that_is_not_an_assignment(string source)
         => Assert.False(CrewHandoffDetector.DeclaresHandoff(source));
 

@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed — a script run by `orkeon run` reaches `tools.humanInput` (#521)
+
+- The host `orkeon run` builds for a `.ork.ts` script never registered the `human_input` tool: a procedural script,
+  and a crew it runs with its bodies (one whose `globalThis.crew = …` handoff the source sniff does not see, such as
+  through an alias of `globalThis`), found no `tools.humanInput`, while `--list-tools`, the shared runner and the REPL
+  had it. That host now registers it as the shared runner does: with `--events` the question goes on the stream as
+  `input.needed`; without it (a run recorded by the history included) it is auto-approved.
+- A crew handed off through a name the script declares from `globalThis` (`const g: any = globalThis; g.crew = crew`,
+  or `(g as any).crew = crew`) is now a declarative crew definition, run by the shared runner with its tasks, process
+  and manager, its `.body()` ignored, as a `globalThis.crew = crew` handoff is. It ran procedurally before: its bodies
+  ran and its tasks were dropped. A script that relied on that keeps its bodies by ending with `await crew.run()`
+  without the handoff (`docs/reference/scripting-dsl.md`).
+
 ### Fixed — a `human_input` form nobody replies to under `orkeon run --events` says so (#519)
 
 - Under the observed runner, a form whose questions got no reply on the event stream came back as if a person had

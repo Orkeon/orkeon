@@ -5,7 +5,8 @@ namespace Orkeon.Scripting.Cli.Commands;
 
 /// <summary>
 /// Decides whether a <c>.ork.ts</c> entry script uses the DECLARATIVE shape, by looking for
-/// the <c>globalThis.crew = …</c> handoff in its source.
+/// the <c>globalThis.crew = …</c> handoff in its source, or the same handoff through a name the
+/// script declared from <c>globalThis</c> (<c>const g: any = globalThis; g.crew = crew</c>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -29,9 +30,40 @@ internal static partial class CrewHandoffDetector
     [GeneratedRegex(@"\bglobalThis\b[^\r\n]{0,60}?\.\s*crew\s*=")]
     private static partial Regex HandoffPattern();
 
-    /// <summary>Whether <paramref name="source"/> assigns <c>globalThis.crew</c> in code.</summary>
+    // A name declared from globalThis (#521): `const g = globalThis`, `const g: any = globalThis as any`,
+    // `let g = (globalThis as any)`. Only the declaration's own right-hand side counts: a name bound to
+    // something read off globalThis (`const t = globalThis.tools`) is not an alias.
+    [GeneratedRegex(@"\b(?:const|let|var)\s+(?<name>[A-Za-z_$][\w$]*)\s*(?::[^=\r\n;]{1,60})?=\s*\(?\s*globalThis\b(?!\s*\.)")]
+    private static partial Regex AliasPattern();
+
+    /// <summary>Whether <paramref name="source"/> assigns <c>globalThis.crew</c> in code, directly or through a name declared from <c>globalThis</c>.</summary>
     public static bool DeclaresHandoff(string source)
-        => !string.IsNullOrEmpty(source) && HandoffPattern().IsMatch(StripCommentsAndStrings(source));
+    {
+        if (string.IsNullOrEmpty(source))
+            return false;
+
+        var code = StripCommentsAndStrings(source);
+        if (HandoffPattern().IsMatch(code))
+            return true;
+
+        // An alias's handoff: `g.crew = …` or `(g as any).crew = …`, never a comparison (`g.crew == x`).
+        // Every quantifier is bounded or linear; a timeout all the same leaves the script procedural, as before #521.
+        try
+        {
+            return AliasPattern().Matches(code)
+                .Select(match => Regex.Escape(match.Groups["name"].Value))
+                .Distinct(StringComparer.Ordinal)
+                .Any(name => Regex.IsMatch(
+                    code,
+                    $@"(?<![\w$.]){name}\s*\.\s*crew\s*=(?!=)|\(\s*{name}\s+as\s+[^()\r\n]{{1,40}}\)\s*\.\s*crew\s*=(?!=)",
+                    RegexOptions.None,
+                    TimeSpan.FromSeconds(1)));
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>
     /// Replaces every comment and every string/template literal body with spaces, keeping

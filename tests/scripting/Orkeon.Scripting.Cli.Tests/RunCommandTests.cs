@@ -124,6 +124,125 @@ public sealed class RunCommandTests
         Assert.Contains("\"result\"", console.Stdout, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// #521: the script host registers the <c>human_input</c> tool as the shared runner does, so a
+    /// procedural script reaches <c>tools.humanInput</c> (it found 121 tools, none to ask a person with).
+    /// </summary>
+    [Fact]
+    public async Task ShouldExposeHumanInput_WhenAProceduralScriptReadsTheToolsNamespace()
+    {
+        using var scratch = new ScriptScratch();
+        var script = scratch.WriteScript("ask.ork.ts", """
+            /// <reference orkeon-script="1.0" />
+            var result = "humanInput=" + typeof (globalThis as any).tools.humanInput;
+            """);
+        using var console = new TestConsole();
+
+        var exit = await RunCommand.ExecuteAsync(console, new RunCommandOptions
+        {
+            ScriptPath = script,
+        });
+
+        Assert.Equal(Program.ExitOk, exit);
+        Assert.Contains("humanInput=function", console.Stdout, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// #521: a crew the script runs itself (<c>await crew.run()</c>) runs its bodies on the script host: a body reaches
+    /// <c>tools.humanInput</c> too.
+    /// </summary>
+    [Fact]
+    public async Task ShouldExposeHumanInput_WhenACrewBodyRunsOnTheScriptHost()
+    {
+        using var scratch = new ScriptScratch();
+        var script = scratch.WriteScript("crew-body.ork.ts", """
+            /// <reference orkeon-script="1.0" />
+            let seen = "";
+            const agent = agentBuilder().name("probe").role("probe").goal("probe")
+              .body(async () => { seen = "body humanInput=" + typeof (globalThis as any).tools.humanInput; return seen; })
+              .build();
+            const crew = crewBuilder().name("probe").withAgent(agent).build();
+            await crew.run();
+            result = { seen: seen };
+            """);
+        using var console = new TestConsole();
+
+        var exit = await RunCommand.ExecuteAsync(console, new RunCommandOptions
+        {
+            ScriptPath = script,
+        });
+
+        Assert.True(exit == Program.ExitOk, console.Stderr);
+        Assert.Contains("body humanInput=function", console.Stdout, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// #521: with checkpointing on, a question a script crew asks with nobody to ask is answered, never suspended: a
+    /// script run cannot be resumed (<c>--resume</c> is refused on this host). The script engine's crews do not run
+    /// through the checkpointed task scope today; this holds the line should they ever.
+    /// </summary>
+    [Fact]
+    public async Task ShouldAnswerTheQuestion_WhenACheckpointedScriptCrewAsksWithNobodyToAsk()
+    {
+        using var scratch = new ScriptScratch();
+        var script = scratch.WriteScript("crew-ask.ork.ts", """
+            /// <reference orkeon-script="1.0" />
+            let said = "";
+            const agent = agentBuilder().name("asker").role("asker").goal("ask")
+              .body(async () => {
+                said = "answer=" + JSON.stringify(await (globalThis as any).tools.humanInput({ prompt: "Which colour?", input_type: "confirm" }));
+                return said;
+              })
+              .build();
+            const crew = crewBuilder().name("asker").withAgent(agent).build();
+            await crew.run();
+            result = { said: said };
+            """);
+        var settings = scratch.WriteFile("appsettings.json",
+            """{ "RaggableTree": { "Enabled": false }, "Orkeon": { "Checkpointing": { "Enabled": true, "Store": "json" } } }""");
+        using var console = new TestConsole();
+
+        var exit = await RunCommand.ExecuteAsync(console, new RunCommandOptions
+        {
+            ScriptPath = script,
+            SettingsPath = settings,
+            AllowExternalMounts = true,
+            WorkingDirectory = scratch.Root,
+        });
+
+        Assert.True(exit == Program.ExitOk, $"exit={exit} stderr={console.Stderr}");
+        Assert.Contains("answer=", console.Stdout, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// #521: under <c>--events</c>, the question a script crew's body asks through <c>tools.humanInput</c> reaches the
+    /// stream as <c>input.needed</c> (the run's own provider, not the auto-approver), and a closed stdin ends it.
+    /// </summary>
+    [Fact]
+    public async Task ShouldPutTheQuestionOnTheStream_WhenAScriptCrewAsksUnderEvents()
+    {
+        using var scratch = new ScriptScratch();
+        var script = scratch.WriteScript("crew-events.ork.ts", """
+            /// <reference orkeon-script="1.0" />
+            const agent = agentBuilder().name("asker").role("asker").goal("ask")
+              .body(async () => JSON.stringify(await (globalThis as any).tools.humanInput({ prompt: "Which colour for 521?", input_type: "text" })))
+              .build();
+            const crew = crewBuilder().name("asker").withAgent(agent).build();
+            await crew.run();
+            """);
+        using var console = new TestConsole();
+
+        var exit = await RunCommand.ExecuteAsync(console, new RunCommandOptions { ScriptPath = script, Events = "jsonl" });
+
+        Assert.True(exit == Program.ExitOk, console.Stderr);
+        var needed = console.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => System.Text.Json.JsonElement.Parse(line))
+            .Where(line => line.GetProperty("kind").GetString() == "input.needed")
+            .ToList();
+        var question = Assert.Single(needed);
+        Assert.Contains("Which colour for 521?", question.GetRawText(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Script_writes_output_through_mounted_directory()
     {

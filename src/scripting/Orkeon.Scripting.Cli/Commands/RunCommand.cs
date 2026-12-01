@@ -13,6 +13,7 @@ using Orkeon.Domain.FileSystem;
 using Orkeon.Domain.SharedKernel;
 using Orkeon.Domain.Tools;
 using Orkeon.Hosting;
+using Orkeon.Infrastructure.DependencyInjection;
 using Orkeon.Rag.Onnx.DependencyInjection;
 using Orkeon.Scripting.Configuration;
 using Orkeon.Scripting.Internal;
@@ -933,11 +934,18 @@ internal static partial class RunCommand
                 // --events: same observed seams as the shared-runner path. The script facade
                 // resolves its tools and sinks from this very host, so the decorated tools,
                 // the delta/usage observer and the hub bridge all flow into ctx.* naturally.
+                // The `human_input` tool and its AutoApprove fallback, as the shared runner registers them
+                // (#521): without it a script, and a crew it runs with its bodies, had no tools.humanInput.
+                // Before the observed wiring, whose provider then replaces the fallback.
+                services.AddOrkeonHumanInput();
+
                 observed?.WireServices(services);
 
                 ApplyDecisionSwitch(options, services);
 
                 options.ConfigureTestServices?.Invoke(ctx, services);
+                // After the run's own provider is in, so the deadline decorator wraps it.
+                services.DecorateHumanInputWithDeadline();
             },
             llmProfile: options.LlmProfile);
 
