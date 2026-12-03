@@ -9,10 +9,10 @@ namespace Orkeon.Forge.UseCases;
 public enum UseCaseSearchMode
 {
     /// <summary>By the terms the query shares with each sheet, in any of the five languages.</summary>
-    Bm25,
+    Bm25 = 0,
 
     /// <summary>By terms, fused by RRF with the closeness in meaning of the query to each English sheet.</summary>
-    Hybrid,
+    Hybrid = 1,
 }
 
 /// <summary>Why a use case is in an answer.</summary>
@@ -20,13 +20,13 @@ public enum UseCaseSearchMode
 public enum UseCaseMatchReason
 {
     /// <summary>It shares terms with the query.</summary>
-    Terms,
+    Terms = 0,
 
     /// <summary>It shares no term, but the local model finds it close in meaning.</summary>
-    Meaning,
+    Meaning = 1,
 
     /// <summary>Both.</summary>
-    TermsAndMeaning,
+    TermsAndMeaning = 2,
 }
 
 /// <summary>

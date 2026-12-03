@@ -19,17 +19,18 @@ public sealed partial class ForgeWorkshop
     /// </summary>
     /// <param name="teamDirectory">The team folder. Absolute.</param>
     /// <param name="conversation">The events and the notices.</param>
-    public Task<ForgeOutcome> ReopenAsync(string teamDirectory, ForgeConversation conversation)
+    /// <param name="cancellationToken">Cancels the operation before it writes.</param>
+    public Task<ForgeOutcome> ReopenAsync(string teamDirectory, ForgeConversation conversation, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(teamDirectory);
         ArgumentNullException.ThrowIfNull(conversation);
 
         // Under the guard: the rebuild writes a session, and a disk that refuses must come back as an exit code with a
         // closed event stream.
-        return GuardedAsync(conversation, () => ReopenCoreAsync(teamDirectory, conversation));
+        return GuardedAsync(conversation, () => ReopenCoreAsync(teamDirectory, conversation, cancellationToken), cancellationToken);
     }
 
-    private async Task<ForgeOutcome> ReopenCoreAsync(string teamDirectory, ForgeConversation io)
+    private async Task<ForgeOutcome> ReopenCoreAsync(string teamDirectory, ForgeConversation io, CancellationToken cancellationToken)
     {
         var events = NewEvents(io);
         if (_files.TryVirtual(teamDirectory) is null)
@@ -39,7 +40,7 @@ public sealed partial class ForgeWorkshop
 
         var link = ForgeTeamLink.Resolve(_workspace, teamDirectory, _files);
         if (link is { IsLinked: true, Session: { } existing })
-            return await ReopenLinkedAsync(io, existing, link.Kind, teamDirectory, events).ConfigureAwait(false);
+            return await ReopenLinkedAsync(io, existing, link.Kind, teamDirectory, events, cancellationToken).ConfigureAwait(false);
 
         // A copy gets a session of its own (D-05): the rebuild rewrites the id the copy carried, so it can never
         // reopen, nor update, its original's.
@@ -77,7 +78,7 @@ public sealed partial class ForgeWorkshop
         events.SessionFinished("paused", 0);
 
         var copyOf = isCopy ? link.Session!.Document.PromotedTo : null;
-        await TerminalAsync(io, RebuiltSummary(session.Document.Slug, teamDirectory, recorded, copyOf)).ConfigureAwait(false);
+        await TerminalAsync(io, RebuiltSummary(session.Document.Slug, teamDirectory, recorded, copyOf), cancellationToken).ConfigureAwait(false);
         return Outcome(ForgeOutcome.ExitSuccess, session: session, stop: "paused");
     }
 
@@ -86,7 +87,8 @@ public sealed partial class ForgeWorkshop
     /// when the folder was moved or renamed since, so its next promotion updates the folder where it now is.
     /// </summary>
     private async Task<ForgeOutcome> ReopenLinkedAsync(
-        ForgeConversation io, ForgeSession existing, TeamSessionLinkKind kind, string teamDirectory, ForgeEventWriter events)
+        ForgeConversation io, ForgeSession existing, TeamSessionLinkKind kind, string teamDirectory, ForgeEventWriter events,
+        CancellationToken cancellationToken)
     {
         var moved = kind == TeamSessionLinkKind.Moved;
         if (moved)
@@ -107,8 +109,8 @@ public sealed partial class ForgeWorkshop
         events.SessionFinished(StatusWord(existing), 0);
         var since = moved ? ", since moved here — it now points here" : "";
         await TerminalAsync(io,
-            $"Session '{existing.Document.Slug}' promoted this folder{since}. Reopen it: orkeon forge resume {existing.Document.Slug}")
-            .ConfigureAwait(false);
+            $"Session '{existing.Document.Slug}' promoted this folder{since}. Reopen it: orkeon forge resume {existing.Document.Slug}",
+            cancellationToken).ConfigureAwait(false);
         return Outcome(ForgeOutcome.ExitSuccess, session: existing, stop: StatusWord(existing));
     }
 
@@ -147,14 +149,16 @@ public sealed partial class ForgeWorkshop
     /// <param name="teamDirectory">The team folder. Absolute.</param>
     /// <param name="action">What to do.</param>
     /// <param name="conversation">The events and the notices.</param>
-    public Task<ForgeOutcome> ScheduleAsync(string teamDirectory, ForgeScheduleAction action, ForgeConversation conversation)
+    /// <param name="cancellationToken">Cancels the operation before it writes.</param>
+    public Task<ForgeOutcome> ScheduleAsync(
+        string teamDirectory, ForgeScheduleAction action, ForgeConversation conversation, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(teamDirectory);
         ArgumentNullException.ThrowIfNull(conversation);
 
         // Under the guard: the operation writes forge.json and schedule/, and a disk that refuses must come back as an
         // exit code, never as an exception.
-        return GuardedAsync(conversation, () => Task.FromResult(Schedule(teamDirectory, action, conversation)));
+        return GuardedAsync(conversation, () => Task.FromResult(Schedule(teamDirectory, action, conversation)), cancellationToken);
     }
 
     private ForgeOutcome Schedule(string teamDirectory, ForgeScheduleAction action, ForgeConversation io)
@@ -206,7 +210,8 @@ public sealed partial class ForgeWorkshop
     /// <param name="teamDirectory">The team folder. Absolute.</param>
     /// <param name="name">The team's new name.</param>
     /// <param name="conversation">The events and the notices.</param>
-    public Task<ForgeOutcome> RenameAsync(string teamDirectory, string name, ForgeConversation conversation)
+    /// <param name="cancellationToken">Cancels the operation before it writes.</param>
+    public Task<ForgeOutcome> RenameAsync(string teamDirectory, string name, ForgeConversation conversation, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(teamDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -214,7 +219,7 @@ public sealed partial class ForgeWorkshop
 
         // Under the guard: the rename undoes what it did itself when a step fails, and anything it did not foresee must
         // still come back as an exit code.
-        return GuardedAsync(conversation, () => Task.FromResult(Rename(teamDirectory, name, conversation)));
+        return GuardedAsync(conversation, () => Task.FromResult(Rename(teamDirectory, name, conversation)), cancellationToken);
     }
 
     private ForgeOutcome Rename(string teamDirectory, string name, ForgeConversation io)
@@ -247,14 +252,15 @@ public sealed partial class ForgeWorkshop
     /// </summary>
     /// <param name="request">The session, the destination, the name and the schedule.</param>
     /// <param name="conversation">The events and the notices.</param>
-    public Task<ForgeOutcome> PromoteAsync(ForgePromoteRequest request, ForgeConversation conversation)
+    /// <param name="cancellationToken">Cancels the operation before it writes.</param>
+    public Task<ForgeOutcome> PromoteAsync(ForgePromoteRequest request, ForgeConversation conversation, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(conversation);
-        return GuardedAsync(conversation, () => PromoteCoreAsync(request, conversation));
+        return GuardedAsync(conversation, () => PromoteCoreAsync(request, conversation, cancellationToken), cancellationToken);
     }
 
-    private async Task<ForgeOutcome> PromoteCoreAsync(ForgePromoteRequest request, ForgeConversation io)
+    private async Task<ForgeOutcome> PromoteCoreAsync(ForgePromoteRequest request, ForgeConversation io, CancellationToken cancellationToken)
     {
         if (!ForgeSession.TryLoadBySlug(_workspace, request.Slug, out var loaded, out var loadError, _files))
             return await RefuseAsync(io, loadError!).ConfigureAwait(false);
@@ -269,6 +275,16 @@ public sealed partial class ForgeWorkshop
 
         var events = NewEvents(io);
         events.SessionStarted(session, resumed: true);
+
+        // A destination the host's file system does not map is refused before anything is written, and closes the
+        // stream as every other promotion failure does: the session stays ready, retryable.
+        if (_files.TryVirtual(request.Destination) is null)
+        {
+            var outside = OutsideTheFileSystem("promote", request.Destination);
+            events.Error(ForgeErrorCodes.PromoteFailed, outside, recoverable: true, terminal: true);
+            events.SessionFinished("ready", ForgeOutcome.ExitRefused);
+            return Outcome(ForgeOutcome.ExitRefused, outside, session);
+        }
 
         // The team's name titles the session before the folder is written, so FORGE.md and forge.json carry it from
         // their first line (D-02). In memory only until the promotion succeeds.
@@ -295,7 +311,7 @@ public sealed partial class ForgeWorkshop
             session.Document.PromotedTo = result.Destination;
             session.Save(now);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or FileAccessDeniedException)
         {
             events.Error(ForgeErrorCodes.PromoteFailed, ex.Message, recoverable: true, terminal: true);
             events.SessionFinished("ready", ForgeOutcome.ExitRefused);

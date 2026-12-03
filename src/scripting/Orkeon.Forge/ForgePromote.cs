@@ -70,13 +70,13 @@ public sealed record ForgeSchedule
 public enum ForgePromotePlatform
 {
     /// <summary>Windows: <c>run.cmd</c> and <c>schtasks</c>.</summary>
-    Windows,
+    Windows = 0,
 
     /// <summary>Linux: <c>run.sh</c> and the systemd user timer.</summary>
-    Linux,
+    Linux = 1,
 
     /// <summary>Everything else: <c>run.sh</c> and the cron line.</summary>
-    Other,
+    Other = 2,
 }
 
 /// <summary>What a promotion produced, for the <c>promoted</c> event and the caller.</summary>

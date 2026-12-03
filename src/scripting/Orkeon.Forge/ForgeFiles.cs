@@ -30,6 +30,23 @@ internal sealed class ForgeFiles
         Service = fileSystem;
     }
 
+    /// <summary>
+    /// Creates a facade over the host's roots in <paramref name="registry"/>, which grows: a path under a root it does
+    /// not mount yet - a UNC share, a drive mapped since - gets that root mounted under <c>/host</c> at first use.
+    /// </summary>
+#pragma warning disable CA2000 // the service lives as long as the facade, and the registry is the caller's
+    internal ForgeFiles(FileSystemRegistry registry)
+        : this(new FileSystemService(registry, new ForgeHostPathValidator(), NullLogger<FileSystemService>.Instance, scope: null, internalAccess: true))
+#pragma warning restore CA2000
+    {
+        _growable = registry;
+    }
+
+    /// <summary>The registry a host-roots facade grows; null for a file system a host gave, which never grows.</summary>
+    private readonly FileSystemRegistry? _growable;
+
+    private readonly Lock _growLock = new();
+
     /// <summary>The file system underneath.</summary>
     public IFileSystemService Service { get; }
 
@@ -38,7 +55,8 @@ internal sealed class ForgeFiles
 
     /// <summary>
     /// A file system over the machine's roots, for a host that maps none of its own: on Unix <c>/</c> at
-    /// <c>/host</c>, on Windows each ready drive <c>X:\</c> at <c>/host/x</c>, all with every right. It is the host's
+    /// <c>/host</c>, on Windows each ready drive <c>X:\</c> at <c>/host/x</c>, all with every right. A root it did not mount - a UNC
+    /// share, a drive mapped later - is mounted at its first use (<see cref="TryVirtual"/>). It is the host's
     /// own file system, never an agent's: the mounts are the boundary, and <see cref="ForgeHostPathValidator"/> refuses
     /// only a malformed path.
     /// </summary>
@@ -63,14 +81,8 @@ internal sealed class ForgeFiles
         }
 
 #pragma warning disable CA2000 // the registry lives as long as the file system that holds it: the process, for the default
-        var service = new FileSystemService(
-            new FileSystemRegistry(mounts),
-            new ForgeHostPathValidator(),
-            NullLogger<FileSystemService>.Instance,
-            scope: null,
-            internalAccess: true);
+        return new ForgeFiles(new FileSystemRegistry(mounts));
 #pragma warning restore CA2000
-        return new ForgeFiles(service);
     }
 
     /// <summary>
@@ -84,7 +96,50 @@ internal sealed class ForgeFiles
     public string? TryVirtual(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        return Service.ToVirtualPath(FullPath(path));
+        var full = FullPath(path);
+        return Service.ToVirtualPath(full) ?? Grow(full);
+    }
+
+    /// <summary>
+    /// A host-roots facade mounts the root of <paramref name="fullPath"/> - with every right, under a fresh
+    /// <c>/host/...</c> name - and maps the path again; null for a facade a host gave, or a path with no root.
+    /// </summary>
+    private string? Grow(string fullPath)
+    {
+        if (_growable is null || Path.GetPathRoot(fullPath) is not { Length: > 0 } root)
+            return null;
+
+        lock (_growLock)
+        {
+            if (Service.ToVirtualPath(fullPath) is { } mapped)
+                return mapped;
+
+            var taken = _growable.GetMounts().Select(static m => m.VirtualPath).ToHashSet(StringComparer.Ordinal);
+            var name = HostRootName(root);
+            var virtualRoot = $"/host/{name}";
+            for (var n = 2; taken.Contains(virtualRoot); n++)
+                virtualRoot = $"/host/{name}-{n}";
+
+            const FileAccessRights All = FileAccessRights.Read | FileAccessRights.Write | FileAccessRights.Create | FileAccessRights.Delete;
+            _growable.AddMount(new FileSystemMount(root, virtualRoot, All, visibility: MountVisibility.Internal));
+            return Service.ToVirtualPath(fullPath);
+        }
+    }
+
+    /// <summary>A path root as one virtual segment: <c>C:\</c> gives <c>c</c>, <c>\\server\share</c> <c>server-share</c>.</summary>
+    private static string HostRootName(string root)
+    {
+        var name = new System.Text.StringBuilder(root.Length);
+        foreach (var c in root)
+        {
+            if (char.IsAsciiLetterOrDigit(c))
+                name.Append(char.ToLowerInvariant(c));
+            else if (c != ':' && name.Length > 0 && name[^1] != '-')
+                name.Append('-');
+        }
+
+        var trimmed = name.ToString().Trim('-');
+        return trimmed.Length == 0 ? "root" : trimmed;
     }
 
     /// <summary>The virtual path of <paramref name="path"/>; refused when it lies outside every mount.</summary>
@@ -177,9 +232,10 @@ internal sealed class ForgeFiles
     }
 
     /// <summary>
-    /// Moves the directory at <paramref name="source"/> to <paramref name="destination"/>, which must not exist yet.
-    /// The service moves files alone, so the tree is rebuilt at the destination - each file moved, which is a rename on
-    /// one volume - then the emptied source is deleted.
+    /// Moves the directory at <paramref name="source"/> to <paramref name="destination"/>, which must not exist yet: one
+    /// rename, so a failure leaves the folder whole where it was, and a link inside it moves as a link. The service
+    /// moves files alone, so the rename is made on the physical paths the service resolved and validated - the source
+    /// for its deletion, the destination for its creation.
     /// </summary>
     public void MoveDirectory(string source, string destination)
     {
@@ -191,22 +247,24 @@ internal sealed class ForgeFiles
         if (parent is not null && !DirectoryExists(parent))
             throw new DirectoryNotFoundException($"Could not find a part of the path '{destination}'.");
 
-        MoveTree(source, destination);
-        Wait(Service.DeleteAsync(Virtual(source), recursive: true, CancellationToken.None));
+        var from = Resolve(source, FileAccessRights.Delete);
+        var to = Resolve(destination, FileAccessRights.Create);
+        RenameDirectory(from, to);
     }
 
-    private void MoveTree(string source, string destination)
+    /// <summary>The physical path the service resolves <paramref name="path"/> to for <paramref name="right"/>; refused when denied.</summary>
+    private string Resolve(string path, FileAccessRights right)
     {
-        CreateDirectory(destination);
-        foreach (var (entry, kind) in EntriesWithKind(source))
-        {
-            var target = Path.Combine(destination, Path.GetFileName(entry));
-            if (kind == VirtualEntryKind.Directory)
-                MoveTree(entry, target);
-            else
-                Wait(Service.MoveAsync(Virtual(entry), Virtual(target), CancellationToken.None));
-        }
+        var virtualPath = Virtual(path);
+        var resolved = Service.ResolveAndValidate(virtualPath, right);
+        if (!resolved.IsAllowed)
+            throw new FileAccessDeniedException(resolved.DenialReason ?? $"'{path}' may not be accessed.", virtualPath, right);
+        return resolved.ResolvedPath!;
     }
+
+    [SuppressVfsCompliance("OUT-OF-SCOPE: renames a directory between two physical paths the forge's IFileSystemService resolved and validated (Delete on the source, Create on the destination); the service has no directory rename.")]
+    private static void RenameDirectory(string physicalSource, string physicalDestination) =>
+        Directory.Move(physicalSource, physicalDestination);
 
     /// <summary>
     /// Makes the file at <paramref name="path"/> executable by everyone and writable by its owner (<c>rwxr-xr-x</c>), on
@@ -245,6 +303,7 @@ internal sealed class ForgeFiles
     /// The files under <paramref name="path"/> - directly under it, or at any depth with
     /// <paramref name="recursive"/> - as physical paths under it, optionally matching <paramref name="searchPattern"/>.
     /// </summary>
+    /// <remarks>The pattern matches as the platform's file system does: case-insensitively on Windows only.</remarks>
     public IEnumerable<string> EnumerateFiles(string path, bool recursive = false, string? searchPattern = null)
     {
         if (!recursive)
@@ -252,7 +311,7 @@ internal sealed class ForgeFiles
             return [.. EntriesWithKind(path)
                 .Where(e => e.Kind == VirtualEntryKind.File
                     && (searchPattern is null || System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(
-                        searchPattern, Path.GetFileName(e.Path), ignoreCase: true)))
+                        searchPattern, Path.GetFileName(e.Path), IgnoreCase)))
                 .Select(static e => e.Path)];
         }
 
@@ -263,7 +322,7 @@ internal sealed class ForgeFiles
                 files.AddRange(EnumerateFiles(entry, recursive: true, searchPattern));
             else if (kind == VirtualEntryKind.File
                      && (searchPattern is null || System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(
-                         searchPattern, Path.GetFileName(entry), ignoreCase: true)))
+                         searchPattern, Path.GetFileName(entry), IgnoreCase)))
                 files.Add(entry);
         }
 
@@ -330,12 +389,19 @@ internal sealed class ForgeFiles
         return entries;
     }
 
-    /// <summary>The kind of the entry at <paramref name="path"/>, a link resolved; null when there is none.</summary>
+    /// <summary>
+    /// The kind of the entry at <paramref name="path"/>, a link resolved; null when there is none. A path the service
+    /// may not read is refused, never reported absent: an absence would let a move overwrite it.
+    /// </summary>
     private VirtualEntryKind? KindOf(string path)
     {
         var entry = TryGetEntry(path);
         if (entry is null)
+        {
+            Resolve(path, FileAccessRights.Read);
             return null;
+        }
+
         return entry.Kind == VirtualEntryKind.SymLink ? Follow(entry.VirtualPath) : entry.Kind;
     }
 
@@ -357,6 +423,8 @@ internal sealed class ForgeFiles
 
         return null;
     }
+
+    private static bool IgnoreCase => OperatingSystem.IsWindows();
 
     private static T Wait<T>(Task<T> task) => task.ConfigureAwait(false).GetAwaiter().GetResult();
 

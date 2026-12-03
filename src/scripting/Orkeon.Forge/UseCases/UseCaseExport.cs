@@ -34,6 +34,51 @@ public sealed record UseCaseExport
 }
 
 /// <summary>
+/// An export the gallery's rules refuse before a byte is written (#526): a reference-only use case
+/// (<see cref="UseCaseErrorCodes.NotImportable"/>), or a destination that is a file or a folder holding something
+/// (<see cref="UseCaseErrorCodes.DestinationNotEmpty"/>). The message is the sentence said to the user.
+/// </summary>
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+public sealed class UseCaseExportRefusedException : InvalidOperationException
+{
+    /// <summary>Creates the refusal with <see cref="UseCaseErrorCodes.Failed"/> as its code.</summary>
+    public UseCaseExportRefusedException()
+    {
+        Code = UseCaseErrorCodes.Failed;
+    }
+
+    /// <summary>Creates the refusal with <see cref="UseCaseErrorCodes.Failed"/> as its code.</summary>
+    /// <param name="message">The sentence said to the user.</param>
+    public UseCaseExportRefusedException(string message)
+        : base(message)
+    {
+        Code = UseCaseErrorCodes.Failed;
+    }
+
+    /// <summary>Creates the refusal with <see cref="UseCaseErrorCodes.Failed"/> as its code.</summary>
+    /// <param name="message">The sentence said to the user.</param>
+    /// <param name="innerException">The cause.</param>
+    public UseCaseExportRefusedException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+        Code = UseCaseErrorCodes.Failed;
+    }
+
+    /// <summary>Creates the refusal under <paramref name="code"/>.</summary>
+    /// <param name="code">One of <see cref="UseCaseErrorCodes"/>.</param>
+    /// <param name="message">The sentence said to the user.</param>
+    public UseCaseExportRefusedException(string code, string message)
+        : base(message)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(code);
+        Code = code;
+    }
+
+    /// <summary>The error code, one of <see cref="UseCaseErrorCodes"/>.</summary>
+    public string Code { get; }
+}
+
+/// <summary>
 /// Writes one use case as a team folder — the shape of a promoted team, less
 /// what only a workshop session can say. <c>crew/</c> holds the example's crew file byte for
 /// byte; <c>data/</c> its sample data; a folder stands behind each team-relative mount of the
@@ -75,9 +120,27 @@ public static class UseCaseExporter
     }
 
     /// <summary>
-    /// Writes <paramref name="useCase"/> into <paramref name="destination"/> — absolute, and a
-    /// folder that does not exist yet or is empty, which the caller checked. A write the disk
-    /// refuses halfway takes back what this export wrote: no half team is left to be imported.
+    /// Refuses a reference-only use case (<see cref="UseCaseErrorCodes.NotImportable"/>): it stays searchable and
+    /// readable, never exported. <see cref="Export(UseCaseCatalog, UseCase, string, string)"/> checks it first; a caller
+    /// may check it before it has a destination.
+    /// </summary>
+    /// <exception cref="UseCaseExportRefusedException">The use case is reference only.</exception>
+    public static void EnsureExportable(UseCase useCase)
+    {
+        ArgumentNullException.ThrowIfNull(useCase);
+        if (!useCase.Importable)
+        {
+            throw new UseCaseExportRefusedException(UseCaseErrorCodes.NotImportable,
+                $"'{useCase.Id}' is reference only: its crew depends on files the CLI does not carry, so it cannot be exported as a team"
+                + $" — it stays searchable and readable (orkeon usecases show {useCase.Id} --crew).");
+        }
+    }
+
+    /// <summary>
+    /// Writes <paramref name="useCase"/> into <paramref name="destination"/> — absolute, and a folder that does not
+    /// exist yet or is empty: a reference-only use case, a file or a folder that holds something is refused with a
+    /// <see cref="UseCaseExportRefusedException"/> before a byte is written. A write the disk refuses halfway takes
+    /// back what this export wrote: no half team is left to be imported.
     /// </summary>
     public static UseCaseExport Export(UseCaseCatalog catalog, UseCase useCase, string destination, string language) =>
         Export(catalog, useCase, destination, language, ForgeFiles.Default);
@@ -100,6 +163,10 @@ public static class UseCaseExporter
         ArgumentNullException.ThrowIfNull(useCase);
         ArgumentException.ThrowIfNullOrWhiteSpace(destination);
         ArgumentException.ThrowIfNullOrWhiteSpace(language);
+
+        EnsureExportable(useCase);
+        if (DestinationRefusal(forgeFiles, destination) is { } refusal)
+            throw new UseCaseExportRefusedException(UseCaseErrorCodes.DestinationNotEmpty, refusal);
 
         var existed = forgeFiles.DirectoryExists(destination);
         try
@@ -183,6 +250,16 @@ public static class UseCaseExporter
             && folder.Split('/').All(segment => segment.Length > 0 && segment is not ("." or ".."))
             ? folder
             : null;
+    }
+
+    /// <summary>Why a destination cannot take an export: a file, or a folder that holds something. Null when it can.</summary>
+    private static string? DestinationRefusal(ForgeFiles files, string destination)
+    {
+        if (files.FileExists(destination))
+            return $"'{destination}' is a file — export into a folder that does not exist yet, or an empty one.";
+        if (files.DirectoryExists(destination) && files.EnumerateEntries(destination).Any())
+            return $"'{destination}' is not empty — export into a folder that does not exist yet, or an empty one: an export never merges.";
+        return null;
     }
 
     private static bool IsData(string path) =>

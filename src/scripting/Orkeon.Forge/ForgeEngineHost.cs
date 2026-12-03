@@ -12,10 +12,10 @@ public enum ForgeEngineHostPurpose
     /// A design cycle: the interview, the composition and the trial. The host mounts the request's plan and its
     /// language model is the one the cycle needs a configured <c>Llm</c> section for.
     /// </summary>
-    Cycle,
+    Cycle = 0,
 
     /// <summary>One call that rewrites a need as a brief: no mount, and a default model or nothing.</summary>
-    Rephrase,
+    Rephrase = 1,
 }
 
 /// <summary>
@@ -111,4 +111,10 @@ public sealed class ForgeEngineHostRefusedException : InvalidOperationException
     /// operation with exit 1 and says nothing more.
     /// </summary>
     public bool Reported { get; init; }
+
+    /// <summary>
+    /// What the host withdrew or replaced while it placed the mounts before it refused the settings: the forge says them
+    /// as warnings (<c>FORGE-MOUNT-AMBIGUOUS</c>) before the refusal, as a host it built would have.
+    /// </summary>
+    public IReadOnlyList<string> MountWarnings { get; init; } = [];
 }

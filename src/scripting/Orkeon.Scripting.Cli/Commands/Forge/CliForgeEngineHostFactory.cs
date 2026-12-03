@@ -109,7 +109,8 @@ internal sealed class CliForgeEngineHostFactory : IForgeEngineHostFactory
         }
         catch (RunnerSettingsException ex)
         {
-            throw new ForgeEngineHostRefusedException(ex.Message, ex);
+            // The mounts withdrawn before the refusal are still said, ahead of it (FORGE-MOUNT-AMBIGUOUS).
+            throw new ForgeEngineHostRefusedException(ex.Message, ex) { MountWarnings = selection.Warnings };
         }
 
         var hasModel = host.Services.GetRequiredService<IConfiguration>().GetSection(ConfigurationKeys.LlmSection).Exists();

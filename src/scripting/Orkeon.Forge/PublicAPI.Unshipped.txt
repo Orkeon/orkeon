@@ -81,6 +81,8 @@ Orkeon.Forge.ForgeDiagnostics
 [ORKEXP011]Orkeon.Forge.ForgeEngineHostRefusedException.ForgeEngineHostRefusedException(string! message, System.Exception! innerException) -> void
 [ORKEXP011]Orkeon.Forge.ForgeEngineHostRefusedException.Reported.get -> bool
 [ORKEXP011]Orkeon.Forge.ForgeEngineHostRefusedException.Reported.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeEngineHostRefusedException.MountWarnings.get -> System.Collections.Generic.IReadOnlyList<string!>!
+[ORKEXP011]Orkeon.Forge.ForgeEngineHostRefusedException.MountWarnings.init -> void
 [ORKEXP011]Orkeon.Forge.ForgeEngineHostRequest
 [ORKEXP011]Orkeon.Forge.ForgeEngineHostRequest.<Clone>$() -> Orkeon.Forge.ForgeEngineHostRequest!
 [ORKEXP011]Orkeon.Forge.ForgeEngineHostRequest.AddForgeServices.get -> System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>!
@@ -267,12 +269,12 @@ Orkeon.Forge.ForgeDiagnostics
 [ORKEXP011]Orkeon.Forge.ForgeWorkshop.ComposeAsync(Orkeon.Forge.ForgeComposeRequest! request, Orkeon.Forge.ForgeConversation! conversation, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Orkeon.Forge.ForgeOutcome!>!
 [ORKEXP011]Orkeon.Forge.ForgeWorkshop.ForgeWorkshop(Orkeon.Forge.ForgeWorkshopOptions! options) -> void
 [ORKEXP011]Orkeon.Forge.ForgeWorkshop.ListSessions() -> System.Collections.Generic.IReadOnlyList<Orkeon.Forge.ForgeSessionSummary!>!
-[ORKEXP011]Orkeon.Forge.ForgeWorkshop.PromoteAsync(Orkeon.Forge.ForgePromoteRequest! request, Orkeon.Forge.ForgeConversation! conversation) -> System.Threading.Tasks.Task<Orkeon.Forge.ForgeOutcome!>!
+[ORKEXP011]Orkeon.Forge.ForgeWorkshop.PromoteAsync(Orkeon.Forge.ForgePromoteRequest! request, Orkeon.Forge.ForgeConversation! conversation, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Orkeon.Forge.ForgeOutcome!>!
 [ORKEXP011]Orkeon.Forge.ForgeWorkshop.ReadSession(string! slug) -> Orkeon.Forge.ForgeSessionSnapshot?
-[ORKEXP011]Orkeon.Forge.ForgeWorkshop.RenameAsync(string! teamDirectory, string! name, Orkeon.Forge.ForgeConversation! conversation) -> System.Threading.Tasks.Task<Orkeon.Forge.ForgeOutcome!>!
-[ORKEXP011]Orkeon.Forge.ForgeWorkshop.ReopenAsync(string! teamDirectory, Orkeon.Forge.ForgeConversation! conversation) -> System.Threading.Tasks.Task<Orkeon.Forge.ForgeOutcome!>!
+[ORKEXP011]Orkeon.Forge.ForgeWorkshop.RenameAsync(string! teamDirectory, string! name, Orkeon.Forge.ForgeConversation! conversation, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Orkeon.Forge.ForgeOutcome!>!
+[ORKEXP011]Orkeon.Forge.ForgeWorkshop.ReopenAsync(string! teamDirectory, Orkeon.Forge.ForgeConversation! conversation, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Orkeon.Forge.ForgeOutcome!>!
 [ORKEXP011]Orkeon.Forge.ForgeWorkshop.RephraseAsync(string! need, Orkeon.Forge.IForgeEventSink? events, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Orkeon.Forge.ForgeRephraseOutcome!>!
-[ORKEXP011]Orkeon.Forge.ForgeWorkshop.ScheduleAsync(string! teamDirectory, Orkeon.Forge.ForgeScheduleAction action, Orkeon.Forge.ForgeConversation! conversation) -> System.Threading.Tasks.Task<Orkeon.Forge.ForgeOutcome!>!
+[ORKEXP011]Orkeon.Forge.ForgeWorkshop.ScheduleAsync(string! teamDirectory, Orkeon.Forge.ForgeScheduleAction action, Orkeon.Forge.ForgeConversation! conversation, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Orkeon.Forge.ForgeOutcome!>!
 [ORKEXP011]Orkeon.Forge.ForgeWorkshop.SessionsDirectory.get -> string!
 [ORKEXP011]Orkeon.Forge.ForgeWorkshopOptions
 [ORKEXP011]Orkeon.Forge.ForgeWorkshopOptions.<Clone>$() -> Orkeon.Forge.ForgeWorkshopOptions!
@@ -612,3 +614,10 @@ Orkeon.Forge.ForgeDiagnostics
 [ORKEXP011]static Orkeon.Forge.UseCases.UseCaseSearchPolicy.Default.get -> Orkeon.Forge.UseCases.UseCaseSearchPolicy!
 [ORKEXP011]static Orkeon.Forge.UseCases.UseCaseSearchPolicy.Everywhere(Orkeon.Forge.UseCases.UseCaseSearchMode mode) -> Orkeon.Forge.UseCases.UseCaseSearchPolicy!
 const Orkeon.Forge.ForgeDiagnostics.Experimental = "ORKEXP011" -> string!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExportRefusedException
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExportRefusedException.Code.get -> string!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExportRefusedException.UseCaseExportRefusedException() -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExportRefusedException.UseCaseExportRefusedException(string! code, string! message) -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExportRefusedException.UseCaseExportRefusedException(string! message) -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExportRefusedException.UseCaseExportRefusedException(string! message, System.Exception! innerException) -> void
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCaseExporter.EnsureExportable(Orkeon.Forge.UseCases.UseCase! useCase) -> void

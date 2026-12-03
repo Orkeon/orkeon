@@ -56,18 +56,86 @@ public sealed class ForgeWorkshopFileSystemTests : IDisposable
         var files = new ForgeFiles(_fileSystem);
         var first = ForgeSession.Create(_mounted, "Veille fournisseurs", now: FixedNow, files: files);
         var second = ForgeSession.Create(_mounted, "Rapport mensuel", now: FixedNow.AddMinutes(1), files: files);
-        var workshop = Workshop(_mounted);
+        var recording = new RecordingFileSystemService(_fileSystem);
+        var workshop = new ForgeWorkshop(new ForgeWorkshopOptions
+        {
+            Workspace = _mounted,
+            EngineHosts = new StubForgeEngineHostFactory(),
+            Clock = new FakeTimeProvider(),
+            FileSystem = recording,
+        });
 
         var sessions = workshop.ListSessions();
+        var listed = recording.Calls.Count;
+        var snapshot = workshop.ReadSession(first.Slug);
 
         Assert.Equal(["rapport-mensuel", "veille-fournisseurs"], sessions.Select(s => s.Slug).ToArray());
-        var snapshot = workshop.ReadSession(first.Slug);
         Assert.NotNull(snapshot);
         Assert.Equal(first.Document.Id, snapshot.Summary.Id);
+        // Both went through the file system the host gave, in its virtual paths.
+        Assert.True(listed > 0);
+        Assert.True(recording.Calls.Count > listed);
+        Assert.Contains(recording.Calls, c => c.StartsWith("/workspace/", StringComparison.Ordinal) && c.EndsWith(ForgeSession.SessionFileName, StringComparison.Ordinal));
         // The session's identity is its physical folder, as the host knows it: never the virtual path.
         Assert.StartsWith(_mounted, second.Directory, StringComparison.Ordinal);
         Assert.True(File.Exists(Path.Combine(second.Directory, ForgeSession.SessionFileName)));
         Assert.Null(workshop.ReadSession("absent"));
+    }
+
+    [Fact]
+    public async Task ShouldRefuseThePromotion_AndCloseTheStream_WhenTheDestinationLiesOutsideTheMounts()
+    {
+        var session = ForgeSession.Create(_mounted, "Equipe prete", now: FixedNow, files: new ForgeFiles(_fileSystem));
+        session.SetStatus(ForgeSessionStatus.Ready);
+        session.SetState(ForgeState.Ready);
+        session.Save(FixedNow);
+        var destination = Path.Combine(_outside, "team");
+        var events = new FakeForgeEventSink();
+
+        var outcome = await Workshop(_mounted).PromoteAsync(
+            new ForgePromoteRequest { Slug = session.Document.Slug, Destination = destination },
+            Conversation(events),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(ForgeOutcome.ExitRefused, outcome.ExitCode);
+        Assert.Contains("outside the folders the forge's host gave it", outcome.Message, StringComparison.Ordinal);
+        var kinds = events.Events.Select(e => e.Kind).ToList();
+        Assert.Contains("error", kinds);
+        Assert.Equal("session.finished", kinds[^1]);
+        Assert.True(kinds.IndexOf("error") < kinds.Count - 1);
+        Assert.Equal("FORGE-PROMOTE-FAILED", events.Events.First(e => e.Kind == "error").Payload!["code"]!.GetValue<string>());
+        Assert.False(Directory.Exists(destination));
+        Assert.True(ForgeSession.TryLoad(session.Directory, out var reloaded, out _, new ForgeFiles(_fileSystem)));
+        Assert.Equal("Ready", reloaded!.Document.Status);
+    }
+
+    [Fact]
+    public async Task ShouldRefuseTheCycle_WithAnError_WhenTheWorkspaceLiesOutsideTheMounts()
+    {
+        var events = new FakeForgeEventSink();
+
+        var outcome = await Workshop(_outside).ComposeAsync(
+            new ForgeComposeRequest { Need = "un besoin" }, Conversation(events), TestContext.Current.CancellationToken);
+
+        Assert.Equal(ForgeOutcome.ExitRefused, outcome.ExitCode);
+        Assert.Contains(events.Events, e => e.Kind == "error");
+        Assert.Equal("session.finished", events.Events[^1].Kind);
+        Assert.False(Directory.Exists(ForgeSession.RootFor(_outside)));
+    }
+
+    [Fact]
+    public async Task ShouldRefuseTheCycle_WithAnError_WhenTheReadFolderLiesOutsideTheMounts()
+    {
+        var events = new FakeForgeEventSink();
+
+        var outcome = await Workshop(_mounted).ComposeAsync(
+            new ForgeComposeRequest { Need = "un besoin", ReadDirectory = _outside }, Conversation(events),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(ForgeOutcome.ExitRefused, outcome.ExitCode);
+        Assert.Contains(events.Events, e => e.Kind == "error");
+        Assert.Equal("session.finished", events.Events[^1].Kind);
+        Assert.False(Directory.Exists(ForgeSession.RootFor(_mounted)));
     }
 
     [Fact]
@@ -89,8 +157,8 @@ public sealed class ForgeWorkshopFileSystemTests : IDisposable
         var renameEvents = new FakeForgeEventSink();
         var reopenEvents = new FakeForgeEventSink();
 
-        var renamed = await workshop.RenameAsync(team, "Autre nom", Conversation(renameEvents));
-        var reopened = await workshop.ReopenAsync(team, Conversation(reopenEvents));
+        var renamed = await workshop.RenameAsync(team, "Autre nom", Conversation(renameEvents), TestContext.Current.CancellationToken);
+        var reopened = await workshop.ReopenAsync(team, Conversation(reopenEvents), TestContext.Current.CancellationToken);
 
         Assert.Equal(ForgeOutcome.ExitRefused, renamed.ExitCode);
         Assert.Contains("outside the folders the forge's host gave it", renamed.Message, StringComparison.Ordinal);

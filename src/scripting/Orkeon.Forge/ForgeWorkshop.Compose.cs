@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Orkeon.Application.Crew.Execution;
 using Orkeon.Domain.Tools;
+using Orkeon.Domain.FileSystem;
 
 namespace Orkeon.Forge;
 
@@ -31,6 +32,10 @@ public sealed partial class ForgeWorkshop
                 conversation, $"unknown crew decision mode '{requestedMode}' — use none, optional or required.").ConfigureAwait(false);
         }
 
+        // A workspace or a read folder the host's file system does not map: refused before any session is opened.
+        if (OutsideOfCycle(request) is { } outside)
+            return await RefuseOutsideAsync(conversation, outside).ConfigureAwait(false);
+
         // Inside the guard: adoption writes the history and the session file, and a disk that refuses either must
         // come back as an exit code with a closed event stream — not as an exception that leaves a client waiting
         // forever for a session.finished that will never come.
@@ -45,6 +50,12 @@ public sealed partial class ForgeWorkshop
             const string Message = "interrupted — the session is saved and resumable.";
             conversation.Notices?.Notice(Message);
             return Outcome(ForgeOutcome.ExitCancelled, Message);
+        }
+        catch (FileAccessDeniedException ex)
+        {
+            // A path the host's file system refuses on the way: a refusal, exit 1, never a crash.
+            conversation.Notices?.Notice(ex.Message);
+            return Outcome(ForgeOutcome.ExitRefused, ex.Message);
         }
         catch (ForgeEngineHostRefusedException ex)
         {
@@ -62,6 +73,31 @@ public sealed partial class ForgeWorkshop
             return Outcome(ForgeOutcome.ExitFailed, message);
         }
 #pragma warning restore CA1031
+    }
+
+    /// <summary>The refusal of a cycle whose workspace or read folder lies outside the host's file system; null when both are mapped.</summary>
+    private string? OutsideOfCycle(ForgeComposeRequest request)
+    {
+        if (_files.TryVirtual(_workspace) is null)
+            return $"the workspace lies outside the folders the forge's host gave it: '{_workspace}'.";
+        if (request.ReadDirectory is { } read && _files.TryVirtual(read) is null)
+            return $"--read names a folder outside the folders the forge's host gave it: '{read}'.";
+        return null;
+    }
+
+    /// <summary>
+    /// A cycle refused for a folder outside the host's file system (<c>FORGE-PATH-OUTSIDE</c>), exit 1: no session exists,
+    /// so the stream carries the error and closes on «failed», as an unknown reference does; a terminal gets the notice.
+    /// </summary>
+    private async Task<ForgeOutcome> RefuseOutsideAsync(ForgeConversation io, string error)
+    {
+        if (io.IsTerminal)
+            return await RefuseAsync(io, error).ConfigureAwait(false);
+
+        var events = NewEvents(io);
+        events.Error(ForgeErrorCodes.PathOutside, error, recoverable: false, terminal: true);
+        events.SessionFinished("failed", ForgeOutcome.ExitRefused);
+        return Outcome(ForgeOutcome.ExitRefused, error);
     }
 
     private static async Task<ForgeOutcome> RefuseAsync(ForgeConversation io, string message, ForgeSession? session = null)
@@ -137,7 +173,7 @@ public sealed partial class ForgeWorkshop
         }
         catch (ForgeEngineHostRefusedException ex)
         {
-            return await RefuseSettingsAsync(io, session, resumed, ex.Message).ConfigureAwait(false);
+            return await RefuseSettingsAsync(io, session, resumed, ex.Message, ex.MountWarnings).ConfigureAwait(false);
         }
 
         using (host)
@@ -199,7 +235,7 @@ public sealed partial class ForgeWorkshop
         // The dry-pause edit (v3 W-10): amending the proposed agents while the engine is off is a resume that carries
         // the blueprint over the channel, validated in full, then a deterministic re-render.
         if (request.Edit
-            && await ApplyEditedBlueprintAsync(io, session, channel, events, knownTools).ConfigureAwait(false) is { } editRefusal)
+            && await ApplyEditedBlueprintAsync(io, session, channel, events, knownTools, cancellationToken).ConfigureAwait(false) is { } editRefusal)
         {
             return editRefusal;
         }
@@ -284,15 +320,20 @@ public sealed partial class ForgeWorkshop
     /// built. A new session never started and is deleted (<c>recoverable: false</c>, closed on «failed»); a resumed one
     /// is left as it was and is resumable once the configuration is fixed.
     /// </summary>
-    private async Task<ForgeOutcome> RefuseSettingsAsync(ForgeConversation io, ForgeSession session, bool resumed, string refusal)
+    private async Task<ForgeOutcome> RefuseSettingsAsync(
+        ForgeConversation io, ForgeSession session, bool resumed, string refusal, IReadOnlyList<string> mountWarnings)
     {
         if (!resumed)
             session.DeleteQuietly();
 
+        // What the host withdrew while it placed the mounts is said first, as a host it built would have said it.
+        var events = NewEvents(io);
+        foreach (var warning in mountWarnings)
+            events.Warning(ForgeErrorCodes.MountAmbiguous, warning);
+
         if (io.IsTerminal)
             return await RefuseAsync(io, refusal).ConfigureAwait(false);
 
-        var events = NewEvents(io);
         events.Error(ForgeErrorCodes.SettingsRefused, refusal, recoverable: resumed, terminal: true);
         events.SessionFinished(resumed ? StatusWord(session) : "failed", ForgeOutcome.ExitRefused);
         return Outcome(ForgeOutcome.ExitRefused, refusal, resumed ? session : null);
@@ -466,7 +507,8 @@ public sealed partial class ForgeWorkshop
         ForgeSession session,
         IForgeUserChannel channel,
         ForgeEventWriter events,
-        IReadOnlyCollection<string> knownTools)
+        IReadOnlyCollection<string> knownTools,
+        CancellationToken cancellationToken)
     {
         if (session.State != ForgeState.Test)
         {
@@ -493,7 +535,7 @@ public sealed partial class ForgeWorkshop
             return Outcome(ForgeOutcome.ExitRefused, detail, session);
         }
 
-        var json = await channel.ReadBlueprintAsync(CancellationToken.None).ConfigureAwait(false)
+        var json = await channel.ReadBlueprintAsync(cancellationToken).ConfigureAwait(false)
             ?? throw new OperationCanceledException("The user channel closed while sending the edited blueprint.");
         if (VerdictStage.ValidateEditedBlueprint(json, knownTools, events, terminal: true, ForgeFolders.ExistingPaths(session), ForgeFolders.Of(session), session.Document.CrewDecision) is not { } edited)
         {

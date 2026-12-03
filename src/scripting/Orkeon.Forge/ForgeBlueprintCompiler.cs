@@ -331,6 +331,12 @@ internal static class ForgeErrorCodes
     public const string TeamUnreadable = "FORGE-TEAM-UNREADABLE";
 
     /// <summary>
+    /// A cycle names a workspace or a read folder outside the folders the forge's host gave it
+    /// (<see cref="ForgeWorkshopOptions.FileSystem"/>): refused before any session is opened.
+    /// </summary>
+    public const string PathOutside = "FORGE-PATH-OUTSIDE";
+
+    /// <summary>
     /// <c>forge schedule</c> was asked to install the schedule of a folder that declares none: its
     /// <c>forge.json</c> records no <c>--schedule</c> of a promotion.
     /// </summary>

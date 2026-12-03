@@ -187,13 +187,27 @@ public sealed partial class ForgeWorkshop
 
     /// <summary>
     /// An operation at the library's boundary: what it did not foresee becomes <see cref="ForgeOutcome.ExitFailed"/> with
-    /// its sentence, said as a notice too, never an exception the host has to catch.
+    /// its sentence, said as a notice too, never an exception the host has to catch. A path the host's file system
+    /// refuses is a refusal (<see cref="ForgeOutcome.ExitRefused"/>); a cancellation is <see cref="ForgeOutcome.ExitCancelled"/>.
     /// </summary>
-    private static async Task<ForgeOutcome> GuardedAsync(ForgeConversation io, Func<Task<ForgeOutcome>> operation)
+    private static async Task<ForgeOutcome> GuardedAsync(
+        ForgeConversation io, Func<Task<ForgeOutcome>> operation, CancellationToken cancellationToken)
     {
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             return await operation().ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            const string Message = "interrupted.";
+            io.Notices?.Notice(Message);
+            return Outcome(ForgeOutcome.ExitCancelled, Message);
+        }
+        catch (FileAccessDeniedException ex)
+        {
+            io.Notices?.Notice(ex.Message);
+            return Outcome(ForgeOutcome.ExitRefused, ex.Message);
         }
 #pragma warning disable CA1031 // the library's boundary: anything unexpected becomes exit 2, like `orkeon run`
         catch (Exception ex)
@@ -217,6 +231,6 @@ public sealed partial class ForgeWorkshop
         return Task.CompletedTask;
     }
 
-    private static Task TerminalAsync(ForgeConversation io, string line) =>
-        io.Terminal is { } terminal ? terminal.WriteLineAsync(line) : Task.CompletedTask;
+    private static Task TerminalAsync(ForgeConversation io, string line, CancellationToken cancellationToken = default) =>
+        io.Terminal is { } terminal ? terminal.WriteLineAsync(line.AsMemory(), cancellationToken) : Task.CompletedTask;
 }

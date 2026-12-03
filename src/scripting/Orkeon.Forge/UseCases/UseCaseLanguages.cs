@@ -7,13 +7,13 @@ namespace Orkeon.Forge.UseCases;
 public enum UseCaseLanguageSource
 {
     /// <summary>Named by the caller: <c>--lang</c>, or the <c>lang</c> of a session query.</summary>
-    Option,
+    Option = 0,
 
     /// <summary>Read from the query itself.</summary>
-    Detected,
+    Detected = 1,
 
     /// <summary>Neither named nor recognisable: <see cref="UseCaseLanguages.Fallback"/>.</summary>
-    Default,
+    Default = 2,
 }
 
 /// <summary>

@@ -3,13 +3,26 @@ using Orkeon.Forge;
 namespace Orkeon.Forge.Tests.Doubles;
 
 /// <summary>
-/// An <see cref="IForgeEngineHostFactory"/> for the workshop's offline verbs: none of them builds an engine host, so
-/// <see cref="Create"/> refuses, and <see cref="CreateCalls"/> says whether one was asked for.
+/// An <see cref="IForgeEngineHostFactory"/> for the workshop's verbs: <see cref="Create"/> builds a host when
+/// <see cref="BuildsHost"/> is set, else throws <see cref="Refusal"/> - by default a refusal, since the offline verbs
+/// build no host - and <see cref="CreateCalls"/> says whether one was asked for.
 /// </summary>
 internal sealed class StubForgeEngineHostFactory : IForgeEngineHostFactory
 {
     /// <summary>How many engine hosts were asked for.</summary>
     public int CreateCalls;
+
+    /// <summary>Whether <see cref="Create"/> builds a <see cref="StubForgeEngineHost"/> holding the forge's services.</summary>
+    public bool BuildsHost;
+
+    /// <summary>The host application's own services, added to a built host before the forge's.</summary>
+    public Action<Microsoft.Extensions.DependencyInjection.IServiceCollection>? HostServices;
+
+    /// <summary>The hosts built, in order.</summary>
+    public readonly List<StubForgeEngineHost> Built = [];
+
+    /// <summary>What <see cref="Create"/> throws when no <see cref="Host"/> is set.</summary>
+    public Exception Refusal = new ForgeEngineHostRefusedException("no engine host in this test");
 
     /// <inheritdoc />
     public string? LauncherSettingsPath => null;
@@ -18,7 +31,18 @@ internal sealed class StubForgeEngineHostFactory : IForgeEngineHostFactory
     public IForgeEngineHost Create(ForgeEngineHostRequest request)
     {
         CreateCalls++;
-        throw new ForgeEngineHostRefusedException("no engine host in this test");
+        if (BuildsHost)
+        {
+            var built = new StubForgeEngineHost(services =>
+            {
+                HostServices?.Invoke(services);
+                request.AddForgeServices(services);
+            });
+            Built.Add(built);
+            return built;
+        }
+
+        throw Refusal;
     }
 
     /// <inheritdoc />

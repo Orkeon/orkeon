@@ -119,13 +119,13 @@ public sealed record ForgePromoteRequest
 public enum ForgeScheduleAction
 {
     /// <summary>Registers what the folder's <c>schedule/</c> describes.</summary>
-    Install,
+    Install = 0,
 
     /// <summary>Compares what the operating system holds with the folder.</summary>
-    Check,
+    Check = 1,
 
     /// <summary>Unregisters the team and deletes its <c>schedule/</c>.</summary>
-    Remove,
+    Remove = 2,
 }
 
 /// <summary>How a forge operation ended (#526).</summary>
