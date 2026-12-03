@@ -49,6 +49,19 @@ public sealed record ForgeEngineHostRequest
 public interface IForgeEngineHost : IDisposable
 {
     /// <summary>The host's services, the forge's included.</summary>
+    /// <remarks>
+    /// For a cycle the forge requires <c>ILoggerFactory</c>, <c>IConfiguration</c>, <c>IFileSystemService</c>,
+    /// <c>ICrewFactory</c>, <c>ICrewOrchestrationService</c>, <c>ICrewDefinitionLoader</c>, <c>IPathValidator</c> (a
+    /// cycle that runs its trial), <c>IDecisionModel</c> (the decision circuit on) and what
+    /// <see cref="ForgeEngineHostRequest.AddForgeServices"/> registers; it uses <c>ILlmProvider</c>,
+    /// <c>ILlmProfileRegistry</c>, <c>IPermissionGate</c>, <c>ILlmDeltaSink</c>, <c>IToolInvocationPipeline</c>,
+    /// <c>IConversationPruner</c>, <c>ISystemOnePicker</c>, <c>IFileSystemScope</c> and <c>FileSystemRegistry</c> when
+    /// present. A rephrase uses <c>ILlmProvider</c> alone. The supported way to get them all is
+    /// <c>Orkeon.Hosting.RunnerHost.Build</c> on the request's <see cref="ForgeEngineHostRequest.MountPlan"/>, with
+    /// <see cref="ForgeEngineHostRequest.AddForgeServices"/> applied, as the <c>orkeon</c> tool's factory does; it also
+    /// adds the provider modules, the RAG services, the embedding fingerprint's default home and the reserved-root and
+    /// mount-selection guards, which a host should mirror.
+    /// </remarks>
     IServiceProvider Services { get; }
 
     /// <summary>

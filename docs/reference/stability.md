@@ -71,6 +71,10 @@ stays under the commitment above.
 - **The run event protocol** (`--events jsonl`) is a versioned protocol: every line carries
   its protocol version in `v` (see [The run event bus](../architecture/run-event-bus.md)).
   It is versioned on its own, apart from the package versions.
+- **The forge event protocol** (`orkeon forge --events jsonl`), which Studio reads, is versioned the
+  same way: its event kinds and their payloads, the constants of `Orkeon.Constants.Protocol.ForgeEventKinds`,
+  are not experimental. The `Orkeon.Forge` library that publishes them is (`ORKEXP011`); its
+  `JsonLinesForgeEventSink` writes the same stream.
 
 ## Deprecation
 

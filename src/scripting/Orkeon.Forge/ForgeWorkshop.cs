@@ -92,8 +92,10 @@ public sealed record ForgeOperatingSystem
 /// services (<see cref="IForgeEngineHostFactory"/>). The <c>orkeon forge</c> verbs are this type behind a command line.
 /// </summary>
 /// <remarks>
-/// Every operation reports through a <see cref="ForgeConversation"/> and ends with an outcome; none throws for a
-/// refusal or a failure it can describe. Paths are absolute.
+/// Every verb reports through a <see cref="ForgeConversation"/> and ends with an outcome; none throws for a refusal or
+/// a failure it can describe, and a cancelled verb ends with <see cref="ForgeOutcome.ExitCancelled"/>. The two reads,
+/// <see cref="ListSessions"/> and <see cref="ReadSession"/>, are not verbs: a workspace outside the host's file system
+/// makes them throw <see cref="FileAccessDeniedException"/>. Paths are absolute.
 /// </remarks>
 [Experimental(ForgeDiagnostics.Experimental)]
 public sealed partial class ForgeWorkshop

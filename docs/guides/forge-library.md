@@ -6,7 +6,9 @@ and the use-case gallery (`orkeon usecases`) as a NuGet package. A .NET host tha
 secrets and logging, and gets typed results instead of an exit code and printed lines.
 
 > **Experimental** (`ORKEXP011`, see [experimental APIs](../reference/experimental-apis.md)): the surface may
-> change in a minor release. Behaviour of `orkeon forge` and `orkeon usecases` is unchanged by the move.
+> change in a minor release. Behaviour of `orkeon forge` and `orkeon usecases` is unchanged by the move. The
+> event vocabulary the forge publishes (`Orkeon.Constants.Protocol.ForgeEventKinds`) is not experimental: see
+> [the stability policy](../reference/stability.md).
 
 ```bash
 dotnet add package Orkeon.Forge     # depends on Orkeon, Orkeon.Scripting and Orkeon.Tools
@@ -16,27 +18,53 @@ dotnet add package Orkeon.Forge     # depends on Orkeon, Orkeon.Scripting and Or
 
 ```csharp
 #pragma warning disable ORKEXP011
+using Orkeon.Forge;
+
 var workshop = new ForgeWorkshop(new ForgeWorkshopOptions
 {
-    Workspace = workspacePath,
-    EngineHosts = new MyEngineHostFactory(),
+    Workspace = workspacePath,                 // absolute
+    EngineHosts = new MyEngineHostFactory(),   // your IForgeEngineHostFactory
 });
 
 ForgeOutcome outcome = await workshop.ComposeAsync(
     new ForgeComposeRequest { Need = "Summarise the weekly sales report", Auto = true },
-    new ForgeConversation { Events = new JsonLinesForgeEventSink(output) });
+    new ForgeConversation
+    {
+        Events = new JsonLinesForgeEventSink(output),   // a TextWriter
+        User = new MyUserChannel(),                     // your IForgeUserChannel: a design cycle needs one
+    },
+    cancellationToken);
 ```
 
 `ForgeWorkshop` carries the forge's verbs: `ComposeAsync` (the cycle: brief, composition, trial, verdict),
-`PromoteAsync`, `RenameAsync`, `ReopenAsync`, `ScheduleAsync`, `RephraseAsync` (the need restated by the
-model), `ListSessions` and `ReadSession`. Each answers a typed value, never an exit code to parse:
+`PromoteAsync`, `RenameAsync`, `ReopenAsync`, `ScheduleAsync` and `RephraseAsync` (the need restated by the
+model), each taking an optional `CancellationToken` last; and two synchronous reads, `ListSessions` and
+`ReadSession`. Each answers a typed value, never an exit code to parse:
 
-- `ForgeOutcome`: `Succeeded`, `ExitCode` (the codes `orkeon forge` returns), `Stop` (why the cycle
-  stopped), `Message`, and the `Session` it touched (`ForgeSessionSummary`).
-- `ForgeSessionSnapshot` (from `ReadSession`): the session as it is on disk, with its
-  `ForgeBudgetSnapshot` and its transcript (`ForgeTranscriptTurn`), so a host draws a session without
+- `ForgeOutcome`: `Succeeded`, `ExitCode` (the codes `orkeon forge` returns: `ExitSuccess` 0, `ExitRefused` 1,
+  `ExitFailed` 2, `ExitCancelled` 130), `Stop` (why the cycle stopped), `Message`, and the `Session` it touched
+  (`ForgeSessionSummary`).
+- `ForgeSessionSnapshot` (from `ReadSession`, null when no session has that slug): the session as it is on disk,
+  with its `ForgeBudgetSnapshot` and its transcript (`ForgeTranscriptTurn`), so a host draws a session without
   parsing files.
-- `ForgeRephraseOutcome` for `RephraseAsync`.
+- `ForgeRephraseOutcome` for `RephraseAsync` (`Text`, or `ErrorCode` and `Message`).
+
+### Refusals, failures and cancellation
+
+The verbs do not throw for what they can describe; they end with an outcome:
+
+- A refusal is `ExitRefused` (1): an invalid request, a setting the engine host refuses
+  (`ForgeEngineHostRefusedException`, `FORGE-SETTINGS-REFUSED`; the `MountWarnings` it carries go out as
+  `FORGE-MOUNT-AMBIGUOUS` warnings before the refusal), a path the host's file system does not map. A path outside
+  the mounts is refused before anything is written: `ComposeAsync` emits `FORGE-PATH-OUTSIDE` and closes the stream
+  with `session.finished` (`failed`) before any session is opened; `PromoteAsync` emits `FORGE-PROMOTE-FAILED` then
+  `session.finished`, the session left Ready; `ReopenAsync` and `ScheduleAsync` emit `FORGE-TEAM-UNREADABLE`.
+- Anything unforeseen is `ExitFailed` (2), with its sentence as `Message` and as a notice.
+- A cancelled token, or a user channel that closes mid-question, is `ExitCancelled` (130); a cycle's session is
+  saved and resumable.
+
+`ListSessions` and `ReadSession` are not verbs: a workspace outside the host's file system makes them throw
+`FileAccessDeniedException`.
 
 ## The host-services seam
 
@@ -44,16 +72,34 @@ The forge needs an engine: LLM providers, secrets, RAG, logging. It does not bui
 through `IForgeEngineHostFactory`:
 
 - `Create(ForgeEngineHostRequest)` returns an `IForgeEngineHost`: its `Services` (an `IServiceProvider`),
-  `HasLanguageModel`, and the `MountWarnings` the host noticed. The request names the `Purpose` (a cycle or
-  a rephrase), the `MountPlan` the forge computed and an `AddForgeServices` callback the host applies to its
-  service collection.
+  `HasLanguageModel`, and the `MountWarnings` the host noticed. The request names the `Purpose` (`Cycle` or
+  `Rephrase`), the `MountPlan` the forge computed (`/workspace`, `/forge`, `/output` and the confirmed folders;
+  empty for a rephrase) and an `AddForgeServices` callback the host applies to its service collection once, while
+  it builds its container.
 - `IsScriptToolchainAvailable()` and `LauncherSettingsPath` say whether the scripts can be bundled and
   where the launcher settings live.
 - A host that cannot serve a request throws `ForgeEngineHostRefusedException`; the forge turns it into a
-  refused `ForgeOutcome` (exit code 1).
+  refused `ForgeOutcome` (exit code 1). With `Reported` set, the host has already told the user and the forge adds
+  nothing.
 
-The `orkeon` tool's factory (`CliForgeEngineHostFactory`) builds the host from the settings file as it
-always did; it stays in the tool.
+### What `Services` must hold
+
+For a cycle the forge resolves:
+
+- **required**: `ILoggerFactory`, `IConfiguration`, `IFileSystemService` (the agents' file system on the
+  request's `MountPlan`), `ICrewFactory`, `ICrewOrchestrationService`, `ICrewDefinitionLoader` (a YAML crew's
+  trial), `IPathValidator` (a cycle that runs its trial, `Dry` false), `IDecisionModel` (when the decision circuit
+  is on), and what `AddForgeServices` registers;
+- **used when present**: `ILlmProvider`, `ILlmProfileRegistry`, `IPermissionGate`, `ILlmDeltaSink`,
+  `IToolInvocationPipeline`, `IConversationPruner`, `ISystemOnePicker`, `DecisionCircuitOverride`, and
+  `IFileSystemScope` with `FileSystemRegistry` (without both, the trial's mount set is not entered).
+
+A rephrase resolves `ILlmProvider` alone. The supported way to get all of it is `Orkeon.Hosting.RunnerHost.Build(...)`
+on the request's `MountPlan`, calling `AddForgeServices` in its `configureServices`, as the `orkeon` tool's factory
+(`CliForgeEngineHostFactory`) does. That factory also adds what a host should mirror: the tool's LLM provider modules,
+the RAG services `orkeon run` registers (the ONNX reranker), the embedding fingerprint's default home on the session's
+mount (`/forge/embedding-fingerprint.json`), and, before it builds the host, the guards that refuse a settings entry
+on a reserved root (`/sandbox`) and a mount selection the settings cannot resolve. The factory stays in the tool.
 
 ## Conversation, events and the user channel
 
@@ -75,10 +121,11 @@ The tool keeps the terminal renderer and the stdin/stdout channels.
 
 Promoting a team can schedule it on the machine. `ForgeOperatingSystem` (`ForgeWorkshopOptions.OperatingSystem`;
 `ForgeOperatingSystem.Current()` for the machine the process runs on) holds the platform, the systemd unit
-directory, a clock and an `IForgeOsCommands`, the only seam through which the forge runs `systemctl`,
-`launchctl` or `schtasks`. `ScheduleAsync(teamDirectory, ForgeScheduleAction.Install | Check | Remove, ...)`
-goes through it. A server host supplies its own `IForgeOsCommands`, or one that refuses: the forge never
-reaches the host's scheduler behind its back.
+directory, a clock and an `IForgeOsCommands`, the only seam through which the forge runs the scheduler: `schtasks`
+on Windows, `systemctl --user` (a systemd user timer) on Linux, the user's `crontab` everywhere else, macOS
+included. `ScheduleAsync(teamDirectory, ForgeScheduleAction.Install | Check | Remove, conversation)` goes through
+it. A server host supplies its own `IForgeOsCommands`, or one that refuses: the forge never reaches the host's
+scheduler behind its back.
 
 ## The use-case gallery
 
@@ -88,6 +135,13 @@ crew files and data), `UseCase`, `UseCaseLanguages`, `UseCaseExporter` (copy a u
 `Func<IEmbeddingProvider>` the host passes to the engine (`UseCaseLocalModel` is the tool's choice, the
 on-device BGE-micro model of `Orkeon.Tools.Embeddings.Local`). A host without that model passes its own provider,
 or none and keeps the keyword path.
+
+`UseCaseExporter.Export` enforces the gallery's export rules itself, before a byte is written: it throws
+`UseCaseExportRefusedException`, whose `Code` is `USECASES-NOT-IMPORTABLE` for a reference-only use case
+(searchable and readable, never exported) and `USECASES-DESTINATION-NOT-EMPTY` for a destination that is a file
+or a folder holding something (an export never merges). `UseCaseExporter.EnsureExportable(useCase)` runs the first
+check alone, for a caller that has no destination yet. A write the disk refuses halfway takes back what the export
+wrote.
 
 ## What stays in the tool
 
@@ -101,8 +155,21 @@ Every file the library reads or writes (the sessions directory, the trial folder
 pack, the team folders a promotion, a rename or a schedule touches, the gallery's export) goes through an
 `IFileSystemService`. `ForgeWorkshopOptions.FileSystem` is how a host maps its own roots: the paths the workshop is
 handed (`Workspace`, team folders, a promotion's destination, a read folder) are host paths, resolved through it, and
-a path outside every mount it gives is refused (`ListSessions` throws `FileAccessDeniedException`; a verb returns a
-refused `ForgeOutcome`). Left null, the workshop uses the machine's roots with every right. The paths the forge
-reports (the event stream, the session documents, the mount plans) stay the host's physical paths.
-`UseCaseExporter.Export` takes the same file system as an optional last argument. What the scheduler installs in the
-operating system's own folders (systemd user units) is outside the file system: it belongs to the operating system.
+a path outside every mount it gives is refused (see [Refusals](#refusals-failures-and-cancellation)). The paths the
+forge reports (the event stream, the session documents, the mount plans) stay the host's physical paths.
+
+That file system is the host's own, not the one its agents get:
+
+- **Not the agents' service.** The `IFileSystemService` a host registers for its agents (`internalAccess` false,
+  agent scopes, the agent-facing `PathValidator`) is the wrong one to hand the forge: that validator refuses
+  writing a script, and a promotion writes the team's launchers (`run.sh`, `run.cmd`).
+- **What to build.** Mounts on the host's own roots, with the rights `Read | Write | Create | Delete`, and a path
+  validator that allows script extensions.
+- **Left null**, the workshop uses the machine's roots (`/` on Unix, each ready drive on Windows) with every right,
+  and mounts a root it has not seen yet (a UNC share, a drive mapped later) the first time a path under it is used.
+
+A directory move (a rename, a promotion) is one atomic rename on the disk, made after the service has checked the
+rights (`Delete` on the source, `Create` on the destination): a failure leaves the folder whole where it was, and
+both folders must sit on the same volume. `UseCaseExporter.Export` has an overload that takes the same file system as its
+last argument. What the scheduler installs in the operating system's own folders (systemd user units) is outside
+the file system: it belongs to the operating system.
