@@ -10,6 +10,7 @@ using Orkeon.Domain.Configuration;
 using Orkeon.Domain.FileSystem;
 using Orkeon.Infrastructure.LLMs.Profiles;
 using Orkeon.Scripting.Cli.Commands.Forge;
+using Orkeon.Forge;
 using Orkeon.Scripting.Toolchain;
 using Orkeon.Tests.Shared.Doubles;
 using Orkeon.Tests.Shared.FileSystem;

@@ -4,6 +4,7 @@ using CommandLine;
 using Orkeon.Domain.FileSystem;
 using Orkeon.Hosting;
 using Orkeon.Scripting.Cli.Commands.Forge;
+using Orkeon.Forge;
 using Orkeon.Tests.Shared.Launchers;
 
 namespace Orkeon.Scripting.Cli.Tests.Forge;

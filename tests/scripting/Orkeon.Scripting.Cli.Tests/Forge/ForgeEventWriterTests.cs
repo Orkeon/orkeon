@@ -1,22 +1,26 @@
 using Orkeon.Scripting.Cli.Commands.Forge;
+using Orkeon.Forge;
 using Orkeon.Scripting.Cli.Events;
 
 namespace Orkeon.Scripting.Cli.Tests.Forge;
 
-/// <summary>A clock the test scripts: each read advances by one second, so lines differ visibly.</summary>
-internal sealed class FakeOrkeonClock : IOrkeonClock
+/// <summary>
+/// A clock the test scripts: each read advances by one second, so lines differ visibly. The run writers read it as
+/// an <see cref="IOrkeonClock"/>, the forge's (#526) as a <see cref="TimeProvider"/>.
+/// </summary>
+internal sealed class FakeOrkeonClock : TimeProvider, IOrkeonClock
 {
     private DateTimeOffset _now = new(2026, 8, 19, 12, 0, 0, TimeSpan.Zero);
 
     /// <summary>Reads the current instant and advances by one second.</summary>
-    public DateTimeOffset UtcNow
+    public DateTimeOffset UtcNow => GetUtcNow();
+
+    /// <inheritdoc />
+    public override DateTimeOffset GetUtcNow()
     {
-        get
-        {
-            var now = _now;
-            _now = _now.AddSeconds(1);
-            return now;
-        }
+        var now = _now;
+        _now = _now.AddSeconds(1);
+        return now;
     }
 }
 

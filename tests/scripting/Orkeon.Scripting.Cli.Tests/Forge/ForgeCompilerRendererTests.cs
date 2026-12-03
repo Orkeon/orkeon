@@ -1,6 +1,7 @@
 using Orkeon.Infrastructure.Configuration;
 using Orkeon.Infrastructure.Serialization;
 using Orkeon.Scripting.Cli.Commands.Forge;
+using Orkeon.Forge;
 using Orkeon.Tests.Shared.Doubles;
 
 namespace Orkeon.Scripting.Cli.Tests.Forge;

@@ -10,6 +10,9 @@ using Orkeon.Domain.FileSystem;
 using Orkeon.Domain.Tools;
 using Orkeon.Hosting;
 
+using Orkeon.Forge;
+using Orkeon.Forge.UseCases;
+
 namespace Orkeon.Scripting.Cli.Commands.Forge;
 
 /// <summary>Parsed surface of <c>orkeon forge</c> (SPEC-ORKEON-FORGE §5.1).</summary>
@@ -577,7 +580,7 @@ internal static class ForgeCommand
         // Inside the guard: a model call that fails (a provider that cannot be reached, a CLI that is
         // not installed) is exit 2 with its sentence, never an unhandled exception (#473).
         if (options.Rephrase)
-            return await GuardedAsync(console, () => ForgeRephrase.RunAsync(console, workspace, options)).ConfigureAwait(false);
+            return await GuardedAsync(console, () => ForgeRephraseVerb.RunAsync(console, workspace, options)).ConfigureAwait(false);
 
         if (options.PromoteSlug is not null)
             return await PromoteAsync(console, workspace, options, scheduleHost).ConfigureAwait(false);
@@ -907,9 +910,9 @@ internal static class ForgeCommand
         if (referenceId is null)
             return null;
 
-        if (!UseCases.UseCaseCatalog.Embedded.TryGet(referenceId, out _))
+        if (!UseCaseCatalog.Embedded.TryGet(referenceId, out _))
         {
-            unknown = UseCases.UnknownUseCase.Message(referenceId);
+            unknown = UnknownUseCase.Message(referenceId);
             return null;
         }
 
@@ -1176,7 +1179,7 @@ internal static class ForgeCommand
         }
 
         var events = new ForgeEventWriter(console.Output);
-        events.Error(UseCases.UnknownUseCase.Code, error, recoverable: false, terminal: true);
+        events.Error(UnknownUseCase.Code, error, recoverable: false, terminal: true);
         events.SessionFinished("failed", ExitError);
         return ExitError;
     }

@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Orkeon.Hosting;
 using Orkeon.Rag.Factories;
 using Orkeon.Scripting.Cli.Commands.Forge;
+using Orkeon.Forge;
 
 namespace Orkeon.Scripting.Cli.Tests.Forge;
 

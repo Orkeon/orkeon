@@ -1,6 +1,7 @@
 using Orkeon.Application.Interfaces.Security;
 using Orkeon.Domain.Tools;
 using Orkeon.Scripting.Cli.Commands.Forge;
+using Orkeon.Forge;
 
 namespace Orkeon.Scripting.Cli.Tests.Forge;
 

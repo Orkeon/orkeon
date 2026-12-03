@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Orkeon.Domain.FileSystem;
 using Orkeon.Domain.Tools;
 using Orkeon.Scripting.Cli.Commands.Forge;
+using Orkeon.Forge;
 using Orkeon.Tests.Shared.Doubles;
 using Orkeon.Tests.Shared.FileSystem;
 using Orkeon.Tools.Chat.DependencyInjection;

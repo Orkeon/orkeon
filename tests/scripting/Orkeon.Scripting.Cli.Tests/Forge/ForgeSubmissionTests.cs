@@ -1,5 +1,6 @@
 using Orkeon.Application.Interfaces.Ports;
 using Orkeon.Scripting.Cli.Commands.Forge;
+using Orkeon.Forge;
 
 namespace Orkeon.Scripting.Cli.Tests.Forge;
 

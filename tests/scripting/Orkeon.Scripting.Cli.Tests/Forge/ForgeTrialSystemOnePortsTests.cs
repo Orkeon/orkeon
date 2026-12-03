@@ -9,6 +9,7 @@ using Orkeon.Domain.Configuration;
 using Orkeon.Domain.FileSystem;
 using Orkeon.Domain.SharedKernel;
 using Orkeon.Scripting.Cli.Commands.Forge;
+using Orkeon.Forge;
 using Orkeon.Scripting.Cli.Tests.Doubles;
 using Orkeon.Scripting.Toolchain;
 using Orkeon.Tests.Shared.Doubles;

@@ -10,6 +10,7 @@ using Orkeon.Domain.FileSystem;
 using Orkeon.Domain.Tools;
 using Orkeon.Domain.Tools.Protocol;
 using Orkeon.Scripting.Cli.Commands.Forge;
+using Orkeon.Forge;
 using Orkeon.Scripting.Cli.Tests.Doubles;
 using Orkeon.Tests.Shared.FileSystem;
 using Orkeon.Tools.Email.DependencyInjection;

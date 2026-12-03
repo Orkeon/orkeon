@@ -3,6 +3,7 @@ using Orkeon.Infrastructure.Configuration;
 using Orkeon.Scripting;
 using Orkeon.Scripting.Adapters;
 using Orkeon.Scripting.Cli.Commands.Forge;
+using Orkeon.Forge;
 using Orkeon.Scripting.Toolchain;
 using Orkeon.Tests.Shared.FileSystem;
 

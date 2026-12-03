@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Orkeon.Constants.Protocol;
 using Orkeon.Scripting.Cli.Commands.UseCases;
+using Orkeon.Forge.UseCases;
 using Orkeon.Scripting.Cli.Tests.Doubles;
 
 namespace Orkeon.Scripting.Cli.Tests.UseCases;

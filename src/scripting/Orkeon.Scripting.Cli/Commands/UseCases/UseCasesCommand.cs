@@ -7,6 +7,9 @@ using Orkeon.Analysis.Abstractions.Interfaces;
 using Orkeon.Constants.Protocol;
 using Orkeon.Domain.SharedKernel.ValueObjects;
 
+using Orkeon.Forge;
+using Orkeon.Forge.UseCases;
+
 namespace Orkeon.Scripting.Cli.Commands.UseCases;
 
 /// <summary>Options every <c>orkeon usecases</c> verb shares.</summary>

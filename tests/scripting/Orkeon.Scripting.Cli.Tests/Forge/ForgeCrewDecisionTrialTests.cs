@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Orkeon.Application.Crew.Execution;
 using Orkeon.Scripting.Cli.Commands.Forge;
+using Orkeon.Forge;
 using Orkeon.Scripting.Cli.Tests.Doubles;
 
 namespace Orkeon.Scripting.Cli.Tests.Forge;

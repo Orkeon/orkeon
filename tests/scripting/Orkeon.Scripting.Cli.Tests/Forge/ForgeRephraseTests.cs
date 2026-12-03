@@ -2,6 +2,7 @@ using System.Text.Json;
 using Orkeon.Domain.SharedKernel;
 using Orkeon.Domain.SharedKernel.ValueObjects;
 using Orkeon.Scripting.Cli.Commands.Forge;
+using Orkeon.Forge;
 
 namespace Orkeon.Scripting.Cli.Tests.Forge;
 
@@ -223,7 +224,7 @@ public sealed class ForgeRephraseTests
     {
         using var console = new TestConsole();
 
-        var exitCode = await ForgeRephrase.AnswerAsync(
+        var exitCode = await ForgeRephraseVerb.AnswerAsync(
             console, Rephrase("un besoin", "--events", "jsonl"), new ForgeEventWriter(console.Output), new ScriptedLlm(answer));
 
         Assert.Equal(1, exitCode);
@@ -245,7 +246,7 @@ public sealed class ForgeRephraseTests
     {
         using var console = new TestConsole();
 
-        var exitCode = await ForgeRephrase.AnswerAsync(console, Rephrase("un besoin"), events: null, new ScriptedLlm("   "));
+        var exitCode = await ForgeRephraseVerb.AnswerAsync(console, Rephrase("un besoin"), events: null, new ScriptedLlm("   "));
 
         Assert.Equal(1, exitCode);
         Assert.Equal("orkeon forge: the model gave no rewritten request.", console.Stderr.Trim());
@@ -259,7 +260,7 @@ public sealed class ForgeRephraseTests
     {
         using var console = new TestConsole();
 
-        var exitCode = await ForgeRephrase.AnswerAsync(console, Rephrase("un besoin"), events: null, provider: null);
+        var exitCode = await ForgeRephraseVerb.AnswerAsync(console, Rephrase("un besoin"), events: null, provider: null);
 
         Assert.Equal(1, exitCode);
         Assert.Equal("orkeon forge: no LLM is configured — run `orkeon init`, or pass --settings.", console.Stderr.Trim());
@@ -272,11 +273,11 @@ public sealed class ForgeRephraseTests
     public async Task A_usable_answer_is_written_and_the_verb_exits_zero()
     {
         using var terminal = new TestConsole();
-        Assert.Equal(0, await ForgeRephrase.AnswerAsync(terminal, Rephrase("un besoin"), events: null, new ScriptedLlm("Le besoin, clair.")));
+        Assert.Equal(0, await ForgeRephraseVerb.AnswerAsync(terminal, Rephrase("un besoin"), events: null, new ScriptedLlm("Le besoin, clair.")));
         Assert.Equal("Le besoin, clair.", terminal.Stdout.Trim());
 
         using var stream = new TestConsole();
-        Assert.Equal(0, await ForgeRephrase.AnswerAsync(
+        Assert.Equal(0, await ForgeRephraseVerb.AnswerAsync(
             stream, Rephrase("un besoin", "--events", "jsonl"), new ForgeEventWriter(stream.Output), new ScriptedLlm("Le besoin, clair.")));
         var rephrased = JsonElement.Parse(Assert.Single(stream.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries),
             l => l.Contains(ForgeRephrase.EventKind, StringComparison.Ordinal)));

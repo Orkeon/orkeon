@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Orkeon.Scripting.Cli.Commands.Forge;
+using Orkeon.Forge;
 using Orkeon.Scripting.Configuration;
 
 namespace Orkeon.Scripting.Cli.Tests.Forge;

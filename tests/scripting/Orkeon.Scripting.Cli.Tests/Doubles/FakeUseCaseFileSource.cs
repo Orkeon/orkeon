@@ -1,5 +1,6 @@
 using System.Text;
 using Orkeon.Scripting.Cli.Commands.UseCases;
+using Orkeon.Forge.UseCases;
 
 namespace Orkeon.Scripting.Cli.Tests.Doubles;
 

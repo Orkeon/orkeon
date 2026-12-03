@@ -2,6 +2,7 @@ using Orkeon.Application.Crew;
 using Orkeon.Application.Crew.Execution;
 using Orkeon.Domain.SharedKernel.ValueObjects;
 using Orkeon.Scripting.Cli.Commands.Forge;
+using Orkeon.Forge;
 
 namespace Orkeon.Scripting.Cli.Tests.Doubles;
 

@@ -6,6 +6,7 @@ using Orkeon.Application.Interfaces.Services;
 using Orkeon.Domain.Common;
 using Orkeon.Domain.Configuration;
 using Orkeon.Scripting.Cli.Commands.Forge;
+using Orkeon.Forge;
 using CrewAggregate = Orkeon.Domain.Crew.Crew;
 
 namespace Orkeon.Scripting.Cli.Tests.Forge;
