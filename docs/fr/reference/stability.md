@@ -70,6 +70,7 @@ signature ne porte aucun type de ce genre reste sous l'engagement ci-dessus.
   | `ORKEXP008` | Le choix de System One pour un appelant qui n'exécute aucune tâche (`ctx.llm.pick`, `ctx.services.get("pick")`) |
   | `ORKEXP009` | Port d'élagage de conversation |
   | `ORKEXP010` | Le fournisseur `agent-cli` |
+  | `ORKEXP011` | L'atelier et la galerie de cas d'usage comme bibliothèque (`Orkeon.Forge`) |
 
 - **Types internes** : tout ce qui n'est listé dans aucun `PublicAPI.Shipped.txt`.
 - **Le protocole d'événements d'exécution** (`--events jsonl`) est un protocole versionné :

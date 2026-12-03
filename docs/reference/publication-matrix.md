@@ -7,7 +7,7 @@ workflows (`ci.yml` validation, `publish.yml` pack + push on tag and the dev cha
 `main`, `release.yml` installers)
 never drift.
 
-> **Status.** Distribution is one `Orkeon` package plus fourteen opt-ins — fifteen packages, the
+> **Status.** Distribution is one `Orkeon` package plus fifteen opt-ins — sixteen packages, the
 > list `publish.yml` pushes — guarded by the `scripts/check-package-closure.py` gate and pushed to
 > NuGet.org through Trusted Publishing. The scripting naming is settled by
 > [ADR-007](../adr/ADR-007-d3-renommage-cli-commands-scripting.md): the command library is
@@ -28,6 +28,7 @@ runtimes, a pre-release upstream).
 | `Orkeon.Constants.Cli` | The shared CLI vocabulary: the option names the runners accept (`RunOptionNames`), their exit codes (`RunExitCodes`) and the session-state keys (`SessionStateKeys`), for a tool that drives `orkeon run`. A zero-dependency satellite (ADR-009), packed straight from its project; `Orkeon.Scripting` depends on it rather than embedding it. |
 | `Orkeon.Scripting` | Runs a `crew.ork.ts` inside a .NET application, without starting a process: `services.AddOrkeonScripting()` then `ICrewScriptRunner.RunAsync(path)`, relative paths resolved against the process working directory — see [Orkeon.Hosting](hosting.md#running-a-crew-in-process). Embeds `Orkeon.Scripting` (the Jint host, the esbuild bundler driver, the DSL typings as an embedded resource), `Orkeon.Hosting` (the runner bootstrap `orkeon run` and `orkeon-host` share). Separate from `Orkeon` because the runner host composes every built-in tool family: it depends on `Orkeon`, `Orkeon.Tools`, `Orkeon.Tools.Embeddings.Local` and `Orkeon.Constants.Cli` (so on their database drivers, MailKit and the SmartComponents pre-release), plus Jint, `Microsoft.Extensions.Hosting` and `CommandLineParser`. esbuild is not shipped, as for the tool. |
 | `Orkeon.Scripting.Cli` | The `orkeon` dotnet tool (`PackAsTool`; the PackageId is the install command — ADR-007). Publishable on NuGet.org: the iOS/Android onnxruntime natives a CLI tool can never load are excluded, in every tool package: about 187 MB with the natives of every desktop runtime (win, linux, osx), under the 250 MB nuget.org limit. |
+| `Orkeon.Forge` | **Experimental** (`ORKEXP011`): the forge (`orkeon forge`) and the use-case gallery (`orkeon usecases`) as a library — `ForgeWorkshop`, run in-process by a host that supplies the engine's services through `IForgeEngineHostFactory` (see [the guide](../guides/forge-library.md)). Embeds `Orkeon.Forge` only. Depends on `Orkeon`, `Orkeon.Scripting` and `Orkeon.Tools`. |
 | `Orkeon.Compliance.Vfs` | The Roslyn analyzer that refuses direct `System.IO` in your own code (rules `ORKVFS001`–`ORKVFS007`, `analyzers/dotnet/cs`, `DevelopmentDependency`). Standalone by design: it depends on nothing from Orkeon and works in any C# project — add the `PackageReference`, build, and every `File.*`/`Directory.*` call is a diagnostic. |
 | `Orkeon.Interop.AgentFramework` | The bridge to Microsoft Agent Framework, both ways: an Orkeon crew as a MAF `AIAgent` (`CrewAgent`), a MAF `AIAgent` as the brain (`WithAgentFrameworkAgent`) or as a tool (`WithAgentFrameworkTool`) of an Orkeon agent. Separate from `Orkeon` because the `Microsoft.Agents.AI.Abstractions` dependency is a consumer's choice. Depends on `Orkeon`. |
 | `Orkeon.Interop.AgentCli` | **Experimental** (`ORKEXP010`, [ADR-020](../adr/ADR-020-agent-cli-provider.md)): the `agent-cli` LLM provider module, an agent CLI signed in to its own subscription (`claude -p`) with Orkeon's tools behind an MCP bridge, and its relay (`Orkeon.Interop.AgentCli.Relay.dll`, started with `dotnet exec`). The `orkeon` tool, the REPL and `orkeon-host` already carry it. Depends on `Orkeon`. |
@@ -38,14 +39,14 @@ runtimes, a pre-release upstream).
 
 ### How the packaging projects are built
 
-- The lineup nupkgs come from dedicated **packaging projects** under `src/packaging/` — ten
+- The lineup nupkgs come from dedicated **packaging projects** under `src/packaging/` — eleven
   of them: the `Orkeon` and `Orkeon.Tools` umbrellas, the `Orkeon.Templates` content package, plus the `Orkeon.Rag.Onnx.Package`,
   `Orkeon.Tools.Embeddings.Local.Package`, `Orkeon.Interop.AgentFramework.Package`, `Orkeon.Interop.AgentCli.Package`,
-  `Orkeon.Hosting.Aspire.Package`, `Orkeon.Scripting.Package` and `Orkeon.Cli.TerminalGui.Package`
+  `Orkeon.Hosting.Aspire.Package`, `Orkeon.Scripting.Package`, `Orkeon.Forge.Package` and `Orkeon.Cli.TerminalGui.Package`
   **wrappers**, which pack the
   opt-in assemblies with a nuspec dependency on the `Orkeon` umbrella — and, for
   `Orkeon.Scripting`, on `Orkeon.Tools`, `Orkeon.Tools.Embeddings.Local` and `Orkeon.Constants.Cli` too,
-  for `Orkeon.Cli.TerminalGui` on `Orkeon.Cli.Abstractions`. A dependency on
+  for `Orkeon.Forge` on `Orkeon.Scripting` and `Orkeon.Tools`, for `Orkeon.Cli.TerminalGui` on `Orkeon.Cli.Abstractions`. A dependency on
   a wrapper is spelled by referencing the project it wraps, whose restore name is the public id
   (the wrapper's own is `<id>.Package`); the closure gate accepts exactly that reference. The remaining lineup packages are packed
   straight from their own project: `Orkeon.Rag.Onnx.Model` (`src/rag/`), the `orkeon` tool

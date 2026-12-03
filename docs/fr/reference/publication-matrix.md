@@ -7,7 +7,7 @@ workflows (`ci.yml` validation, `publish.yml` pack + push sur tag et canal dev s
 vert, `release.yml` installateurs)
 ne divergent pas.
 
-> **Statut.** La distribution est un paquet `Orkeon` plus quatorze opt-ins — quinze paquets, la
+> **Statut.** La distribution est un paquet `Orkeon` plus quinze opt-ins — seize paquets, la
 > liste que pousse `publish.yml` — gardés par la porte `scripts/check-package-closure.py` et
 > poussés vers NuGet.org par Trusted Publishing. Le nommage du scripting est fixé par
 > l'[ADR-007](../adr/ADR-007-d3-renommage-cli-commands-scripting.md) : la bibliothèque de
@@ -28,6 +28,7 @@ un amont en pré-release).
 | `Orkeon.Constants.Cli` | Le vocabulaire CLI partagé : les noms d'options qu'acceptent les runners (`RunOptionNames`), leurs codes de sortie (`RunExitCodes`) et les clés d'état de session (`SessionStateKeys`), pour un outil qui pilote `orkeon run`. Un satellite sans dépendance (ADR-009), packé directement depuis son projet ; `Orkeon.Scripting` en dépend au lieu de l'embarquer. |
 | `Orkeon.Scripting` | Exécute un `crew.ork.ts` dans une application .NET, sans démarrer de processus : `services.AddOrkeonScripting()` puis `ICrewScriptRunner.RunAsync(path)`, les chemins relatifs résolus contre le répertoire de travail du processus — voir [Orkeon.Hosting](hosting.md#exécuter-un-crew-dans-le-processus). Embarque `Orkeon.Scripting` (l'hôte Jint, le pilote du bundler esbuild, les typings du DSL en ressource embarquée), `Orkeon.Hosting` (l'amorçage de runner que partagent `orkeon run` et `orkeon-host`). Séparé d'`Orkeon` parce que l'hôte de runner compose toutes les familles d'outils intégrées : il dépend d'`Orkeon`, d'`Orkeon.Tools`, d'`Orkeon.Tools.Embeddings.Local` et d'`Orkeon.Constants.Cli` (donc de leurs pilotes de bases de données, de MailKit et de la pré-release SmartComponents), plus Jint, `Microsoft.Extensions.Hosting` et `CommandLineParser`. esbuild n'est pas livré, comme pour le tool. |
 | `Orkeon.Scripting.Cli` | Le tool dotnet `orkeon` (`PackAsTool` ; le PackageId est la commande d'installation — ADR-007). Publiable sur NuGet.org : les natifs onnxruntime iOS/Android qu'un tool CLI ne peut jamais charger sont exclus, dans chaque paquet tool : environ 187 Mo avec les natifs de chaque runtime de bureau (win, linux, osx), sous la limite de 250 Mo de nuget.org. |
+| `Orkeon.Forge` | **Expérimental** (`ORKEXP011`) : l'atelier (`orkeon forge`) et la galerie de cas d'usage (`orkeon usecases`) comme bibliothèque — `ForgeWorkshop`, exécuté dans le processus par un hôte qui fournit les services du moteur par `IForgeEngineHostFactory` (voir [le guide](../guides/forge-library.md)). N'embarque que `Orkeon.Forge`. Dépend d'`Orkeon`, `Orkeon.Scripting` et `Orkeon.Tools`. |
 | `Orkeon.Compliance.Vfs` | L'analyseur Roslyn qui refuse `System.IO` direct dans votre propre code (règles `ORKVFS001`–`ORKVFS007`, `analyzers/dotnet/cs`, `DevelopmentDependency`). Autonome par conception : il ne dépend de rien d'Orkeon et fonctionne dans n'importe quel projet C# — ajoutez le `PackageReference`, compilez, et chaque appel `File.*`/`Directory.*` devient un diagnostic. |
 | `Orkeon.Interop.AgentFramework` | Le pont vers Microsoft Agent Framework, dans les deux sens : un crew Orkeon comme `AIAgent` MAF (`CrewAgent`), un `AIAgent` MAF comme cerveau (`WithAgentFrameworkAgent`) ou comme outil (`WithAgentFrameworkTool`) d'un agent Orkeon. Séparé de `Orkeon` parce que la dépendance `Microsoft.Agents.AI.Abstractions` est un choix du consommateur. Dépend de `Orkeon`. |
 | `Orkeon.Interop.AgentCli` | **Expérimental** (`ORKEXP010`, [ADR-020](../adr/ADR-020-agent-cli-provider.md)) : le module de fournisseur LLM `agent-cli`, une CLI d'agent connectée à son propre abonnement (`claude -p`) avec les outils d'Orkeon derrière un pont MCP, et son relais (`Orkeon.Interop.AgentCli.Relay.dll`, lancé par `dotnet exec`). Le tool `orkeon`, le REPL et `orkeon-host` l'embarquent déjà. Dépend d'`Orkeon`. |
@@ -39,13 +40,13 @@ un amont en pré-release).
 ### Comment les projets d'empaquetage sont construits
 
 - Les nupkgs du lineup sortent de **projets d'empaquetage** dédiés sous `src/packaging/` —
-  dix au total : les ombrelles `Orkeon` et `Orkeon.Tools`, le paquet de contenu `Orkeon.Templates`, plus les **wrappers**
+  onze au total : les ombrelles `Orkeon` et `Orkeon.Tools`, le paquet de contenu `Orkeon.Templates`, plus les **wrappers**
   `Orkeon.Rag.Onnx.Package`, `Orkeon.Tools.Embeddings.Local.Package`,
   `Orkeon.Interop.AgentFramework.Package`, `Orkeon.Interop.AgentCli.Package`, `Orkeon.Hosting.Aspire.Package`,
-  `Orkeon.Scripting.Package` et `Orkeon.Cli.TerminalGui.Package`, qui packent les assemblies
+  `Orkeon.Scripting.Package`, `Orkeon.Forge.Package` et `Orkeon.Cli.TerminalGui.Package`, qui packent les assemblies
   opt-in avec une dépendance nuspec sur
   l'ombrelle `Orkeon` — et, pour `Orkeon.Scripting`, sur `Orkeon.Tools`,
-  `Orkeon.Tools.Embeddings.Local` et `Orkeon.Constants.Cli` aussi, pour `Orkeon.Cli.TerminalGui`
+  `Orkeon.Tools.Embeddings.Local` et `Orkeon.Constants.Cli` aussi, pour `Orkeon.Forge` sur `Orkeon.Scripting` et `Orkeon.Tools`, pour `Orkeon.Cli.TerminalGui`
   sur `Orkeon.Cli.Abstractions`. Une dépendance sur un wrapper s'écrit en référençant le
   projet qu'il enveloppe, dont le nom de restauration est l'identifiant public (celui du wrapper
   est `<id>.Package`) ; la porte de clôture accepte exactement cette référence. Les autres

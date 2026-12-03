@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — `Orkeon.Forge`, the forge and the use-case gallery as a library (#526)
+
+- A new package, `Orkeon.Forge` (experimental, diagnostic `ORKEXP011`; depends on `Orkeon`, `Orkeon.Scripting`
+  and `Orkeon.Tools`), holds the forge and the use-case gallery that lived inside the `orkeon` tool: `ForgeWorkshop`
+  and its typed outcomes, the host-services seam `IForgeEngineHostFactory`, `ForgeConversation` with
+  `IForgeEventSink` / `JsonLinesForgeEventSink` and `IForgeUserChannel`, the scheduling seam
+  `ForgeOperatingSystem` / `IForgeOsCommands`, and `Orkeon.Forge.UseCases` (the gallery, its search taking the
+  local model as a `Func<IEmbeddingProvider>`). See [the guide](docs/guides/forge-library.md).
+- `Orkeon.Constants.Protocol.ForgeEventKinds`: the forge's event vocabulary as constants.
+- Behaviour of `orkeon forge` and `orkeon usecases` is unchanged, including the `--events jsonl` stream, byte
+  for byte. The tool keeps argument parsing, the terminal renderer, the stdin/stdout user channels and the
+  engine host built from the settings file.
+- Known gap: the library's own file access is still physical `System.IO`, not `IFileSystemService`
+  ([limitations](docs/reference/limitations.md)).
+
 ## [1.5.0] - 2026-12-01
 
 A minor release: it adds public members (`PublicAPI.Shipped.txt` grows), so it is not a patch. It also carries

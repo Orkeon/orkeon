@@ -29,6 +29,7 @@
     <InternalsVisibleTo Include="orkeon-host" />
     <InternalsVisibleTo Include="Orkeon.Scripting.Tests" />
     <InternalsVisibleTo Include="Orkeon.Scripting.Cli.Tests" />
+    <InternalsVisibleTo Include="Orkeon.Forge.Tests" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="System.Diagnostics.Process" Alias="SysProcess" />

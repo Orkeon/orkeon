@@ -7,7 +7,8 @@ namespace Orkeon.Forge.UseCases;
 /// the JSON the CLI reads is the JSON it writes back on the event stream, so a reader of either
 /// learns one vocabulary.
 /// </summary>
-internal sealed record UseCase
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+public sealed record UseCase
 {
     /// <summary>The crew format of an example written as a TypeScript crew.</summary>
     public const string ScriptFormat = "ork.ts";
@@ -107,4 +108,5 @@ internal sealed record UseCase
 /// <summary>One file the CLI embeds for an example, by its path inside the example folder.</summary>
 /// <param name="Path">Relative, with forward slashes: <c>config.yaml</c>, <c>data/orders.csv</c>.</param>
 /// <param name="Length">Its size in bytes.</param>
-internal sealed record UseCaseFile(string Path, long Length);
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+public sealed record UseCaseFile(string Path, long Length);

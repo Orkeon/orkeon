@@ -1,3 +1,5 @@
+using Orkeon.Tests.Shared.Forge;
+using Orkeon.Tests.Shared.Doubles;
 using System.Text.Json;
 using Orkeon.Scripting.Cli.Commands.Forge;
 using Orkeon.Forge;
@@ -167,7 +169,7 @@ public sealed class ForgeEditAtPauseTests : IDisposable
     private ForgeSession CreateSessionStoppedBetweenPasses(int maxIterations = ForgeBudget.DefaultMaxIterations)
     {
         var session = ForgeSession.Create(_workspace, "tri", crewDecision: ForgeCrewDecision.Optional);
-        Assert.True(ForgeBlueprint.TryParse(ForgeCrewDecisionPlanTests.TriageBlueprint, out var blueprint, out _, [], ForgeCrewDecision.Optional));
+        Assert.True(ForgeBlueprint.TryParse(ForgeBlueprints.TriageBlueprint, out var blueprint, out _, [], ForgeCrewDecision.Optional));
         session.SaveArtifact(ForgeSession.BlueprintFileName, blueprint!);
         session.Document.Budget = new ForgeBudget { MaxIterations = maxIterations, MaxTokens = 1_000, ConsumedTokens = 1_500, ConsumedIterations = 1 };
         session.Document.Iteration = 1;
@@ -188,7 +190,7 @@ public sealed class ForgeEditAtPauseTests : IDisposable
         // Arrange
         var settings = WriteSettings();
         CreateSessionStoppedBetweenPasses();
-        var amended = ForgeCrewDecisionPlanTests.TriageBlueprint.Replace("\"Reader\"", "\"Lecteur\"", StringComparison.Ordinal);
+        var amended = ForgeBlueprints.TriageBlueprint.Replace("\"Reader\"", "\"Lecteur\"", StringComparison.Ordinal);
         using var console = new TestConsole(stdin: BlueprintLine(amended) + Environment.NewLine);
 
         // Act
@@ -217,7 +219,7 @@ public sealed class ForgeEditAtPauseTests : IDisposable
         // Arrange
         var settings = WriteSettings();
         CreateSessionStoppedBetweenPasses(maxIterations: 1);
-        var amended = ForgeCrewDecisionPlanTests.TriageBlueprint.Replace("\"Reader\"", "\"Lecteur\"", StringComparison.Ordinal);
+        var amended = ForgeBlueprints.TriageBlueprint.Replace("\"Reader\"", "\"Lecteur\"", StringComparison.Ordinal);
         using var console = new TestConsole(stdin: BlueprintLine(amended) + Environment.NewLine);
 
         // Act

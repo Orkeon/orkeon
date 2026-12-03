@@ -66,6 +66,7 @@
     <InternalsVisibleTo Include="orkeon" />
     <InternalsVisibleTo Include="Orkeon.Forge" />
     <InternalsVisibleTo Include="Orkeon.Scripting.Cli.Tests" />
+    <InternalsVisibleTo Include="Orkeon.Forge.Tests" />
     <!-- orkeon-host connects the configured MCP servers through the same internal step the
          runners use (McpStartup), at its own startup (GAP-11). -->
     <InternalsVisibleTo Include="orkeon-host" />

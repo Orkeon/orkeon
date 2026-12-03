@@ -1,1 +1,71 @@
 # Orkeon.Forge
+
+The Orkeon forge and the use-case gallery as a library. The forge turns a need into a team of agents: a
+brief, a composition, a trial on a test bench, a verdict against your own criteria, then a promotion
+(`orkeon forge` is its command line). The gallery is the catalogue of example use cases (`orkeon usecases`),
+searchable by meaning. This package lets a .NET host run both in-process, on its own services, without
+starting the `orkeon` tool.
+
+> **Experimental.** The public surface is marked `[Experimental("ORKEXP011")]`: it may change in a minor
+> release, and your code gets the `ORKEXP011` diagnostic where it names one of these types. Suppress it
+> deliberately (`<NoWarn>$(NoWarn);ORKEXP011</NoWarn>`) once you accept that.
+
+## What you get
+
+- `ForgeWorkshop`: the forge's verbs (`ComposeAsync`, `PromoteAsync`, `RenameAsync`, `ReopenAsync`,
+  `ScheduleAsync`, `RephraseAsync`, `ListSessions`, `ReadSession`), each answering a typed outcome
+  (`ForgeOutcome`, `ForgeSessionSummary`, `ForgeSessionSnapshot`) instead of an exit code printed.
+- `IForgeEngineHostFactory` / `IForgeEngineHost`: the seam through which the host supplies the engine's
+  services (LLM providers, secrets, RAG, logging).
+- `ForgeConversation`: where the forge talks back: an `IForgeEventSink` (events are
+  `Orkeon.Application.Runs.RunEvent` records; `JsonLinesForgeEventSink` writes the `orkeon forge --events jsonl`
+  stream byte for byte), an `IForgeUserChannel` for the questions it asks, `IForgeNotices`, a terminal writer.
+- `ForgeOperatingSystem` / `IForgeOsCommands`: the scheduling of a promoted team on the machine (systemd,
+  launchd, Windows tasks). A server host supplies its own commands, or refuses.
+- `Orkeon.Forge.UseCases`: `UseCaseCatalog`, `UseCaseSearchEngine` (its model is a `Func<IEmbeddingProvider>`
+  the host supplies), `UseCaseExporter` and friends.
+- The event vocabulary is `Orkeon.Constants.Protocol.ForgeEventKinds`.
+
+## A host running the forge
+
+```csharp
+#pragma warning disable ORKEXP011
+using Orkeon.Forge;
+
+var workshop = new ForgeWorkshop(new ForgeWorkshopOptions
+{
+    Workspace = "/srv/orkeon/workspace",
+    EngineHosts = new MyEngineHostFactory(),   // your IForgeEngineHostFactory
+});
+
+var outcome = await workshop.ComposeAsync(
+    new ForgeComposeRequest { Need = "Triage the support inbox every morning", Auto = true },
+    new ForgeConversation
+    {
+        Events = new JsonLinesForgeEventSink(Console.Out),
+        User = new MyUserChannel(),   // your IForgeUserChannel: a design cycle needs one
+    });
+
+Console.WriteLine(outcome.Succeeded ? outcome.Session?.Slug : outcome.Message);
+```
+
+`MyEngineHostFactory` builds an `IForgeEngineHost` for each `ForgeEngineHostRequest` (a cycle, or a
+rephrase of the need): the `IServiceProvider` of a host that has your LLM provider registered. The
+`orkeon` tool's own factory, `CliForgeEngineHostFactory`, builds it from the settings file.
+`MyUserChannel` answers the questions the forge asks the person (the brief, the blueprint, the folders);
+without a channel a design cycle stops with a failed `ForgeOutcome`.
+
+## What stays in the tool
+
+Argument parsing, the terminal renderer, the stdin/stdout user channels and the factory that reads the
+settings file stay in the `orkeon` dotnet tool (`Orkeon.Scripting.Cli`). The behaviour of `orkeon forge`
+and `orkeon usecases` is unchanged.
+
+## Known gap
+
+The library's own file access (the session directory, the pack extraction, the gallery's export) is still
+physical `System.IO`, not `IFileSystemService`: the VFS analyzer is silenced in the project until the
+design is settled. Mind it before running the forge on a host that mounts a virtual file system (see
+`docs/reference/limitations.md`).
+
+Depends on `Orkeon`, `Orkeon.Scripting` and `Orkeon.Tools`. Guide: `docs/guides/forge-library.md`.

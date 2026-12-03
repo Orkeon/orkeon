@@ -8,7 +8,8 @@ using Orkeon.Forge;
 namespace Orkeon.Forge.UseCases;
 
 /// <summary>What <c>orkeon usecases export</c> wrote: the <c>usecases.exported</c> answer.</summary>
-internal sealed record UseCaseExport
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+public sealed record UseCaseExport
 {
     /// <summary>The use case written.</summary>
     public required UseCase UseCase { get; init; }
@@ -43,7 +44,8 @@ internal sealed record UseCaseExport
 /// Only the manifest's mounts are recorded — an input folder the manifest does not declare is
 /// not invented here.
 /// </summary>
-internal static class UseCaseExporter
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+public static class UseCaseExporter
 {
     /// <summary>The team folder's sub-folder holding the crew — the layout <c>forge promote</c> writes.</summary>
     public const string CrewDirectoryName = ForgeYamlRenderer.CrewDirectoryName;

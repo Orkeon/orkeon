@@ -102,12 +102,12 @@ dotnet test Orkeon.sln --no-build --filter "Category!=Integration&Category!=Slow
 
 ## Project Structure
 
-The solution has **52 src projects across 14 zones** and **36 test projects**. Thirty-four
+The solution has **54 src projects across 14 zones** and **37 test projects**. Thirty-five
 src projects are mirrored one-for-one by a test project; `tests/e2e` and `tests/shared` make
-up the other two test projects. Eighteen src projects carry no test mirror by design: the five
+up the other two test projects. Nineteen src projects carry no test mirror by design: the five
 `Orkeon.Constants.*` satellites and `Orkeon.Rag.Onnx.Model` hold constants and embedded
 resources only, `Orkeon.Analysis.Abstractions` is exercised through `Orkeon.Analysis.Tests`,
-`Orkeon.Interop.AgentCli.Relay` through `Orkeon.Interop.AgentCli.Tests`, and the ten `src/packaging/` projects are packaging-only:
+`Orkeon.Interop.AgentCli.Relay` through `Orkeon.Interop.AgentCli.Tests`, and the eleven `src/packaging/` projects are packaging-only:
 
 ```
 src/
@@ -465,9 +465,9 @@ matter of opinion — it is **recorded in the repository** and enforced at build
    whose `PublicAPI.Unshipped.txt` files are not header-only; after packing, it also runs
    `scripts/check-package-closure.py` against the nupkgs themselves.
 7. Tag `v<version>` and push the tag. This triggers: `publish.yml` (packs everything;
-   pushes the **fifteen-package v1 lineup to NuGet.org** — `Orkeon`, `Orkeon.Tools`,
+   pushes the **sixteen-package v1 lineup to NuGet.org** — `Orkeon`, `Orkeon.Tools`,
    `Orkeon.Rag.Onnx`, `Orkeon.Rag.Onnx.Model`, `Orkeon.Tools.Embeddings.Local`, `Orkeon.Constants.Cli`,
-   `Orkeon.Scripting`, `Orkeon.Scripting.Cli`, `Orkeon.Compliance.Vfs`, `Orkeon.Interop.AgentFramework`,
+   `Orkeon.Scripting`, `Orkeon.Scripting.Cli`, `Orkeon.Forge`, `Orkeon.Compliance.Vfs`, `Orkeon.Interop.AgentFramework`,
    `Orkeon.Interop.AgentCli`, `Orkeon.Hosting.Aspire`, `Orkeon.Cli.Abstractions`, `Orkeon.Cli.TerminalGui`, `Orkeon.Templates`, the umbrella first because the others depend on it, through
    Trusted Publishing — and every packable to GitHub Packages, the packages and a
    CycloneDX SBOM covered by a build-provenance attestation; see

@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- #526 wrapper: packs the Orkeon.Forge assembly (the forge and the use-case gallery as a
+       library, experimental ORKEXP011) as the public `Orkeon.Forge` package.
+
+       Embedded: Orkeon.Forge only. Everything it references ships elsewhere in the lineup and is a
+       nuspec dependency, not a second copy: `Orkeon` (the constants satellites it reads),
+       `Orkeon.Scripting` (the scripting host and Orkeon.Hosting) and `Orkeon.Tools` (the e-mail
+       tools of the trial's mailbox).
+
+       The dependency on `Orkeon.Scripting` is spelled by referencing the project it wraps, whose
+       restore name is the public id (the wrapper's own is `Orkeon.Scripting.Package`):
+       scripts/check-package-closure.py accepts that reference for that reason. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Description>Experimental (ORKEXP011): the Orkeon forge and use-case gallery as a library - design a team from a need (brief, composition, trial on a test bench, verdict, promotion) and browse the example use cases, in-process, on the host's own LLM providers and services.</Description>
+    <PackageTags>AI;Agents;LLM;Orkeon;Forge;UseCases</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <OrkeonFreezePublicApi>false</OrkeonFreezePublicApi>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);OrkeonEmbedWrappedAssembly</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\scripting\Orkeon.Forge\README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\scripting\Orkeon.Forge\Orkeon.Forge.csproj" PrivateAssets="all" />
+    <!-- PrivateAssets="none": the closure reaches SmartComponents.LocalEmbeddings, whose build/ assets
+         must flow to the consumer (#368). -->
+    <ProjectReference Include="..\..\scripting\Orkeon.Scripting\Orkeon.Scripting.csproj" PrivateAssets="none" />
+    <ProjectReference Include="..\Orkeon\Orkeon.csproj" />
+    <ProjectReference Include="..\Orkeon.Tools\Orkeon.Tools.csproj" />
+  </ItemGroup>
+
+  <Target Name="OrkeonEmbedWrappedAssembly" DependsOnTargets="BuildOnlySettings;ResolveReferences">
+    <ItemGroup>
+      <_OrkeonWrapped Include="@(ReferenceCopyLocalPaths)"
+                      Condition="'%(ReferenceCopyLocalPaths.ReferenceSourceTarget)' == 'ProjectReference'
+                                 And ('%(ReferenceCopyLocalPaths.Extension)' == '.dll' Or '%(ReferenceCopyLocalPaths.Extension)' == '.xml')
+                                 And '%(ReferenceCopyLocalPaths.Filename)' == 'Orkeon.Forge'" />
+      <TfmSpecificPackageFile Include="@(_OrkeonWrapped)" PackagePath="lib/$(TargetFramework)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- The public PackageId is the wrapped assembly's name, applied at pack time only (the same
+       target as the other wrappers) so two projects never share a restore identity. -->
+  <Target Name="OrkeonWrapperPackageIdentity" BeforeTargets="_GetAbsoluteOutputPathsForPack;_GetOutputItemsFromPack;GenerateNuspec">
+    <PropertyGroup>
+      <PackageId>Orkeon.Forge</PackageId>
+    </PropertyGroup>
+  </Target>
+
+</Project>

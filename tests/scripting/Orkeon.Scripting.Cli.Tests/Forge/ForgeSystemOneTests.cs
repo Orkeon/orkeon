@@ -1,3 +1,5 @@
+using Orkeon.Tests.Shared.Forge;
+using Orkeon.Tests.Shared.Doubles;
 using System.Collections.Immutable;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
@@ -601,7 +603,7 @@ public sealed class ForgeSystemOneTests : IDisposable
         var model = new StubDecisionModel();
 
         await RunAsync("optional", ForgeSystemOne.On(model), crewDecision: ForgeCrewDecision.Optional,
-            blueprint: ForgeCrewDecisionPlanTests.TriageBlueprint, bench: new FakeCircuitRecordingTestBench(),
+            blueprint: ForgeBlueprints.TriageBlueprint, bench: new FakeCircuitRecordingTestBench(),
             judge: new FakeJudge().Approves().Approves(), host: DecisionCircuit.On);
 
         var process = (ChoiceQuestion)model.Requests.Single(r => r.Questions.ContainsKey("process")).Questions["process"];
@@ -756,7 +758,7 @@ public sealed class ForgeSystemOneTests : IDisposable
     public async Task An_off_forge_still_produces_a_required_crew()
     {
         var cycle = await RunAsync("required", ForgeSystemOne.Off("switch"), crewDecision: ForgeCrewDecision.Required,
-            blueprint: ForgeCrewDecisionPlanTests.TriageBlueprint, bench: new FakeCircuitRecordingTestBench(), host: DecisionCircuit.On);
+            blueprint: ForgeBlueprints.TriageBlueprint, bench: new FakeCircuitRecordingTestBench(), host: DecisionCircuit.On);
 
         Assert.True(File.Exists(Path.Combine(cycle.Session.Directory, ForgeSession.VerdictFileName)));
     }
@@ -766,11 +768,11 @@ public sealed class ForgeSystemOneTests : IDisposable
     {
         var before = new FakeCircuitRecordingTestBench();
         await RunAsync("before", systemOne: null, crewDecision: ForgeCrewDecision.Required,
-            blueprint: ForgeCrewDecisionPlanTests.TriageBlueprint, bench: before, host: DecisionCircuit.On);
+            blueprint: ForgeBlueprints.TriageBlueprint, bench: before, host: DecisionCircuit.On);
         var off = new FakeCircuitRecordingTestBench();
 
         await RunAsync("off", ForgeSystemOne.Off("switch"), crewDecision: ForgeCrewDecision.Required,
-            blueprint: ForgeCrewDecisionPlanTests.TriageBlueprint, bench: off, host: DecisionCircuit.On);
+            blueprint: ForgeBlueprints.TriageBlueprint, bench: off, host: DecisionCircuit.On);
 
         Assert.Equal(before.Circuits, off.Circuits);
     }
@@ -779,10 +781,10 @@ public sealed class ForgeSystemOneTests : IDisposable
     public async Task An_off_forge_leaves_the_crew_of_a_required_session_unchanged()
     {
         var before = await RunAsync("before", systemOne: null, crewDecision: ForgeCrewDecision.Required,
-            blueprint: ForgeCrewDecisionPlanTests.TriageBlueprint, bench: new FakeCircuitRecordingTestBench(), host: DecisionCircuit.On);
+            blueprint: ForgeBlueprints.TriageBlueprint, bench: new FakeCircuitRecordingTestBench(), host: DecisionCircuit.On);
 
         var off = await RunAsync("off", ForgeSystemOne.Off("switch"), crewDecision: ForgeCrewDecision.Required,
-            blueprint: ForgeCrewDecisionPlanTests.TriageBlueprint, bench: new FakeCircuitRecordingTestBench(), host: DecisionCircuit.On);
+            blueprint: ForgeBlueprints.TriageBlueprint, bench: new FakeCircuitRecordingTestBench(), host: DecisionCircuit.On);
 
         Assert.Equal(before.Crew(), off.Crew());
     }
@@ -794,7 +796,7 @@ public sealed class ForgeSystemOneTests : IDisposable
         var services = new ServiceCollection().AddSingleton<IDecisionModel>(model).BuildServiceProvider();
 
         await RunAsync("required", ForgeSystemOne.Resolve(noDecision: true, services), crewDecision: ForgeCrewDecision.Required,
-            blueprint: ForgeCrewDecisionPlanTests.TriageBlueprint, bench: new FakeDecidingTestBench(model), host: DecisionCircuit.Of(services));
+            blueprint: ForgeBlueprints.TriageBlueprint, bench: new FakeDecidingTestBench(model), host: DecisionCircuit.Of(services));
 
         Assert.Equal(["urgent"], model.Requests.SelectMany(r => r.Questions.Keys));
     }
@@ -807,7 +809,7 @@ public sealed class ForgeSystemOneTests : IDisposable
         var bench = new FakeCircuitRecordingTestBench();
 
         await RunAsync("optional", ForgeSystemOne.Resolve(noDecision: true, services), crewDecision: ForgeCrewDecision.Optional,
-            blueprint: ForgeCrewDecisionPlanTests.TriageBlueprint, bench: bench, judge: new FakeJudge().Approves().Approves(),
+            blueprint: ForgeBlueprints.TriageBlueprint, bench: bench, judge: new FakeJudge().Approves().Approves(),
             host: DecisionCircuit.Of(services));
 
         Assert.Equal(["on", "off"], bench.Circuits.Select(c => ForgeCrewDecision.CircuitName(c!)));
@@ -818,7 +820,7 @@ public sealed class ForgeSystemOneTests : IDisposable
     {
         var model = new StubDecisionModel();
         var stopped = await RunAsync("budget", ForgeSystemOne.On(model), crewDecision: ForgeCrewDecision.Optional,
-            blueprint: ForgeCrewDecisionPlanTests.TriageBlueprint, bench: new FakeCircuitRecordingTestBench { Tokens = 50_000 },
+            blueprint: ForgeBlueprints.TriageBlueprint, bench: new FakeCircuitRecordingTestBench { Tokens = 50_000 },
             budget: new ForgeBudget { MaxTokens = 40_000 }, host: DecisionCircuit.On);
         stopped.Session.Document.Budget = new ForgeBudget { MaxTokens = 1_000_000, ConsumedTokens = stopped.Session.Document.Budget.ConsumedTokens };
         stopped.Session.SetStatus(ForgeSessionStatus.Active);
@@ -837,7 +839,7 @@ public sealed class ForgeSystemOneTests : IDisposable
         // Arrange
         var model = new StubDecisionModel();
         var stopped = await RunAsync("budget", ForgeSystemOne.On(model), crewDecision: ForgeCrewDecision.Optional,
-            blueprint: ForgeCrewDecisionPlanTests.TriageBlueprint, bench: new FakeCircuitRecordingTestBench { Tokens = 50_000 },
+            blueprint: ForgeBlueprints.TriageBlueprint, bench: new FakeCircuitRecordingTestBench { Tokens = 50_000 },
             budget: new ForgeBudget { MaxTokens = 40_000 }, host: DecisionCircuit.On);
         stopped.Session.Document.Budget = new ForgeBudget { MaxTokens = 1_000_000, ConsumedTokens = stopped.Session.Document.Budget.ConsumedTokens };
         stopped.Session.SetStatus(ForgeSessionStatus.Active);
@@ -855,7 +857,7 @@ public sealed class ForgeSystemOneTests : IDisposable
 
     private Task<Cycle> TryOptionalOnAsync(StubDecisionModel model, FakeCircuitRecordingTestBench bench) =>
         RunAsync("optional", ForgeSystemOne.On(model), crewDecision: ForgeCrewDecision.Optional,
-            blueprint: ForgeCrewDecisionPlanTests.TriageBlueprint, bench: bench,
+            blueprint: ForgeBlueprints.TriageBlueprint, bench: bench,
             judge: new FakeJudge().Approves().Approves(), host: DecisionCircuit.On);
 
     private static IReadOnlyList<string?> CriteriaCircuits(Cycle cycle) =>

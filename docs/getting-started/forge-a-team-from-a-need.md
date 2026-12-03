@@ -170,3 +170,4 @@ Run it with its own launcher — `~/solutions/supplier-watch/run.sh`. A bare `or
 - The sandbox restricts by **removing tools from the catalogue**, not by hoping the model abstains; network tools reach the plan only if your brief asked for them.
 - Mail is tried, never sent: the twelve mailbox tools are offered, and every try runs them on a fictitious trial mailbox; the sends, drafts and changes it would have made are shown under the verdict and nothing reaches a real mailbox ([Forged crews](../guides/email.md#forged-crews)).
 - One session, one problem: the Atelier generates and validates a team — it is not a visual crew editor.
+- A .NET host can run the forge in-process, on its own services, without the CLI: see [the forge as a library](../guides/forge-library.md).

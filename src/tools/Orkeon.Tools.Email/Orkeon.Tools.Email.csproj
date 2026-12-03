@@ -17,6 +17,7 @@
     <InternalsVisibleTo Include="Orkeon.Tools.Email.Tests" />
     <!-- FORGE-10: the forge tests put a recording mailbox provider behind the trial. -->
     <InternalsVisibleTo Include="Orkeon.Scripting.Cli.Tests" />
+    <InternalsVisibleTo Include="Orkeon.Forge.Tests" />
   </ItemGroup>
 
   <ItemGroup>

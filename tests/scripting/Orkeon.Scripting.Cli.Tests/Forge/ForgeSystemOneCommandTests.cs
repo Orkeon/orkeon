@@ -1,3 +1,4 @@
+using Orkeon.Tests.Shared.Forge;
 using System.Text.Json;
 using Orkeon.Scripting.Cli.Commands.Forge;
 using Orkeon.Forge;
@@ -47,7 +48,7 @@ public sealed class ForgeSystemOneCommandTests : IDisposable
     private ForgeSession SessionAtDryPause(string mode)
     {
         var session = ForgeSession.Create(_workspace, "tri", crewDecision: mode);
-        Assert.True(ForgeBlueprint.TryParse(ForgeCrewDecisionPlanTests.TriageBlueprint, out var blueprint, out _, [], ForgeCrewDecision.Required));
+        Assert.True(ForgeBlueprint.TryParse(ForgeBlueprints.TriageBlueprint, out var blueprint, out _, [], ForgeCrewDecision.Required));
         session.SaveArtifact(ForgeSession.BlueprintFileName, blueprint!);
         ForgeYamlRenderer.Render(ForgeBlueprintCompiler.Compile(blueprint!, crewDecision: mode), session.Directory);
         session.Document.Budget.RegisterIteration();

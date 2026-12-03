@@ -11,7 +11,7 @@
     <PackageTags>AI;Agents;LLM;Orkeon;Forge;UseCases</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <!-- TEMP-526: lifted once the VFS rewrite is done. -->
-    <NoWarn>$(NoWarn);ORKVFS001;ORKVFS002;ORKVFS003;ORKVFS004;ORKVFS005;ORKVFS006;RS0016;RS0017</NoWarn>
+    <NoWarn>$(NoWarn);ORKVFS001;ORKVFS002;ORKVFS003;ORKVFS004;ORKVFS005;ORKVFS006</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

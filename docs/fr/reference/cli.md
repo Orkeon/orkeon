@@ -72,6 +72,8 @@ orkeon quickstart --to demo
 
 ## `orkeon forge`
 
+Pour l'exécuter depuis votre propre hôte .NET plutôt qu'en ligne de commande : [l'atelier comme bibliothèque](../guides/forge-library.md) (`Orkeon.Forge`, expérimental).
+
 ```bash
 orkeon forge "résumer chaque matin les nouvelles offres de mon fournisseur"   # partir d'un besoin
 orkeon forge "trier mes e-mails par urgence" --reference 03-email-pipeline   # partir d'un besoin, sur le modèle d'un cas d'usage

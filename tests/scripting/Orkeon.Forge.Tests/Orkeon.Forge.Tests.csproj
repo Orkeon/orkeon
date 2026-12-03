@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- #526: the forge library alone, as a host references it - no orkeon tool. -->
+    <ProjectReference Include="..\..\..\src\scripting\Orkeon.Forge\Orkeon.Forge.csproj" />
+    <ProjectReference Include="..\..\shared\Orkeon.Tests.Shared\Orkeon.Tests.Shared.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Doubles shared with Orkeon.Scripting.Cli.Tests, whose forge verbs drive the same benches. -->
+    <Compile Include="..\..\shared\Linked\FakeCircuitRecordingTestBench.cs" Link="Doubles\FakeCircuitRecordingTestBench.cs" />
+    <Compile Include="..\..\shared\Linked\FakeKeywordEmbeddingProvider.cs" Link="Doubles\FakeKeywordEmbeddingProvider.cs" />
+    <Compile Include="..\..\shared\Linked\ScriptedLlmProvider.cs" Link="Doubles\ScriptedLlmProvider.cs" />
+    <Compile Include="..\..\shared\Linked\ForgeTestKit.cs" Link="Forge\ForgeTestKit.cs" />
+    <Compile Include="..\..\shared\Linked\ScheduleForms.cs" Link="Forge\ScheduleForms.cs" />
+    <Compile Include="..\..\shared\Linked\UseCaseFixtures.cs" Link="UseCases\UseCaseFixtures.cs" />
+    <Compile Include="..\..\shared\Linked\FakeUseCaseFileSource.cs" Link="Doubles\FakeUseCaseFileSource.cs" />
+  </ItemGroup>
+</Project>

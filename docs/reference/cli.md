@@ -72,6 +72,8 @@ Writes the crew of the README's *Try it in two minutes* into a new folder: `crew
 
 ## `orkeon forge`
 
+Run it from your own .NET host instead of the command line: [the forge as a library](../guides/forge-library.md) (`Orkeon.Forge`, experimental).
+
 ```bash
 orkeon forge "summarize my supplier's new offers every morning"   # start from a need
 orkeon forge "sort my emails by urgency" --reference 03-email-pipeline   # start from a need, modelled on a use case

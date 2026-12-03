@@ -22,7 +22,8 @@ namespace Orkeon.Forge.UseCases;
 /// all: the search reads no file through it, and nothing could.
 /// </para>
 /// </summary>
-internal static class UseCaseLocalModel
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+public static class UseCaseLocalModel
 {
     /// <summary>Where the SmartComponents package puts the model, next to the binary.</summary>
     public const string ModelDirectory = "LocalEmbeddingsModel/default";

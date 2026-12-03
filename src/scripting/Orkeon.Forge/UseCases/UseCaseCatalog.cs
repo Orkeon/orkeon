@@ -10,7 +10,8 @@ namespace Orkeon.Forge.UseCases;
 /// and the manifest <see cref="UseCaseCatalog.ManifestPath"/>. The CLI reads them from its own
 /// assembly; a test hands in a few from memory.
 /// </summary>
-internal interface IUseCaseFileSource
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+public interface IUseCaseFileSource
 {
     /// <summary>Every file the source holds.</summary>
     IReadOnlyCollection<string> Paths { get; }
@@ -30,7 +31,8 @@ internal interface IUseCaseFileSource
 /// Windows build writes backslashes where a Linux build writes slashes.
 /// </para>
 /// </summary>
-internal sealed class EmbeddedUseCaseFileSource : IUseCaseFileSource
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+public sealed class EmbeddedUseCaseFileSource : IUseCaseFileSource
 {
     /// <summary>The prefix of every resource of the catalogue.</summary>
     public const string ResourcePrefix = "usecases/";
@@ -61,7 +63,8 @@ internal sealed class EmbeddedUseCaseFileSource : IUseCaseFileSource
 }
 
 /// <summary>The error codes of the <c>usecases</c> verb, as the event stream and stderr spell them.</summary>
-internal static class UseCaseErrorCodes
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+public static class UseCaseErrorCodes
 {
     /// <summary>No use case of the catalogue has this id.</summary>
     public const string UnknownId = "USECASES-UNKNOWN-ID";
@@ -90,7 +93,8 @@ internal static class UseCaseErrorCodes
 /// <see cref="UseCaseErrorCodes.UnknownId"/>: a caller checks the id with
 /// <see cref="UseCaseCatalog.TryGet"/> and reports it before doing anything else with it.
 /// </summary>
-internal static class UnknownUseCase
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+public static class UnknownUseCase
 {
     /// <summary>The code this error is reported under.</summary>
     public const string Code = UseCaseErrorCodes.UnknownId;
@@ -103,7 +107,8 @@ internal static class UnknownUseCase
 /// <summary>
 /// The use-case catalogue: the manifest's sheets, and the files the CLI carries for each.
 /// </summary>
-internal sealed class UseCaseCatalog
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+public sealed class UseCaseCatalog
 {
     /// <summary>The manifest's path in an <see cref="IUseCaseFileSource"/>.</summary>
     public const string ManifestPath = "usecases.json";

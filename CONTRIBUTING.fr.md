@@ -106,12 +106,12 @@ dotnet test Orkeon.sln --no-build --filter "Category!=Integration&Category!=Slow
 
 ## Structure du projet
 
-La solution compte **52 projets src répartis en 14 zones** et **36 projets de tests**.
-Trente-quatre projets src ont un projet de tests miroir ; `tests/e2e` et `tests/shared`
-forment les deux autres. Dix-huit projets src n'ont volontairement pas de miroir : les cinq
+La solution compte **54 projets src répartis en 14 zones** et **37 projets de tests**.
+Trente-cinq projets src ont un projet de tests miroir ; `tests/e2e` et `tests/shared`
+forment les deux autres. Dix-neuf projets src n'ont volontairement pas de miroir : les cinq
 satellites `Orkeon.Constants.*` et `Orkeon.Rag.Onnx.Model` ne portent que des constantes et
 des ressources embarquées, `Orkeon.Analysis.Abstractions` est exercé via
-`Orkeon.Analysis.Tests`, `Orkeon.Interop.AgentCli.Relay` via `Orkeon.Interop.AgentCli.Tests`, et les dix projets `src/packaging/` sont de pur empaquetage :
+`Orkeon.Analysis.Tests`, `Orkeon.Interop.AgentCli.Relay` via `Orkeon.Interop.AgentCli.Tests`, et les onze projets `src/packaging/` sont de pur empaquetage :
 
 ```
 src/
@@ -486,9 +486,9 @@ une affaire d'opinion — elle est **consignée dans le dépôt** et vérifiée 
    en-tête ; après le pack, il exécute aussi `scripts/check-package-closure.py` sur les
    nupkgs eux-mêmes.
 7. Taguer `v<version>` et pousser le tag. Cela déclenche : `publish.yml` (packe tout ;
-   pousse **les quinze paquets de la gamme v1 sur NuGet.org** — `Orkeon`, `Orkeon.Tools`,
+   pousse **les seize paquets de la gamme v1 sur NuGet.org** — `Orkeon`, `Orkeon.Tools`,
    `Orkeon.Rag.Onnx`, `Orkeon.Rag.Onnx.Model`, `Orkeon.Tools.Embeddings.Local`, `Orkeon.Constants.Cli`,
-   `Orkeon.Scripting`, `Orkeon.Scripting.Cli`, `Orkeon.Compliance.Vfs`, `Orkeon.Interop.AgentFramework`,
+   `Orkeon.Scripting`, `Orkeon.Scripting.Cli`, `Orkeon.Forge`, `Orkeon.Compliance.Vfs`, `Orkeon.Interop.AgentFramework`,
    `Orkeon.Interop.AgentCli`, `Orkeon.Hosting.Aspire`, `Orkeon.Cli.Abstractions`, `Orkeon.Cli.TerminalGui`, `Orkeon.Templates`, l'ombrelle en premier puisque les autres en dépendent, via
    Trusted Publishing — et chaque projet packable sur GitHub Packages, les paquets et un
    SBOM CycloneDX couverts par une attestation de provenance de build ; voir

@@ -63,6 +63,7 @@ PACKAGING = {
     "Orkeon.Interop.AgentCli": REPO / "src/packaging/Orkeon.Interop.AgentCli/Orkeon.Interop.AgentCli.Package.csproj",
     "Orkeon.Hosting.Aspire": REPO / "src/packaging/Orkeon.Hosting.Aspire/Orkeon.Hosting.Aspire.Package.csproj",
     "Orkeon.Scripting": REPO / "src/packaging/Orkeon.Scripting/Orkeon.Scripting.Package.csproj",
+    "Orkeon.Forge": REPO / "src/packaging/Orkeon.Forge/Orkeon.Forge.Package.csproj",
     "Orkeon.Cli.TerminalGui": REPO / "src/packaging/Orkeon.Cli.TerminalGui/Orkeon.Cli.TerminalGui.Package.csproj",
 }
 NON_FLOWING = {"Microsoft.CodeAnalysis.PublicApiAnalyzers"}  # PrivateAssets=all analyzers
@@ -221,6 +222,7 @@ LINEUP = [
     "Orkeon.Constants.Cli",
     "Orkeon.Scripting",
     "Orkeon.Scripting.Cli",
+    "Orkeon.Forge",
     "Orkeon.Compliance.Vfs",
     "Orkeon.Interop.AgentFramework",
     "Orkeon.Interop.AgentCli",

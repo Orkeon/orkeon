@@ -5,7 +5,8 @@ using Orkeon.Rag.Retrieval;
 namespace Orkeon.Forge.UseCases;
 
 /// <summary>How a search ranks the catalogue.</summary>
-internal enum UseCaseSearchMode
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+public enum UseCaseSearchMode
 {
     /// <summary>By the terms the query shares with each sheet, in any of the five languages.</summary>
     Bm25,
@@ -15,7 +16,8 @@ internal enum UseCaseSearchMode
 }
 
 /// <summary>Why a use case is in an answer.</summary>
-internal enum UseCaseMatchReason
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+public enum UseCaseMatchReason
 {
     /// <summary>It shares terms with the query.</summary>
     Terms,
@@ -32,7 +34,8 @@ internal enum UseCaseMatchReason
 /// set (<c>examples/usecases.golden.yaml</c>) measured a gain — the local model reads English, and
 /// its vector for a query in another language is closer to noise than to meaning.
 /// </summary>
-internal sealed class UseCaseSearchPolicy
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+public sealed class UseCaseSearchPolicy
 {
     /// <summary>
     /// The shipped policy: hybrid where the golden set gains from it, terms elsewhere.
@@ -73,7 +76,8 @@ internal sealed class UseCaseSearchPolicy
 }
 
 /// <summary>One search.</summary>
-internal sealed record UseCaseQuery
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+public sealed record UseCaseQuery
 {
     /// <summary>The need, in plain words.</summary>
     public required string Text { get; init; }
@@ -86,7 +90,8 @@ internal sealed record UseCaseQuery
 }
 
 /// <summary>One use case of an answer.</summary>
-internal sealed record UseCaseMatch
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+public sealed record UseCaseMatch
 {
     /// <summary>1 for the best.</summary>
     public required int Rank { get; init; }
@@ -114,7 +119,8 @@ internal sealed record UseCaseMatch
 }
 
 /// <summary>The answer to one search.</summary>
-internal sealed record UseCaseAnswer
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+public sealed record UseCaseAnswer
 {
     /// <summary>The query as asked.</summary>
     public required string Query { get; init; }
@@ -145,7 +151,8 @@ internal sealed record UseCaseAnswer
 /// embedded, at the first search that needs them, then kept for the life of the process (D-03).
 /// Without the model it searches by terms and says why on every answer (D-05).
 /// </summary>
-internal sealed class UseCaseSearchEngine : IDisposable
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+public sealed class UseCaseSearchEngine : IDisposable
 {
     /// <summary>The default length of an answer.</summary>
     public const int DefaultTop = 5;

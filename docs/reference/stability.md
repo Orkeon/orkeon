@@ -65,6 +65,7 @@ stays under the commitment above.
   | `ORKEXP008` | System One's pick for a caller that runs no task (`ctx.llm.pick`, `ctx.services.get("pick")`) |
   | `ORKEXP009` | Conversation pruning port |
   | `ORKEXP010` | The `agent-cli` provider |
+  | `ORKEXP011` | The forge and the use-case gallery as a library (`Orkeon.Forge`) |
 
 - **Internal types**: anything not listed in a `PublicAPI.Shipped.txt`.
 - **The run event protocol** (`--events jsonl`) is a versioned protocol: every line carries
