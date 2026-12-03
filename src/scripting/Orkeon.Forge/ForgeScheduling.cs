@@ -77,33 +77,34 @@ internal sealed record ForgeScheduleInstallation
     /// What <paramref name="teamDirectory"/> records as installed; null when nothing is — no record,
     /// or one that cannot be read: never fatal.
     /// </summary>
-    public static ForgeScheduleInstallation? TryRead(string teamDirectory)
+    public static ForgeScheduleInstallation? TryRead(string teamDirectory, ForgeFiles? files = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(teamDirectory);
+        files ??= ForgeFiles.Default;
 
         var file = PathFor(teamDirectory);
-        if (!File.Exists(file))
-            return null;
-
         try
         {
-            return JsonSerializer.Deserialize<ForgeScheduleInstallation>(File.ReadAllText(file), SerializerOptions);
+            if (!files.FileExists(file))
+                return null;
+            return JsonSerializer.Deserialize<ForgeScheduleInstallation>(files.ReadAllText(file), SerializerOptions);
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or FileAccessDeniedException)
         {
             return null;
         }
     }
 
     /// <summary>Records <paramref name="installation"/> as what <paramref name="teamDirectory"/> installed, <c>schedule/</c> created when it is not there.</summary>
-    public static void Save(string teamDirectory, ForgeScheduleInstallation installation)
+    public static void Save(string teamDirectory, ForgeScheduleInstallation installation, ForgeFiles? files = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(teamDirectory);
         ArgumentNullException.ThrowIfNull(installation);
+        files ??= ForgeFiles.Default;
 
         var file = PathFor(teamDirectory);
-        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
-        File.WriteAllText(file, JsonSerializer.Serialize(installation, SerializerOptions), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        files.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
+        files.WriteAllText(file, JsonSerializer.Serialize(installation, SerializerOptions));
     }
 }
 
@@ -204,6 +205,13 @@ internal sealed record ForgeScheduleOutcome
 /// <param name="Clock">The current instant.</param>
 internal sealed record ForgeScheduleHost(IForgeScheduleAdapter Adapter, Func<DateTimeOffset> Clock)
 {
+    /// <summary>
+    /// The file system the team folders are read and written through (their <c>forge.json</c>, <c>schedule/</c> and
+    /// launchers); the machine's by default. The units the adapter writes into the operating system's own folders are
+    /// not team files: the adapter writes those itself.
+    /// </summary>
+    public ForgeFiles Files { get; init; } = ForgeFiles.Default;
+
     /// <summary>This machine: its OS family, its real scheduler.</summary>
     public static ForgeScheduleHost ForCurrentMachine() => new(
         ForgeScheduleAdapters.For(
@@ -245,6 +253,8 @@ internal sealed class ForgeScheduler(ForgeScheduleHost host)
 
     private IForgeScheduleAdapter Adapter => host.Adapter;
 
+    private ForgeFiles Files => host.Files;
+
     private string Family => SpellFamily(Adapter.Family);
 
     /// <summary>The wire spelling of an OS family: <c>windows</c>, <c>linux</c> or <c>other</c>.</summary>
@@ -260,7 +270,7 @@ internal sealed class ForgeScheduler(ForgeScheduleHost host)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(teamDirectory);
 
-        var record = ForgeTeamRecord.TryRead(teamDirectory);
+        var record = ForgeTeamRecord.TryRead(teamDirectory, Files);
         if (record?.Schedule?.Expression is not { } expression)
         {
             return Failed(ForgeErrorCodes.ScheduleNone,
@@ -271,7 +281,7 @@ internal sealed class ForgeScheduler(ForgeScheduleHost host)
             return Failed(ForgeErrorCodes.ScheduleNone, $"{ForgeTeamRecord.FileName} declares {grammarError}");
 
         var launcher = Adapter.LauncherOf(teamDirectory);
-        if (!File.Exists(launcher))
+        if (!Files.FileExists(launcher))
         {
             return Failed(ForgeErrorCodes.TeamUnreadable,
                 $"'{teamDirectory}' holds no {Path.GetFileName(launcher)} for the schedule to run — adopt it again to regenerate its launchers.");
@@ -280,16 +290,19 @@ internal sealed class ForgeScheduler(ForgeScheduleHost host)
         // Read before schedule/ is regenerated: the names of an installation made under a
         // former name are the only way back to it, a refusal of the system after the regeneration
         // included.
-        var installed = ForgeScheduleInstallation.TryRead(teamDirectory);
+        var installed = ForgeScheduleInstallation.TryRead(teamDirectory, Files);
 
         // What schedule/ describes has to be this folder, where and as it is now: a copy, a moved or a
         // renamed team carries artifacts naming another launcher and another name.
         var artifactName = ForgePromoter.ArtifactName(teamDirectory);
-        ForgePromoter.EnsureScheduleArtifacts(teamDirectory, artifactName, schedule!, host.Clock());
+        ForgePromoter.EnsureScheduleArtifacts(teamDirectory, artifactName, schedule!, host.Clock(), Files);
 
         var names = Adapter.NamesFor(artifactName);
         var target = new ForgeScheduleTarget(
-            teamDirectory, Path.Combine(teamDirectory, ForgePromoter.ScheduleDirectoryName), launcher, names);
+            teamDirectory, Path.Combine(teamDirectory, ForgePromoter.ScheduleDirectoryName), launcher, names)
+        {
+            Files = Files,
+        };
         var manual = ForgeScheduleAdapters.ManualInstallCommand(Adapter.Family, teamDirectory, artifactName);
         var ownership = OwnershipOf(installed, teamDirectory);
 
@@ -326,7 +339,7 @@ internal sealed class ForgeScheduler(ForgeScheduleHost host)
             Names = names,
             Path = teamDirectory,
             InstalledAt = host.Clock().UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
-        });
+        }, Files);
 
         return new ForgeScheduleOutcome
         {
@@ -339,8 +352,8 @@ internal sealed class ForgeScheduler(ForgeScheduleHost host)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(teamDirectory);
 
-        var expression = ForgeTeamRecord.TryRead(teamDirectory)?.Schedule?.Expression;
-        var installed = ForgeScheduleInstallation.TryRead(teamDirectory);
+        var expression = ForgeTeamRecord.TryRead(teamDirectory, Files)?.Schedule?.Expression;
+        var installed = ForgeScheduleInstallation.TryRead(teamDirectory, Files);
 
         switch (OwnershipOf(installed, teamDirectory))
         {
@@ -381,8 +394,8 @@ internal sealed class ForgeScheduler(ForgeScheduleHost host)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(teamDirectory);
 
-        var record = ForgeTeamRecord.TryRead(teamDirectory);
-        var installed = ForgeScheduleInstallation.TryRead(teamDirectory);
+        var record = ForgeTeamRecord.TryRead(teamDirectory, Files);
+        var installed = ForgeScheduleInstallation.TryRead(teamDirectory, Files);
         var warnings = new List<(string Code, string Message)>();
         var removed = false;
         IReadOnlyList<string> names = [];
@@ -411,12 +424,11 @@ internal sealed class ForgeScheduler(ForgeScheduleHost host)
         try
         {
             var artifacts = Path.Combine(teamDirectory, ForgePromoter.ScheduleDirectoryName);
-            if (Directory.Exists(artifacts))
-                Directory.Delete(artifacts, recursive: true);
+            Files.DeleteDirectory(artifacts, recursive: true);
             if (record?.Schedule is not null)
-                ForgeTeamRecord.SaveSchedule(teamDirectory, null);
+                ForgeTeamRecord.SaveSchedule(teamDirectory, null, Files);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FileAccessDeniedException)
         {
             // The registration — what actually runs the team — is gone; files the disk kept only
             // describe it. Said, and the verb still succeeds.
@@ -441,18 +453,19 @@ internal sealed class ForgeScheduler(ForgeScheduleHost host)
     /// still installed (the promotion itself touches no OS): the registration keeps running the
     /// team until <c>forge unschedule</c> removes it. Null when there is nothing to say.
     /// </summary>
-    public static string? StillInstalled(string teamDirectory, ForgePromotePlatform platform)
+    public static string? StillInstalled(string teamDirectory, ForgePromotePlatform platform, ForgeFiles? files = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(teamDirectory);
+        files ??= ForgeFiles.Default;
 
-        var installed = ForgeScheduleInstallation.TryRead(teamDirectory);
-        return OwnershipOf(installed, teamDirectory, SpellFamily(platform)) == Ownership.Own
+        var installed = ForgeScheduleInstallation.TryRead(teamDirectory, files);
+        return OwnershipOf(files, installed, teamDirectory, SpellFamily(platform)) == Ownership.Own
             ? $"The team is no longer scheduled, but '{string.Join("', '", installed!.Names!)}' still runs it: remove it with `orkeon forge unschedule \"{teamDirectory}\"`."
             : null;
     }
 
     private Ownership OwnershipOf(ForgeScheduleInstallation? installed, string teamDirectory) =>
-        OwnershipOf(installed, teamDirectory, Family);
+        OwnershipOf(Files, installed, teamDirectory, Family);
 
     /// <summary>
     /// Who owns the registration <paramref name="installed"/> names. Made for this folder, it is
@@ -460,7 +473,7 @@ internal sealed class ForgeScheduler(ForgeScheduleHost host)
     /// record, it is that folder's — this one is a copy; made for a folder that is gone or no
     /// longer claims it, it is this one's, moved or renamed since.
     /// </summary>
-    private static Ownership OwnershipOf(ForgeScheduleInstallation? installed, string teamDirectory, string family)
+    private static Ownership OwnershipOf(ForgeFiles files, ForgeScheduleInstallation? installed, string teamDirectory, string family)
     {
         if (installed?.Names is not { Count: > 0 })
             return Ownership.None;
@@ -472,18 +485,19 @@ internal sealed class ForgeScheduler(ForgeScheduleHost host)
             return Ownership.Own;
 
         return installed.Path is { Length: > 0 } origin
-            && ClaimsItsOwn(origin, installed.Names, family)
+            && ClaimsItsOwn(files, origin, installed.Names, family)
                 ? Ownership.Foreign
                 : Ownership.Own;
     }
 
     /// <summary>Whether <paramref name="folder"/>'s own record (<c>schedule/installed.json</c>) names <paramref name="names"/>, installed for itself.</summary>
-    private static bool ClaimsItsOwn(string folder, IReadOnlyList<string> names, string family)
+    private static bool ClaimsItsOwn(ForgeFiles files, string folder, IReadOnlyList<string> names, string family)
     {
-        if (!Directory.Exists(folder))
+        // A folder recorded off a disk may lie outside the folders the host gave the forge: it claims nothing it can see.
+        if (files.TryVirtual(folder) is null || !files.DirectoryExists(folder))
             return false;
 
-        var theirs = ForgeScheduleInstallation.TryRead(folder);
+        var theirs = ForgeScheduleInstallation.TryRead(folder, files);
         return theirs is not null
             && string.Equals(theirs.Family, family, StringComparison.Ordinal)
             && SamePath(theirs.Path, folder)
@@ -499,14 +513,14 @@ internal sealed class ForgeScheduler(ForgeScheduleHost host)
         string? folder;
         try
         {
-            folder = Path.GetDirectoryName(Path.GetFullPath(launcher));
+            folder = Path.GetDirectoryName(ForgeFiles.FullPath(launcher));
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
             return null;
         }
 
-        return folder is { Length: > 0 } && ClaimsItsOwn(folder, names, Family) ? folder : null;
+        return folder is { Length: > 0 } && ClaimsItsOwn(Files, folder, names, Family) ? folder : null;
     }
 
     /// <summary>Why a registration that exists is no longer what the folder is; null when it still is.</summary>
@@ -558,8 +572,8 @@ internal sealed class ForgeScheduler(ForgeScheduleHost host)
         try
         {
             return string.Equals(
-                Path.TrimEndingDirectorySeparator(Path.GetFullPath(left)),
-                Path.TrimEndingDirectorySeparator(Path.GetFullPath(right)),
+                Path.TrimEndingDirectorySeparator(ForgeFiles.FullPath(left)),
+                Path.TrimEndingDirectorySeparator(ForgeFiles.FullPath(right)),
                 PhysicalPathContainment.Comparison);
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)

@@ -282,6 +282,8 @@ Orkeon.Forge.ForgeDiagnostics
 [ORKEXP011]Orkeon.Forge.ForgeWorkshopOptions.EngineHosts.init -> void
 [ORKEXP011]Orkeon.Forge.ForgeWorkshopOptions.Equals(Orkeon.Forge.ForgeWorkshopOptions? other) -> bool
 [ORKEXP011]Orkeon.Forge.ForgeWorkshopOptions.ForgeWorkshopOptions() -> void
+[ORKEXP011]Orkeon.Forge.ForgeWorkshopOptions.FileSystem.get -> Orkeon.Domain.FileSystem.IFileSystemService?
+[ORKEXP011]Orkeon.Forge.ForgeWorkshopOptions.FileSystem.init -> void
 [ORKEXP011]Orkeon.Forge.ForgeWorkshopOptions.OperatingSystem.get -> Orkeon.Forge.ForgeOperatingSystem?
 [ORKEXP011]Orkeon.Forge.ForgeWorkshopOptions.OperatingSystem.init -> void
 [ORKEXP011]Orkeon.Forge.ForgeWorkshopOptions.Workspace.get -> string!
@@ -594,6 +596,7 @@ Orkeon.Forge.ForgeDiagnostics
 [ORKEXP011]static Orkeon.Forge.UseCases.UseCaseExport.operator !=(Orkeon.Forge.UseCases.UseCaseExport? left, Orkeon.Forge.UseCases.UseCaseExport? right) -> bool
 [ORKEXP011]static Orkeon.Forge.UseCases.UseCaseExport.operator ==(Orkeon.Forge.UseCases.UseCaseExport? left, Orkeon.Forge.UseCases.UseCaseExport? right) -> bool
 [ORKEXP011]static Orkeon.Forge.UseCases.UseCaseExporter.Export(Orkeon.Forge.UseCases.UseCaseCatalog! catalog, Orkeon.Forge.UseCases.UseCase! useCase, string! destination, string! language) -> Orkeon.Forge.UseCases.UseCaseExport!
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCaseExporter.Export(Orkeon.Forge.UseCases.UseCaseCatalog! catalog, Orkeon.Forge.UseCases.UseCase! useCase, string! destination, string! language, Orkeon.Domain.FileSystem.IFileSystemService! fileSystem) -> Orkeon.Forge.UseCases.UseCaseExport!
 [ORKEXP011]static Orkeon.Forge.UseCases.UseCaseExporter.TeamCrewFileName(Orkeon.Forge.UseCases.UseCase! useCase) -> string!
 [ORKEXP011]static Orkeon.Forge.UseCases.UseCaseFile.operator !=(Orkeon.Forge.UseCases.UseCaseFile? left, Orkeon.Forge.UseCases.UseCaseFile? right) -> bool
 [ORKEXP011]static Orkeon.Forge.UseCases.UseCaseFile.operator ==(Orkeon.Forge.UseCases.UseCaseFile? left, Orkeon.Forge.UseCases.UseCaseFile? right) -> bool

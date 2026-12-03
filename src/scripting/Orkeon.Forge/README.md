@@ -61,11 +61,11 @@ Argument parsing, the terminal renderer, the stdin/stdout user channels and the 
 settings file stay in the `orkeon` dotnet tool (`Orkeon.Scripting.Cli`). The behaviour of `orkeon forge`
 and `orkeon usecases` is unchanged.
 
-## Known gap
+## File access
 
-The library's own file access (the session directory, the pack extraction, the gallery's export) is still
-physical `System.IO`, not `IFileSystemService`: the VFS analyzer is silenced in the project until the
-design is settled. Mind it before running the forge on a host that mounts a virtual file system (see
-`docs/reference/limitations.md`).
+Every file the library reads or writes goes through an `IFileSystemService`: set
+`ForgeWorkshopOptions.FileSystem` to map the host's own roots. The paths the workshop is handed are host paths
+resolved through it, and a path outside its mounts is refused. Left null, the workshop uses the machine's
+roots. The paths the forge reports (events, session documents) stay the host's physical paths.
 
 Depends on `Orkeon`, `Orkeon.Scripting` and `Orkeon.Tools`. Guide: `docs/guides/forge-library.md`.

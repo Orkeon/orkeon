@@ -20,15 +20,16 @@ internal sealed record ForgeTeamLink(TeamSessionLinkKind Kind, ForgeSession? Ses
     public bool IsLinked => TeamSessionLink.IsLinked(Kind);
 
     /// <summary>Rule R's verdict on <paramref name="teamDirectory"/> among the sessions of <paramref name="workspaceDirectory"/>.</summary>
-    public static ForgeTeamLink Resolve(string workspaceDirectory, string teamDirectory)
+    public static ForgeTeamLink Resolve(string workspaceDirectory, string teamDirectory, ForgeFiles? files = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workspaceDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(teamDirectory);
+        files ??= ForgeFiles.Default;
 
-        var teamId = ForgeTeamRecord.ReadSessionId(teamDirectory);
-        var session = teamId is { } id ? ForgeSession.FindById(workspaceDirectory, id) : null;
+        var teamId = ForgeTeamRecord.ReadSessionId(teamDirectory, files);
+        var session = teamId is { } id ? ForgeSession.FindById(workspaceDirectory, id, files) : null;
         return new ForgeTeamLink(
-            TeamSessionLink.Resolve(teamDirectory, teamId, session?.Promotion, ForgeTeamRecord.ReadSessionId),
+            TeamSessionLink.Resolve(teamDirectory, teamId, session?.Promotion, directory => ForgeTeamRecord.ReadSessionId(directory, files)),
             session);
     }
 
@@ -43,6 +44,9 @@ internal sealed record ForgeTeamLink(TeamSessionLinkKind Kind, ForgeSession? Ses
         ArgumentException.ThrowIfNullOrWhiteSpace(teamDirectory);
 
         return TeamSessionLink.Resolve(
-            teamDirectory, ForgeTeamRecord.ReadSessionId(teamDirectory), session.Promotion, ForgeTeamRecord.ReadSessionId);
+            teamDirectory,
+            ForgeTeamRecord.ReadSessionId(teamDirectory, session.Files),
+            session.Promotion,
+            directory => ForgeTeamRecord.ReadSessionId(directory, session.Files));
     }
 }

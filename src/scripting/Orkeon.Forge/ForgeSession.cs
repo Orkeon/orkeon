@@ -182,11 +182,15 @@ internal sealed class ForgeSession
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    private ForgeSession(string directory, ForgeSessionDocument document)
+    private ForgeSession(string directory, ForgeSessionDocument document, ForgeFiles files)
     {
         Directory = directory;
         Document = document;
+        Files = files;
     }
+
+    /// <summary>The file system the session was created or loaded through; every later access goes through it too.</summary>
+    public ForgeFiles Files { get; }
 
     /// <summary>Absolute directory of the session.</summary>
     public string Directory { get; }
@@ -250,8 +254,10 @@ internal sealed class ForgeSession
         ForgeBudget? budget = null,
         DateTimeOffset? now = null,
         ForgeReferenceRecord? reference = null,
-        string crewDecision = ForgeCrewDecision.None)
+        string crewDecision = ForgeCrewDecision.None,
+        ForgeFiles? files = null)
     {
+        files ??= ForgeFiles.Default;
         var root = RootFor(workspaceDirectory);
         var stamp = (now ?? DateTimeOffset.UtcNow).UtcDateTime;
         // The folder rule team folders follow too, with the session's own fallback: a need
@@ -260,11 +266,11 @@ internal sealed class ForgeSession
 
         var slug = baseSlug;
         var suffix = 2;
-        while (System.IO.Directory.Exists(Path.Combine(root, slug)))
+        while (files.Exists(Path.Combine(root, slug)))
             slug = string.Create(CultureInfo.InvariantCulture, $"{baseSlug}-{suffix++}");
 
         var directory = Path.Combine(root, slug);
-        System.IO.Directory.CreateDirectory(directory);
+        files.CreateDirectory(directory);
 
         var createdAt = FormatInstant(stamp);
         var document = new ForgeSessionDocument
@@ -279,20 +285,22 @@ internal sealed class ForgeSession
             UpdatedAt = createdAt,
         };
 
-        var session = new ForgeSession(directory, document);
+        var session = new ForgeSession(directory, document, files);
         session.Save(now);
         return session;
     }
 
     /// <summary>
     /// Loads a session directory. A missing or corrupt <c>session.json</c> comes back as an
-    /// error message, never an exception: a broken session must not block <c>forge list</c>.
+    /// error message, never an exception: a broken session must not block <c>forge list</c>. A directory outside the
+    /// mounts of <paramref name="files"/> is refused with a <see cref="FileAccessDeniedException"/>.
     /// </summary>
-    public static bool TryLoad(string directory, out ForgeSession? session, out string? error)
+    public static bool TryLoad(string directory, out ForgeSession? session, out string? error, ForgeFiles? files = null)
     {
+        files ??= ForgeFiles.Default;
         session = null;
         var path = Path.Combine(directory, SessionFileName);
-        if (!File.Exists(path))
+        if (!files.FileExists(path))
         {
             error = $"'{directory}' holds no {SessionFileName}.";
             return false;
@@ -300,14 +308,14 @@ internal sealed class ForgeSession
 
         try
         {
-            var document = JsonSerializer.Deserialize<ForgeSessionDocument>(File.ReadAllText(path), SerializerOptions);
+            var document = JsonSerializer.Deserialize<ForgeSessionDocument>(files.ReadAllText(path), SerializerOptions);
             if (document is null || string.IsNullOrWhiteSpace(document.Slug))
             {
                 error = $"'{path}' is not a forge session file.";
                 return false;
             }
 
-            session = new ForgeSession(directory, document);
+            session = new ForgeSession(directory, document, files);
             error = null;
             return true;
         }
@@ -320,11 +328,12 @@ internal sealed class ForgeSession
 
     /// <summary>Loads a session by slug under <paramref name="workspaceDirectory"/>.</summary>
     public static bool TryLoadBySlug(
-        string workspaceDirectory, string slug, out ForgeSession? session, out string? error)
+        string workspaceDirectory, string slug, out ForgeSession? session, out string? error, ForgeFiles? files = null)
     {
+        files ??= ForgeFiles.Default;
         var directory = Path.Combine(RootFor(workspaceDirectory), slug);
-        if (System.IO.Directory.Exists(directory))
-            return TryLoad(directory, out session, out error);
+        if (files.DirectoryExists(directory))
+            return TryLoad(directory, out session, out error, files);
 
         session = null;
         error = $"No forge session named '{slug}' under {RootFor(workspaceDirectory)}.";
@@ -337,16 +346,17 @@ internal sealed class ForgeSession
     /// recently touched one answers then — the order a catalog lists them in — so both
     /// sides name the same one. Corrupt sessions are skipped, like <see cref="List"/>.
     /// </summary>
-    public static ForgeSession? FindById(string workspaceDirectory, Guid id)
+    public static ForgeSession? FindById(string workspaceDirectory, Guid id, ForgeFiles? files = null)
     {
+        files ??= ForgeFiles.Default;
         var root = RootFor(workspaceDirectory);
-        if (!System.IO.Directory.Exists(root))
+        if (!files.DirectoryExists(root))
             return null;
 
         var matches = new List<ForgeSession>();
-        foreach (var directory in System.IO.Directory.EnumerateDirectories(root))
+        foreach (var directory in files.EnumerateDirectories(root))
         {
-            if (TryLoad(directory, out var session, out _) && session!.Document.Id == id)
+            if (TryLoad(directory, out var session, out _, files) && session!.Document.Id == id)
                 matches.Add(session);
         }
 
@@ -357,16 +367,17 @@ internal sealed class ForgeSession
     }
 
     /// <summary>The sessions of a workspace, most recently touched first. Corrupt ones are skipped.</summary>
-    public static IReadOnlyList<ForgeSession> List(string workspaceDirectory)
+    public static IReadOnlyList<ForgeSession> List(string workspaceDirectory, ForgeFiles? files = null)
     {
+        files ??= ForgeFiles.Default;
         var root = RootFor(workspaceDirectory);
-        if (!System.IO.Directory.Exists(root))
+        if (!files.DirectoryExists(root))
             return [];
 
         var sessions = new List<ForgeSession>();
-        foreach (var directory in System.IO.Directory.EnumerateDirectories(root))
+        foreach (var directory in files.EnumerateDirectories(root))
         {
-            if (TryLoad(directory, out var session, out _) && session is not null)
+            if (TryLoad(directory, out var session, out _, files) && session is not null)
                 sessions.Add(session);
         }
 
@@ -386,14 +397,14 @@ internal sealed class ForgeSession
         ArgumentException.ThrowIfNullOrWhiteSpace(teamFolderName);
 
         var root = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Directory))!;
-        var self = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Directory));
+        var self = Path.TrimEndingDirectorySeparator(ForgeFiles.FullPath(Directory));
         var candidate = teamFolderName;
         for (var suffix = 2; ; suffix++)
         {
-            var path = Path.GetFullPath(Path.Combine(root, candidate));
+            var path = ForgeFiles.FullPath(Path.Combine(root, candidate));
             if (string.Equals(path, self, PhysicalPathContainment.Comparison))
                 return null;
-            if (!Path.Exists(path))
+            if (!Files.Exists(path))
                 return candidate;
 
             candidate = string.Create(CultureInfo.InvariantCulture, $"{teamFolderName}-{suffix}");
@@ -414,17 +425,17 @@ internal sealed class ForgeSession
         ArgumentException.ThrowIfNullOrWhiteSpace(slug);
 
         var target = Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Directory))!, slug);
-        System.IO.Directory.Move(Directory, target);
+        Files.MoveDirectory(Directory, target);
         try
         {
-            if (!TryLoad(target, out var reloaded, out var error))
+            if (!TryLoad(target, out var reloaded, out var error, Files))
                 throw new IOException(error);
 
-            var moved = new ForgeSession(target, reloaded!.Document with { Slug = slug });
+            var moved = new ForgeSession(target, reloaded!.Document with { Slug = slug }, Files);
             moved.Save(now);
             return moved;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FileAccessDeniedException)
         {
             MoveBackQuietly(target);
             throw;
@@ -435,9 +446,9 @@ internal sealed class ForgeSession
     {
         try
         {
-            System.IO.Directory.Move(target, Directory);
+            Files.MoveDirectory(target, Directory);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FileAccessDeniedException)
         {
             // Best effort: the error being reported is the rewrite the new folder refused.
         }
@@ -447,10 +458,9 @@ internal sealed class ForgeSession
     public void Save(DateTimeOffset? now = null)
     {
         Document.UpdatedAt = FormatInstant((now ?? DateTimeOffset.UtcNow).UtcDateTime);
-        File.WriteAllText(
+        Files.WriteAllText(
             Path.Combine(Directory, SessionFileName),
-            JsonSerializer.Serialize(Document, SerializerOptions),
-            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            JsonSerializer.Serialize(Document, SerializerOptions));
     }
 
     /// <summary>Appends one transition to <c>history.jsonl</c>.</summary>
@@ -464,10 +474,7 @@ internal sealed class ForgeSession
             to = to.ToString(),
         });
 
-        File.AppendAllText(
-            Path.Combine(Directory, HistoryFileName),
-            line + "\n",
-            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        Files.AppendAllText(Path.Combine(Directory, HistoryFileName), line + "\n");
     }
 
     /// <summary>Appends one conversation turn to the transcript.</summary>
@@ -483,21 +490,18 @@ internal sealed class ForgeSession
             Text = text,
         });
 
-        File.AppendAllText(
-            Path.Combine(Directory, TranscriptFileName),
-            line + "\n",
-            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        Files.AppendAllText(Path.Combine(Directory, TranscriptFileName), line + "\n");
     }
 
     /// <summary>Reads the conversation so far; unreadable lines are skipped, never fatal.</summary>
     public IReadOnlyList<ForgeTranscriptTurn> LoadTranscript()
     {
         var path = Path.Combine(Directory, TranscriptFileName);
-        if (!File.Exists(path))
+        if (!Files.FileExists(path))
             return [];
 
         var turns = new List<ForgeTranscriptTurn>();
-        foreach (var line in File.ReadLines(path))
+        foreach (var line in Files.ReadLines(path))
         {
             if (string.IsNullOrWhiteSpace(line))
                 continue;
@@ -521,10 +525,9 @@ internal sealed class ForgeSession
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
 
-        File.WriteAllText(
+        Files.WriteAllText(
             Path.Combine(Directory, fileName),
-            JsonSerializer.Serialize(value, SerializerOptions),
-            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            JsonSerializer.Serialize(value, SerializerOptions));
     }
 
     /// <summary>Reads one of the session's JSON artifacts; null when absent or unreadable.</summary>
@@ -534,12 +537,12 @@ internal sealed class ForgeSession
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
 
         var path = Path.Combine(Directory, fileName);
-        if (!File.Exists(path))
+        if (!Files.FileExists(path))
             return null;
 
         try
         {
-            return JsonSerializer.Deserialize<T>(File.ReadAllText(path), SerializerOptions);
+            return JsonSerializer.Deserialize<T>(Files.ReadAllText(path), SerializerOptions);
         }
         catch (JsonException)
         {
@@ -552,9 +555,7 @@ internal sealed class ForgeSession
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
 
-        var path = Path.Combine(Directory, fileName);
-        if (File.Exists(path))
-            File.Delete(path);
+        Files.DeleteFile(Path.Combine(Directory, fileName));
     }
 
     /// <summary>
@@ -565,9 +566,9 @@ internal sealed class ForgeSession
     {
         try
         {
-            System.IO.Directory.Delete(Directory, recursive: true);
+            Files.DeleteDirectory(Directory, recursive: true);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FileAccessDeniedException)
         {
             // Best effort: the caller reports the refusal that led here.
         }
@@ -577,7 +578,7 @@ internal sealed class ForgeSession
     public const string VerdictFileName = "verdict.json";
 
     /// <summary>Whether a trial of this session has been judged and the verdict kept.</summary>
-    public bool HasVerdict => File.Exists(Path.Combine(Directory, VerdictFileName));
+    public bool HasVerdict => Files.FileExists(Path.Combine(Directory, VerdictFileName));
 
     /// <summary>Adopts a state transition into the document (the caller saves when ready).</summary>
     public void SetState(ForgeState state) => Document.State = state.ToString();

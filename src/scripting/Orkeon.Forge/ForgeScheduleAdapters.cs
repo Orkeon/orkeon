@@ -1,6 +1,8 @@
 using System.Xml;
 using System.Xml.Linq;
 using Orkeon.Constants.Configuration;
+using Orkeon.Compliance.Vfs;
+using Orkeon.Domain.FileSystem;
 
 namespace Orkeon.Forge;
 
@@ -55,7 +57,11 @@ internal sealed record ForgeScheduleOsOutcome(bool Changed, string? Refusal)
 /// <param name="ScheduleDirectory">Its <c>schedule/</c>, generated for where and what the folder is now.</param>
 /// <param name="Launcher">The launcher the registration runs.</param>
 /// <param name="Names">The names the registration takes on this OS (<see cref="IForgeScheduleAdapter.NamesFor"/>).</param>
-internal sealed record ForgeScheduleTarget(string TeamDirectory, string ScheduleDirectory, string Launcher, IReadOnlyList<string> Names);
+internal sealed record ForgeScheduleTarget(string TeamDirectory, string ScheduleDirectory, string Launcher, IReadOnlyList<string> Names)
+{
+    /// <summary>The file system the team folder's artifacts are read through; the machine's by default.</summary>
+    public ForgeFiles Files { get; init; } = ForgeFiles.Default;
+}
 
 /// <summary>
 /// One family of operating system's scheduler behind the schedule verbs: the
@@ -331,19 +337,24 @@ internal sealed class SystemdUserScheduleAdapter(IForgeOsCommands commands, stri
     {
         ArgumentNullException.ThrowIfNull(target);
 
+        // The units, read from the team folder's schedule/ - a team file, through the forge's file system.
+        var units = new List<(string Name, string Text)>();
+        try
+        {
+            foreach (var unit in target.Names)
+                units.Add((unit, target.Files.ReadAllText(Path.Combine(target.ScheduleDirectory, unit))));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FileAccessDeniedException)
+        {
+            return ForgeScheduleOsOutcome.Refused(ex.Message);
+        }
+
         // The units a refused install must not leave behind: only the ones it created — a
         // reinstall overwrites units that were already the user's registration.
         var created = new List<string>();
         try
         {
-            Directory.CreateDirectory(UnitDirectory);
-            foreach (var unit in target.Names)
-            {
-                var installed = Path.Combine(UnitDirectory, unit);
-                if (!File.Exists(installed))
-                    created.Add(installed);
-                File.Copy(Path.Combine(target.ScheduleDirectory, unit), installed, overwrite: true);
-            }
+            WriteUnits(units, created);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -358,7 +369,22 @@ internal sealed class SystemdUserScheduleAdapter(IForgeOsCommands commands, stri
         return enabled.Succeeded ? ForgeScheduleOsOutcome.Done : Undo(created, enabled.Diagnostic);
     }
 
+    /// <summary>Writes the units into the user's unit directory, noting the ones that were not there before.</summary>
+    [SuppressVfsCompliance("OUT-OF-SCOPE: writes systemd user units into the operating system's own unit directory, outside every folder of the forge.")]
+    private void WriteUnits(List<(string Name, string Text)> units, List<string> created)
+    {
+        Directory.CreateDirectory(UnitDirectory);
+        foreach (var (unit, text) in units)
+        {
+            var installed = Path.Combine(UnitDirectory, unit);
+            if (!File.Exists(installed))
+                created.Add(installed);
+            File.WriteAllText(installed, text);
+        }
+    }
+
     /// <inheritdoc />
+    [SuppressVfsCompliance("OUT-OF-SCOPE: probes the systemd user units in the operating system's own unit directory.")]
     public ForgeScheduleProbe Probe(IReadOnlyList<string> names)
     {
         ArgumentNullException.ThrowIfNull(names);
@@ -386,6 +412,7 @@ internal sealed class SystemdUserScheduleAdapter(IForgeOsCommands commands, stri
     }
 
     /// <inheritdoc />
+    [SuppressVfsCompliance("OUT-OF-SCOPE: deletes systemd user units from the operating system's own unit directory.")]
     public ForgeScheduleOsOutcome Remove(IReadOnlyList<string> names)
     {
         ArgumentNullException.ThrowIfNull(names);
@@ -428,6 +455,7 @@ internal sealed class SystemdUserScheduleAdapter(IForgeOsCommands commands, stri
     }
 
     /// <summary>The unit files a refused install created are deleted again; the refusal is reported whatever that costs.</summary>
+    [SuppressVfsCompliance("OUT-OF-SCOPE: deletes the systemd user units a refused install wrote into the operating system's own unit directory.")]
     private ForgeScheduleOsOutcome Undo(List<string> created, string refusal)
     {
         foreach (var unit in created)
@@ -450,6 +478,7 @@ internal sealed class SystemdUserScheduleAdapter(IForgeOsCommands commands, stri
     }
 
     /// <summary>The <c>ExecStart</c> of the installed service: the launcher it runs, unquoted.</summary>
+    [SuppressVfsCompliance("OUT-OF-SCOPE: reads an installed systemd user unit in the operating system's own unit directory.")]
     private static string? ExecStartOf(string service)
     {
         try
@@ -555,7 +584,7 @@ internal sealed class CronScheduleAdapter(IForgeOsCommands commands) : IForgeSch
         ArgumentNullException.ThrowIfNull(target);
 
         var tag = target.Names[0];
-        if (JobLine(Path.Combine(target.ScheduleDirectory, LineFileName), tag) is not { } job)
+        if (JobLine(target.Files, Path.Combine(target.ScheduleDirectory, LineFileName), tag) is not { } job)
             return ForgeScheduleOsOutcome.Refused($"{ForgePromoter.ScheduleDirectoryName}/{LineFileName} holds no cron line.");
 
         var crontab = Read();
@@ -623,12 +652,12 @@ internal sealed class CronScheduleAdapter(IForgeOsCommands commands) : IForgeSch
     /// The job line of <c>cron.txt</c> — its first line that is neither blank nor a comment — carrying
     /// <paramref name="tag"/>'s marker, added when a hand edit dropped it. Null when there is none.
     /// </summary>
-    private static string? JobLine(string file, string tag)
+    private static string? JobLine(ForgeFiles files, string file, string tag)
     {
-        if (!File.Exists(file))
+        if (!files.FileExists(file))
             return null;
 
-        var job = File.ReadLines(file)
+        var job = files.ReadLines(file)
             .Select(line => line.TrimEnd())
             .FirstOrDefault(line => line.Trim().Length > 0 && !line.TrimStart().StartsWith('#'));
         if (job is null)

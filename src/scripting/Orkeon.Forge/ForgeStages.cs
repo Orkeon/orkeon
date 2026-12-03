@@ -256,7 +256,9 @@ internal sealed class BriefStage : IForgeStageRunner
             if (folder.Directory is not { Length: > 0 } directory || !Path.IsPathFullyQualified(directory))
                 continue;
 
-            if (!Directory.Exists(directory))
+            if (session.Files.TryVirtual(directory) is null)
+                errors.Add($"'{folder.Path}' is bound to a directory outside the folders the forge's host gave it.");
+            else if (!session.Files.DirectoryExists(directory))
                 errors.Add($"'{folder.Path}' is bound to a directory that does not exist.");
             else if (TrialCannotRead(folder, directory))
                 errors.Add(OutsideTheTrialMessage(folder, session));
@@ -309,12 +311,12 @@ internal sealed class BriefStage : IForgeStageRunner
 
         var contents = held.ToDictionary(
             folder => folder.Path!,
-            folder => ForgeFolders.Inventory(folder.Directory!),
+            folder => ForgeFolders.Inventory(folder.Directory!, session.Files),
             StringComparer.Ordinal);
         var surveys = held.Concat(list.Folders.Where(static f => f.Directory is { Length: > 0 }))
             .Where(static f => f.Path is not null)
             .DistinctBy(static f => f.Path, StringComparer.Ordinal)
-            .ToDictionary(folder => folder.Path!, folder => ForgeFolders.Survey(folder.Directory!), StringComparer.Ordinal);
+            .ToDictionary(folder => folder.Path!, folder => ForgeFolders.Survey(folder.Directory!, session.Files), StringComparer.Ordinal);
         var filled = brief with
         {
             Folders = [.. (brief.Folders ?? []).Select(folder =>
@@ -516,8 +518,9 @@ internal sealed class RenderStage : IForgeStageRunner
         try
         {
             written = ForgeSession.IsScriptFormat(session.Document.Format)
-                ? ForgeScriptRenderer.Render(blueprint, session.Directory, crewDecision)
-                : ForgeYamlRenderer.Render(ForgeBlueprintCompiler.Compile(blueprint, ForgeFolders.Of(session), crewDecision), session.Directory);
+                ? ForgeScriptRenderer.Render(blueprint, session.Directory, crewDecision, session.Files)
+                : ForgeYamlRenderer.Render(
+                    ForgeBlueprintCompiler.Compile(blueprint, ForgeFolders.Of(session), crewDecision), session.Directory, session.Files);
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
         {
@@ -532,7 +535,7 @@ internal sealed class RenderStage : IForgeStageRunner
 
         foreach (var path in written)
         {
-            var bytes = new FileInfo(Path.Combine(session.Directory, path)).Length;
+            var bytes = session.Files.TryGetEntry(Path.Combine(session.Directory, path))?.SizeBytes ?? 0;
             events.Emit("file.written", new { path, bytes });
         }
 

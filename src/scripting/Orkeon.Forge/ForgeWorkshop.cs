@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Orkeon.Domain.FileSystem;
 
 namespace Orkeon.Forge;
 
@@ -23,6 +24,14 @@ public sealed record ForgeWorkshopOptions
     /// machine, its real scheduler (<c>schtasks</c>, <c>systemctl --user</c> or <c>crontab</c>).
     /// </summary>
     public ForgeOperatingSystem? OperatingSystem { get; init; }
+
+    /// <summary>
+    /// The file system every session, trial folder, team folder and export is read and written through: how a host maps
+    /// its own roots. The paths the workshop is handed (<see cref="Workspace"/>, team folders, a promotion's
+    /// destination, a read folder) are host paths, resolved through it; a path outside every mount it gives is refused.
+    /// Null: the machine's roots, with every right.
+    /// </summary>
+    public IFileSystemService? FileSystem { get; init; }
 }
 
 /// <summary>
@@ -92,6 +101,7 @@ public sealed partial class ForgeWorkshop
     private readonly ForgeWorkshopOptions _options;
     private readonly TimeProvider _clock;
     private readonly string _workspace;
+    private readonly ForgeFiles _files;
 
     /// <summary>Creates a workshop on <paramref name="options"/>.</summary>
     /// <param name="options">The workspace, the engine hosts and the operating system.</param>
@@ -103,6 +113,7 @@ public sealed partial class ForgeWorkshop
         _options = options;
         _clock = options.Clock ?? TimeProvider.System;
         _workspace = options.Workspace;
+        _files = options.FileSystem is { } fileSystem ? new ForgeFiles(fileSystem) : ForgeFiles.Default;
     }
 
     /// <summary>The folder that holds the workspace's sessions.</summary>
@@ -110,7 +121,7 @@ public sealed partial class ForgeWorkshop
 
     /// <summary>The workspace's sessions, most recently touched first.</summary>
     public IReadOnlyList<ForgeSessionSummary> ListSessions() =>
-        [.. ForgeSession.List(_workspace).Select(ForgeSessionSnapshot.SummaryOf)];
+        [.. ForgeSession.List(_workspace, _files).Select(ForgeSessionSnapshot.SummaryOf)];
 
     /// <summary>
     /// The session <paramref name="slug"/> names, read as it stands: where it is, its brief, its transcript, its draft
@@ -120,7 +131,7 @@ public sealed partial class ForgeWorkshop
     public ForgeSessionSnapshot? ReadSession(string slug)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(slug);
-        return ForgeSession.TryLoadBySlug(_workspace, slug, out var session, out _)
+        return ForgeSession.TryLoadBySlug(_workspace, slug, out var session, out _, _files)
             ? ForgeSessionSnapshot.Of(session!)
             : null;
     }
@@ -195,6 +206,10 @@ public sealed partial class ForgeWorkshop
     }
 
     private ForgeEventWriter NewEvents(ForgeConversation io) => new(io.Events, _clock);
+
+    /// <summary>The refusal of a folder the host's file system does not map (<see cref="ForgeWorkshopOptions.FileSystem"/>).</summary>
+    private static string OutsideTheFileSystem(string verb, string path) =>
+        $"{verb} names a folder outside the folders the forge's host gave it: '{path}'.";
 
     private static Task NoticeAsync(ForgeConversation io, string message)
     {

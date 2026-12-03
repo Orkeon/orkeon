@@ -287,7 +287,7 @@ internal static class ForgeFolders
                 continue;
 
             var directory = SessionFolder(session, folder);
-            System.IO.Directory.CreateDirectory(directory);
+            session.Files.CreateDirectory(directory);
             held.Add(folder with { Directory = directory });
         }
 
@@ -341,25 +341,25 @@ internal static class ForgeFolders
     /// ending with <c>/</c>, in ordinal order; past <see cref="MaxContents"/> entries the last
     /// one says how many more there are. Empty when the folder is empty or gone.
     /// </summary>
-    public static IReadOnlyList<string> Inventory(string directory)
+    public static IReadOnlyList<string> Inventory(string directory, ForgeFiles? files = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(directory);
-        if (!System.IO.Directory.Exists(directory))
+        files ??= ForgeFiles.Default;
+        if (!files.DirectoryExists(directory))
             return [];
 
         // A tree the user dropped may hold what this process cannot read: it is skipped, never a
         // failure of the forge, and a folder removed while it is listed lists what was read.
-        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 };
         var entries = new List<string>();
         try
         {
-            foreach (var entry in System.IO.Directory.EnumerateFileSystemEntries(directory, "*", options))
+            foreach (var (entry, kind, _) in files.Walk(directory))
             {
                 var relative = System.IO.Path.GetRelativePath(directory, entry).Replace('\\', '/');
-                entries.Add(System.IO.Directory.Exists(entry) ? relative + "/" : relative);
+                entries.Add(kind == Orkeon.Domain.FileSystem.VirtualEntryKind.Directory ? relative + "/" : relative);
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Orkeon.Domain.FileSystem.FileAccessDeniedException)
         {
             // what was read so far stands
         }
@@ -376,7 +376,7 @@ internal static class ForgeFolders
     /// <summary>Bytes from which a file is large (128 KiB).</summary>
     public const long LargeFileBytes = 128 * 1024;
 
-    /// <summary>The most files <see cref="Survey(string)"/> lists in <see cref="ForgeFolder.Existing"/>; a bound tree may be huge.</summary>
+    /// <summary>The most files <see cref="Survey(string, ForgeFiles)"/> lists in <see cref="ForgeFolder.Existing"/>; a bound tree may be huge.</summary>
     public const int MaxExisting = 10_000;
 
     /// <summary>
@@ -384,7 +384,7 @@ internal static class ForgeFolders
     /// relative path with <c>/</c> separators, largest first, at most <see cref="MaxContents"/>.
     /// Empty when the folder is gone.
     /// </summary>
-    public static IReadOnlyList<ForgeLargeFile> LargeFiles(string directory) => Survey(directory).Large;
+    public static IReadOnlyList<ForgeLargeFile> LargeFiles(string directory, ForgeFiles? files = null) => Survey(directory, files).Large;
 
     /// <summary>
     /// One walk of <paramref name="directory"/>: its large files (<see cref="LargeFiles"/>) and
@@ -392,19 +392,27 @@ internal static class ForgeFolders
     /// this process cannot read is skipped; the walk ends, keeping what it read, when it fails to
     /// advance twice in a row; both are empty when the folder is gone.
     /// </summary>
-    public static (IReadOnlyList<ForgeLargeFile> Large, IReadOnlyList<string> Existing) Survey(string directory)
+    public static (IReadOnlyList<ForgeLargeFile> Large, IReadOnlyList<string> Existing) Survey(string directory, ForgeFiles? files = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(directory);
-        if (!System.IO.Directory.Exists(directory))
+        files ??= ForgeFiles.Default;
+        if (!files.DirectoryExists(directory))
             return ([], []);
 
-        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 };
-        return Survey(directory, () => new System.IO.DirectoryInfo(directory).EnumerateFiles("*", options).GetEnumerator());
+        return Survey(
+            directory,
+            () => files.Walk(directory).Where(static e => e.Kind == Orkeon.Domain.FileSystem.VirtualEntryKind.File).GetEnumerator(),
+            static e => e.Path,
+            static e => e.Bytes);
     }
 
-    /// <summary><see cref="Survey(string)"/> over a given file walk, for tests.</summary>
+    /// <summary><see cref="Survey(string, ForgeFiles)"/> over a given file walk, for tests.</summary>
     internal static (IReadOnlyList<ForgeLargeFile> Large, IReadOnlyList<string> Existing) Survey(
-        string directory, Func<IEnumerator<System.IO.FileInfo>> walk)
+        string directory, Func<IEnumerator<System.IO.FileInfo>> walk) =>
+        Survey(directory, walk, static file => file.FullName, static file => file.Length);
+
+    private static (IReadOnlyList<ForgeLargeFile> Large, IReadOnlyList<string> Existing) Survey<T>(
+        string directory, Func<IEnumerator<T>> walk, Func<T, string> fullName, Func<T, long> length)
     {
         var found = new List<ForgeLargeFile>();
         var existing = new List<string>();
@@ -418,7 +426,7 @@ internal static class ForgeFolders
                 moved = files.MoveNext();
                 failedMoves = 0;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Orkeon.Domain.FileSystem.FileAccessDeniedException)
             {
                 // the walk could not advance: one failure skips the entry, a second in a row
                 // (a persistent readdir error) ends it with what was read
@@ -430,19 +438,20 @@ internal static class ForgeFolders
             if (!moved)
                 break;
 
-            Record(directory, files.Current, found, existing);
+            Record(directory, fullName, length, files.Current, found, existing);
         }
 
         return ([.. found.OrderByDescending(f => f.Bytes).ThenBy(f => f.Name, StringComparer.Ordinal).Take(MaxContents)], existing);
     }
 
     // One file of the walk: listed, and kept as large when it is. A file this process cannot read is skipped.
-    private static void Record(string directory, System.IO.FileInfo file, List<ForgeLargeFile> found, List<string> existing)
+    private static void Record<T>(
+        string directory, Func<T, string> fullName, Func<T, long> lengthOf, T file, List<ForgeLargeFile> found, List<string> existing)
     {
         try
         {
-            var relative = System.IO.Path.GetRelativePath(directory, file.FullName).Replace('\\', '/');
-            var length = file.Length;
+            var relative = System.IO.Path.GetRelativePath(directory, fullName(file)).Replace('\\', '/');
+            var length = lengthOf(file);
             if (existing.Count < MaxExisting)
                 existing.Add(relative);
             if (length >= LargeFileBytes)
@@ -540,7 +549,7 @@ internal static class ForgeFolders
             }
 
             if (physical.StartsWith(session.Directory, StringComparison.Ordinal))
-                System.IO.Directory.CreateDirectory(physical);
+                session.Files.CreateDirectory(physical);
             mounts.Add(new ForgeTrialMount(folder, physical));
         }
 

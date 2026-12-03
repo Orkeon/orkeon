@@ -32,10 +32,12 @@ public sealed partial class ForgeWorkshop
     private async Task<ForgeOutcome> ReopenCoreAsync(string teamDirectory, ForgeConversation io)
     {
         var events = NewEvents(io);
-        if (!Directory.Exists(teamDirectory))
+        if (_files.TryVirtual(teamDirectory) is null)
+            return await RefuseReopenAsync(io, events, OutsideTheFileSystem("reopen", teamDirectory)).ConfigureAwait(false);
+        if (!_files.DirectoryExists(teamDirectory))
             return await RefuseReopenAsync(io, events, $"reopen names no directory: '{teamDirectory}'.").ConfigureAwait(false);
 
-        var link = ForgeTeamLink.Resolve(_workspace, teamDirectory);
+        var link = ForgeTeamLink.Resolve(_workspace, teamDirectory, _files);
         if (link is { IsLinked: true, Session: { } existing })
             return await ReopenLinkedAsync(io, existing, link.Kind, teamDirectory, events).ConfigureAwait(false);
 
@@ -45,7 +47,7 @@ public sealed partial class ForgeWorkshop
         ForgeRebuildResult rebuilt;
         try
         {
-            rebuilt = ForgeSessionRebuilder.Rebuild(_workspace, teamDirectory, _clock.GetUtcNow(), isCopy);
+            rebuilt = ForgeSessionRebuilder.Rebuild(_workspace, teamDirectory, _clock.GetUtcNow(), isCopy, _files);
         }
         catch (InvalidOperationException ex)
         {
@@ -159,7 +161,14 @@ public sealed partial class ForgeWorkshop
     {
         var verb = action == ForgeScheduleAction.Remove ? "unschedule" : "schedule";
         var events = NewEvents(io);
-        if (!Directory.Exists(teamDirectory))
+        if (_files.TryVirtual(teamDirectory) is null)
+        {
+            var outside = OutsideTheFileSystem(verb, teamDirectory);
+            events.Error(ForgeErrorCodes.TeamUnreadable, outside, recoverable: false, terminal: true);
+            return Outcome(ForgeOutcome.ExitRefused, outside);
+        }
+
+        if (!_files.DirectoryExists(teamDirectory))
         {
             var detail = $"{verb} names no directory: '{teamDirectory}'.";
             events.Error(ForgeErrorCodes.TeamUnreadable, detail, recoverable: false, terminal: true);
@@ -247,7 +256,7 @@ public sealed partial class ForgeWorkshop
 
     private async Task<ForgeOutcome> PromoteCoreAsync(ForgePromoteRequest request, ForgeConversation io)
     {
-        if (!ForgeSession.TryLoadBySlug(_workspace, request.Slug, out var loaded, out var loadError))
+        if (!ForgeSession.TryLoadBySlug(_workspace, request.Slug, out var loaded, out var loadError, _files))
             return await RefuseAsync(io, loadError!).ConfigureAwait(false);
 
         var session = loaded!;
@@ -307,7 +316,7 @@ public sealed partial class ForgeWorkshop
         // A re-adoption that drops the schedule touches no OS: the registration this folder installed keeps running
         // the team, and saying so is the promotion's whole part.
         if (request.Schedule is null
-            && ForgeScheduler.StillInstalled(result.Destination, _options.OperatingSystem?.Host?.Adapter.Family ?? platform) is { } stillInstalled)
+            && ForgeScheduler.StillInstalled(result.Destination, _options.OperatingSystem?.Host?.Adapter.Family ?? platform, _files) is { } stillInstalled)
         {
             events.Warning(ForgeErrorCodes.ScheduleStillInstalled, stillInstalled);
         }
@@ -330,7 +339,7 @@ public sealed partial class ForgeWorkshop
     }
 
     private ForgeScheduleHost ScheduleHost() =>
-        (_options.OperatingSystem ?? ForgeOperatingSystem.Current()).ToHost();
+        (_options.OperatingSystem ?? ForgeOperatingSystem.Current()).ToHost() with { Files = _files };
 
     /// <summary>
     /// Rewrites a need as a clear brief (<c>orkeon forge rephrase</c>): one call to the host's default model — what

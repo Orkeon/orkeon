@@ -99,9 +99,16 @@ L'analyse des arguments, le rendu terminal, les canaux utilisateur stdin/stdout 
 `CliForgeEngineHostFactory` (l'hôte du moteur construit depuis le fichier de réglages) sont dans
 `Orkeon.Scripting.Cli`, le tool `orkeon`. La bibliothèque n'a ni console ni lecture de fichier de réglages.
 
-## Manque connu : l'accès fichier
+## Accès fichier
 
-L'accès fichier propre à la bibliothèque (le dossier des sessions, l'extraction du pack d'assistant, l'export de
-la galerie) est encore du `System.IO` physique ; l'analyseur VFS est réduit au silence dans le projet, marqué
-`TEMP-526`. Tant qu'il ne passe pas par `IFileSystemService`, il ignore les montages et les droits de l'hôte.
-Voir [les limites](../reference/limitations.md).
+Tout fichier que la bibliothèque lit ou écrit (le dossier des sessions, les dossiers de l'essai, l'extraction du
+pack d'assistant, les dossiers d'équipe que touchent une promotion, un renommage ou une planification, l'export de la
+galerie) passe par un `IFileSystemService`. `ForgeWorkshopOptions.FileSystem` est la façon dont un hôte projette ses
+propres racines : les chemins que reçoit l'atelier (`Workspace`, dossiers d'équipe, destination d'une promotion,
+dossier lu) sont des chemins de l'hôte, résolus à travers lui, et un chemin hors de tous ses montages est refusé
+(`ListSessions` lève `FileAccessDeniedException` ; un verbe rend un `ForgeOutcome` refusé). Laissé à null, l'atelier
+utilise les racines de la machine avec tous les droits. Les chemins que l'atelier rapporte (le flux d'événements, les
+documents de session, les plans de montage) restent les chemins physiques de l'hôte. `UseCaseExporter.Export` prend
+le même système de fichiers en dernier argument facultatif. Ce que le planificateur installe dans les dossiers propres
+au système d'exploitation (les unités utilisateur systemd) est hors du système de fichiers : cela appartient au
+système d'exploitation.

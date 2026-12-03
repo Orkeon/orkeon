@@ -79,38 +79,53 @@ public static class UseCaseExporter
     /// folder that does not exist yet or is empty, which the caller checked. A write the disk
     /// refuses halfway takes back what this export wrote: no half team is left to be imported.
     /// </summary>
-    public static UseCaseExport Export(UseCaseCatalog catalog, UseCase useCase, string destination, string language)
+    public static UseCaseExport Export(UseCaseCatalog catalog, UseCase useCase, string destination, string language) =>
+        Export(catalog, useCase, destination, language, ForgeFiles.Default);
+
+    /// <summary>
+    /// <see cref="Export(UseCaseCatalog, UseCase, string, string)"/> through <paramref name="fileSystem"/>: the host's
+    /// own roots, <paramref name="destination"/> a host path it maps. A destination outside every mount it gives is
+    /// refused with a <see cref="FileAccessDeniedException"/>, nothing written.
+    /// </summary>
+    public static UseCaseExport Export(
+        UseCaseCatalog catalog, UseCase useCase, string destination, string language, IFileSystemService fileSystem)
+    {
+        ArgumentNullException.ThrowIfNull(fileSystem);
+        return Export(catalog, useCase, destination, language, new ForgeFiles(fileSystem));
+    }
+
+    private static UseCaseExport Export(UseCaseCatalog catalog, UseCase useCase, string destination, string language, ForgeFiles forgeFiles)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(useCase);
         ArgumentException.ThrowIfNullOrWhiteSpace(destination);
         ArgumentException.ThrowIfNullOrWhiteSpace(language);
 
-        var existed = Directory.Exists(destination);
+        var existed = forgeFiles.DirectoryExists(destination);
         try
         {
-            return Write(catalog, useCase, destination, language);
+            return Write(forgeFiles, catalog, useCase, destination, language);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or FileAccessDeniedException)
         {
-            TakeBack(destination, existed);
+            TakeBack(forgeFiles, destination, existed);
             throw;
         }
     }
 
-    private static UseCaseExport Write(UseCaseCatalog catalog, UseCase useCase, string destination, string language)
+    private static UseCaseExport Write(ForgeFiles forgeFiles, UseCaseCatalog catalog, UseCase useCase, string destination, string language)
     {
-        Directory.CreateDirectory(destination);
+        forgeFiles.CreateDirectory(destination);
         var files = new List<string>();
 
         // The crew as the example has it — its bytes, never a re-serialization.
         var crewFile = $"{CrewDirectoryName}/{TeamCrewFileName(useCase)}";
-        Copy(catalog, useCase.Id, useCase.CrewFileName, Path.Combine(destination, CrewDirectoryName, TeamCrewFileName(useCase)));
+        Copy(forgeFiles, catalog, useCase.Id, useCase.CrewFileName, Path.Combine(destination, CrewDirectoryName, TeamCrewFileName(useCase)));
         files.Add(crewFile);
 
         foreach (var dataPath in catalog.FilesOf(useCase.Id).Select(file => file.Path).Where(IsData))
         {
-            Copy(catalog, useCase.Id, dataPath, Path.Combine([destination, .. dataPath.Split('/')]));
+            Copy(forgeFiles, catalog, useCase.Id, dataPath, Path.Combine([destination, .. dataPath.Split('/')]));
             files.Add(dataPath);
         }
 
@@ -120,10 +135,10 @@ public static class UseCaseExporter
         foreach (var folder in useCase.Mounts.Select(TeamFolderOf).OfType<string>())
         {
             var path = Path.Combine([destination, .. folder.Split('/')]);
-            if (Directory.Exists(path))
+            if (forgeFiles.DirectoryExists(path))
                 continue;
 
-            Directory.CreateDirectory(path);
+            forgeFiles.CreateDirectory(path);
             folders.Add(folder);
         }
 
@@ -133,7 +148,7 @@ public static class UseCaseExporter
             name,
             description.Length > 0 ? description : null,
             useCase.Mounts.Count > 0 ? useCase.Mounts : null);
-        File.WriteAllText(
+        forgeFiles.WriteAllText(
             Path.Combine(destination, ConventionalNames.TeamSidecarFile),
             JsonSerializer.Serialize(sidecar, SidecarOptions));
         files.Add(ConventionalNames.TeamSidecarFile);
@@ -173,37 +188,38 @@ public static class UseCaseExporter
     private static bool IsData(string path) =>
         path.StartsWith(DataDirectoryName + "/", StringComparison.Ordinal);
 
-    private static void Copy(UseCaseCatalog catalog, string id, string source, string target)
+    private static void Copy(ForgeFiles files, UseCaseCatalog catalog, string id, string source, string target)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        files.CreateDirectory(Path.GetDirectoryName(target)!);
         using var input = catalog.OpenFile(id, source);
-        using var output = File.Create(target);
-        input.CopyTo(output);
+        using var bytes = new MemoryStream();
+        input.CopyTo(bytes);
+        files.WriteAllBytes(target, bytes.ToArray());
     }
 
     /// <summary>
     /// Undoes a failed export: the folder it created goes, and a folder that was there — empty,
     /// by the caller's check — is emptied again. Best effort: the first error is the one reported.
     /// </summary>
-    private static void TakeBack(string destination, bool existed)
+    private static void TakeBack(ForgeFiles files, string destination, bool existed)
     {
         try
         {
-            if (!Directory.Exists(destination))
+            if (!files.DirectoryExists(destination))
                 return;
 
             if (!existed)
             {
-                Directory.Delete(destination, recursive: true);
+                files.DeleteDirectory(destination, recursive: true);
                 return;
             }
 
-            foreach (var directory in Directory.EnumerateDirectories(destination))
-                Directory.Delete(directory, recursive: true);
-            foreach (var file in Directory.EnumerateFiles(destination))
-                File.Delete(file);
+            foreach (var directory in files.EnumerateDirectories(destination))
+                files.DeleteDirectory(directory, recursive: true);
+            foreach (var file in files.EnumerateFiles(destination))
+                files.DeleteFile(file);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FileAccessDeniedException)
         {
             // The export's own failure is what the user needs to read, not this one.
         }

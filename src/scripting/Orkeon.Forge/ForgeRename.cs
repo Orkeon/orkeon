@@ -93,12 +93,19 @@ internal static class ForgeTeamRenamer
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(host);
 
+        var files = host.Files;
         var team = Path.TrimEndingDirectorySeparator(teamDirectory);
-        if (!Directory.Exists(team) || Path.GetDirectoryName(team) is not { Length: > 0 } parent)
+        if (files.TryVirtual(team) is null)
+        {
+            return Refused(ForgeErrorCodes.TeamUnreadable,
+                $"rename names a folder outside the folders the forge's host gave it: '{team}'.", recoverable: false);
+        }
+
+        if (!files.DirectoryExists(team) || Path.GetDirectoryName(team) is not { Length: > 0 } parent)
             return Refused(ForgeErrorCodes.TeamUnreadable, $"rename names no team folder: '{team}'.", recoverable: false);
 
         // Run from the wrong directory, the verb must never move a folder that is not a team's.
-        if (!HoldsATeam(team))
+        if (!HoldsATeam(files, team))
         {
             return Refused(ForgeErrorCodes.TeamUnreadable,
                 $"'{team}' holds no team: no {ForgeTeamRecord.FileName}, no {ConventionalNames.TeamSidecarFile}, no crew — nothing to rename.",
@@ -110,7 +117,7 @@ internal static class ForgeTeamRenamer
         var folderName = FolderSlug.From(name) ?? FolderSlug.TeamFallback;
         var destination = Path.Combine(parent, folderName);
         var moves = !ForgeScheduler.SamePath(team, destination);
-        if (moves && Occupant(destination) is { } occupant)
+        if (moves && Occupant(files, destination) is { } occupant)
         {
             return Refused(ForgeErrorCodes.RenameTaken,
                 $"The name's folder '{destination}' is taken: {occupant} is already there. Choose another name.");
@@ -118,8 +125,8 @@ internal static class ForgeTeamRenamer
 
         // Read before anything moves: which session rule R links to the team, what its record
         // says, and whether the operating system runs it.
-        var link = ForgeTeamLink.Resolve(workspace, team);
-        var record = ForgeTeamRecord.TryRead(team);
+        var link = ForgeTeamLink.Resolve(workspace, team, files);
+        var record = ForgeTeamRecord.TryRead(team, files);
         var warnings = new List<(string Code, string Message)>();
         IReadOnlyList<string> former = [];
         if (moves)
@@ -130,14 +137,14 @@ internal static class ForgeTeamRenamer
         }
 
         var now = host.Clock();
-        var journal = new RenameJournal();
+        var journal = new RenameJournal(files);
         try
         {
             // (2) The team folder.
             var directory = team;
             if (moves)
             {
-                Directory.Move(team, destination);
+                files.MoveDirectory(team, destination);
                 journal.Moved(team, destination);
                 directory = destination;
             }
@@ -145,17 +152,17 @@ internal static class ForgeTeamRenamer
             // (3) The linked session follows, then (4) every title.
             var (session, sessionMove) = FollowAndRetitleSession(link, folderName, name, directory, journal, now);
             var artifactName = ForgePromoter.ArtifactName(directory);
-            RetitleArtifacts(team, directory, name, session?.Document.Slug ?? folderName, artifactName, journal, warnings);
+            RetitleArtifacts(files, team, directory, name, session?.Document.Slug ?? folderName, artifactName, journal, warnings);
 
             // (5) schedule/ describes the folder as it is now...
-            RegenerateSchedule(directory, artifactName, record, journal, now);
+            RegenerateSchedule(files, directory, artifactName, record, journal, now);
 
             // (6) ...and the registration runs it, under its new name. Last: its undo needs every
             // other undo done first, the former schedule/ back where it was.
             ForgeScheduleReport? reinstalled = null;
             if (former.Count > 0)
             {
-                journal.Last($"the registration '{former[0]}'", () => Reregister(host.Adapter, former, team, artifactName));
+                journal.Last($"the registration '{former[0]}'", () => Reregister(host, former, team, artifactName));
                 var outcome = new ForgeScheduler(host).Install(directory);
                 if (outcome.Failure is { } failure)
                 {
@@ -180,7 +187,7 @@ internal static class ForgeTeamRenamer
                 Warnings = warnings,
             };
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FileAccessDeniedException)
         {
             return RolledBack(journal, ForgeErrorCodes.RenameFailed, $"The team was not renamed: {ex.Message}");
         }
@@ -205,6 +212,7 @@ internal static class ForgeTeamRenamer
 
     /// <summary>Step (4): every title the folder carries — the record, the sidecar, the card and both launchers.</summary>
     private static void RetitleArtifacts(
+        ForgeFiles files,
         string team,
         string directory,
         string name,
@@ -214,26 +222,26 @@ internal static class ForgeTeamRenamer
         List<(string Code, string Message)> warnings)
     {
         var formerName = ForgePromoter.ArtifactName(team);
-        RetitleRecord(directory, name, slug, journal);
-        RenameInSidecar(directory, name, journal, warnings);
-        RewriteFile(journal, Path.Combine(directory, ForgePromoter.CardFileName),
+        RetitleRecord(files, directory, name, slug, journal);
+        RenameInSidecar(files, directory, name, journal, warnings);
+        RewriteFile(files, journal, Path.Combine(directory, ForgePromoter.CardFileName),
             card => ForgePromoter.RetitleCard(card, name));
         foreach (var launcher in new[] { ForgePromoter.PosixLauncherName, ForgePromoter.WindowsLauncherName })
         {
-            RewriteFile(journal, Path.Combine(directory, launcher),
+            RewriteFile(files, journal, Path.Combine(directory, launcher),
                 text => ForgePromoter.RenameLauncher(text, formerName, artifactName));
         }
     }
 
     /// <summary>What sits where the team would move: null when nothing does.</summary>
-    private static string? Occupant(string path)
+    private static string? Occupant(ForgeFiles files, string path)
     {
-        if (File.Exists(path))
+        if (files.FileExists(path))
             return "a file";
-        if (!Directory.Exists(path))
+        if (!files.DirectoryExists(path))
             return null;
 
-        return HoldsATeam(path) ? "another team" : "a folder that holds no team";
+        return HoldsATeam(files, path) ? "another team" : "a folder that holds no team";
     }
 
     /// <summary>The extensions of a crew definition file at a team's root.</summary>
@@ -244,11 +252,11 @@ internal static class ForgeTeamRenamer
     /// <c>crew/</c>, or a crew definition at its root — what an import keeps of a crew folder or of a
     /// single crew file.
     /// </summary>
-    private static bool HoldsATeam(string folder) =>
-        File.Exists(Path.Combine(folder, ForgeTeamRecord.FileName))
-        || File.Exists(Path.Combine(folder, ConventionalNames.TeamSidecarFile))
-        || Directory.Exists(Path.Combine(folder, ForgeYamlRenderer.CrewDirectoryName))
-        || Directory.EnumerateFiles(folder).Any(file =>
+    private static bool HoldsATeam(ForgeFiles files, string folder) =>
+        files.FileExists(Path.Combine(folder, ForgeTeamRecord.FileName))
+        || files.FileExists(Path.Combine(folder, ConventionalNames.TeamSidecarFile))
+        || files.DirectoryExists(Path.Combine(folder, ForgeYamlRenderer.CrewDirectoryName))
+        || files.EnumerateFiles(folder).Any(file =>
             CrewFileExtensions.Any(extension => file.EndsWith(extension, StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>
@@ -266,7 +274,7 @@ internal static class ForgeTeamRenamer
         out ForgeRenameFailure? refusal)
     {
         refusal = null;
-        if (ForgeScheduleInstallation.TryRead(team) is not { Names.Count: > 0 } installed)
+        if (ForgeScheduleInstallation.TryRead(team, host.Files) is not { Names.Count: > 0 } installed)
             return [];
 
         var check = new ForgeScheduler(host).Check(team);
@@ -308,7 +316,7 @@ internal static class ForgeTeamRenamer
         ForgeSession session, string folderName, RenameJournal journal, DateTimeOffset now)
     {
         var file = Path.Combine(session.Directory, ForgeSession.SessionFileName);
-        var original = File.ReadAllBytes(file);
+        var original = session.Files.ReadAllBytes(file);
         if (session.FolderNameAfter(folderName) is not { } slug)
         {
             journal.Keep(file, original);
@@ -323,29 +331,30 @@ internal static class ForgeTeamRenamer
     }
 
     /// <summary>The record's title and slug; a folder without a readable record keeps having none.</summary>
-    private static void RetitleRecord(string directory, string name, string slug, RenameJournal journal)
+    private static void RetitleRecord(ForgeFiles files, string directory, string name, string slug, RenameJournal journal)
     {
-        if (ForgeTeamRecord.TryRead(directory) is null)
+        if (ForgeTeamRecord.TryRead(directory, files) is null)
             return;
 
         journal.Snapshot(Path.Combine(directory, ForgeTeamRecord.FileName));
-        ForgeTeamRecord.Retitle(directory, name, slug);
+        ForgeTeamRecord.Retitle(directory, name, slug, files);
     }
 
     /// <summary>
     /// The name in the team sidecar, every other field — known to this build or not — as
     /// it was. A sidecar that is not a JSON object is left alone and said: the rename stands.
     /// </summary>
-    private static void RenameInSidecar(string directory, string name, RenameJournal journal, List<(string Code, string Message)> warnings)
+    private static void RenameInSidecar(
+        ForgeFiles files, string directory, string name, RenameJournal journal, List<(string Code, string Message)> warnings)
     {
         var file = Path.Combine(directory, ConventionalNames.TeamSidecarFile);
-        if (!File.Exists(file))
+        if (!files.FileExists(file))
             return;
 
         JsonObject? sidecar;
         try
         {
-            sidecar = JsonNode.Parse(File.ReadAllText(file)) as JsonObject;
+            sidecar = JsonNode.Parse(files.ReadAllText(file)) as JsonObject;
         }
         catch (JsonException)
         {
@@ -361,33 +370,34 @@ internal static class ForgeTeamRenamer
 
         journal.Snapshot(file);
         sidecar["name"] = name;
-        File.WriteAllText(file, sidecar.ToJsonString(SidecarOptions) + "\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        files.WriteAllText(file, sidecar.ToJsonString(SidecarOptions) + "\n");
     }
 
     /// <summary><paramref name="file"/> rewritten by <paramref name="rewrite"/>, journaled; absent, or unchanged, it is not touched.</summary>
-    private static void RewriteFile(RenameJournal journal, string file, Func<string, string> rewrite)
+    private static void RewriteFile(ForgeFiles files, RenameJournal journal, string file, Func<string, string> rewrite)
     {
-        if (!File.Exists(file))
+        if (!files.FileExists(file))
             return;
 
-        var text = File.ReadAllText(file);
+        var text = files.ReadAllText(file);
         var rewritten = rewrite(text);
         if (string.Equals(text, rewritten, StringComparison.Ordinal))
             return;
 
         journal.Snapshot(file);
-        File.WriteAllText(file, rewritten);
+        files.WriteAllText(file, rewritten);
     }
 
     /// <summary><c>schedule/</c> regenerated when the team declares a schedule and its artifacts describe another folder or name.</summary>
     private static void RegenerateSchedule(
+        ForgeFiles files,
         string directory, string artifactName, ForgeTeamRecord? record, RenameJournal journal, DateTimeOffset now)
     {
         if (record?.Schedule?.Expression is not { } expression || !ForgeSchedule.TryParse(expression, out var schedule, out _))
             return;
 
         journal.SnapshotDirectory(Path.Combine(directory, ForgePromoter.ScheduleDirectoryName));
-        ForgePromoter.EnsureScheduleArtifacts(directory, artifactName, schedule!, now);
+        ForgePromoter.EnsureScheduleArtifacts(directory, artifactName, schedule!, now, files);
     }
 
     /// <summary>
@@ -396,8 +406,9 @@ internal static class ForgeTeamRenamer
     /// <c>schedule/</c> — the artifacts it was made from — unless the OS still holds it running the
     /// team's launcher. Throws what the OS answered, for the journal to name.
     /// </summary>
-    private static void Reregister(IForgeScheduleAdapter adapter, IReadOnlyList<string> formerNames, string team, string artifactName)
+    private static void Reregister(ForgeScheduleHost host, IReadOnlyList<string> formerNames, string team, string artifactName)
     {
+        var adapter = host.Adapter;
         var names = adapter.NamesFor(artifactName);
         if (!names.SequenceEqual(formerNames, StringComparer.Ordinal))
             Ensure(adapter.Remove(names));
@@ -410,7 +421,10 @@ internal static class ForgeTeamRenamer
             return;
 
         Ensure(adapter.Install(new ForgeScheduleTarget(
-            team, Path.Combine(team, ForgePromoter.ScheduleDirectoryName), launcher, formerNames)));
+            team, Path.Combine(team, ForgePromoter.ScheduleDirectoryName), launcher, formerNames)
+        {
+            Files = host.Files,
+        }));
     }
 
     private static void Ensure(ForgeScheduleOsOutcome outcome)
@@ -437,7 +451,7 @@ internal static class ForgeTeamRenamer
     /// is put back while its folder is still where the rename took it, then the folder goes back —
     /// and what must wait for every folder to be back runs after all of it.
     /// </summary>
-    private sealed class RenameJournal
+    private sealed class RenameJournal(ForgeFiles files)
     {
         private readonly List<(string What, Action Undo)> _undo = [];
         private readonly List<(string What, Action Undo)> _last = [];
@@ -445,44 +459,43 @@ internal static class ForgeTeamRenamer
 
         /// <summary>A folder moved from <paramref name="from"/> to <paramref name="to"/>.</summary>
         public void Moved(string from, string to) =>
-            _undo.Add(($"'{to}' back to '{from}'", () => Directory.Move(to, from)));
+            _undo.Add(($"'{to}' back to '{from}'", () => files.MoveDirectory(to, from)));
 
         /// <summary><paramref name="file"/>'s bytes, as they were before the rename touched it — read before this call.</summary>
         public void Keep(string file, byte[] content)
         {
             if (_kept.Add(file))
-                _undo.Add(($"'{file}'", () => File.WriteAllBytes(file, content)));
+                _undo.Add(($"'{file}'", () => files.WriteAllBytes(file, content)));
         }
 
         /// <summary><paramref name="file"/>'s bytes, as they are now — before its first rewrite.</summary>
         public void Snapshot(string file)
         {
             if (!_kept.Contains(file))
-                Keep(file, File.ReadAllBytes(file));
+                Keep(file, files.ReadAllBytes(file));
         }
 
         /// <summary><paramref name="directory"/>'s files as they are now — or that there is no such directory.</summary>
         public void SnapshotDirectory(string directory)
         {
-            var files = Directory.Exists(directory)
-                ? Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
-                    .Select(file => (Path.GetRelativePath(directory, file), File.ReadAllBytes(file)))
+            var kept = files.DirectoryExists(directory)
+                ? files.EnumerateFiles(directory, recursive: true)
+                    .Select(file => (Path.GetRelativePath(directory, file), files.ReadAllBytes(file)))
                     .ToList()
                 : null;
 
             _undo.Add(($"'{directory}'", () =>
             {
-                if (Directory.Exists(directory))
-                    Directory.Delete(directory, recursive: true);
-                if (files is null)
+                files.DeleteDirectory(directory, recursive: true);
+                if (kept is null)
                     return;
 
-                Directory.CreateDirectory(directory);
-                foreach (var (relative, content) in files)
+                files.CreateDirectory(directory);
+                foreach (var (relative, content) in kept)
                 {
                     var path = Path.Combine(directory, relative);
-                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                    File.WriteAllBytes(path, content);
+                    files.CreateDirectory(Path.GetDirectoryName(path)!);
+                    files.WriteAllBytes(path, content);
                 }
             }));
         }
@@ -500,7 +513,7 @@ internal static class ForgeTeamRenamer
                 {
                     undo();
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FileAccessDeniedException)
                 {
                     failed.Add($"{what} ({ex.Message})");
                 }

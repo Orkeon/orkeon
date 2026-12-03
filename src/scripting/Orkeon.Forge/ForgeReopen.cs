@@ -1,4 +1,5 @@
 using Orkeon.Constants.FileSystem;
+using Orkeon.Domain.FileSystem;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -98,7 +99,7 @@ internal sealed record ForgeTeamRecord
         ArgumentException.ThrowIfNullOrWhiteSpace(destination);
         ArgumentNullException.ThrowIfNull(session);
 
-        Save(destination, new ForgeTeamRecord
+        Save(session.Files, destination, new ForgeTeamRecord
         {
             Id = session.Document.Id?.ToString(),
             Slug = session.Document.Slug,
@@ -117,15 +118,16 @@ internal sealed record ForgeTeamRecord
     /// else kept; null removes it. A folder without a readable record gets one holding the block
     /// alone — and one without a record and without a block is left as it is.
     /// </summary>
-    public static void SaveSchedule(string teamDirectory, ForgeTeamSchedule? schedule)
+    public static void SaveSchedule(string teamDirectory, ForgeTeamSchedule? schedule, ForgeFiles? files = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(teamDirectory);
+        files ??= ForgeFiles.Default;
 
-        var recorded = TryRead(teamDirectory);
+        var recorded = TryRead(teamDirectory, files);
         if (recorded is null && schedule is null)
             return;
 
-        Save(teamDirectory, (recorded ?? new ForgeTeamRecord()) with { Schedule = schedule });
+        Save(files, teamDirectory, (recorded ?? new ForgeTeamRecord()) with { Schedule = schedule });
     }
 
     /// <summary>
@@ -140,7 +142,7 @@ internal sealed record ForgeTeamRecord
         ArgumentNullException.ThrowIfNull(session);
 
         var id = session.Document.Id?.ToString();
-        Save(teamDirectory, TryRead(teamDirectory) is { } recorded
+        Save(session.Files, teamDirectory, TryRead(teamDirectory, session.Files) is { } recorded
             ? recorded with { Id = id, Slug = session.Document.Slug }
             : new ForgeTeamRecord
             {
@@ -157,42 +159,40 @@ internal sealed record ForgeTeamRecord
     /// team — everything else kept, the id above all. A folder without a readable record is left
     /// as it is: a rename invents no record.
     /// </summary>
-    public static void Retitle(string teamDirectory, string title, string slug)
+    public static void Retitle(string teamDirectory, string title, string slug, ForgeFiles? files = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(teamDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentException.ThrowIfNullOrWhiteSpace(slug);
+        files ??= ForgeFiles.Default;
 
-        if (TryRead(teamDirectory) is { } recorded)
-            Save(teamDirectory, recorded with { Title = title, Slug = slug });
+        if (TryRead(teamDirectory, files) is { } recorded)
+            Save(files, teamDirectory, recorded with { Title = title, Slug = slug });
     }
 
     /// <summary>
     /// The id of the session <paramref name="teamDirectory"/>'s record names — rule R's reader.
     /// Null when the folder, its record or the id is absent or unreadable; never a throw.
     /// </summary>
-    public static Guid? ReadSessionId(string teamDirectory) => TryRead(teamDirectory)?.SessionId;
+    public static Guid? ReadSessionId(string teamDirectory, ForgeFiles? files = null) => TryRead(teamDirectory, files)?.SessionId;
 
-    private static void Save(string teamDirectory, ForgeTeamRecord record) =>
-        File.WriteAllText(
-            Path.Combine(teamDirectory, FileName),
-            JsonSerializer.Serialize(record, SerializerOptions),
-            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+    private static void Save(ForgeFiles files, string teamDirectory, ForgeTeamRecord record) =>
+        files.WriteAllText(Path.Combine(teamDirectory, FileName), JsonSerializer.Serialize(record, SerializerOptions));
 
     /// <summary>Reads the record of <paramref name="teamDirectory"/>; null when absent or unreadable — never fatal.</summary>
-    public static ForgeTeamRecord? TryRead(string teamDirectory)
+    public static ForgeTeamRecord? TryRead(string teamDirectory, ForgeFiles? files = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(teamDirectory);
+        files ??= ForgeFiles.Default;
 
         var path = Path.Combine(teamDirectory, FileName);
-        if (!File.Exists(path))
-            return null;
-
         try
         {
-            return JsonSerializer.Deserialize<ForgeTeamRecord>(File.ReadAllText(path), SerializerOptions);
+            if (!files.FileExists(path))
+                return null;
+            return JsonSerializer.Deserialize<ForgeTeamRecord>(files.ReadAllText(path), SerializerOptions);
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or FileAccessDeniedException)
         {
             return null;
         }
@@ -240,20 +240,21 @@ internal static class ForgeTeamReader
     /// </summary>
     public static bool TryRead(
         string crewDirectory, out ForgeBlueprint? blueprint, out IReadOnlyList<string> errors, IReadOnlyCollection<string> existingPaths,
-        out string crewDecision, out bool crewDecisionDerived)
+        out string crewDecision, out bool crewDecisionDerived, ForgeFiles? files = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(crewDirectory);
+        files ??= ForgeFiles.Default;
         blueprint = null;
         crewDecision = ForgeCrewDecision.None;
         crewDecisionDerived = false;
 
-        if (!Directory.Exists(crewDirectory))
+        if (!files.DirectoryExists(crewDirectory))
         {
             errors = [$"'{crewDirectory}' does not exist."];
             return false;
         }
 
-        if (File.Exists(Path.Combine(crewDirectory, ForgeScriptRenderer.ScriptFileName)))
+        if (files.FileExists(Path.Combine(crewDirectory, ForgeScriptRenderer.ScriptFileName)))
         {
             errors =
             [
@@ -265,7 +266,7 @@ internal static class ForgeTeamReader
 
         var settingsPath = new[] { ConventionalNames.CrewSettingsFile, ConventionalNames.CrewSettingsFallbackFile }
             .Select(name => Path.Combine(crewDirectory, name))
-            .FirstOrDefault(File.Exists);
+            .FirstOrDefault(files.FileExists);
         if (settingsPath is null)
         {
             errors =
@@ -278,13 +279,13 @@ internal static class ForgeTeamReader
 
         var serializer = new YamlDotNetSerializer();
         var problems = new List<string>();
-        var crew = Read<CrewYamlConfig>(serializer, settingsPath, problems) ?? new CrewYamlConfig();
+        var crew = Read<CrewYamlConfig>(files, serializer, settingsPath, problems) ?? new CrewYamlConfig();
 
         // Inline entries first (single-file layout), then one file per entity; an entity
         // spelled in both places keeps the inline one. An agents: in a folder's settings is refused by the loader.
         var fileOf = new Dictionary<string, string>(StringComparer.Ordinal);
-        var agents = ReadEntities(serializer, crewDirectory, "agents", crew.Agents, problems, fileOf);
-        var tasks = ReadEntities(serializer, crewDirectory, "tasks", crew.Tasks, problems, fileOf);
+        var agents = ReadEntities(files, serializer, crewDirectory, "agents", crew.Agents, problems, fileOf);
+        var tasks = ReadEntities(files, serializer, crewDirectory, "tasks", crew.Tasks, problems, fileOf);
 
         if (problems.Count > 0)
         {
@@ -355,16 +356,16 @@ internal static class ForgeTeamReader
 
     /// <summary>The entities of one kind: the inline ones first, then one file per entity; an entity spelled in both places keeps the inline one.</summary>
     private static Dictionary<string, T> ReadEntities<T>(
-        YamlDotNetSerializer serializer, string crewDirectory, string folder, IEnumerable<KeyValuePair<string, T>>? inline,
+        ForgeFiles files, YamlDotNetSerializer serializer, string crewDirectory, string folder, IEnumerable<KeyValuePair<string, T>>? inline,
         List<string> problems, Dictionary<string, string> fileOf)
         where T : class
     {
         var entities = new Dictionary<string, T>(StringComparer.Ordinal);
         foreach (var (key, entity) in inline ?? [])
             entities[key] = entity;
-        foreach (var (key, path) in EntityFiles(Path.Combine(crewDirectory, folder)))
+        foreach (var (key, path) in EntityFiles(files, Path.Combine(crewDirectory, folder)))
         {
-            if (!entities.ContainsKey(key) && Read<T>(serializer, path, problems) is { } entity)
+            if (!entities.ContainsKey(key) && Read<T>(files, serializer, path, problems) is { } entity)
             {
                 entities[key] = entity;
                 fileOf[$"{folder}/{key}"] = $"{folder}/{Path.GetFileName(path)}";
@@ -387,12 +388,12 @@ internal static class ForgeTeamReader
         new(@"^(tasks|agents)\[\d+\] \('([^']*)'\)", System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     /// <summary>The entity files of <paramref name="directory"/>, key = file stem, in a stable order.</summary>
-    private static IEnumerable<(string Key, string Path)> EntityFiles(string directory)
+    private static IEnumerable<(string Key, string Path)> EntityFiles(ForgeFiles forgeFiles, string directory)
     {
-        if (!Directory.Exists(directory))
+        if (!forgeFiles.DirectoryExists(directory))
             yield break;
 
-        var files = Directory.EnumerateFiles(directory)
+        var files = forgeFiles.EnumerateFiles(directory)
             .Where(path => YamlExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
             .OrderBy(path => Path.GetFileNameWithoutExtension(path), StringComparer.Ordinal)
             .ThenBy(path => path, StringComparer.Ordinal);
@@ -402,15 +403,16 @@ internal static class ForgeTeamReader
     }
 
     /// <summary>One YAML file as <typeparamref name="T"/>; a malformed one becomes a problem line, never a throw.</summary>
-    private static T? Read<T>(YamlDotNetSerializer serializer, string path, List<string> problems)
+    private static T? Read<T>(ForgeFiles files, YamlDotNetSerializer serializer, string path, List<string> problems)
         where T : class
     {
         try
         {
-            var text = File.ReadAllText(path);
+            var text = files.ReadAllText(path);
             return string.IsNullOrWhiteSpace(text) ? null : serializer.Deserialize<T>(text);
         }
-        catch (Exception ex) when (ex is YamlDotNet.Core.YamlException or InvalidOperationException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is YamlDotNet.Core.YamlException or InvalidOperationException or IOException
+                                       or UnauthorizedAccessException or FileAccessDeniedException)
         {
             problems.Add($"'{path}' could not be read as a crew file: {ex.Message}");
             return null;
@@ -457,14 +459,19 @@ internal static class ForgeSessionRebuilder
     /// Whether rule R found the folder to be a copy: its record names its original's session,
     /// which still holds that slug, so the new session is named after the copy's own folder.
     /// </param>
-    public static ForgeRebuildResult Rebuild(string workspace, string teamDirectory, DateTimeOffset now, bool isCopy = false)
+    /// <param name="files">The file system the folder is read and the session written through; the machine's when null.</param>
+    public static ForgeRebuildResult Rebuild(
+        string workspace, string teamDirectory, DateTimeOffset now, bool isCopy = false, ForgeFiles? files = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workspace);
         ArgumentException.ThrowIfNullOrWhiteSpace(teamDirectory);
+        files ??= ForgeFiles.Default;
 
         var crewDirectory = Path.Combine(teamDirectory, ForgeYamlRenderer.CrewDirectoryName);
-        var record = ForgeTeamRecord.TryRead(teamDirectory);
-        if (!ForgeTeamReader.TryRead(crewDirectory, out var blueprint, out var errors, ForgeFolders.ExistingPaths(record?.Brief?.Folders), out var crewDecision, out var crewDecisionDerived))
+        var record = ForgeTeamRecord.TryRead(teamDirectory, files);
+        if (!ForgeTeamReader.TryRead(
+                crewDirectory, out var blueprint, out var errors, ForgeFolders.ExistingPaths(record?.Brief?.Folders),
+                out var crewDecision, out var crewDecisionDerived, files))
         {
             throw new InvalidOperationException(
                 $"'{teamDirectory}' holds no crew the forge can read back into a plan:"
@@ -482,12 +489,13 @@ internal static class ForgeSessionRebuilder
             requestedSlug: !isCopy && record?.Slug is { Length: > 0 } slug ? slug : folderName,
             format: ForgeSession.FormatYaml,
             now: now,
-            crewDecision: crewDecision);
+            crewDecision: crewDecision,
+            files: files);
 
         // Verbatim, not re-rendered: a hand edit in the folder is what the team runs today,
         // and the trial must try that. The first amendment re-renders from the plan — and
         // loses what the plan has no field for, as every amendment always did.
-        ForgePromoter.CopyDirectory(crewDirectory, Path.Combine(session.Directory, ForgeYamlRenderer.CrewDirectoryName));
+        ForgePromoter.CopyDirectory(crewDirectory, Path.Combine(session.Directory, ForgeYamlRenderer.CrewDirectoryName), files);
 
         session.SaveArtifact(ForgeSession.BriefFileName, brief);
         session.SaveArtifact(ForgeSession.BlueprintFileName, blueprint!);
@@ -497,7 +505,7 @@ internal static class ForgeSessionRebuilder
         session.Document.Title = record?.Title is { Length: > 0 } title ? title : blueprint!.Crew?.Name;
         // The use case the team was composed from: a reopen keeps it, like a resume.
         session.Document.Reference = record?.Reference;
-        session.Document.PromotedTo = Path.GetFullPath(teamDirectory);
+        session.Document.PromotedTo = ForgeFiles.FullPath(teamDirectory);
         session.AppendHistory(ForgeState.Brief, ForgeTrigger.Rebuilt, ForgeState.Test, now);
         session.SetState(ForgeState.Test);
         session.SetStatus(ForgeSessionStatus.Active);
@@ -511,7 +519,7 @@ internal static class ForgeSessionRebuilder
         {
             ForgeTeamRecord.Relink(teamDirectory, session);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FileAccessDeniedException)
         {
             // A session no folder names would be rebuilt again at every reopen; none is left
             // behind instead, and the refusal is the command's to report.

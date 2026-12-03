@@ -28,18 +28,19 @@ internal static class ForgePack
     /// physical path. <paramref name="overrideDirectory"/> (<c>--pack</c>) substitutes any
     /// file it holds for the embedded one — the extension point for a domain or a rewrite.
     /// </summary>
-    public static string Ensure(string sessionDirectory, string? overrideDirectory = null)
+    public static string Ensure(string sessionDirectory, string? overrideDirectory = null, ForgeFiles? files = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionDirectory);
+        files ??= ForgeFiles.Default;
 
         var packDirectory = Path.Combine(sessionDirectory, PackDirectoryName);
-        Directory.CreateDirectory(packDirectory);
+        files.CreateDirectory(packDirectory);
         var target = Path.Combine(packDirectory, AssistantFileName);
 
         var overridePath = overrideDirectory is null ? null : Path.Combine(overrideDirectory, AssistantFileName);
-        if (overridePath is not null && File.Exists(overridePath))
+        if (overridePath is not null && files.FileExists(overridePath))
         {
-            File.Copy(overridePath, target, overwrite: true);
+            files.CopyFile(overridePath, target, overwrite: true);
             return target;
         }
 
@@ -50,8 +51,9 @@ internal static class ForgePack
                 $"The embedded pack '{AssistantFileName}' is missing from this build.");
 
         using var resource = assembly.GetManifestResourceStream(resourceName)!;
-        using var file = File.Create(target);
-        resource.CopyTo(file);
+        using var bytes = new MemoryStream();
+        resource.CopyTo(bytes);
+        files.WriteAllBytes(target, bytes.ToArray());
         return target;
     }
 }

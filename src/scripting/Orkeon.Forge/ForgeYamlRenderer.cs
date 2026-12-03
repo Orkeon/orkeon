@@ -23,45 +23,44 @@ internal static class ForgeYamlRenderer
     /// <summary>Directory of the rendered crew inside a session.</summary>
     public const string CrewDirectoryName = "crew";
 
-    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
     /// <summary>
     /// Renders <paramref name="compilation"/> under <paramref name="sessionDirectory"/>,
     /// replacing any previous render — a repair must never leave a stale agent file behind.
     /// Returns the written paths, relative to the session directory, in write order.
     /// </summary>
-    public static IReadOnlyList<string> Render(ForgeCompilation compilation, string sessionDirectory)
+    public static IReadOnlyList<string> Render(ForgeCompilation compilation, string sessionDirectory, ForgeFiles? files = null)
     {
         ArgumentNullException.ThrowIfNull(compilation);
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionDirectory);
+        files ??= ForgeFiles.Default;
 
         var crewDirectory = Path.Combine(sessionDirectory, CrewDirectoryName);
-        if (Directory.Exists(crewDirectory))
-            Directory.Delete(crewDirectory, recursive: true);
+        files.DeleteDirectory(crewDirectory, recursive: true);
 
-        Directory.CreateDirectory(Path.Combine(crewDirectory, "agents"));
-        Directory.CreateDirectory(Path.Combine(crewDirectory, "tasks"));
+        files.CreateDirectory(Path.Combine(crewDirectory, "agents"));
+        files.CreateDirectory(Path.Combine(crewDirectory, "tasks"));
 
         // These files are meant to be read and edited by hand: the serializer writes no key
         // nobody set (GAP-39), so the lines that carry the design are the only ones there.
         var serializer = new YamlDotNetSerializer();
         var written = new List<string>
         {
-            Write(sessionDirectory, Path.Combine(CrewDirectoryName, "config.yaml"), serializer.Serialize(compilation.Settings)),
+            Write(files, sessionDirectory, Path.Combine(CrewDirectoryName, "config.yaml"), serializer.Serialize(compilation.Settings)),
         };
 
         foreach (var (key, agent) in compilation.Agents.OrderBy(pair => pair.Key, StringComparer.Ordinal))
-            written.Add(Write(sessionDirectory, Path.Combine(CrewDirectoryName, "agents", key + ".yaml"), serializer.Serialize(agent)));
+            written.Add(Write(files, sessionDirectory, Path.Combine(CrewDirectoryName, "agents", key + ".yaml"), serializer.Serialize(agent)));
 
         foreach (var (key, task) in compilation.Tasks.OrderBy(pair => pair.Key, StringComparer.Ordinal))
-            written.Add(Write(sessionDirectory, Path.Combine(CrewDirectoryName, "tasks", key + ".yaml"), serializer.Serialize(task)));
+            written.Add(Write(files, sessionDirectory, Path.Combine(CrewDirectoryName, "tasks", key + ".yaml"), serializer.Serialize(task)));
 
         return written;
     }
 
-    private static string Write(string sessionDirectory, string relativePath, string yaml)
+    private static string Write(ForgeFiles files, string sessionDirectory, string relativePath, string yaml)
     {
-        File.WriteAllText(Path.Combine(sessionDirectory, relativePath), yaml, Utf8NoBom);
+        files.WriteAllText(Path.Combine(sessionDirectory, relativePath), yaml);
         return relativePath;
     }
 }

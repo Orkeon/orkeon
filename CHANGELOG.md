@@ -19,8 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Behaviour of `orkeon forge` and `orkeon usecases` is unchanged, including the `--events jsonl` stream, byte
   for byte. The tool keeps argument parsing, the terminal renderer, the stdin/stdout user channels and the
   engine host built from the settings file.
-- Known gap: the library's own file access is still physical `System.IO`, not `IFileSystemService`
-  ([limitations](docs/reference/limitations.md)).
+- Every file the library reads or writes goes through an `IFileSystemService`: `ForgeWorkshopOptions.FileSystem`
+  maps the host's own roots (null: the machine's), and a path outside its mounts is refused;
+  `UseCaseExporter.Export` takes one too. The paths in the event stream and the session documents stay physical.
 
 ## [1.5.0] - 2026-12-01
 

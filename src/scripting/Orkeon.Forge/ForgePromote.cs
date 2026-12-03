@@ -215,14 +215,15 @@ internal static class ForgePromoter
         if (!TeamSessionLink.IsLinked(link))
             throw new InvalidOperationException($"'{destination}' is not empty — promote into a fresh directory.");
 
-        DeleteIfExists(Path.Combine(destination, ForgeYamlRenderer.CrewDirectoryName));
-        ClearScheduleArtifacts(destination);
+        var files = session.Files;
+        files.DeleteDirectory(Path.Combine(destination, ForgeYamlRenderer.CrewDirectoryName), recursive: true);
+        ClearScheduleArtifacts(files, destination);
 
         // A previous promote's settings copy usually carries API keys: when this
         // re-adoption does not ask for one, a stale unreferenced copy must not
         // linger in a folder FORGE.md invites sharing.
         if (!copySettings)
-            File.Delete(Path.Combine(destination, SettingsFileName));
+            files.DeleteFile(Path.Combine(destination, SettingsFileName));
     }
 
     /// <summary>
@@ -231,15 +232,16 @@ internal static class ForgePromoter
     /// folder. Without the copy the scripts point at the resolved file in place (this machine),
     /// or omit --settings entirely and let <c>orkeon run</c> resolve.
     /// </summary>
-    private static (string? Reference, bool IsRelative) SettingsReferenceOf(string destination, string? settingsPath, bool copySettings)
+    private static (string? Reference, bool IsRelative) SettingsReferenceOf(
+        ForgeFiles files, string destination, string? settingsPath, bool copySettings)
     {
         if (settingsPath is null)
             return (null, false);
         if (!copySettings)
-            return (Path.GetFullPath(settingsPath), false);
+            return (ForgeFiles.FullPath(settingsPath), false);
 
         // overwrite: a re-adoption may find the previous promote's copy in place.
-        File.Copy(settingsPath, Path.Combine(destination, SettingsFileName), overwrite: true);
+        files.CopyFile(settingsPath, Path.Combine(destination, SettingsFileName), overwrite: true);
         return (SettingsFileName, true);
     }
 
@@ -259,9 +261,10 @@ internal static class ForgePromoter
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentException.ThrowIfNullOrWhiteSpace(destination);
+        var files = session.Files;
 
         var crewSource = Path.Combine(session.Directory, ForgeYamlRenderer.CrewDirectoryName);
-        if (!Directory.Exists(crewSource))
+        if (!files.DirectoryExists(crewSource))
             throw new InvalidOperationException($"The session holds no rendered crew under '{ForgeYamlRenderer.CrewDirectoryName}/'.");
 
         // A non-empty destination is refused — with ONE exception (W-09): the folder this
@@ -272,14 +275,14 @@ internal static class ForgePromoter
         // the schedule on a re-adoption removes its artifacts: the folder says what is true. The
         // record of what forge schedule installed stays: the registration is still
         // there, and its names are the only way back to it.
-        var updating = Directory.Exists(destination) && Directory.EnumerateFileSystemEntries(destination).Any();
+        var updating = files.DirectoryExists(destination) && files.EnumerateEntries(destination).Any();
         if (updating)
             ClearForUpdate(session, destination, copySettings);
 
-        Directory.CreateDirectory(destination);
-        CopyDirectory(crewSource, Path.Combine(destination, ForgeYamlRenderer.CrewDirectoryName));
+        files.CreateDirectory(destination);
+        CopyDirectory(crewSource, Path.Combine(destination, ForgeYamlRenderer.CrewDirectoryName), files);
 
-        var (settingsReference, settingsIsRelative) = SettingsReferenceOf(destination, settingsPath, copySettings);
+        var (settingsReference, settingsIsRelative) = SettingsReferenceOf(files, destination, settingsPath, copySettings);
 
         var brief = session.TryLoadArtifact<ForgeBrief>(ForgeSession.BriefFileName);
         var verdict = session.TryLoadArtifact<ForgeVerdict>(ForgeSession.VerdictFileName);
@@ -297,7 +300,7 @@ internal static class ForgePromoter
         // mount base path is fatal at host build.
         var writeMounts = DeliverableMounts(session);
         foreach (var mount in writeMounts)
-            Directory.CreateDirectory(Path.Combine(destination, mount.Folder));
+            files.CreateDirectory(Path.Combine(destination, mount.Folder));
 
         // A folder the session held «inside the team» until now — an input the
         // user filled for the trial — moves into the team it was meant for.
@@ -312,8 +315,8 @@ internal static class ForgePromoter
             DecisionNote = ForgeCrewDecision.Statement(session.Document.CrewDecision),
             Segments = RunArguments(session, brief, settingsReference, settingsIsRelative, writeMounts),
         };
-        WritePosixLauncher(destination, launchers);
-        WriteWindowsLauncher(destination, launchers);
+        WritePosixLauncher(files, destination, launchers);
+        WriteWindowsLauncher(files, destination, launchers);
         var windowsCommand = TeamLauncherScript.MeasureWindows(launchers);
 
         string? installCommand = null;
@@ -321,11 +324,11 @@ internal static class ForgePromoter
         if (schedule is not null)
         {
             scheduleDirectory = ScheduleDirectoryName;
-            WriteScheduleArtifacts(destination, teamName, schedule, now);
+            WriteScheduleArtifacts(destination, teamName, schedule, now, files);
             installCommand = ForgeScheduleAdapters.ManualInstallCommand(platform, destination, teamName);
         }
 
-        WriteCard(destination, new ForgeCard
+        WriteCard(files, destination, new ForgeCard
         {
             Session = session,
             TeamName = teamName,
@@ -352,40 +355,34 @@ internal static class ForgePromoter
         };
     }
 
-    private static void DeleteIfExists(string directory)
-    {
-        if (Directory.Exists(directory))
-            Directory.Delete(directory, recursive: true);
-    }
-
     /// <summary>
     /// Empties <paramref name="teamDirectory"/>'s <c>schedule/</c> of its artifacts and keeps the record
     /// of what <c>forge schedule</c> installed(<see cref="ForgeScheduleInstallation"/>):
     /// nothing here touches the operating system, the registration it names is still there, and its
     /// names are the only way back to it. The folder goes when nothing is left in it.
     /// </summary>
-    private static void ClearScheduleArtifacts(string teamDirectory)
+    private static void ClearScheduleArtifacts(ForgeFiles files, string teamDirectory)
     {
         var directory = Path.Combine(teamDirectory, ScheduleDirectoryName);
-        if (!Directory.Exists(directory))
+        if (!files.DirectoryExists(directory))
             return;
 
-        foreach (var entry in Directory.EnumerateFileSystemEntries(directory).ToList())
+        foreach (var entry in files.EnumerateEntries(directory).ToList())
         {
-            if (File.Exists(entry)
+            if (files.FileExists(entry)
                 && string.Equals(Path.GetFileName(entry), ForgeScheduleInstallation.FileName, PhysicalPathContainment.Comparison))
             {
                 continue;
             }
 
-            if (Directory.Exists(entry))
-                Directory.Delete(entry, recursive: true);
+            if (files.DirectoryExists(entry))
+                files.DeleteDirectory(entry, recursive: true);
             else
-                File.Delete(entry);
+                files.DeleteFile(entry);
         }
 
-        if (!Directory.EnumerateFileSystemEntries(directory).Any())
-            Directory.Delete(directory);
+        if (!files.EnumerateEntries(directory).Any())
+            files.DeleteDirectory(directory, recursive: false);
     }
 
     /// <summary>
@@ -545,29 +542,30 @@ internal static class ForgePromoter
     /// </summary>
     private static void MoveSessionFolders(ForgeSession session, string destination, IReadOnlyList<DeliverableMount> mounts)
     {
+        var files = session.Files;
         var folders = ForgeFolders.Of(session);
         foreach (var mount in mounts)
         {
             var folder = folders.First(f => string.Equals(f.Path, mount.VirtualRoot, StringComparison.Ordinal));
             var source = ForgeFolders.SessionFolder(session, folder);
-            if (!Directory.Exists(source))
+            if (!files.DirectoryExists(source))
                 continue;
 
             var target = Path.Combine(destination, mount.Folder);
-            foreach (var entry in Directory.EnumerateFileSystemEntries(source))
+            foreach (var entry in files.EnumerateEntries(source))
             {
                 var moved = Path.Combine(target, Path.GetFileName(entry));
-                if (File.Exists(moved) || Directory.Exists(moved))
+                if (files.Exists(moved))
                     continue;
 
-                if (Directory.Exists(entry))
-                    Directory.Move(entry, moved);
+                if (files.DirectoryExists(entry))
+                    files.MoveDirectory(entry, moved);
                 else
-                    File.Move(entry, moved);
+                    files.MoveFile(entry, moved);
             }
 
-            if (!Directory.EnumerateFileSystemEntries(source).Any())
-                Directory.Delete(source);
+            if (!files.EnumerateEntries(source).Any())
+                files.DeleteDirectory(source, recursive: false);
         }
     }
 
@@ -664,25 +662,16 @@ internal static class ForgePromoter
     /// task starts in the system directory) was refused outright, or wrote nothing into
     /// <c>/output</c>. The composer's frame does it, and resolves a symlink onto PATH first.
     /// </summary>
-    private static void WritePosixLauncher(string destination, TeamLauncherSpec launchers)
+    private static void WritePosixLauncher(ForgeFiles files, string destination, TeamLauncherSpec launchers)
     {
         var path = Path.Combine(destination, PosixLauncherName);
-        File.WriteAllText(path, TeamLauncherScript.Posix(launchers), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(path,
-                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
-                UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
-                UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
-        }
+        files.WriteAllText(path, TeamLauncherScript.Posix(launchers));
+        files.MakeExecutable(path);
     }
 
     /// <summary><c>run.cmd</c>: UTF-8 without a BOM, which <c>cmd</c> would read as text.</summary>
-    private static void WriteWindowsLauncher(string destination, TeamLauncherSpec launchers) =>
-        File.WriteAllText(
-            Path.Combine(destination, WindowsLauncherName),
-            TeamLauncherScript.Windows(launchers),
-            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+    private static void WriteWindowsLauncher(ForgeFiles files, string destination, TeamLauncherSpec launchers) =>
+        files.WriteAllText(Path.Combine(destination, WindowsLauncherName), TeamLauncherScript.Windows(launchers));
 
     /// <summary>
     /// Writes all three schedule families under <c>schedule/</c> — the "choice" of §11 is made at
@@ -692,21 +681,23 @@ internal static class ForgePromoter
     /// them; <see cref="ForgeScheduleAdapters.ManualInstallCommand"/> is the same
     /// install, by hand.
     /// </summary>
-    internal static void WriteScheduleArtifacts(string destination, string teamName, ForgeSchedule schedule, DateTimeOffset now)
+    internal static void WriteScheduleArtifacts(
+        string destination, string teamName, ForgeSchedule schedule, DateTimeOffset now, ForgeFiles? files = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(destination);
         ArgumentException.ThrowIfNullOrWhiteSpace(teamName);
         ArgumentNullException.ThrowIfNull(schedule);
+        files ??= ForgeFiles.Default;
 
         var directory = Path.Combine(destination, ScheduleDirectoryName);
-        Directory.CreateDirectory(directory);
+        files.CreateDirectory(directory);
 
         var posixLauncher = Path.Combine(destination, PosixLauncherName);
         var windowsLauncher = Path.Combine(destination, WindowsLauncherName);
-        File.WriteAllText(Path.Combine(directory, WindowsTaskScheduleAdapter.TaskFileName), WindowsTaskDefinition(teamName, windowsLauncher, schedule, now));
-        File.WriteAllText(Path.Combine(directory, SystemdUserScheduleAdapter.ServiceName(teamName)), SystemdService(teamName, posixLauncher));
-        File.WriteAllText(Path.Combine(directory, SystemdUserScheduleAdapter.TimerName(teamName)), SystemdTimer(teamName, schedule));
-        File.WriteAllText(Path.Combine(directory, CronScheduleAdapter.LineFileName), CronFile(teamName, posixLauncher, schedule));
+        files.WriteAllText(Path.Combine(directory, WindowsTaskScheduleAdapter.TaskFileName), WindowsTaskDefinition(teamName, windowsLauncher, schedule, now));
+        files.WriteAllText(Path.Combine(directory, SystemdUserScheduleAdapter.ServiceName(teamName)), SystemdService(teamName, posixLauncher));
+        files.WriteAllText(Path.Combine(directory, SystemdUserScheduleAdapter.TimerName(teamName)), SystemdTimer(teamName, schedule));
+        files.WriteAllText(Path.Combine(directory, CronScheduleAdapter.LineFileName), CronFile(teamName, posixLauncher, schedule));
     }
 
     /// <summary>
@@ -802,15 +793,17 @@ internal static class ForgePromoter
     /// renamed since its promotion, or artifacts deleted. The record of what was installed stays:
     /// a regeneration forgets no name an installation was made under.
     /// </summary>
-    internal static void EnsureScheduleArtifacts(string teamDirectory, string teamName, ForgeSchedule schedule, DateTimeOffset now)
+    internal static void EnsureScheduleArtifacts(
+        string teamDirectory, string teamName, ForgeSchedule schedule, DateTimeOffset now, ForgeFiles? files = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(teamDirectory);
+        files ??= ForgeFiles.Default;
 
-        if (ScheduleArtifactsDescribe(teamDirectory, teamName))
+        if (ScheduleArtifactsDescribe(files, teamDirectory, teamName))
             return;
 
-        ClearScheduleArtifacts(teamDirectory);
-        WriteScheduleArtifacts(teamDirectory, teamName, schedule, now);
+        ClearScheduleArtifacts(files, teamDirectory);
+        WriteScheduleArtifacts(teamDirectory, teamName, schedule, now, files);
     }
 
     /// <summary>
@@ -819,16 +812,16 @@ internal static class ForgePromoter
     /// <c>run.cmd</c> by itself, an unescaped <c>ExecStart</c> or cron line — are
     /// written again before an install.
     /// </summary>
-    private static bool ScheduleArtifactsDescribe(string teamDirectory, string teamName)
+    private static bool ScheduleArtifactsDescribe(ForgeFiles files, string teamDirectory, string teamName)
     {
         var directory = Path.Combine(teamDirectory, ScheduleDirectoryName);
         var posixLauncher = Path.Combine(teamDirectory, PosixLauncherName);
         var windowsLauncher = Path.Combine(teamDirectory, WindowsLauncherName);
 
-        return Mentions(Path.Combine(directory, WindowsTaskScheduleAdapter.TaskFileName), TaskAction(windowsLauncher))
-            && Mentions(Path.Combine(directory, SystemdUserScheduleAdapter.ServiceName(teamName)), $"ExecStart={SystemdUserScheduleAdapter.ExecStartValue(posixLauncher)}\n")
-            && File.Exists(Path.Combine(directory, SystemdUserScheduleAdapter.TimerName(teamName)))
-            && Mentions(Path.Combine(directory, CronScheduleAdapter.LineFileName), $" {CronScheduleAdapter.Command(posixLauncher)} ");
+        return Mentions(files, Path.Combine(directory, WindowsTaskScheduleAdapter.TaskFileName), TaskAction(windowsLauncher))
+            && Mentions(files, Path.Combine(directory, SystemdUserScheduleAdapter.ServiceName(teamName)), $"ExecStart={SystemdUserScheduleAdapter.ExecStartValue(posixLauncher)}\n")
+            && files.FileExists(Path.Combine(directory, SystemdUserScheduleAdapter.TimerName(teamName)))
+            && Mentions(files, Path.Combine(directory, CronScheduleAdapter.LineFileName), $" {CronScheduleAdapter.Command(posixLauncher)} ");
     }
 
     /// <summary>
@@ -843,8 +836,8 @@ internal static class ForgePromoter
             $"run.cmd launches nothing on Windows: its orkeon command is {length.Length} characters long, over the {TeamLauncherScript.WindowsCommandLimit} a cmd command holds — the longest option is {length.LongestOption}. run.sh is complete; shorten that value for the team to run on Windows.");
     }
 
-    private static bool Mentions(string file, string text) =>
-        File.Exists(file) && File.ReadAllText(file).Contains(text, StringComparison.Ordinal);
+    private static bool Mentions(ForgeFiles files, string file, string text) =>
+        files.TryReadAllText(file) is { } content && content.Contains(text, StringComparison.Ordinal);
 
     /// <summary>Everything <c>FORGE.md</c> says, gathered from one promotion.</summary>
     private sealed record ForgeCard
@@ -886,7 +879,7 @@ internal static class ForgePromoter
     /// where the crew comes from, what it promises, how it was judged. Written in the
     /// brief's language: the card talks to the crew's owner, not to the framework.
     /// </summary>
-    private static void WriteCard(string destination, ForgeCard content)
+    private static void WriteCard(ForgeFiles files, string destination, ForgeCard content)
     {
         var language = new CardLanguage(
             string.Equals(content.Brief?.Language, "fr", StringComparison.OrdinalIgnoreCase));
@@ -912,7 +905,7 @@ internal static class ForgePromoter
         AppendFoldersSection(card, content.WriteMounts, language);
         AppendScheduleSection(card, content.Schedule, language);
 
-        File.WriteAllText(Path.Combine(destination, CardFileName), card.ToString());
+        files.WriteAllText(Path.Combine(destination, CardFileName), card.ToString());
     }
 
     /// <summary>What the crew was asked for: goal, expected output, constraints, criteria.</summary>
@@ -1080,12 +1073,13 @@ internal static class ForgePromoter
     }
 
     /// <summary>Recursive copy; the target is created, existing files are not expected there.</summary>
-    internal static void CopyDirectory(string source, string target)
+    internal static void CopyDirectory(string source, string target, ForgeFiles? files = null)
     {
-        Directory.CreateDirectory(target);
-        foreach (var file in Directory.GetFiles(source))
-            File.Copy(file, Path.Combine(target, Path.GetFileName(file)));
-        foreach (var subdirectory in Directory.GetDirectories(source))
-            CopyDirectory(subdirectory, Path.Combine(target, Path.GetFileName(subdirectory)));
+        files ??= ForgeFiles.Default;
+        files.CreateDirectory(target);
+        foreach (var file in files.EnumerateFiles(source))
+            files.CopyFile(file, Path.Combine(target, Path.GetFileName(file)));
+        foreach (var subdirectory in files.EnumerateDirectories(source))
+            CopyDirectory(subdirectory, Path.Combine(target, Path.GetFileName(subdirectory)), files);
     }
 }

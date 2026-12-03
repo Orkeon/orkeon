@@ -33,15 +33,16 @@ internal static class ForgeScriptRenderer
     /// whatever was there — same stale-entity policy as the YAML render: a re-render never
     /// leaves files from the previous shape of the team. Returns the written relative paths.
     /// </summary>
-    public static IReadOnlyList<string> Render(ForgeBlueprint blueprint, string sessionDirectory, string? crewDecision = null)
+    public static IReadOnlyList<string> Render(
+        ForgeBlueprint blueprint, string sessionDirectory, string? crewDecision = null, ForgeFiles? files = null)
     {
         ArgumentNullException.ThrowIfNull(blueprint);
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionDirectory);
+        files ??= ForgeFiles.Default;
 
         var crewDirectory = Path.Combine(sessionDirectory, ForgeYamlRenderer.CrewDirectoryName);
-        if (Directory.Exists(crewDirectory))
-            Directory.Delete(crewDirectory, recursive: true);
-        Directory.CreateDirectory(crewDirectory);
+        files.DeleteDirectory(crewDirectory, recursive: true);
+        files.CreateDirectory(crewDirectory);
 
         var identifiers = MintIdentifiers(blueprint);
         var script = new StringBuilder();
@@ -59,7 +60,7 @@ internal static class ForgeScriptRenderer
         AppendCrew(script, blueprint, identifiers, crewDecision);
 
         var relative = Path.Combine(ForgeYamlRenderer.CrewDirectoryName, ScriptFileName);
-        File.WriteAllText(Path.Combine(sessionDirectory, relative), script.ToString());
+        files.WriteAllText(Path.Combine(sessionDirectory, relative), script.ToString());
         return [relative];
     }
 

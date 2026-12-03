@@ -38,7 +38,7 @@ internal static class ForgeSessionFolder
         {
             moved = session.MoveTo(slug, now);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Orkeon.Domain.FileSystem.FileAccessDeniedException)
         {
             events.Warning(
                 ForgeErrorCodes.SessionNotRenamed,
@@ -55,7 +55,7 @@ internal static class ForgeSessionFolder
         {
             ForgeTeamRecord.Relink(teamDirectory, moved);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Orkeon.Domain.FileSystem.FileAccessDeniedException)
         {
             events.Warning(
                 ForgeErrorCodes.SessionNotRenamed,

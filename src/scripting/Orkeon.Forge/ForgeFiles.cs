@@ -1,0 +1,407 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Orkeon.Compliance.Vfs;
+using Orkeon.Domain.FileSystem;
+using Orkeon.Domain.Tools.Security;
+using Orkeon.Infrastructure.FileSystem;
+
+namespace Orkeon.Forge;
+
+/// <summary>
+/// The forge's file access (#526): every read, write, listing, move and deletion of a session, a trial mount, a team
+/// folder or an export goes through an <see cref="IFileSystemService"/>, so a host maps its own roots
+/// (<see cref="ForgeWorkshopOptions.FileSystem"/>). The forge's physical paths stay its identities - they are written
+/// into the event stream, the session documents, the mount plans and the scheduler's units - so every method takes a
+/// physical path and maps it to its virtual path itself; a path outside every mount the host gave is refused with a
+/// <see cref="FileAccessDeniedException"/>.
+/// </summary>
+/// <remarks>
+/// The facade is synchronous on purpose: the forge's session model (load, mutate, save) is synchronous end to end, the
+/// service underneath does plain file I/O that completes without yielding to anything, and no caller runs under a
+/// synchronization context, so waiting on the task cannot deadlock.
+/// </remarks>
+internal sealed class ForgeFiles
+{
+    private static readonly Lazy<ForgeFiles> HostFiles = new(ForHost, LazyThreadSafetyMode.ExecutionAndPublication);
+
+    /// <summary>Creates the facade over <paramref name="fileSystem"/>.</summary>
+    public ForgeFiles(IFileSystemService fileSystem)
+    {
+        ArgumentNullException.ThrowIfNull(fileSystem);
+        Service = fileSystem;
+    }
+
+    /// <summary>The file system underneath.</summary>
+    public IFileSystemService Service { get; }
+
+    /// <summary>The machine's roots, read and written with every right (<see cref="ForHost"/>).</summary>
+    public static ForgeFiles Default => HostFiles.Value;
+
+    /// <summary>
+    /// A file system over the machine's roots, for a host that maps none of its own: on Unix <c>/</c> at
+    /// <c>/host</c>, on Windows each ready drive <c>X:\</c> at <c>/host/x</c>, all with every right. It is the host's
+    /// own file system, never an agent's: the mounts are the boundary, and <see cref="ForgeHostPathValidator"/> refuses
+    /// only a malformed path.
+    /// </summary>
+    // EXCEPTION-BOOTSTRAP: provisions the mounts the forge's file system is made of, before any of it exists.
+    public static ForgeFiles ForHost()
+    {
+        const FileAccessRights All = FileAccessRights.Read | FileAccessRights.Write | FileAccessRights.Create | FileAccessRights.Delete;
+        var mounts = new List<FileSystemMount>();
+        if (OperatingSystem.IsWindows())
+        {
+            foreach (var drive in DriveInfo.GetDrives())
+            {
+                if (!drive.IsReady || drive.Name.Length < 2 || !char.IsAsciiLetter(drive.Name[0]))
+                    continue;
+                var letter = char.ToLowerInvariant(drive.Name[0]);
+                mounts.Add(new FileSystemMount(drive.Name, $"/host/{letter}", All, visibility: MountVisibility.Internal));
+            }
+        }
+        else
+        {
+            mounts.Add(new FileSystemMount("/", "/host", All, visibility: MountVisibility.Internal));
+        }
+
+#pragma warning disable CA2000 // the registry lives as long as the file system that holds it: the process, for the default
+        var service = new FileSystemService(
+            new FileSystemRegistry(mounts),
+            new ForgeHostPathValidator(),
+            NullLogger<FileSystemService>.Instance,
+            scope: null,
+            internalAccess: true);
+#pragma warning restore CA2000
+        return new ForgeFiles(service);
+    }
+
+    /// <summary>
+    /// <paramref name="path"/> made absolute and normalised, as a string. Pure path arithmetic, no disk access: it is
+    /// what lets two spellings of one folder compare equal.
+    /// </summary>
+    [SuppressVfsCompliance("OUT-OF-SCOPE: normalises a host path as a string before it is mapped through the forge's IFileSystemService; it opens nothing.")]
+    public static string FullPath(string path) => Path.GetFullPath(path);
+
+    /// <summary>The virtual path of <paramref name="path"/>, or null when it lies outside every mount.</summary>
+    public string? TryVirtual(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        return Service.ToVirtualPath(FullPath(path));
+    }
+
+    /// <summary>The virtual path of <paramref name="path"/>; refused when it lies outside every mount.</summary>
+    public string Virtual(string path) =>
+        TryVirtual(path) ?? throw new FileAccessDeniedException(
+            $"'{path}' lies outside every folder the forge's host gave it (ForgeWorkshopOptions.FileSystem).",
+            path);
+
+    /// <summary>Whether a file, a directory or a link stands at <paramref name="path"/>.</summary>
+    public bool Exists(string path) => KindOf(path) is not null;
+
+    /// <summary>Whether a file stands at <paramref name="path"/> (a link is followed).</summary>
+    public bool FileExists(string path) => KindOf(path) == VirtualEntryKind.File;
+
+    /// <summary>Whether a directory stands at <paramref name="path"/> (a link is followed).</summary>
+    public bool DirectoryExists(string path) => KindOf(path) == VirtualEntryKind.Directory;
+
+    /// <summary>The metadata of the entry at <paramref name="path"/>; null when there is none.</summary>
+    public VirtualFileEntry? TryGetEntry(string path) => Wait(Service.TryGetEntryAsync(Virtual(path), CancellationToken.None));
+
+    /// <summary>The text of the file at <paramref name="path"/>; null when there is none.</summary>
+    public string? TryReadAllText(string path) =>
+        FileExists(path) ? Wait(Service.TryReadAllTextAsync(Virtual(path), CancellationToken.None)) : null;
+
+    /// <summary>The text of the file at <paramref name="path"/>; a missing file throws <see cref="FileNotFoundException"/>.</summary>
+    public string ReadAllText(string path) =>
+        TryReadAllText(path) ?? throw new FileNotFoundException($"Could not find file '{path}'.", path);
+
+    /// <summary>The bytes of the file at <paramref name="path"/>; a missing file throws <see cref="FileNotFoundException"/>.</summary>
+    public byte[] ReadAllBytes(string path) =>
+        (FileExists(path) ? Wait(Service.TryReadAllBytesAsync(Virtual(path), CancellationToken.None)) : null)
+        ?? throw new FileNotFoundException($"Could not find file '{path}'.", path);
+
+    /// <summary>The lines of the file at <paramref name="path"/>, without their line ends.</summary>
+    public IEnumerable<string> ReadLines(string path)
+    {
+        using var reader = new StringReader(ReadAllText(path));
+        var lines = new List<string>();
+        while (reader.ReadLine() is { } line)
+            lines.Add(line);
+        return lines;
+    }
+
+    /// <summary>Writes <paramref name="text"/> (UTF-8, no byte-order mark), creating the missing parent directories.</summary>
+    public void WriteAllText(string path, string text) =>
+        Wait(Service.WriteAllTextAsync(Virtual(path), text, CancellationToken.None));
+
+    /// <summary><see cref="WriteAllText"/>, awaited, for a caller that is asynchronous already.</summary>
+    public Task WriteAllTextAsync(string path, string text, CancellationToken cancellationToken) =>
+        Service.WriteAllTextAsync(Virtual(path), text, cancellationToken);
+
+    /// <summary>Appends <paramref name="text"/> (UTF-8, no byte-order mark), creating the file when it is missing.</summary>
+    public void AppendAllText(string path, string text) =>
+        Wait(Service.AppendAllTextAsync(Virtual(path), text, CancellationToken.None));
+
+    /// <summary>Writes <paramref name="bytes"/>, creating the missing parent directories.</summary>
+    public void WriteAllBytes(string path, byte[] bytes) =>
+        Wait(Service.WriteAllBytesAsync(Virtual(path), bytes, CancellationToken.None));
+
+    /// <summary>Creates the directory and its missing parents; nothing when it exists.</summary>
+    public void CreateDirectory(string path) =>
+        Wait(Service.CreateDirectoryAsync(Virtual(path), CancellationToken.None));
+
+    /// <summary>Deletes the file at <paramref name="path"/>; nothing when there is none.</summary>
+    public void DeleteFile(string path)
+    {
+        if (FileExists(path))
+            Wait(Service.DeleteAsync(Virtual(path), recursive: false, CancellationToken.None));
+    }
+
+    /// <summary>Deletes the directory at <paramref name="path"/>; nothing when there is none (a file there is left alone).</summary>
+    public void DeleteDirectory(string path, bool recursive = true)
+    {
+        if (DirectoryExists(path))
+            Wait(Service.DeleteAsync(Virtual(path), recursive, CancellationToken.None));
+    }
+
+    /// <summary>
+    /// Moves the file at <paramref name="source"/> to <paramref name="destination"/>. Without
+    /// <paramref name="overwrite"/> an existing destination is refused with an <see cref="IOException"/>, like
+    /// <see cref="System.IO.File"/>'s move.
+    /// </summary>
+    public void MoveFile(string source, string destination, bool overwrite = false)
+    {
+        if (!FileExists(source))
+            throw new FileNotFoundException($"Could not find file '{source}'.", source);
+        if (!overwrite && Exists(destination))
+            throw new IOException($"Cannot move '{source}': '{destination}' already exists.");
+        Wait(Service.MoveAsync(Virtual(source), Virtual(destination), CancellationToken.None));
+    }
+
+    /// <summary>
+    /// Moves the directory at <paramref name="source"/> to <paramref name="destination"/>, which must not exist yet.
+    /// The service moves files alone, so the tree is rebuilt at the destination - each file moved, which is a rename on
+    /// one volume - then the emptied source is deleted.
+    /// </summary>
+    public void MoveDirectory(string source, string destination)
+    {
+        if (!DirectoryExists(source))
+            throw new DirectoryNotFoundException($"Could not find a part of the path '{source}'.");
+        if (Exists(destination))
+            throw new IOException($"Cannot move '{source}': '{destination}' already exists.");
+        var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(FullPath(destination)));
+        if (parent is not null && !DirectoryExists(parent))
+            throw new DirectoryNotFoundException($"Could not find a part of the path '{destination}'.");
+
+        MoveTree(source, destination);
+        Wait(Service.DeleteAsync(Virtual(source), recursive: true, CancellationToken.None));
+    }
+
+    private void MoveTree(string source, string destination)
+    {
+        CreateDirectory(destination);
+        foreach (var (entry, kind) in EntriesWithKind(source))
+        {
+            var target = Path.Combine(destination, Path.GetFileName(entry));
+            if (kind == VirtualEntryKind.Directory)
+                MoveTree(entry, target);
+            else
+                Wait(Service.MoveAsync(Virtual(entry), Virtual(target), CancellationToken.None));
+        }
+    }
+
+    /// <summary>
+    /// Makes the file at <paramref name="path"/> executable by everyone and writable by its owner (<c>rwxr-xr-x</c>), on
+    /// a system with Unix file modes; nothing elsewhere. The service has no operation for a file's mode: the file's
+    /// physical path is the one the service resolves for a write, so the mounts and their rights still decide.
+    /// </summary>
+    public void MakeExecutable(string path)
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        var virtualPath = Virtual(path);
+        var resolved = Service.ResolveAndValidate(virtualPath, FileAccessRights.Write);
+        if (!resolved.IsAllowed)
+            throw new FileAccessDeniedException(resolved.DenialReason ?? $"'{path}' may not be written.", virtualPath, FileAccessRights.Write);
+        SetExecutableMode(resolved.ResolvedPath!);
+    }
+
+    [SuppressVfsCompliance("OUT-OF-SCOPE: sets the Unix mode bits of a file the forge's IFileSystemService resolved and validated for a write; the service has no operation for a file's mode.")]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    private static void SetExecutableMode(string physicalPath) =>
+        File.SetUnixFileMode(physicalPath,
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+            UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+            UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+
+    /// <summary>Copies the file at <paramref name="source"/> to <paramref name="destination"/>.</summary>
+    public void CopyFile(string source, string destination, bool overwrite = false) =>
+        Wait(Service.CopyAsync(Virtual(source), Virtual(destination), overwrite, CancellationToken.None));
+
+    /// <summary>The directories directly under <paramref name="path"/>, as physical paths under it.</summary>
+    public IEnumerable<string> EnumerateDirectories(string path) =>
+        [.. EntriesWithKind(path).Where(static e => e.Kind == VirtualEntryKind.Directory).Select(static e => e.Path)];
+
+    /// <summary>
+    /// The files under <paramref name="path"/> - directly under it, or at any depth with
+    /// <paramref name="recursive"/> - as physical paths under it, optionally matching <paramref name="searchPattern"/>.
+    /// </summary>
+    public IEnumerable<string> EnumerateFiles(string path, bool recursive = false, string? searchPattern = null)
+    {
+        if (!recursive)
+        {
+            return [.. EntriesWithKind(path)
+                .Where(e => e.Kind == VirtualEntryKind.File
+                    && (searchPattern is null || System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(
+                        searchPattern, Path.GetFileName(e.Path), ignoreCase: true)))
+                .Select(static e => e.Path)];
+        }
+
+        var files = new List<string>();
+        foreach (var (entry, kind) in EntriesWithKind(path))
+        {
+            if (kind == VirtualEntryKind.Directory)
+                files.AddRange(EnumerateFiles(entry, recursive: true, searchPattern));
+            else if (kind == VirtualEntryKind.File
+                     && (searchPattern is null || System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(
+                         searchPattern, Path.GetFileName(entry), ignoreCase: true)))
+                files.Add(entry);
+        }
+
+        return files;
+    }
+
+    /// <summary>
+    /// Every entry under <paramref name="path"/> at any depth, lazily, each spelled as <paramref name="path"/> joined
+    /// with its relative path, with its kind (a link resolved to what it leads to) and its size in bytes. An entry the
+    /// process cannot read is skipped; nothing when the directory is gone.
+    /// </summary>
+    public IEnumerable<(string Path, VirtualEntryKind? Kind, long Bytes)> Walk(string path)
+    {
+        if (!DirectoryExists(path))
+            yield break;
+
+        var root = Virtual(path).TrimEnd('/');
+        var options = new VirtualEnumerationOptions(Recursive: true, FollowSymlinks: true);
+        var enumerator = Service.EnumerateFilesAsync(root, options, CancellationToken.None).GetAsyncEnumerator();
+        try
+        {
+            while (enumerator.MoveNextAsync().AsTask().ConfigureAwait(false).GetAwaiter().GetResult())
+            {
+                var entry = enumerator.Current;
+                var relative = entry.VirtualPath.Length > root.Length ? entry.VirtualPath[(root.Length + 1)..] : string.Empty;
+                if (relative.Length == 0)
+                    continue;
+                var kind = entry.Kind == VirtualEntryKind.SymLink ? Follow(entry.VirtualPath) : entry.Kind;
+                var bytes = kind == VirtualEntryKind.File && entry.Kind == VirtualEntryKind.SymLink
+                    ? TryGetEntry(Path.Combine(path, relative))?.SizeBytes ?? 0
+                    : entry.SizeBytes;
+                yield return (Path.Combine(path, relative.Replace('/', Path.DirectorySeparatorChar)), kind, bytes);
+            }
+        }
+        finally
+        {
+            enumerator.DisposeAsync().AsTask().ConfigureAwait(false).GetAwaiter().GetResult();
+        }
+    }
+
+    /// <summary>The entries directly under <paramref name="path"/> - files, directories and links - as physical paths.</summary>
+    public IEnumerable<string> EnumerateEntries(string path) => [.. EntriesWithKind(path).Select(static e => e.Path)];
+
+    /// <summary>
+    /// The entries directly under <paramref name="path"/>, each spelled as <paramref name="path"/> joined with its name
+    /// (the caller's spelling is kept, never the virtual one), with its kind - a link resolved to what it leads to.
+    /// </summary>
+    private List<(string Path, VirtualEntryKind? Kind)> EntriesWithKind(string path)
+    {
+        if (!DirectoryExists(path))
+            return [];
+
+        var root = Virtual(path).TrimEnd('/');
+        var entries = new List<(string, VirtualEntryKind?)>();
+        // Links are listed (FollowSymlinks), not walked: the listing is one level deep.
+        var options = new VirtualEnumerationOptions(Recursive: false, FollowSymlinks: true);
+        foreach (var entry in WaitAll(Service.EnumerateFilesAsync(root, options, CancellationToken.None)))
+        {
+            var name = entry.VirtualPath[(entry.VirtualPath.LastIndexOf('/') + 1)..];
+            var kind = entry.Kind == VirtualEntryKind.SymLink ? Follow(entry.VirtualPath) : entry.Kind;
+            entries.Add((Path.Combine(path, name), kind));
+        }
+
+        return entries;
+    }
+
+    /// <summary>The kind of the entry at <paramref name="path"/>, a link resolved; null when there is none.</summary>
+    private VirtualEntryKind? KindOf(string path)
+    {
+        var entry = TryGetEntry(path);
+        if (entry is null)
+            return null;
+        return entry.Kind == VirtualEntryKind.SymLink ? Follow(entry.VirtualPath) : entry.Kind;
+    }
+
+    /// <summary>What a link at <paramref name="virtualPath"/> leads to, a few hops deep; null for a dangling one.</summary>
+    private VirtualEntryKind? Follow(string virtualPath)
+    {
+        var current = virtualPath;
+        for (var hop = 0; hop < 16; hop++)
+        {
+            var entry = Wait(Service.TryGetEntryAsync(current, CancellationToken.None));
+            if (entry is null)
+                return null;
+            if (entry.Kind != VirtualEntryKind.SymLink)
+                return entry.Kind;
+            if (entry.LinkTarget is not { } target || !target.StartsWith('/'))
+                return null;
+            current = target;
+        }
+
+        return null;
+    }
+
+    private static T Wait<T>(Task<T> task) => task.ConfigureAwait(false).GetAwaiter().GetResult();
+
+    private static void Wait(Task task) => task.ConfigureAwait(false).GetAwaiter().GetResult();
+
+    private static List<VirtualFileEntry> WaitAll(IAsyncEnumerable<VirtualFileEntry> entries)
+    {
+        var list = new List<VirtualFileEntry>();
+        var enumerator = entries.GetAsyncEnumerator();
+        try
+        {
+            while (enumerator.MoveNextAsync().AsTask().ConfigureAwait(false).GetAwaiter().GetResult())
+                list.Add(enumerator.Current);
+        }
+        finally
+        {
+            enumerator.DisposeAsync().AsTask().ConfigureAwait(false).GetAwaiter().GetResult();
+        }
+
+        return list;
+    }
+}
+
+/// <summary>
+/// The path validator of the forge's own file system over the host's roots (<see cref="ForgeFiles.ForHost"/>): it
+/// refuses an empty path or one over 4096 characters and allows the rest. The agent-facing validator refuses writing a
+/// shell script and anything outside a workspace root; the forge writes launchers into team folders anywhere on the
+/// machine, and this file system is the host's, not an agent's - the mounts are the boundary.
+/// </summary>
+internal sealed class ForgeHostPathValidator : IPathValidator
+{
+    /// <summary>The longest path accepted, as the agent-facing validator's ceiling.</summary>
+    public const int MaxPathLength = 4096;
+
+    /// <inheritdoc />
+    public PathValidationResult ValidatePath(string requestedPath, string? workspaceRoot = null)
+    {
+        if (string.IsNullOrWhiteSpace(requestedPath))
+            return PathValidationResult.Denied("Path is empty.");
+        if (requestedPath.Length > MaxPathLength)
+            return PathValidationResult.Denied($"Path exceeds maximum allowed length of {MaxPathLength} characters");
+        return PathValidationResult.Allowed(requestedPath);
+    }
+
+    /// <inheritdoc />
+    public PathValidationResult ValidatePath(string requestedPath, FileAccessRights requiredRight, string? workspaceRoot = null) =>
+        ValidatePath(requestedPath, workspaceRoot);
+}

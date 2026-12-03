@@ -38,6 +38,9 @@ public static class UseCaseLocalModel
         exception is FileNotFoundException { FileName: { } file }
         && file.StartsWith(Path.Combine(AppContext.BaseDirectory, "LocalEmbeddingsModel"), StringComparison.Ordinal);
 
+    [Orkeon.Compliance.Vfs.SuppressVfsCompliance("OUT-OF-SCOPE: probes the tool's own install directory for the model files a package copies next to the binary, never a folder of the forge.")]
+    private static bool IsInstalled(string path) => File.Exists(path);
+
     /// <summary>
     /// Loads the model; throws <see cref="FileNotFoundException"/> when its files are
     /// not installed. The provider returned is disposable and owns its container.
@@ -49,7 +52,7 @@ public static class UseCaseLocalModel
             // OUT-OF-SCOPE: probing the tool's own install directory for the files the
             // SmartComponents package copies next to the binary, as `orkeon doctor` does.
             var path = Path.Combine(AppContext.BaseDirectory, "LocalEmbeddingsModel", "default", file);
-            if (!File.Exists(path))
+            if (!IsInstalled(path))
             {
                 throw new FileNotFoundException(
                     $"the local embedding model is not installed ({ModelDirectory}/{file} is missing next to the orkeon binary)", path);

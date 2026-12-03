@@ -95,9 +95,14 @@ Argument parsing, the terminal renderer, the stdin/stdout user channels and `Cli
 (the engine host built from the settings file) are in `Orkeon.Scripting.Cli`, the `orkeon` tool. The library
 has no console and no settings-file reading of its own.
 
-## Known gap: file access
+## File access
 
-The library's own file access (the sessions directory, the extraction of the assistant pack, the gallery's
-export) is still physical `System.IO`; the VFS analyzer is silenced in the project, marked `TEMP-526`. Until it
-goes through `IFileSystemService`, it ignores the host's mounts and rights. See
-[limitations](../reference/limitations.md).
+Every file the library reads or writes (the sessions directory, the trial folders, the extraction of the assistant
+pack, the team folders a promotion, a rename or a schedule touches, the gallery's export) goes through an
+`IFileSystemService`. `ForgeWorkshopOptions.FileSystem` is how a host maps its own roots: the paths the workshop is
+handed (`Workspace`, team folders, a promotion's destination, a read folder) are host paths, resolved through it, and
+a path outside every mount it gives is refused (`ListSessions` throws `FileAccessDeniedException`; a verb returns a
+refused `ForgeOutcome`). Left null, the workshop uses the machine's roots with every right. The paths the forge
+reports (the event stream, the session documents, the mount plans) stay the host's physical paths.
+`UseCaseExporter.Export` takes the same file system as an optional last argument. What the scheduler installs in the
+operating system's own folders (systemd user units) is outside the file system: it belongs to the operating system.

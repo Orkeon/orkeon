@@ -88,7 +88,7 @@ public sealed partial class ForgeWorkshop
         // A read folder that does not exist is a typo, and the cheapest refusal there is: before the session is even
         // opened, so a mistyped path leaves no stray session behind and no host boots to discover an absent mount base.
         var readRoot = request.ReadDirectory;
-        if (readRoot is not null && !Directory.Exists(readRoot))
+        if (readRoot is not null && !_files.DirectoryExists(readRoot))
             return await RefuseAsync(io, $"--read names no directory: '{readRoot}'.").ConfigureAwait(false);
 
         // A reference that names no use case is refused the same way, and just as early.
@@ -113,7 +113,7 @@ public sealed partial class ForgeWorkshop
 
         // The sandbox's write surface: /output lands inside the session, snapshotted per run by the test stage.
         // Everything else the crew sees is read-only.
-        Directory.CreateDirectory(ForgeEngineServices.OutputDirectoryOf(session));
+        session.Files.CreateDirectory(ForgeEngineServices.OutputDirectoryOf(session));
 
         var events = NewEvents(io);
 
@@ -186,7 +186,7 @@ public sealed partial class ForgeWorkshop
         var crewTools = ForgeSandbox.SelectCrewTools(host.Services.GetServices<IBaseTool>(), session.Document.CrewDecision, hostCircuit);
         var knownTools = crewTools.Select(tool => tool.Name).ToHashSet(StringComparer.Ordinal);
 
-        var packPath = ForgePack.Ensure(session.Directory, request.PackDirectory);
+        var packPath = ForgePack.Ensure(session.Directory, request.PackDirectory, session.Files);
         // The interview's scoped ports (act's prune, #461) come from one scope of the session's life, left before the host.
         using var assistantScope = host.Services.CreateScope();
         var assistant = new ForgeCrewAssistant(
@@ -361,7 +361,7 @@ public sealed partial class ForgeWorkshop
         if (request.ResumeSlug is not { } slug)
             return (await CreateSessionAsync(request, io, reference).ConfigureAwait(false), null);
 
-        if (!ForgeSession.TryLoadBySlug(_workspace, slug, out var loaded, out var loadError))
+        if (!ForgeSession.TryLoadBySlug(_workspace, slug, out var loaded, out var loadError, _files))
             return (null, await RefuseAsync(io, loadError!).ConfigureAwait(false));
 
         var session = loaded!;
@@ -452,7 +452,8 @@ public sealed partial class ForgeWorkshop
                 MaxTokens = request.MaxTokens ?? 0,
                 MaxWallSeconds = request.MaxSeconds ?? 0,
             },
-            reference: reference?.RecordIn(language: null));
+            reference: reference?.RecordIn(language: null),
+            files: _files);
     }
 
     /// <summary>
@@ -541,7 +542,7 @@ public sealed partial class ForgeWorkshop
         if (request.ResumeSlug is not { } slug)
             return await RefuseAsync(io, "adoption takes the session to adopt (ResumeSlug).").ConfigureAwait(false);
 
-        if (!ForgeSession.TryLoadBySlug(_workspace, slug, out var loaded, out var loadError))
+        if (!ForgeSession.TryLoadBySlug(_workspace, slug, out var loaded, out var loadError, _files))
             return await RefuseAsync(io, loadError!).ConfigureAwait(false);
 
         // The crew's decision mode, as a plain resume reads it (#431): refused when the request names another, before

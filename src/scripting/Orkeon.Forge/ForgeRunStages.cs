@@ -175,7 +175,7 @@ internal sealed class TestStage : IForgeStageRunner
     {
         var runNumber = session.Document.Iteration;
         var runDirectory = Path.Combine(session.Directory, RunsDirectoryName, runNumber.ToString(CultureInfo.InvariantCulture));
-        Directory.CreateDirectory(runDirectory);
+        session.Files.CreateDirectory(runDirectory);
 
         var plans = PlanPasses(session, events, runDirectory);
         var split = plans.Count > 1;
@@ -298,7 +298,7 @@ internal sealed class TestStage : IForgeStageRunner
     {
         var (runNumber, pass, passCount) = slot;
         _observer.BeginTrial();
-        Directory.CreateDirectory(passDirectory);
+        session.Files.CreateDirectory(passDirectory);
         var circuit = plan.Shown is { } shown ? ForgeCrewDecision.CircuitName(shown) : null;
         var cause = plan.Shown is { } off ? ForgeCrewDecision.CauseName(off) : null;
         _observer.SetCircuit(circuit, cause);
@@ -339,7 +339,7 @@ internal sealed class TestStage : IForgeStageRunner
 #pragma warning restore CA1031
 
         var relativeOutput = Path.GetRelativePath(session.Directory, Path.Combine(passDirectory, "output.md"));
-        await File.WriteAllTextAsync(Path.Combine(session.Directory, relativeOutput), run.Output, cancellationToken)
+        await session.Files.WriteAllTextAsync(Path.Combine(session.Directory, relativeOutput), run.Output, cancellationToken)
             .ConfigureAwait(false);
 
         var passRecord = new ForgeTestPass
@@ -446,21 +446,22 @@ internal sealed class TestStage : IForgeStageRunner
     /// </summary>
     private static void SnapshotOutputs(ForgeSession session, string runDirectory)
     {
+        var files = session.Files;
         foreach (var folder in ForgeFolders.Of(session).Where(f => !f.IsInput))
         {
             var written = ForgeFolders.SessionFolder(session, folder);
-            if (!Directory.Exists(written))
+            if (!files.DirectoryExists(written))
                 continue;
 
             var snapshot = Path.Combine(runDirectory, ForgeFolders.SessionDirectoryName, folder.Name);
-            Directory.CreateDirectory(snapshot);
+            files.CreateDirectory(snapshot);
 
-            foreach (var file in Directory.EnumerateFiles(written, "*", SearchOption.AllDirectories))
+            foreach (var file in files.EnumerateFiles(written, recursive: true))
             {
                 var relative = Path.GetRelativePath(written, file);
                 var target = Path.Combine(snapshot, relative);
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                File.Move(file, target, overwrite: true);
+                files.CreateDirectory(Path.GetDirectoryName(target)!);
+                files.MoveFile(file, target, overwrite: true);
             }
         }
     }
@@ -547,7 +548,7 @@ internal sealed class DiagnoseStage : IForgeStageRunner
         return run with
         {
             Success = pass.Success,
-            Output = outputPath is not null && File.Exists(outputPath) ? File.ReadAllText(outputPath) : "",
+            Output = outputPath is not null ? session.Files.TryReadAllText(outputPath) ?? "" : "",
             Error = pass.Error,
             DurationMs = pass.DurationMs,
             Tokens = pass.Tokens,
@@ -698,7 +699,7 @@ internal sealed class DiagnoseStage : IForgeStageRunner
                     folder.Name,
                     deliverable[(folder.Path!.Length + 1)..].Replace('/', Path.DirectorySeparatorChar));
 
-            if (expected is null || !File.Exists(expected))
+            if (expected is null || !session.Files.FileExists(expected))
             {
                 findings.Add(new ForgeFinding
                 {
