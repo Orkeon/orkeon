@@ -1,0 +1,216 @@
+using System.Diagnostics.CodeAnalysis;
+
+namespace Orkeon.Forge;
+
+/// <summary>
+/// The sentences the forge says to the person outside its event stream (#526): a refusal before any session exists,
+/// a fallback it took, a warning a person must read. The <c>orkeon</c> tool writes them on stderr.
+/// </summary>
+[Experimental(ForgeDiagnostics.Experimental)]
+public interface IForgeNotices
+{
+    /// <summary>Receives one sentence.</summary>
+    /// <param name="message">The sentence, without a prefix.</param>
+    void Notice(string message);
+}
+
+/// <summary>What one forge operation talks through (#526).</summary>
+[Experimental(ForgeDiagnostics.Experimental)]
+public sealed record ForgeConversation
+{
+    /// <summary>Where the operation's events go.</summary>
+    public required IForgeEventSink Events { get; init; }
+
+    /// <summary>
+    /// The person's side of a design cycle: messages, arbitrations, amended blueprints, folders. Required by
+    /// <see cref="ForgeWorkshop.ComposeAsync"/>; the other operations ask nothing.
+    /// </summary>
+    public IForgeUserChannel? User { get; init; }
+
+    /// <summary>The sentences said outside the stream; null drops them (the outcome still carries a refusal).</summary>
+    public IForgeNotices? Notices { get; init; }
+
+    /// <summary>
+    /// Set when a person reads the events rendered on a terminal (the <c>orkeon</c> tool without <c>--events</c>):
+    /// a refusal is then said as a notice rather than streamed, and the operation's closing line — where a dry run
+    /// stopped, what to do next — is written here. Null for a host that reads the events.
+    /// </summary>
+    public TextWriter? Terminal { get; init; }
+
+    /// <summary>Whether a person reads the rendered stream.</summary>
+    internal bool IsTerminal => Terminal is not null;
+}
+
+/// <summary>A design cycle to run (#526): a new session from a need, or a session resumed.</summary>
+[Experimental(ForgeDiagnostics.Experimental)]
+public sealed record ForgeComposeRequest
+{
+    /// <summary>The need a new session starts from; null lets the interview ask for it.</summary>
+    public string? Need { get; init; }
+
+    /// <summary>The session to resume; null starts a new one.</summary>
+    public string? ResumeSlug { get; init; }
+
+    /// <summary>Takes a resumed session's crew as generated, without a trial (the pause a dry run leaves).</summary>
+    public bool Adopt { get; init; }
+
+    /// <summary>Amends the blueprint of a session paused before its trial: the amended blueprint comes over the user channel.</summary>
+    public bool Edit { get; init; }
+
+    /// <summary>Stops before the trial.</summary>
+    public bool Dry { get; init; }
+
+    /// <summary>Answers the arbitration and the folder confirmation alone.</summary>
+    public bool Auto { get; init; }
+
+    /// <summary>The crew's format: <c>yaml</c> (the default) or <c>script</c>.</summary>
+    public string? Format { get; init; }
+
+    /// <summary>The crew's decision mode: <c>none</c>, <c>optional</c> or <c>required</c>.</summary>
+    public string? CrewDecision { get; init; }
+
+    /// <summary>Turns the forge's own System One off for this cycle.</summary>
+    public bool NoDecision { get; init; }
+
+    /// <summary>The language the interview speaks; the person's when null.</summary>
+    public string? Language { get; init; }
+
+    /// <summary>The use case a new session is composed from ("inspired by"), by its catalogue id.</summary>
+    public string? Reference { get; init; }
+
+    /// <summary>The directory the cycle reads as <c>/workspace</c>; the workspace itself when null. Absolute.</summary>
+    public string? ReadDirectory { get; init; }
+
+    /// <summary>A directory holding the assistant pack to run instead of the embedded one. Absolute.</summary>
+    public string? PackDirectory { get; init; }
+
+    /// <summary>The iteration ceiling; a resume may raise it.</summary>
+    public int? MaxIterations { get; init; }
+
+    /// <summary>The token ceiling (0: none); a resume may raise it.</summary>
+    public long? MaxTokens { get; init; }
+
+    /// <summary>The wall-clock ceiling in seconds (0: none); a resume may raise it.</summary>
+    public long? MaxSeconds { get; init; }
+}
+
+/// <summary>A ready session to ship as a team folder (#526).</summary>
+[Experimental(ForgeDiagnostics.Experimental)]
+public sealed record ForgePromoteRequest
+{
+    /// <summary>The session.</summary>
+    public required string Slug { get; init; }
+
+    /// <summary>The team folder to write. Absolute.</summary>
+    public required string Destination { get; init; }
+
+    /// <summary>The team's name; the session's title when null.</summary>
+    public string? TeamName { get; init; }
+
+    /// <summary>The schedule the operating system runs the team on; none when null.</summary>
+    public ForgeSchedule? Schedule { get; init; }
+
+    /// <summary>Copies the settings file next to the team rather than referencing it.</summary>
+    public bool WithSettings { get; init; }
+}
+
+/// <summary>What the schedule operation does to a team folder.</summary>
+[Experimental(ForgeDiagnostics.Experimental)]
+public enum ForgeScheduleAction
+{
+    /// <summary>Registers what the folder's <c>schedule/</c> describes.</summary>
+    Install,
+
+    /// <summary>Compares what the operating system holds with the folder.</summary>
+    Check,
+
+    /// <summary>Unregisters the team and deletes its <c>schedule/</c>.</summary>
+    Remove,
+}
+
+/// <summary>How a forge operation ended (#526).</summary>
+[Experimental(ForgeDiagnostics.Experimental)]
+public sealed record ForgeOutcome
+{
+    /// <summary>Success.</summary>
+    public const int ExitSuccess = 0;
+
+    /// <summary>A refusal: a session, a setting or a request the operation cannot act on.</summary>
+    public const int ExitRefused = 1;
+
+    /// <summary>Something the operation did not foresee.</summary>
+    public const int ExitFailed = 2;
+
+    /// <summary>The operation was cancelled; a cycle's session is saved and resumable.</summary>
+    public const int ExitCancelled = 130;
+
+    /// <summary>The exit code the <c>orkeon</c> tool ends with.</summary>
+    public required int ExitCode { get; init; }
+
+    /// <summary>Whether the operation succeeded.</summary>
+    public bool Succeeded => ExitCode == ExitSuccess;
+
+    /// <summary>The last sentence the operation refused or failed with; null on success.</summary>
+    public string? Message { get; init; }
+
+    /// <summary>The session the operation acted on, as it stands now; null when there is none.</summary>
+    public ForgeSessionSummary? Session { get; init; }
+
+    /// <summary>Where a cycle stopped: <c>paused</c> for a dry run, else the session's status word.</summary>
+    public string? Stop { get; init; }
+}
+
+/// <summary>What a rephrase answered (#526).</summary>
+[Experimental(ForgeDiagnostics.Experimental)]
+public sealed record ForgeRephraseOutcome
+{
+    /// <summary>The exit code the <c>orkeon</c> tool ends with (<see cref="ForgeOutcome.ExitSuccess"/>, <see cref="ForgeOutcome.ExitRefused"/>).</summary>
+    public required int ExitCode { get; init; }
+
+    /// <summary>The rewritten request; null when refused.</summary>
+    public string? Text { get; init; }
+
+    /// <summary>The refusal's code: <c>FORGE-LLM-UNAVAILABLE</c>, <c>FORGE-REPHRASE-EMPTY</c> or <c>FORGE-SETTINGS-REFUSED</c>.</summary>
+    public string? ErrorCode { get; init; }
+
+    /// <summary>The refusal's sentence.</summary>
+    public string? Message { get; init; }
+}
+
+/// <summary>A session as the workshop lists it (#526).</summary>
+[Experimental(ForgeDiagnostics.Experimental)]
+public sealed record ForgeSessionSummary
+{
+    /// <summary>The session's slug, its name in the workshop.</summary>
+    public required string Slug { get; init; }
+
+    /// <summary>The session's stable id; null for a session written before the id existed.</summary>
+    public Guid? Id { get; init; }
+
+    /// <summary>The team's title; null until one is given.</summary>
+    public string? Title { get; init; }
+
+    /// <summary>Where the cycle stands, in the protocol's spelling (<c>brief</c>, <c>blueprint</c>, …, <c>ready</c>).</summary>
+    public required string State { get; init; }
+
+    /// <summary>The session's status (<c>Active</c>, <c>Ready</c>, <c>Promoted</c>, …).</summary>
+    public required string Status { get; init; }
+
+    /// <summary>The crew's format.</summary>
+    public required string Format { get; init; }
+
+    /// <summary>The current iteration.</summary>
+    public int Iteration { get; init; }
+
+    /// <summary>The session's folder, in the workshop's file system.</summary>
+    public required string Directory { get; init; }
+
+    /// <summary>The team folder the session was promoted to; null until it is.</summary>
+    public string? PromotedTo { get; init; }
+
+    /// <summary>When the session was created (ISO-8601).</summary>
+    public required string CreatedAt { get; init; }
+
+    /// <summary>When the session last changed (ISO-8601).</summary>
+    public required string UpdatedAt { get; init; }
+}

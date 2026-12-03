@@ -19,5 +19,6 @@
     <NoWarn>$(NoWarn);ORKEXP008</NoWarn>
     <NoWarn>$(NoWarn);ORKEXP009</NoWarn>
     <NoWarn>$(NoWarn);ORKEXP010</NoWarn>
+    <NoWarn>$(NoWarn);ORKEXP011</NoWarn>
   </PropertyGroup>
 </Project>

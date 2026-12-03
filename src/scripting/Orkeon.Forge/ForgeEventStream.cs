@@ -6,7 +6,7 @@ namespace Orkeon.Forge;
 /// <summary>
 /// Where the forge's events go (#526). Every event is a <see cref="RunEvent"/>: the envelope of the run
 /// event protocol (<c>v</c>, <c>seq</c>, <c>ts</c>, <c>kind</c>) and a flat payload, the kind one of
-/// <c>ForgeEventKinds</c> or a model-call kind of the run protocol (<c>llm.call.*</c>). A host
+/// <see cref="Orkeon.Constants.Protocol.ForgeEventKinds"/> or a model-call kind of the run protocol (<c>llm.call.*</c>). A host
 /// pushes them over its own channel; <see cref="JsonLinesForgeEventSink"/> writes them as the JSON lines
 /// of <c>orkeon forge --events jsonl</c>.
 /// </summary>

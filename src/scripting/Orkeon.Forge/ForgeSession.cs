@@ -121,7 +121,8 @@ internal sealed record ForgeSessionDocument
 }
 
 /// <summary>One turn of the persisted conversation.</summary>
-internal sealed record ForgeTranscriptTurn
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+public sealed record ForgeTranscriptTurn
 {
     /// <summary>UTC instant, ISO-8601.</summary>
     [JsonPropertyName("ts")]
@@ -135,15 +136,6 @@ internal sealed record ForgeTranscriptTurn
     [JsonPropertyName("text")]
     public string Text { get; init; } = "";
 }
-
-/// <summary>One line of <c>forge list</c>.</summary>
-internal sealed record ForgeSessionSummary(
-    string Slug,
-    string? Title,
-    string State,
-    string Status,
-    string Format,
-    string UpdatedAt);
 
 /// <summary>
 /// A forge session on disk: <c>&lt;workspace&gt;/.orkeon/forge/&lt;slug&gt;/</c> holding
@@ -201,6 +193,9 @@ internal sealed class ForgeSession
 
     /// <summary>The persisted state.</summary>
     public ForgeSessionDocument Document { get; }
+
+    /// <summary>The session's slug, its name in the workshop.</summary>
+    public string Slug => Document.Slug;
 
     /// <summary>Whether this load derived the crew's decision mode from the plan (a session older than #431).</summary>
     public bool CrewDecisionDerived { get; private set; }
@@ -362,24 +357,20 @@ internal sealed class ForgeSession
     }
 
     /// <summary>The sessions of a workspace, most recently touched first. Corrupt ones are skipped.</summary>
-    public static IReadOnlyList<ForgeSessionSummary> List(string workspaceDirectory)
+    public static IReadOnlyList<ForgeSession> List(string workspaceDirectory)
     {
         var root = RootFor(workspaceDirectory);
         if (!System.IO.Directory.Exists(root))
             return [];
 
-        var summaries = new List<ForgeSessionSummary>();
+        var sessions = new List<ForgeSession>();
         foreach (var directory in System.IO.Directory.EnumerateDirectories(root))
         {
-            if (!TryLoad(directory, out var session, out _) || session is null)
-                continue;
-
-            var document = session.Document;
-            summaries.Add(new ForgeSessionSummary(
-                document.Slug, document.Title, document.State, document.Status, document.Format, document.UpdatedAt));
+            if (TryLoad(directory, out var session, out _) && session is not null)
+                sessions.Add(session);
         }
 
-        return [.. summaries.OrderByDescending(s => s.UpdatedAt, StringComparer.Ordinal)];
+        return [.. sessions.OrderByDescending(s => s.Document.UpdatedAt, StringComparer.Ordinal)];
     }
 
     /// <summary>

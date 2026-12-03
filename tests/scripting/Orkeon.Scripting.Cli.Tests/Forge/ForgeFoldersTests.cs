@@ -9,7 +9,7 @@ namespace Orkeon.Scripting.Cli.Tests.Forge;
 
 /// <summary>
 /// A bench that runs nothing but goes through the trial's real mount set: the host mounts
-/// <see cref="ForgeCommand.BuildMountPlan"/> spells, entered through <see cref="ForgeTrialScope"/>
+/// <see cref="ForgeEngineServices.BuildMountPlan"/> spells, entered through <see cref="ForgeTrialScope"/>
 /// — then reads what the agents would read and writes the deliverable where they would write it.
 /// </summary>
 internal sealed class FolderBench(string workspace, string? readRoot, string read, string deliverable) : IForgeTestBench
@@ -26,7 +26,7 @@ internal sealed class FolderBench(string workspace, string? readRoot, string rea
     /// <inheritdoc />
     public async Task<ForgeTestRun> ExecuteAsync(ForgeSession session, int runNumber, CancellationToken cancellationToken)
     {
-        var plan = ForgeCommand.BuildMountPlan(workspace, readRoot, session);
+        var plan = ForgeEngineServices.BuildMountPlan(workspace, readRoot, session);
         using var boot = new FileSystemRegistry(plan.CliMounts.Select(FileSystemMount.Parse));
         var mounts = ForgeFolders.TrialMounts(session, ForgeFolders.Of(session), workspace, readRoot);
         using var trial = ForgeTrialScope.Compose(boot, mounts);
@@ -713,7 +713,7 @@ public sealed class ForgeFoldersTests : IDisposable
             Folders = [Folder("/inpdf", "input", pdfs), Folder("/outmd", "output")],
         });
 
-        var plan = ForgeCommand.BuildMountPlan(_workspace, null, session);
+        var plan = ForgeEngineServices.BuildMountPlan(_workspace, null, session);
         Assert.Contains(plan.CliMounts, m => m.EndsWith(":/inpdf:ro", StringComparison.Ordinal) && m.Contains(pdfs, StringComparison.Ordinal));
         Assert.Contains(plan.CliMounts, m => m.EndsWith(":/outmd:rw", StringComparison.Ordinal)
             && m.Contains(Path.Combine(session.Directory, "folders", "outmd"), StringComparison.Ordinal));
@@ -906,7 +906,7 @@ public sealed class ForgeFoldersTests : IDisposable
 /// their directories when it is built — and not by a host built before the confirmation, whose
 /// path validator is fixed at its start (the reason the confirmation is refused when the trial
 /// would run in that same process). The hosts are built the way the verb builds them — its mount
-/// plan and <see cref="ForgeCommand.AddEngineServices"/> — and never run.
+/// plan and <see cref="ForgeEngineServices.Add"/> — and never run.
 /// </summary>
 [Collection(CliCollection.Name)]
 public sealed class ForgeFoldersResumeHostTests : IDisposable
@@ -936,11 +936,11 @@ public sealed class ForgeFoldersResumeHostTests : IDisposable
     private Microsoft.Extensions.Hosting.IHost BuildEngineHost(ForgeSession session)
     {
         Directory.CreateDirectory(Path.Combine(session.Directory, TestStage.OutputDirectoryName));
-        var plan = ForgeCommand.BuildMountPlan(_workspace, readRoot: null, session);
+        var plan = ForgeEngineServices.BuildMountPlan(_workspace, readRoot: null, session);
         return Orkeon.Hosting.RunnerHost.Build(
             _settings,
             plan,
-            configureServices: (_, services) => ForgeCommand.AddEngineServices(
+            configureServices: (_, services) => ForgeEngineServices.Add(
                 services, new ForgeSubmissionBox(), new ForgeUsageTally(), new ForgeRunObserver()));
     }
 

@@ -13,7 +13,8 @@ namespace Orkeon.Forge;
 /// archetypal needs of the audience: <c>daily@HH:mm</c> ("every morning") and
 /// <c>hourly</c>. Everything richer belongs in the generated artifacts, edited by hand.
 /// </summary>
-internal sealed record ForgeSchedule
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+public sealed record ForgeSchedule
 {
     /// <summary>Runs once a day at <see cref="Hour"/>:<see cref="Minute"/>.</summary>
     public const string KindDaily = "daily";
@@ -41,6 +42,7 @@ internal sealed record ForgeSchedule
     /// <summary>Parses <c>daily@HH:mm</c> or <c>hourly</c>; anything else is an error sentence.</summary>
     public static bool TryParse(string text, out ForgeSchedule? schedule, out string? error)
     {
+        ArgumentNullException.ThrowIfNull(text);
         schedule = null;
         error = null;
 
@@ -64,7 +66,8 @@ internal sealed record ForgeSchedule
 }
 
 /// <summary>The platform whose launcher and install command the promotion highlights.</summary>
-internal enum ForgePromotePlatform
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+public enum ForgePromotePlatform
 {
     /// <summary>Windows: <c>run.cmd</c> and <c>schtasks</c>.</summary>
     Windows,

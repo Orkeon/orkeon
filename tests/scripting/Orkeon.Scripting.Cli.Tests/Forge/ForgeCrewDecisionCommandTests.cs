@@ -242,7 +242,7 @@ public sealed class ForgeCrewDecisionCommandTests : IDisposable
             Detail = "no Liquid API key: set the environment variable LIQUID_API_KEY, or Orkeon:Liquid:ApiKey",
         };
 
-        var message = ForgeCommand.UnavailableDecisionMessage(circuit);
+        var message = ForgeWorkshop.UnavailableDecisionMessage(circuit);
 
         Assert.Contains("set the environment variable LIQUID_API_KEY", message, StringComparison.Ordinal);
         Assert.EndsWith("give the decision provider its key before its trial.", message, StringComparison.Ordinal);

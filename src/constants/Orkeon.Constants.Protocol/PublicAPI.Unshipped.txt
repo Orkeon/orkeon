@@ -1,1 +1,34 @@
 #nullable enable
+Orkeon.Constants.Protocol.ForgeEventKinds
+const Orkeon.Constants.Protocol.ForgeEventKinds.AssistantMessage = "assistant.message" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.BlueprintEdited = "blueprint.edited" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.BlueprintReady = "blueprint.ready" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.BriefReady = "brief.ready" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.CostUpdated = "cost.updated" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.DecisionMade = "decision.made" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.DecisionNeeded = "decision.needed" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.Error = "error" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.FileWritten = "file.written" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.FoldersConfirmed = "folders.confirmed" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.FoldersFilled = "folders.filled" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.FoldersProposed = "folders.proposed" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.NeedRephrased = "need.rephrased" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.Promoted = "promoted" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.RepairStarted = "repair.started" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.RunFinished = "run.finished" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.RunStarted = "run.started" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.ScheduleState = "schedule.state" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.SessionFinished = "session.finished" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.SessionRenamed = "session.renamed" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.SessionStarted = "session.started" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.StageEntered = "stage.entered" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.SystemOneAnswered = "systemone.answered" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.TaskCompleted = "task.completed" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.TeamRenamed = "team.renamed" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.TeamReopened = "team.reopened" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.UserMessage = "user.message" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.ValidationResult = "validation.result" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.VerdictReady = "verdict.ready" -> string!
+const Orkeon.Constants.Protocol.ForgeEventKinds.Warning = "warning" -> string!
+static Orkeon.Constants.Protocol.ForgeEventKinds.All.get -> System.Collections.Generic.IReadOnlyList<string!>!
+static Orkeon.Constants.Protocol.ForgeEventKinds.Inbound.get -> System.Collections.Generic.IReadOnlyList<string!>!

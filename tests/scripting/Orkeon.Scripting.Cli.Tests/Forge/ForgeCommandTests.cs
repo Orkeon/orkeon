@@ -507,7 +507,7 @@ public sealed class ForgeCommandTests : IDisposable
         {
             var session = ForgeSession.Create(_workspace, "une veille");
 
-            var plan = ForgeCommand.BuildMountPlan(_workspace, documents, session);
+            var plan = ForgeEngineServices.BuildMountPlan(_workspace, documents, session);
 
             Assert.Contains(plan.CliMounts, m => m.Contains(documents, StringComparison.Ordinal));
             Assert.False(plan.AllowExternalMounts);
@@ -532,7 +532,7 @@ public sealed class ForgeCommandTests : IDisposable
         {
             var session = ForgeSession.Create(_workspace, "une veille");
 
-            var plan = ForgeCommand.BuildMountPlan(_workspace, documents, session);
+            var plan = ForgeEngineServices.BuildMountPlan(_workspace, documents, session);
 
             Assert.Equal(
                 [
@@ -547,7 +547,7 @@ public sealed class ForgeCommandTests : IDisposable
             Assert.False(plan.AllowExternalMounts);
 
             // Without --read, the workspace itself is read, as before, and nothing is whitelisted.
-            var defaultPlan = ForgeCommand.BuildMountPlan(_workspace, null, session);
+            var defaultPlan = ForgeEngineServices.BuildMountPlan(_workspace, null, session);
             Assert.Equal($"{Orkeon.Domain.FileSystem.FileSystemMount.Quote(_workspace)}:/workspace:ro", defaultPlan.CliMounts[0]);
             Assert.Equal(plan.CliMounts.Skip(1), defaultPlan.CliMounts.Skip(1));
             Assert.False(defaultPlan.AllowExternalMounts);
@@ -699,11 +699,11 @@ public sealed class ForgeCommandTests : IDisposable
         File.WriteAllText(settings, settingsJson);
         var session = ForgeSession.Create(_workspace, "fingerprint");
         Directory.CreateDirectory(Path.Combine(session.Directory, TestStage.OutputDirectoryName));
-        var plan = ForgeCommand.BuildMountPlan(_workspace, readRoot: null, session);
+        var plan = ForgeEngineServices.BuildMountPlan(_workspace, readRoot: null, session);
         using var console = new TestConsole();
-        return ForgeCommand.BuildEngineHost(
+        return CliForgeEngineHostFactory.BuildCycleHost(
             console, settings, plan with { AllowExternalMounts = true },
-            new ForgeSubmissionBox(), new ForgeUsageTally(), new ForgeRunObserver());
+            services => ForgeEngineServices.Add(services, new ForgeSubmissionBox(), new ForgeUsageTally(), new ForgeRunObserver()));
     }
 
     private static string ResolvedFingerprintPath(Microsoft.Extensions.Hosting.IHost host) =>
