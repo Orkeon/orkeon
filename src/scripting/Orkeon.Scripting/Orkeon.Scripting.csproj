@@ -179,9 +179,11 @@
          <AssemblyName>orkeon</AssemblyName>); InternalsVisibleTo matches the
          assembly name, not the project. -->
     <InternalsVisibleTo Include="orkeon" />
+    <InternalsVisibleTo Include="Orkeon.Forge" />
     <!-- The test projects' module initializers set JsEngineFactory.PromiseTimeout. -->
     <InternalsVisibleTo Include="Orkeon.Cli.Commands.Scripting.Tests" />
     <InternalsVisibleTo Include="Orkeon.Scripting.Cli.Tests" />
+    <InternalsVisibleTo Include="Orkeon.Forge.Tests" />
     <InternalsVisibleTo Include="Orkeon.ConsoleApp.Tests" />
     <!-- AgentCliLoopTests drives act on the agent-cli provider. -->
     <InternalsVisibleTo Include="Orkeon.Interop.AgentCli.Tests" />

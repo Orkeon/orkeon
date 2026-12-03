@@ -1,6 +1,9 @@
+using Orkeon.Tests.Shared.Forge;
 using System.Text.Json;
 using Orkeon.Scripting.Cli.Commands.Forge;
+using Orkeon.Forge;
 using Orkeon.Scripting.Cli.Commands.UseCases;
+using Orkeon.Forge.UseCases;
 
 namespace Orkeon.Scripting.Cli.Tests.Forge;
 

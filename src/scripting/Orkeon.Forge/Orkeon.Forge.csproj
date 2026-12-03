@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Orkeon.Forge</RootNamespace>
+    <!-- Packed by the src/packaging/Orkeon.Forge wrapper (nuspec depends on `Orkeon.Scripting`). -->
+    <IsPackable>false</IsPackable>
+    <Description>The forge and the use-case gallery of Orkeon as a library (#526): a team designed from a need — brief, composition, trial on a test bench, verdict, promotion — and the catalogue of example use cases, run in-process by a host on its own services.</Description>
+    <PackageTags>AI;Agents;LLM;Orkeon;Forge;UseCases</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\constants\Orkeon.Constants.Configuration\Orkeon.Constants.Configuration.csproj" />
+    <ProjectReference Include="..\..\constants\Orkeon.Constants.Cli\Orkeon.Constants.Cli.csproj" />
+    <ProjectReference Include="..\..\constants\Orkeon.Constants.Protocol\Orkeon.Constants.Protocol.csproj" />
+    <ProjectReference Include="..\..\constants\Orkeon.Constants.FileSystem\Orkeon.Constants.FileSystem.csproj" />
+    <ProjectReference Include="..\Orkeon.Scripting\Orkeon.Scripting.csproj" />
+    <ProjectReference Include="..\..\hosting\Orkeon.Hosting\Orkeon.Hosting.csproj" />
+    <!-- The trial's mailbox (EmailTrial routing) and the local embeddings of the use-case search. -->
+    <ProjectReference Include="..\..\tools\Orkeon.Tools.Email\Orkeon.Tools.Email.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="orkeon" />
+    <InternalsVisibleTo Include="Orkeon.Forge.Tests" />
+    <InternalsVisibleTo Include="Orkeon.Scripting.Cli.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- FORGE-03: the assistant pack, embedded so the forge needs no file on disk;
+         extracted into the session directory at run time (overridable by the caller). -->
+    <EmbeddedResource Include="Packs\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The example catalogue: the manifest, and for each catalogued example its crew file and its data/
+         folder, as usecases/<category>/<id>/<path>. The finance examples' shared _tools/ stays out: they are
+         reference-only (DC-3). No culture is inferred from a file name - a data file named like x.fr.csv
+         must not become a satellite resource. -->
+    <EmbeddedResource Include="..\..\..\examples\usecases.json"
+                      LogicalName="usecases/usecases.json" WithCulture="false" Visible="false" />
+    <EmbeddedResource Include="..\..\..\examples\0?-*\*\config.yaml;..\..\..\examples\0?-*\*\main.ork.ts;..\..\..\examples\0?-*\*\data\**\*"
+                      LogicalName="usecases/%(RecursiveDir)%(Filename)%(Extension)" WithCulture="false" Visible="false" />
+  </ItemGroup>
+
+</Project>

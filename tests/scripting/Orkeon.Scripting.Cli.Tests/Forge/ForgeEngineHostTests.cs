@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Orkeon.Hosting;
 using Orkeon.Rag.Factories;
 using Orkeon.Scripting.Cli.Commands.Forge;
+using Orkeon.Forge;
 
 namespace Orkeon.Scripting.Cli.Tests.Forge;
 
@@ -11,7 +12,7 @@ namespace Orkeon.Scripting.Cli.Tests.Forge;
 /// ONNX cross-encoder (<c>onnx</c>), which <c>orkeon run</c> registers and the forge did not —
 /// a forged crew calling <c>rag_search</c> on a host set to <c>Orkeon:Rag:Profile = balanced</c>
 /// failed its trial with "Unknown reranker 'onnx'" and worked after promotion. The host is built
-/// the way the verb builds it — its mount plan and <see cref="ForgeCommand.AddEngineServices"/> —
+/// the way the verb builds it — its mount plan and <see cref="ForgeEngineServices.Add"/> —
 /// and never run.
 /// </summary>
 [Collection(CliCollection.Name)]
@@ -38,13 +39,14 @@ public sealed class ForgeEngineHostTests : IDisposable
     {
         var session = ForgeSession.Create(_workspace, "rerank");
         Directory.CreateDirectory(Path.Combine(session.Directory, TestStage.OutputDirectoryName));
-        var plan = ForgeCommand.BuildMountPlan(_workspace, readRoot: null, session);
+        var plan = ForgeEngineServices.BuildMountPlan(_workspace, readRoot: null, session);
 
-        using var host = RunnerHost.Build(
+        using var console = new TestConsole();
+        using var host = CliForgeEngineHostFactory.BuildCycleHost(
+            console,
             Path.Combine(_workspace, "appsettings.json"),
             plan with { AllowExternalMounts = true },
-            configureServices: (_, services) => ForgeCommand.AddEngineServices(
-                services, new ForgeSubmissionBox(), new ForgeUsageTally(), new ForgeRunObserver()));
+            services => ForgeEngineServices.Add(services, new ForgeSubmissionBox(), new ForgeUsageTally(), new ForgeRunObserver()));
 
         var rerankers = host.Services.GetRequiredService<RerankerFactory>();
 

@@ -1,4 +1,6 @@
+using Orkeon.Tests.Shared.Forge;
 using Orkeon.Scripting.Cli.Commands.UseCases;
+using Orkeon.Forge.UseCases;
 using Orkeon.Scripting.Cli.Tests.Forge;
 
 namespace Orkeon.Scripting.Cli.Tests.UseCases;

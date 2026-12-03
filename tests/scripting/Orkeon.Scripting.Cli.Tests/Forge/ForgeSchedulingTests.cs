@@ -1,11 +1,13 @@
+using Orkeon.Tests.Shared.Forge;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using Orkeon.Constants.FileSystem;
 using Orkeon.Scripting.Cli.Commands.Forge;
+using Orkeon.Forge;
 using Orkeon.Scripting.Cli.Tests.Doubles;
 using Orkeon.Tests.Shared.Launchers;
-using static Orkeon.Scripting.Cli.Tests.Forge.ScheduleForms;
+using static Orkeon.Tests.Shared.Forge.ScheduleForms;
 
 namespace Orkeon.Scripting.Cli.Tests.Forge;
 

@@ -70,12 +70,17 @@ signature ne porte aucun type de ce genre reste sous l'engagement ci-dessus.
   | `ORKEXP008` | Le choix de System One pour un appelant qui n'exécute aucune tâche (`ctx.llm.pick`, `ctx.services.get("pick")`) |
   | `ORKEXP009` | Port d'élagage de conversation |
   | `ORKEXP010` | Le fournisseur `agent-cli` |
+  | `ORKEXP011` | L'atelier et la galerie de cas d'usage comme bibliothèque (`Orkeon.Forge`) |
 
 - **Types internes** : tout ce qui n'est listé dans aucun `PublicAPI.Shipped.txt`.
 - **Le protocole d'événements d'exécution** (`--events jsonl`) est un protocole versionné :
   chaque ligne porte sa version de protocole dans `v` (voir
   [Le bus d'événements d'exécution](../architecture/run-event-bus.md)). Il est versionné
   à part, indépendamment des versions des paquets.
+- **Le protocole d'événements de l'atelier** (`orkeon forge --events jsonl`), que lit Studio, est
+  versionné de la même façon : ses genres d'événements et leurs charges utiles, les constantes de
+  `Orkeon.Constants.Protocol.ForgeEventKinds`, ne sont pas expérimentaux. La bibliothèque `Orkeon.Forge` qui
+  les publie l'est (`ORKEXP011`) ; son `JsonLinesForgeEventSink` écrit le même flux.
 
 ## Dépréciation
 

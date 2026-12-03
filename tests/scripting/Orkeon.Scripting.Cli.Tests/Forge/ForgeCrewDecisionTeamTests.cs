@@ -1,5 +1,7 @@
+using Orkeon.Tests.Shared.Forge;
 using System.Text.Json;
 using Orkeon.Scripting.Cli.Commands.Forge;
+using Orkeon.Forge;
 
 namespace Orkeon.Scripting.Cli.Tests.Forge;
 
@@ -28,7 +30,7 @@ public sealed class ForgeCrewDecisionTeamTests : IDisposable
     /// <summary>The triage plan in <paramref name="mode"/>; for <c>none</c>, which allows no decision, the plain plan.</summary>
     private static ForgeBlueprint Triage(string mode)
     {
-        var json = mode == ForgeCrewDecision.None ? ForgeDocuments.ValidBlueprint : ForgeCrewDecisionPlanTests.TriageBlueprint;
+        var json = mode == ForgeCrewDecision.None ? ForgeDocuments.ValidBlueprint : ForgeBlueprints.TriageBlueprint;
         Assert.True(ForgeBlueprint.TryParse(json, out var blueprint, out var errors, [], mode), string.Join("; ", errors));
         return blueprint!;
     }

@@ -274,7 +274,7 @@ Agents collaborate through delegation: the `AskQuestionTool` and `DelegateWorkTo
 
 ```
 Orkeon.sln
-├── src/                            # 52 projects, 14 zones
+├── src/                            # 54 projects, 14 zones
 │   ├── core/
 │   │   ├── Orkeon.Domain/          # Entities, value objects, interfaces, events
 │   │   ├── Orkeon.Application/     # CQRS, services, orchestration, ports
@@ -305,7 +305,7 @@ Orkeon.sln
 │   ├── packaging/                  # NuGet packaging projects (Orkeon, Orkeon.Tools, 7 opt-in wrappers and Orkeon.Templates)
 │   └── apps/
 │       └── Orkeon.ConsoleApp/      # Interactive REPL (`orkeon-repl`)
-├── tests/                          # 36 projects (src mirrors + e2e, shared)
+├── tests/                          # 37 projects (src mirrors + e2e, shared)
 ├── examples/                       # 104 numbered examples in 9 categories, plus showcases
 └── docs/                           # Documentation (EN + docs/fr mirror)
 ```

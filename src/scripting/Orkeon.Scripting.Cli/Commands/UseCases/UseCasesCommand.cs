@@ -7,6 +7,9 @@ using Orkeon.Analysis.Abstractions.Interfaces;
 using Orkeon.Constants.Protocol;
 using Orkeon.Domain.SharedKernel.ValueObjects;
 
+using Orkeon.Forge;
+using Orkeon.Forge.UseCases;
+
 namespace Orkeon.Scripting.Cli.Commands.UseCases;
 
 /// <summary>Options every <c>orkeon usecases</c> verb shares.</summary>
@@ -276,21 +279,23 @@ internal static class UseCasesCommand
                 return await output.FailAsync(UnknownUseCase.Code, UnknownUseCase.Message(id), alreadyCoded: true).ConfigureAwait(false);
             }
 
-            if (!useCase.Importable)
+            // The gallery's rules are the library's (#526): a reference-only case, then a destination that holds
+            // anything, each refused with its code before a byte is written.
+            UseCaseExport export;
+            try
             {
-                return await output.FailAsync(UseCaseErrorCodes.NotImportable,
-                    $"'{id}' is reference only: its crew depends on files the CLI does not carry, so it cannot be exported as a team"
-                    + $" — it stays searchable and readable (orkeon usecases show {id} --crew).").ConfigureAwait(false);
+                UseCaseExporter.EnsureExportable(useCase);
+                if (string.IsNullOrWhiteSpace(options.To))
+                    return await output.FailAsync(UseCaseErrorCodes.OptionInvalid, "--to needs the folder to write the team into.").ConfigureAwait(false);
+
+                var destination = Path.GetFullPath(options.To.Trim());
+                export = UseCaseExporter.Export(catalog, useCase, destination, language ?? UseCaseLanguages.Fallback);
+            }
+            catch (UseCaseExportRefusedException ex)
+            {
+                return await output.FailAsync(ex.Code, ex.Message).ConfigureAwait(false);
             }
 
-            if (string.IsNullOrWhiteSpace(options.To))
-                return await output.FailAsync(UseCaseErrorCodes.OptionInvalid, "--to needs the folder to write the team into.").ConfigureAwait(false);
-
-            var destination = Path.GetFullPath(options.To.Trim());
-            if (DestinationRefusal(destination) is { } refusal)
-                return await output.FailAsync(UseCaseErrorCodes.DestinationNotEmpty, refusal).ConfigureAwait(false);
-
-            var export = UseCaseExporter.Export(catalog, useCase, destination, language ?? UseCaseLanguages.Fallback);
             if (output.Events is { } events)
                 events.Exported(export);
             else
@@ -444,16 +449,6 @@ internal static class UseCasesCommand
 
         var dash = category.IndexOf('-', StringComparison.Ordinal);
         return dash > 0 && string.Equals(trimmed, category[(dash + 1)..], StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>Why a destination cannot take an export: a file, or a folder that holds something. Null when it can.</summary>
-    private static string? DestinationRefusal(string destination)
-    {
-        if (File.Exists(destination))
-            return $"'{destination}' is a file — export into a folder that does not exist yet, or an empty one.";
-        if (Directory.Exists(destination) && Directory.EnumerateFileSystemEntries(destination).Any())
-            return $"'{destination}' is not empty — export into a folder that does not exist yet, or an empty one: an export never merges.";
-        return null;
     }
 
     /// <summary>How the answer was searched: by terms and meaning, by terms, or by terms only because the model was unavailable.</summary>

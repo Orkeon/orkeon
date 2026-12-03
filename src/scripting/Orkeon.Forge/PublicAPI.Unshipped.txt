@@ -1,0 +1,623 @@
+#nullable enable
+Orkeon.Forge.ForgeDiagnostics
+[ORKEXP011]Orkeon.Forge.ForgeBudgetSnapshot
+[ORKEXP011]Orkeon.Forge.ForgeBudgetSnapshot.<Clone>$() -> Orkeon.Forge.ForgeBudgetSnapshot!
+[ORKEXP011]Orkeon.Forge.ForgeBudgetSnapshot.ConsumedCompletionTokens.get -> long
+[ORKEXP011]Orkeon.Forge.ForgeBudgetSnapshot.ConsumedCompletionTokens.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeBudgetSnapshot.ConsumedEstimatedTokens.get -> long
+[ORKEXP011]Orkeon.Forge.ForgeBudgetSnapshot.ConsumedEstimatedTokens.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeBudgetSnapshot.ConsumedIterations.get -> int
+[ORKEXP011]Orkeon.Forge.ForgeBudgetSnapshot.ConsumedIterations.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeBudgetSnapshot.ConsumedPromptTokens.get -> long
+[ORKEXP011]Orkeon.Forge.ForgeBudgetSnapshot.ConsumedPromptTokens.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeBudgetSnapshot.ConsumedSystemOneTokens.get -> long
+[ORKEXP011]Orkeon.Forge.ForgeBudgetSnapshot.ConsumedSystemOneTokens.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeBudgetSnapshot.ConsumedTokens.get -> long
+[ORKEXP011]Orkeon.Forge.ForgeBudgetSnapshot.ConsumedTokens.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeBudgetSnapshot.ConsumedWallSeconds.get -> long
+[ORKEXP011]Orkeon.Forge.ForgeBudgetSnapshot.ConsumedWallSeconds.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeBudgetSnapshot.Equals(Orkeon.Forge.ForgeBudgetSnapshot? other) -> bool
+[ORKEXP011]Orkeon.Forge.ForgeBudgetSnapshot.ForgeBudgetSnapshot() -> void
+[ORKEXP011]Orkeon.Forge.ForgeBudgetSnapshot.MaxIterations.get -> int
+[ORKEXP011]Orkeon.Forge.ForgeBudgetSnapshot.MaxIterations.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeBudgetSnapshot.MaxTokens.get -> long
+[ORKEXP011]Orkeon.Forge.ForgeBudgetSnapshot.MaxTokens.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeBudgetSnapshot.MaxWallSeconds.get -> long
+[ORKEXP011]Orkeon.Forge.ForgeBudgetSnapshot.MaxWallSeconds.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.<Clone>$() -> Orkeon.Forge.ForgeComposeRequest!
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.Adopt.get -> bool
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.Adopt.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.Auto.get -> bool
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.Auto.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.CrewDecision.get -> string?
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.CrewDecision.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.Dry.get -> bool
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.Dry.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.Edit.get -> bool
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.Edit.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.Equals(Orkeon.Forge.ForgeComposeRequest? other) -> bool
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.ForgeComposeRequest() -> void
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.Format.get -> string?
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.Format.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.Language.get -> string?
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.Language.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.MaxIterations.get -> int?
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.MaxIterations.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.MaxSeconds.get -> long?
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.MaxSeconds.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.MaxTokens.get -> long?
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.MaxTokens.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.Need.get -> string?
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.Need.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.NoDecision.get -> bool
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.NoDecision.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.PackDirectory.get -> string?
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.PackDirectory.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.ReadDirectory.get -> string?
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.ReadDirectory.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.Reference.get -> string?
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.Reference.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.ResumeSlug.get -> string?
+[ORKEXP011]Orkeon.Forge.ForgeComposeRequest.ResumeSlug.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeConversation
+[ORKEXP011]Orkeon.Forge.ForgeConversation.<Clone>$() -> Orkeon.Forge.ForgeConversation!
+[ORKEXP011]Orkeon.Forge.ForgeConversation.Equals(Orkeon.Forge.ForgeConversation? other) -> bool
+[ORKEXP011]Orkeon.Forge.ForgeConversation.Events.get -> Orkeon.Forge.IForgeEventSink!
+[ORKEXP011]Orkeon.Forge.ForgeConversation.Events.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeConversation.ForgeConversation() -> void
+[ORKEXP011]Orkeon.Forge.ForgeConversation.Notices.get -> Orkeon.Forge.IForgeNotices?
+[ORKEXP011]Orkeon.Forge.ForgeConversation.Notices.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeConversation.Terminal.get -> System.IO.TextWriter?
+[ORKEXP011]Orkeon.Forge.ForgeConversation.Terminal.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeConversation.User.get -> Orkeon.Forge.IForgeUserChannel?
+[ORKEXP011]Orkeon.Forge.ForgeConversation.User.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeEngineHostPurpose
+[ORKEXP011]Orkeon.Forge.ForgeEngineHostPurpose.Cycle = 0 -> Orkeon.Forge.ForgeEngineHostPurpose
+[ORKEXP011]Orkeon.Forge.ForgeEngineHostPurpose.Rephrase = 1 -> Orkeon.Forge.ForgeEngineHostPurpose
+[ORKEXP011]Orkeon.Forge.ForgeEngineHostRefusedException
+[ORKEXP011]Orkeon.Forge.ForgeEngineHostRefusedException.ForgeEngineHostRefusedException() -> void
+[ORKEXP011]Orkeon.Forge.ForgeEngineHostRefusedException.ForgeEngineHostRefusedException(string! message) -> void
+[ORKEXP011]Orkeon.Forge.ForgeEngineHostRefusedException.ForgeEngineHostRefusedException(string! message, System.Exception! innerException) -> void
+[ORKEXP011]Orkeon.Forge.ForgeEngineHostRefusedException.Reported.get -> bool
+[ORKEXP011]Orkeon.Forge.ForgeEngineHostRefusedException.Reported.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeEngineHostRefusedException.MountWarnings.get -> System.Collections.Generic.IReadOnlyList<string!>!
+[ORKEXP011]Orkeon.Forge.ForgeEngineHostRefusedException.MountWarnings.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeEngineHostRequest
+[ORKEXP011]Orkeon.Forge.ForgeEngineHostRequest.<Clone>$() -> Orkeon.Forge.ForgeEngineHostRequest!
+[ORKEXP011]Orkeon.Forge.ForgeEngineHostRequest.AddForgeServices.get -> System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>!
+[ORKEXP011]Orkeon.Forge.ForgeEngineHostRequest.AddForgeServices.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeEngineHostRequest.Equals(Orkeon.Forge.ForgeEngineHostRequest? other) -> bool
+[ORKEXP011]Orkeon.Forge.ForgeEngineHostRequest.ForgeEngineHostRequest() -> void
+[ORKEXP011]Orkeon.Forge.ForgeEngineHostRequest.MountPlan.get -> Orkeon.Hosting.RunnerMountPlan!
+[ORKEXP011]Orkeon.Forge.ForgeEngineHostRequest.MountPlan.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeEngineHostRequest.Purpose.get -> Orkeon.Forge.ForgeEngineHostPurpose
+[ORKEXP011]Orkeon.Forge.ForgeEngineHostRequest.Purpose.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeFolder
+[ORKEXP011]Orkeon.Forge.ForgeFolder.<Clone>$() -> Orkeon.Forge.ForgeFolder!
+[ORKEXP011]Orkeon.Forge.ForgeFolder.Contents.get -> System.Collections.Generic.IReadOnlyList<string!>?
+[ORKEXP011]Orkeon.Forge.ForgeFolder.Contents.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeFolder.Directory.get -> string?
+[ORKEXP011]Orkeon.Forge.ForgeFolder.Directory.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeFolder.Equals(Orkeon.Forge.ForgeFolder? other) -> bool
+[ORKEXP011]Orkeon.Forge.ForgeFolder.Examples.get -> bool?
+[ORKEXP011]Orkeon.Forge.ForgeFolder.Examples.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeFolder.ForgeFolder() -> void
+[ORKEXP011]Orkeon.Forge.ForgeFolder.HoldsExamples.get -> bool
+[ORKEXP011]Orkeon.Forge.ForgeFolder.IsInput.get -> bool
+[ORKEXP011]Orkeon.Forge.ForgeFolder.Large.get -> System.Collections.Generic.IReadOnlyList<Orkeon.Forge.ForgeLargeFile!>?
+[ORKEXP011]Orkeon.Forge.ForgeFolder.Large.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeFolder.Name.get -> string!
+[ORKEXP011]Orkeon.Forge.ForgeFolder.Path.get -> string?
+[ORKEXP011]Orkeon.Forge.ForgeFolder.Path.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeFolder.Purpose.get -> string?
+[ORKEXP011]Orkeon.Forge.ForgeFolder.Purpose.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeFolder.Role.get -> string?
+[ORKEXP011]Orkeon.Forge.ForgeFolder.Role.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeLargeFile
+[ORKEXP011]Orkeon.Forge.ForgeLargeFile.<Clone>$() -> Orkeon.Forge.ForgeLargeFile!
+[ORKEXP011]Orkeon.Forge.ForgeLargeFile.Bytes.get -> long
+[ORKEXP011]Orkeon.Forge.ForgeLargeFile.Bytes.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeLargeFile.Equals(Orkeon.Forge.ForgeLargeFile? other) -> bool
+[ORKEXP011]Orkeon.Forge.ForgeLargeFile.ForgeLargeFile() -> void
+[ORKEXP011]Orkeon.Forge.ForgeLargeFile.Name.get -> string!
+[ORKEXP011]Orkeon.Forge.ForgeLargeFile.Name.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeOperatingSystem
+[ORKEXP011]Orkeon.Forge.ForgeOperatingSystem.<Clone>$() -> Orkeon.Forge.ForgeOperatingSystem!
+[ORKEXP011]Orkeon.Forge.ForgeOperatingSystem.Clock.get -> System.TimeProvider?
+[ORKEXP011]Orkeon.Forge.ForgeOperatingSystem.Clock.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeOperatingSystem.Commands.get -> Orkeon.Forge.IForgeOsCommands!
+[ORKEXP011]Orkeon.Forge.ForgeOperatingSystem.Commands.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeOperatingSystem.Equals(Orkeon.Forge.ForgeOperatingSystem? other) -> bool
+[ORKEXP011]Orkeon.Forge.ForgeOperatingSystem.ForgeOperatingSystem() -> void
+[ORKEXP011]Orkeon.Forge.ForgeOperatingSystem.Platform.get -> Orkeon.Forge.ForgePromotePlatform
+[ORKEXP011]Orkeon.Forge.ForgeOperatingSystem.Platform.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeOperatingSystem.SystemdUnitDirectory.get -> string?
+[ORKEXP011]Orkeon.Forge.ForgeOperatingSystem.SystemdUnitDirectory.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeOsCommandResult
+[ORKEXP011]Orkeon.Forge.ForgeOsCommandResult.<Clone>$() -> Orkeon.Forge.ForgeOsCommandResult!
+[ORKEXP011]Orkeon.Forge.ForgeOsCommandResult.Deconstruct(out bool Started, out int ExitCode, out string! StandardOutput, out string! StandardError) -> void
+[ORKEXP011]Orkeon.Forge.ForgeOsCommandResult.Diagnostic.get -> string!
+[ORKEXP011]Orkeon.Forge.ForgeOsCommandResult.Equals(Orkeon.Forge.ForgeOsCommandResult? other) -> bool
+[ORKEXP011]Orkeon.Forge.ForgeOsCommandResult.ExitCode.get -> int
+[ORKEXP011]Orkeon.Forge.ForgeOsCommandResult.ExitCode.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeOsCommandResult.ForgeOsCommandResult(bool Started, int ExitCode, string! StandardOutput, string! StandardError) -> void
+[ORKEXP011]Orkeon.Forge.ForgeOsCommandResult.StandardError.get -> string!
+[ORKEXP011]Orkeon.Forge.ForgeOsCommandResult.StandardError.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeOsCommandResult.StandardOutput.get -> string!
+[ORKEXP011]Orkeon.Forge.ForgeOsCommandResult.StandardOutput.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeOsCommandResult.Started.get -> bool
+[ORKEXP011]Orkeon.Forge.ForgeOsCommandResult.Started.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeOsCommandResult.Succeeded.get -> bool
+[ORKEXP011]Orkeon.Forge.ForgeOutcome
+[ORKEXP011]Orkeon.Forge.ForgeOutcome.<Clone>$() -> Orkeon.Forge.ForgeOutcome!
+[ORKEXP011]Orkeon.Forge.ForgeOutcome.Equals(Orkeon.Forge.ForgeOutcome? other) -> bool
+[ORKEXP011]Orkeon.Forge.ForgeOutcome.ExitCode.get -> int
+[ORKEXP011]Orkeon.Forge.ForgeOutcome.ExitCode.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeOutcome.ForgeOutcome() -> void
+[ORKEXP011]Orkeon.Forge.ForgeOutcome.Message.get -> string?
+[ORKEXP011]Orkeon.Forge.ForgeOutcome.Message.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeOutcome.Session.get -> Orkeon.Forge.ForgeSessionSummary?
+[ORKEXP011]Orkeon.Forge.ForgeOutcome.Session.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeOutcome.Stop.get -> string?
+[ORKEXP011]Orkeon.Forge.ForgeOutcome.Stop.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeOutcome.Succeeded.get -> bool
+[ORKEXP011]Orkeon.Forge.ForgePromotePlatform
+[ORKEXP011]Orkeon.Forge.ForgePromotePlatform.Linux = 1 -> Orkeon.Forge.ForgePromotePlatform
+[ORKEXP011]Orkeon.Forge.ForgePromotePlatform.Other = 2 -> Orkeon.Forge.ForgePromotePlatform
+[ORKEXP011]Orkeon.Forge.ForgePromotePlatform.Windows = 0 -> Orkeon.Forge.ForgePromotePlatform
+[ORKEXP011]Orkeon.Forge.ForgePromoteRequest
+[ORKEXP011]Orkeon.Forge.ForgePromoteRequest.<Clone>$() -> Orkeon.Forge.ForgePromoteRequest!
+[ORKEXP011]Orkeon.Forge.ForgePromoteRequest.Destination.get -> string!
+[ORKEXP011]Orkeon.Forge.ForgePromoteRequest.Destination.init -> void
+[ORKEXP011]Orkeon.Forge.ForgePromoteRequest.Equals(Orkeon.Forge.ForgePromoteRequest? other) -> bool
+[ORKEXP011]Orkeon.Forge.ForgePromoteRequest.ForgePromoteRequest() -> void
+[ORKEXP011]Orkeon.Forge.ForgePromoteRequest.Schedule.get -> Orkeon.Forge.ForgeSchedule?
+[ORKEXP011]Orkeon.Forge.ForgePromoteRequest.Schedule.init -> void
+[ORKEXP011]Orkeon.Forge.ForgePromoteRequest.Slug.get -> string!
+[ORKEXP011]Orkeon.Forge.ForgePromoteRequest.Slug.init -> void
+[ORKEXP011]Orkeon.Forge.ForgePromoteRequest.TeamName.get -> string?
+[ORKEXP011]Orkeon.Forge.ForgePromoteRequest.TeamName.init -> void
+[ORKEXP011]Orkeon.Forge.ForgePromoteRequest.WithSettings.get -> bool
+[ORKEXP011]Orkeon.Forge.ForgePromoteRequest.WithSettings.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeRephraseOutcome
+[ORKEXP011]Orkeon.Forge.ForgeRephraseOutcome.<Clone>$() -> Orkeon.Forge.ForgeRephraseOutcome!
+[ORKEXP011]Orkeon.Forge.ForgeRephraseOutcome.Equals(Orkeon.Forge.ForgeRephraseOutcome? other) -> bool
+[ORKEXP011]Orkeon.Forge.ForgeRephraseOutcome.ErrorCode.get -> string?
+[ORKEXP011]Orkeon.Forge.ForgeRephraseOutcome.ErrorCode.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeRephraseOutcome.ExitCode.get -> int
+[ORKEXP011]Orkeon.Forge.ForgeRephraseOutcome.ExitCode.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeRephraseOutcome.ForgeRephraseOutcome() -> void
+[ORKEXP011]Orkeon.Forge.ForgeRephraseOutcome.Message.get -> string?
+[ORKEXP011]Orkeon.Forge.ForgeRephraseOutcome.Message.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeRephraseOutcome.Text.get -> string?
+[ORKEXP011]Orkeon.Forge.ForgeRephraseOutcome.Text.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeSchedule
+[ORKEXP011]Orkeon.Forge.ForgeSchedule.<Clone>$() -> Orkeon.Forge.ForgeSchedule!
+[ORKEXP011]Orkeon.Forge.ForgeSchedule.Equals(Orkeon.Forge.ForgeSchedule? other) -> bool
+[ORKEXP011]Orkeon.Forge.ForgeSchedule.Expression.get -> string!
+[ORKEXP011]Orkeon.Forge.ForgeSchedule.ForgeSchedule() -> void
+[ORKEXP011]Orkeon.Forge.ForgeSchedule.Hour.get -> int
+[ORKEXP011]Orkeon.Forge.ForgeSchedule.Hour.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeSchedule.Kind.get -> string!
+[ORKEXP011]Orkeon.Forge.ForgeSchedule.Kind.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeSchedule.Minute.get -> int
+[ORKEXP011]Orkeon.Forge.ForgeSchedule.Minute.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeScheduleAction
+[ORKEXP011]Orkeon.Forge.ForgeScheduleAction.Check = 1 -> Orkeon.Forge.ForgeScheduleAction
+[ORKEXP011]Orkeon.Forge.ForgeScheduleAction.Install = 0 -> Orkeon.Forge.ForgeScheduleAction
+[ORKEXP011]Orkeon.Forge.ForgeScheduleAction.Remove = 2 -> Orkeon.Forge.ForgeScheduleAction
+[ORKEXP011]Orkeon.Forge.ForgeSessionSnapshot
+[ORKEXP011]Orkeon.Forge.ForgeSessionSnapshot.<Clone>$() -> Orkeon.Forge.ForgeSessionSnapshot!
+[ORKEXP011]Orkeon.Forge.ForgeSessionSnapshot.Blueprint.get -> System.Text.Json.JsonElement?
+[ORKEXP011]Orkeon.Forge.ForgeSessionSnapshot.Blueprint.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeSessionSnapshot.Brief.get -> System.Text.Json.JsonElement?
+[ORKEXP011]Orkeon.Forge.ForgeSessionSnapshot.Brief.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeSessionSnapshot.Budget.get -> Orkeon.Forge.ForgeBudgetSnapshot!
+[ORKEXP011]Orkeon.Forge.ForgeSessionSnapshot.Budget.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeSessionSnapshot.CrewDecision.get -> string?
+[ORKEXP011]Orkeon.Forge.ForgeSessionSnapshot.CrewDecision.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeSessionSnapshot.Equals(Orkeon.Forge.ForgeSessionSnapshot? other) -> bool
+[ORKEXP011]Orkeon.Forge.ForgeSessionSnapshot.Error.get -> string?
+[ORKEXP011]Orkeon.Forge.ForgeSessionSnapshot.Error.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeSessionSnapshot.ForgeSessionSnapshot() -> void
+[ORKEXP011]Orkeon.Forge.ForgeSessionSnapshot.ReferenceId.get -> string?
+[ORKEXP011]Orkeon.Forge.ForgeSessionSnapshot.ReferenceId.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeSessionSnapshot.Summary.get -> Orkeon.Forge.ForgeSessionSummary!
+[ORKEXP011]Orkeon.Forge.ForgeSessionSnapshot.Summary.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeSessionSnapshot.Transcript.get -> System.Collections.Generic.IReadOnlyList<Orkeon.Forge.ForgeTranscriptTurn!>!
+[ORKEXP011]Orkeon.Forge.ForgeSessionSnapshot.Transcript.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeSessionSnapshot.Verdict.get -> System.Text.Json.JsonElement?
+[ORKEXP011]Orkeon.Forge.ForgeSessionSnapshot.Verdict.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeSessionSummary
+[ORKEXP011]Orkeon.Forge.ForgeSessionSummary.<Clone>$() -> Orkeon.Forge.ForgeSessionSummary!
+[ORKEXP011]Orkeon.Forge.ForgeSessionSummary.CreatedAt.get -> string!
+[ORKEXP011]Orkeon.Forge.ForgeSessionSummary.CreatedAt.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeSessionSummary.Directory.get -> string!
+[ORKEXP011]Orkeon.Forge.ForgeSessionSummary.Directory.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeSessionSummary.Equals(Orkeon.Forge.ForgeSessionSummary? other) -> bool
+[ORKEXP011]Orkeon.Forge.ForgeSessionSummary.ForgeSessionSummary() -> void
+[ORKEXP011]Orkeon.Forge.ForgeSessionSummary.Format.get -> string!
+[ORKEXP011]Orkeon.Forge.ForgeSessionSummary.Format.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeSessionSummary.Id.get -> System.Guid?
+[ORKEXP011]Orkeon.Forge.ForgeSessionSummary.Id.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeSessionSummary.Iteration.get -> int
+[ORKEXP011]Orkeon.Forge.ForgeSessionSummary.Iteration.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeSessionSummary.PromotedTo.get -> string?
+[ORKEXP011]Orkeon.Forge.ForgeSessionSummary.PromotedTo.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeSessionSummary.Slug.get -> string!
+[ORKEXP011]Orkeon.Forge.ForgeSessionSummary.Slug.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeSessionSummary.State.get -> string!
+[ORKEXP011]Orkeon.Forge.ForgeSessionSummary.State.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeSessionSummary.Status.get -> string!
+[ORKEXP011]Orkeon.Forge.ForgeSessionSummary.Status.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeSessionSummary.Title.get -> string?
+[ORKEXP011]Orkeon.Forge.ForgeSessionSummary.Title.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeSessionSummary.UpdatedAt.get -> string!
+[ORKEXP011]Orkeon.Forge.ForgeSessionSummary.UpdatedAt.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeTranscriptTurn
+[ORKEXP011]Orkeon.Forge.ForgeTranscriptTurn.<Clone>$() -> Orkeon.Forge.ForgeTranscriptTurn!
+[ORKEXP011]Orkeon.Forge.ForgeTranscriptTurn.Equals(Orkeon.Forge.ForgeTranscriptTurn? other) -> bool
+[ORKEXP011]Orkeon.Forge.ForgeTranscriptTurn.ForgeTranscriptTurn() -> void
+[ORKEXP011]Orkeon.Forge.ForgeTranscriptTurn.Role.get -> string!
+[ORKEXP011]Orkeon.Forge.ForgeTranscriptTurn.Role.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeTranscriptTurn.Text.get -> string!
+[ORKEXP011]Orkeon.Forge.ForgeTranscriptTurn.Text.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeTranscriptTurn.Timestamp.get -> string!
+[ORKEXP011]Orkeon.Forge.ForgeTranscriptTurn.Timestamp.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeWorkshop
+[ORKEXP011]Orkeon.Forge.ForgeWorkshop.ComposeAsync(Orkeon.Forge.ForgeComposeRequest! request, Orkeon.Forge.ForgeConversation! conversation, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Orkeon.Forge.ForgeOutcome!>!
+[ORKEXP011]Orkeon.Forge.ForgeWorkshop.ForgeWorkshop(Orkeon.Forge.ForgeWorkshopOptions! options) -> void
+[ORKEXP011]Orkeon.Forge.ForgeWorkshop.ListSessions() -> System.Collections.Generic.IReadOnlyList<Orkeon.Forge.ForgeSessionSummary!>!
+[ORKEXP011]Orkeon.Forge.ForgeWorkshop.PromoteAsync(Orkeon.Forge.ForgePromoteRequest! request, Orkeon.Forge.ForgeConversation! conversation, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Orkeon.Forge.ForgeOutcome!>!
+[ORKEXP011]Orkeon.Forge.ForgeWorkshop.ReadSession(string! slug) -> Orkeon.Forge.ForgeSessionSnapshot?
+[ORKEXP011]Orkeon.Forge.ForgeWorkshop.RenameAsync(string! teamDirectory, string! name, Orkeon.Forge.ForgeConversation! conversation, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Orkeon.Forge.ForgeOutcome!>!
+[ORKEXP011]Orkeon.Forge.ForgeWorkshop.ReopenAsync(string! teamDirectory, Orkeon.Forge.ForgeConversation! conversation, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Orkeon.Forge.ForgeOutcome!>!
+[ORKEXP011]Orkeon.Forge.ForgeWorkshop.RephraseAsync(string! need, Orkeon.Forge.IForgeEventSink? events, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Orkeon.Forge.ForgeRephraseOutcome!>!
+[ORKEXP011]Orkeon.Forge.ForgeWorkshop.ScheduleAsync(string! teamDirectory, Orkeon.Forge.ForgeScheduleAction action, Orkeon.Forge.ForgeConversation! conversation, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Orkeon.Forge.ForgeOutcome!>!
+[ORKEXP011]Orkeon.Forge.ForgeWorkshop.SessionsDirectory.get -> string!
+[ORKEXP011]Orkeon.Forge.ForgeWorkshopOptions
+[ORKEXP011]Orkeon.Forge.ForgeWorkshopOptions.<Clone>$() -> Orkeon.Forge.ForgeWorkshopOptions!
+[ORKEXP011]Orkeon.Forge.ForgeWorkshopOptions.Clock.get -> System.TimeProvider?
+[ORKEXP011]Orkeon.Forge.ForgeWorkshopOptions.Clock.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeWorkshopOptions.EngineHosts.get -> Orkeon.Forge.IForgeEngineHostFactory!
+[ORKEXP011]Orkeon.Forge.ForgeWorkshopOptions.EngineHosts.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeWorkshopOptions.Equals(Orkeon.Forge.ForgeWorkshopOptions? other) -> bool
+[ORKEXP011]Orkeon.Forge.ForgeWorkshopOptions.ForgeWorkshopOptions() -> void
+[ORKEXP011]Orkeon.Forge.ForgeWorkshopOptions.FileSystem.get -> Orkeon.Domain.FileSystem.IFileSystemService?
+[ORKEXP011]Orkeon.Forge.ForgeWorkshopOptions.FileSystem.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeWorkshopOptions.OperatingSystem.get -> Orkeon.Forge.ForgeOperatingSystem?
+[ORKEXP011]Orkeon.Forge.ForgeWorkshopOptions.OperatingSystem.init -> void
+[ORKEXP011]Orkeon.Forge.ForgeWorkshopOptions.Workspace.get -> string!
+[ORKEXP011]Orkeon.Forge.ForgeWorkshopOptions.Workspace.init -> void
+[ORKEXP011]Orkeon.Forge.IForgeEngineHost
+[ORKEXP011]Orkeon.Forge.IForgeEngineHost.HasLanguageModel.get -> bool
+[ORKEXP011]Orkeon.Forge.IForgeEngineHost.MountWarnings.get -> System.Collections.Generic.IReadOnlyList<string!>!
+[ORKEXP011]Orkeon.Forge.IForgeEngineHost.Services.get -> System.IServiceProvider!
+[ORKEXP011]Orkeon.Forge.IForgeEngineHostFactory
+[ORKEXP011]Orkeon.Forge.IForgeEngineHostFactory.Create(Orkeon.Forge.ForgeEngineHostRequest! request) -> Orkeon.Forge.IForgeEngineHost!
+[ORKEXP011]Orkeon.Forge.IForgeEngineHostFactory.IsScriptToolchainAvailable() -> bool
+[ORKEXP011]Orkeon.Forge.IForgeEngineHostFactory.LauncherSettingsPath.get -> string?
+[ORKEXP011]Orkeon.Forge.IForgeEventSink
+[ORKEXP011]Orkeon.Forge.IForgeEventSink.Publish(Orkeon.Application.Runs.RunEvent! forgeEvent) -> void
+[ORKEXP011]Orkeon.Forge.IForgeNotices
+[ORKEXP011]Orkeon.Forge.IForgeNotices.Notice(string! message) -> void
+[ORKEXP011]Orkeon.Forge.IForgeOsCommands
+[ORKEXP011]Orkeon.Forge.IForgeOsCommands.Run(string! fileName, System.Collections.Generic.IReadOnlyList<string!>! arguments, string? standardInput = null) -> Orkeon.Forge.ForgeOsCommandResult!
+[ORKEXP011]Orkeon.Forge.IForgeUserChannel
+[ORKEXP011]Orkeon.Forge.IForgeUserChannel.ReadBlueprintAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<string?>!
+[ORKEXP011]Orkeon.Forge.IForgeUserChannel.ReadDecisionAsync(System.Collections.Generic.IReadOnlyList<string!>! options, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<string?>!
+[ORKEXP011]Orkeon.Forge.IForgeUserChannel.ReadFolderFillAsync(System.Collections.Generic.IReadOnlyList<Orkeon.Forge.ForgeFolder!>! held, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
+[ORKEXP011]Orkeon.Forge.IForgeUserChannel.ReadFoldersAsync(System.Collections.Generic.IReadOnlyList<Orkeon.Forge.ForgeFolder!>! proposed, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Orkeon.Forge.ForgeFolder!>?>!
+[ORKEXP011]Orkeon.Forge.IForgeUserChannel.ReadUserMessageAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<string?>!
+[ORKEXP011]Orkeon.Forge.JsonLinesForgeEventSink
+[ORKEXP011]Orkeon.Forge.JsonLinesForgeEventSink.JsonLinesForgeEventSink(System.IO.TextWriter! output) -> void
+[ORKEXP011]Orkeon.Forge.JsonLinesForgeEventSink.Publish(Orkeon.Application.Runs.RunEvent! forgeEvent) -> void
+[ORKEXP011]Orkeon.Forge.UseCases.EmbeddedUseCaseFileSource
+[ORKEXP011]Orkeon.Forge.UseCases.EmbeddedUseCaseFileSource.Open(string! path) -> System.IO.Stream?
+[ORKEXP011]Orkeon.Forge.UseCases.EmbeddedUseCaseFileSource.Paths.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+[ORKEXP011]Orkeon.Forge.UseCases.IUseCaseFileSource
+[ORKEXP011]Orkeon.Forge.UseCases.IUseCaseFileSource.Open(string! path) -> System.IO.Stream?
+[ORKEXP011]Orkeon.Forge.UseCases.IUseCaseFileSource.Paths.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+[ORKEXP011]Orkeon.Forge.UseCases.UnknownUseCase
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.<Clone>$() -> Orkeon.Forge.UseCases.UseCase!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.Agents.get -> int
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.Agents.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.Category.get -> string!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.Category.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.CrewFileName.get -> string!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.Equals(Orkeon.Forge.UseCases.UseCase? other) -> bool
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.Format.get -> string!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.Format.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.HasSampleData.get -> bool
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.HasSampleData.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.Id.get -> string!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.Id.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.Importable.get -> bool
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.Importable.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.Mounts.get -> System.Collections.Generic.IReadOnlyList<string!>!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.Mounts.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.Number.get -> int
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.Number.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.Problem.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.Problem.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.ProblemIn(string! language) -> string!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.Process.get -> string!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.Process.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.RequiresKeys.get -> System.Collections.Generic.IReadOnlyList<string!>!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.RequiresKeys.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.RequiresNetwork.get -> bool
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.RequiresNetwork.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.Tags.get -> System.Collections.Generic.IReadOnlyList<string!>!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.Tags.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.Tasks.get -> int
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.Tasks.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.Title.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.Title.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.TitleIn(string! language) -> string!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.Tools.get -> System.Collections.Generic.IReadOnlyList<string!>!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.Tools.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCase.UseCase() -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseAnswer
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseAnswer.<Clone>$() -> Orkeon.Forge.UseCases.UseCaseAnswer!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseAnswer.Degraded.get -> string?
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseAnswer.Degraded.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseAnswer.Equals(Orkeon.Forge.UseCases.UseCaseAnswer? other) -> bool
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseAnswer.Language.get -> string!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseAnswer.Language.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseAnswer.LanguageSource.get -> Orkeon.Forge.UseCases.UseCaseLanguageSource
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseAnswer.LanguageSource.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseAnswer.Matches.get -> System.Collections.Generic.IReadOnlyList<Orkeon.Forge.UseCases.UseCaseMatch!>!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseAnswer.Matches.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseAnswer.Mode.get -> Orkeon.Forge.UseCases.UseCaseSearchMode
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseAnswer.Mode.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseAnswer.Query.get -> string!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseAnswer.Query.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseAnswer.UseCaseAnswer() -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseCatalog
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseCatalog.FilesOf(string! id) -> System.Collections.Generic.IReadOnlyList<Orkeon.Forge.UseCases.UseCaseFile!>!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseCatalog.Get(string! id) -> Orkeon.Forge.UseCases.UseCase!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseCatalog.Languages.get -> System.Collections.Generic.IReadOnlyList<string!>!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseCatalog.OpenFile(string! id, string! relativePath) -> System.IO.Stream!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseCatalog.ReadCrew(string! id) -> string!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseCatalog.TryGet(string! id, out Orkeon.Forge.UseCases.UseCase? useCase) -> bool
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseCatalog.UseCases.get -> System.Collections.Generic.IReadOnlyList<Orkeon.Forge.UseCases.UseCase!>!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseErrorCodes
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExport
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExport.<Clone>$() -> Orkeon.Forge.UseCases.UseCaseExport!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExport.Destination.get -> string!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExport.Destination.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExport.Equals(Orkeon.Forge.UseCases.UseCaseExport? other) -> bool
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExport.Files.get -> System.Collections.Generic.IReadOnlyList<string!>!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExport.Files.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExport.Folders.get -> System.Collections.Generic.IReadOnlyList<string!>!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExport.Folders.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExport.Language.get -> string!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExport.Language.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExport.Name.get -> string!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExport.Name.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExport.UseCase.get -> Orkeon.Forge.UseCases.UseCase!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExport.UseCase.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExport.UseCaseExport() -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExporter
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseFile
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseFile.<Clone>$() -> Orkeon.Forge.UseCases.UseCaseFile!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseFile.Deconstruct(out string! Path, out long Length) -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseFile.Equals(Orkeon.Forge.UseCases.UseCaseFile? other) -> bool
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseFile.Length.get -> long
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseFile.Length.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseFile.Path.get -> string!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseFile.Path.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseFile.UseCaseFile(string! Path, long Length) -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseLanguageSource
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseLanguageSource.Default = 2 -> Orkeon.Forge.UseCases.UseCaseLanguageSource
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseLanguageSource.Detected = 1 -> Orkeon.Forge.UseCases.UseCaseLanguageSource
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseLanguageSource.Option = 0 -> Orkeon.Forge.UseCases.UseCaseLanguageSource
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseLanguages
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseLocalModel
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseMatch
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseMatch.<Clone>$() -> Orkeon.Forge.UseCases.UseCaseMatch!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseMatch.Equals(Orkeon.Forge.UseCases.UseCaseMatch? other) -> bool
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseMatch.Rank.get -> int
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseMatch.Rank.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseMatch.Reason.get -> Orkeon.Forge.UseCases.UseCaseMatchReason
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseMatch.Reason.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseMatch.Score.get -> double
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseMatch.Score.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseMatch.Similarity.get -> double?
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseMatch.Similarity.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseMatch.Terms.get -> System.Collections.Generic.IReadOnlyList<string!>!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseMatch.Terms.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseMatch.UseCase.get -> Orkeon.Forge.UseCases.UseCase!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseMatch.UseCase.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseMatch.UseCaseMatch() -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseMatchReason
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseMatchReason.Meaning = 1 -> Orkeon.Forge.UseCases.UseCaseMatchReason
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseMatchReason.Terms = 0 -> Orkeon.Forge.UseCases.UseCaseMatchReason
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseMatchReason.TermsAndMeaning = 2 -> Orkeon.Forge.UseCases.UseCaseMatchReason
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseQuery
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseQuery.<Clone>$() -> Orkeon.Forge.UseCases.UseCaseQuery!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseQuery.Equals(Orkeon.Forge.UseCases.UseCaseQuery? other) -> bool
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseQuery.Language.get -> string?
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseQuery.Language.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseQuery.Text.get -> string!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseQuery.Text.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseQuery.Top.get -> int
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseQuery.Top.init -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseQuery.UseCaseQuery() -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseSearchEngine
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseSearchEngine.Dispose() -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseSearchEngine.SearchAsync(Orkeon.Forge.UseCases.UseCaseQuery! query, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Orkeon.Forge.UseCases.UseCaseAnswer!>!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseSearchEngine.UseCaseSearchEngine(Orkeon.Forge.UseCases.UseCaseCatalog! catalog, Orkeon.Forge.UseCases.UseCaseSearchPolicy! policy, System.Func<Orkeon.Analysis.Abstractions.Interfaces.IEmbeddingProvider!>! loadModel) -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseSearchMode
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseSearchMode.Bm25 = 0 -> Orkeon.Forge.UseCases.UseCaseSearchMode
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseSearchMode.Hybrid = 1 -> Orkeon.Forge.UseCases.UseCaseSearchMode
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseSearchPolicy
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseSearchPolicy.ModeFor(string! language) -> Orkeon.Forge.UseCases.UseCaseSearchMode
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseSearchPolicy.Modes.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Orkeon.Forge.UseCases.UseCaseSearchMode>!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseSearchPolicy.UseCaseSearchPolicy(System.Collections.Generic.IReadOnlyDictionary<string!, Orkeon.Forge.UseCases.UseCaseSearchMode>! modes) -> void
+[ORKEXP011]const Orkeon.Forge.ForgeOutcome.ExitCancelled = 130 -> int
+[ORKEXP011]const Orkeon.Forge.ForgeOutcome.ExitFailed = 2 -> int
+[ORKEXP011]const Orkeon.Forge.ForgeOutcome.ExitRefused = 1 -> int
+[ORKEXP011]const Orkeon.Forge.ForgeOutcome.ExitSuccess = 0 -> int
+[ORKEXP011]const Orkeon.Forge.ForgeSchedule.KindDaily = "daily" -> string!
+[ORKEXP011]const Orkeon.Forge.ForgeSchedule.KindHourly = "hourly" -> string!
+[ORKEXP011]const Orkeon.Forge.UseCases.EmbeddedUseCaseFileSource.ResourcePrefix = "usecases/" -> string!
+[ORKEXP011]const Orkeon.Forge.UseCases.UnknownUseCase.Code = "USECASES-UNKNOWN-ID" -> string!
+[ORKEXP011]const Orkeon.Forge.UseCases.UseCase.ScriptFormat = "ork.ts" -> string!
+[ORKEXP011]const Orkeon.Forge.UseCases.UseCaseCatalog.ManifestPath = "usecases.json" -> string!
+[ORKEXP011]const Orkeon.Forge.UseCases.UseCaseErrorCodes.DestinationNotEmpty = "USECASES-DESTINATION-NOT-EMPTY" -> string!
+[ORKEXP011]const Orkeon.Forge.UseCases.UseCaseErrorCodes.Failed = "USECASES-FAILED" -> string!
+[ORKEXP011]const Orkeon.Forge.UseCases.UseCaseErrorCodes.NotImportable = "USECASES-NOT-IMPORTABLE" -> string!
+[ORKEXP011]const Orkeon.Forge.UseCases.UseCaseErrorCodes.OptionInvalid = "USECASES-OPTION-INVALID" -> string!
+[ORKEXP011]const Orkeon.Forge.UseCases.UseCaseErrorCodes.QueryInvalid = "USECASES-QUERY-INVALID" -> string!
+[ORKEXP011]const Orkeon.Forge.UseCases.UseCaseErrorCodes.SearchFailed = "USECASES-SEARCH-FAILED" -> string!
+[ORKEXP011]const Orkeon.Forge.UseCases.UseCaseErrorCodes.UnknownId = "USECASES-UNKNOWN-ID" -> string!
+[ORKEXP011]const Orkeon.Forge.UseCases.UseCaseExporter.CrewDirectoryName = "crew" -> string!
+[ORKEXP011]const Orkeon.Forge.UseCases.UseCaseExporter.DataDirectoryName = "data" -> string!
+[ORKEXP011]const Orkeon.Forge.UseCases.UseCaseExporter.RelativePrefix = "./" -> string!
+[ORKEXP011]const Orkeon.Forge.UseCases.UseCaseLanguages.English = "en" -> string!
+[ORKEXP011]const Orkeon.Forge.UseCases.UseCaseLanguages.Fallback = "en" -> string!
+[ORKEXP011]const Orkeon.Forge.UseCases.UseCaseLanguages.French = "fr" -> string!
+[ORKEXP011]const Orkeon.Forge.UseCases.UseCaseLanguages.German = "de" -> string!
+[ORKEXP011]const Orkeon.Forge.UseCases.UseCaseLanguages.SimplifiedChinese = "zh-Hans" -> string!
+[ORKEXP011]const Orkeon.Forge.UseCases.UseCaseLanguages.Spanish = "es" -> string!
+[ORKEXP011]const Orkeon.Forge.UseCases.UseCaseLocalModel.ModelDirectory = "LocalEmbeddingsModel/default" -> string!
+[ORKEXP011]const Orkeon.Forge.UseCases.UseCaseSearchEngine.DefaultTop = 5 -> int
+[ORKEXP011]override Orkeon.Forge.ForgeBudgetSnapshot.Equals(object? obj) -> bool
+[ORKEXP011]override Orkeon.Forge.ForgeBudgetSnapshot.GetHashCode() -> int
+[ORKEXP011]override Orkeon.Forge.ForgeBudgetSnapshot.ToString() -> string!
+[ORKEXP011]override Orkeon.Forge.ForgeComposeRequest.Equals(object? obj) -> bool
+[ORKEXP011]override Orkeon.Forge.ForgeComposeRequest.GetHashCode() -> int
+[ORKEXP011]override Orkeon.Forge.ForgeComposeRequest.ToString() -> string!
+[ORKEXP011]override Orkeon.Forge.ForgeConversation.Equals(object? obj) -> bool
+[ORKEXP011]override Orkeon.Forge.ForgeConversation.GetHashCode() -> int
+[ORKEXP011]override Orkeon.Forge.ForgeConversation.ToString() -> string!
+[ORKEXP011]override Orkeon.Forge.ForgeEngineHostRequest.Equals(object? obj) -> bool
+[ORKEXP011]override Orkeon.Forge.ForgeEngineHostRequest.GetHashCode() -> int
+[ORKEXP011]override Orkeon.Forge.ForgeEngineHostRequest.ToString() -> string!
+[ORKEXP011]override Orkeon.Forge.ForgeFolder.Equals(object? obj) -> bool
+[ORKEXP011]override Orkeon.Forge.ForgeFolder.GetHashCode() -> int
+[ORKEXP011]override Orkeon.Forge.ForgeFolder.ToString() -> string!
+[ORKEXP011]override Orkeon.Forge.ForgeLargeFile.Equals(object? obj) -> bool
+[ORKEXP011]override Orkeon.Forge.ForgeLargeFile.GetHashCode() -> int
+[ORKEXP011]override Orkeon.Forge.ForgeLargeFile.ToString() -> string!
+[ORKEXP011]override Orkeon.Forge.ForgeOperatingSystem.Equals(object? obj) -> bool
+[ORKEXP011]override Orkeon.Forge.ForgeOperatingSystem.GetHashCode() -> int
+[ORKEXP011]override Orkeon.Forge.ForgeOperatingSystem.ToString() -> string!
+[ORKEXP011]override Orkeon.Forge.ForgeOsCommandResult.Equals(object? obj) -> bool
+[ORKEXP011]override Orkeon.Forge.ForgeOsCommandResult.GetHashCode() -> int
+[ORKEXP011]override Orkeon.Forge.ForgeOsCommandResult.ToString() -> string!
+[ORKEXP011]override Orkeon.Forge.ForgeOutcome.Equals(object? obj) -> bool
+[ORKEXP011]override Orkeon.Forge.ForgeOutcome.GetHashCode() -> int
+[ORKEXP011]override Orkeon.Forge.ForgeOutcome.ToString() -> string!
+[ORKEXP011]override Orkeon.Forge.ForgePromoteRequest.Equals(object? obj) -> bool
+[ORKEXP011]override Orkeon.Forge.ForgePromoteRequest.GetHashCode() -> int
+[ORKEXP011]override Orkeon.Forge.ForgePromoteRequest.ToString() -> string!
+[ORKEXP011]override Orkeon.Forge.ForgeRephraseOutcome.Equals(object? obj) -> bool
+[ORKEXP011]override Orkeon.Forge.ForgeRephraseOutcome.GetHashCode() -> int
+[ORKEXP011]override Orkeon.Forge.ForgeRephraseOutcome.ToString() -> string!
+[ORKEXP011]override Orkeon.Forge.ForgeSchedule.Equals(object? obj) -> bool
+[ORKEXP011]override Orkeon.Forge.ForgeSchedule.GetHashCode() -> int
+[ORKEXP011]override Orkeon.Forge.ForgeSchedule.ToString() -> string!
+[ORKEXP011]override Orkeon.Forge.ForgeSessionSnapshot.Equals(object? obj) -> bool
+[ORKEXP011]override Orkeon.Forge.ForgeSessionSnapshot.GetHashCode() -> int
+[ORKEXP011]override Orkeon.Forge.ForgeSessionSnapshot.ToString() -> string!
+[ORKEXP011]override Orkeon.Forge.ForgeSessionSummary.Equals(object? obj) -> bool
+[ORKEXP011]override Orkeon.Forge.ForgeSessionSummary.GetHashCode() -> int
+[ORKEXP011]override Orkeon.Forge.ForgeSessionSummary.ToString() -> string!
+[ORKEXP011]override Orkeon.Forge.ForgeTranscriptTurn.Equals(object? obj) -> bool
+[ORKEXP011]override Orkeon.Forge.ForgeTranscriptTurn.GetHashCode() -> int
+[ORKEXP011]override Orkeon.Forge.ForgeTranscriptTurn.ToString() -> string!
+[ORKEXP011]override Orkeon.Forge.ForgeWorkshopOptions.Equals(object? obj) -> bool
+[ORKEXP011]override Orkeon.Forge.ForgeWorkshopOptions.GetHashCode() -> int
+[ORKEXP011]override Orkeon.Forge.ForgeWorkshopOptions.ToString() -> string!
+[ORKEXP011]override Orkeon.Forge.UseCases.UseCase.Equals(object? obj) -> bool
+[ORKEXP011]override Orkeon.Forge.UseCases.UseCase.GetHashCode() -> int
+[ORKEXP011]override Orkeon.Forge.UseCases.UseCase.ToString() -> string!
+[ORKEXP011]override Orkeon.Forge.UseCases.UseCaseAnswer.Equals(object? obj) -> bool
+[ORKEXP011]override Orkeon.Forge.UseCases.UseCaseAnswer.GetHashCode() -> int
+[ORKEXP011]override Orkeon.Forge.UseCases.UseCaseAnswer.ToString() -> string!
+[ORKEXP011]override Orkeon.Forge.UseCases.UseCaseExport.Equals(object? obj) -> bool
+[ORKEXP011]override Orkeon.Forge.UseCases.UseCaseExport.GetHashCode() -> int
+[ORKEXP011]override Orkeon.Forge.UseCases.UseCaseExport.ToString() -> string!
+[ORKEXP011]override Orkeon.Forge.UseCases.UseCaseFile.Equals(object? obj) -> bool
+[ORKEXP011]override Orkeon.Forge.UseCases.UseCaseFile.GetHashCode() -> int
+[ORKEXP011]override Orkeon.Forge.UseCases.UseCaseFile.ToString() -> string!
+[ORKEXP011]override Orkeon.Forge.UseCases.UseCaseMatch.Equals(object? obj) -> bool
+[ORKEXP011]override Orkeon.Forge.UseCases.UseCaseMatch.GetHashCode() -> int
+[ORKEXP011]override Orkeon.Forge.UseCases.UseCaseMatch.ToString() -> string!
+[ORKEXP011]override Orkeon.Forge.UseCases.UseCaseQuery.Equals(object? obj) -> bool
+[ORKEXP011]override Orkeon.Forge.UseCases.UseCaseQuery.GetHashCode() -> int
+[ORKEXP011]override Orkeon.Forge.UseCases.UseCaseQuery.ToString() -> string!
+[ORKEXP011]static Orkeon.Forge.ForgeBudgetSnapshot.operator !=(Orkeon.Forge.ForgeBudgetSnapshot? left, Orkeon.Forge.ForgeBudgetSnapshot? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeBudgetSnapshot.operator ==(Orkeon.Forge.ForgeBudgetSnapshot? left, Orkeon.Forge.ForgeBudgetSnapshot? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeComposeRequest.operator !=(Orkeon.Forge.ForgeComposeRequest? left, Orkeon.Forge.ForgeComposeRequest? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeComposeRequest.operator ==(Orkeon.Forge.ForgeComposeRequest? left, Orkeon.Forge.ForgeComposeRequest? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeConversation.operator !=(Orkeon.Forge.ForgeConversation? left, Orkeon.Forge.ForgeConversation? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeConversation.operator ==(Orkeon.Forge.ForgeConversation? left, Orkeon.Forge.ForgeConversation? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeEngineHostRequest.operator !=(Orkeon.Forge.ForgeEngineHostRequest? left, Orkeon.Forge.ForgeEngineHostRequest? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeEngineHostRequest.operator ==(Orkeon.Forge.ForgeEngineHostRequest? left, Orkeon.Forge.ForgeEngineHostRequest? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeFolder.operator !=(Orkeon.Forge.ForgeFolder? left, Orkeon.Forge.ForgeFolder? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeFolder.operator ==(Orkeon.Forge.ForgeFolder? left, Orkeon.Forge.ForgeFolder? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeLargeFile.operator !=(Orkeon.Forge.ForgeLargeFile? left, Orkeon.Forge.ForgeLargeFile? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeLargeFile.operator ==(Orkeon.Forge.ForgeLargeFile? left, Orkeon.Forge.ForgeLargeFile? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeOperatingSystem.Current() -> Orkeon.Forge.ForgeOperatingSystem!
+[ORKEXP011]static Orkeon.Forge.ForgeOperatingSystem.operator !=(Orkeon.Forge.ForgeOperatingSystem? left, Orkeon.Forge.ForgeOperatingSystem? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeOperatingSystem.operator ==(Orkeon.Forge.ForgeOperatingSystem? left, Orkeon.Forge.ForgeOperatingSystem? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeOsCommandResult.NotStarted(string! reason) -> Orkeon.Forge.ForgeOsCommandResult!
+[ORKEXP011]static Orkeon.Forge.ForgeOsCommandResult.operator !=(Orkeon.Forge.ForgeOsCommandResult? left, Orkeon.Forge.ForgeOsCommandResult? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeOsCommandResult.operator ==(Orkeon.Forge.ForgeOsCommandResult? left, Orkeon.Forge.ForgeOsCommandResult? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeOutcome.operator !=(Orkeon.Forge.ForgeOutcome? left, Orkeon.Forge.ForgeOutcome? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeOutcome.operator ==(Orkeon.Forge.ForgeOutcome? left, Orkeon.Forge.ForgeOutcome? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgePromoteRequest.operator !=(Orkeon.Forge.ForgePromoteRequest? left, Orkeon.Forge.ForgePromoteRequest? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgePromoteRequest.operator ==(Orkeon.Forge.ForgePromoteRequest? left, Orkeon.Forge.ForgePromoteRequest? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeRephraseOutcome.operator !=(Orkeon.Forge.ForgeRephraseOutcome? left, Orkeon.Forge.ForgeRephraseOutcome? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeRephraseOutcome.operator ==(Orkeon.Forge.ForgeRephraseOutcome? left, Orkeon.Forge.ForgeRephraseOutcome? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeSchedule.TryParse(string! text, out Orkeon.Forge.ForgeSchedule? schedule, out string? error) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeSchedule.operator !=(Orkeon.Forge.ForgeSchedule? left, Orkeon.Forge.ForgeSchedule? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeSchedule.operator ==(Orkeon.Forge.ForgeSchedule? left, Orkeon.Forge.ForgeSchedule? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeSessionSnapshot.operator !=(Orkeon.Forge.ForgeSessionSnapshot? left, Orkeon.Forge.ForgeSessionSnapshot? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeSessionSnapshot.operator ==(Orkeon.Forge.ForgeSessionSnapshot? left, Orkeon.Forge.ForgeSessionSnapshot? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeSessionSummary.operator !=(Orkeon.Forge.ForgeSessionSummary? left, Orkeon.Forge.ForgeSessionSummary? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeSessionSummary.operator ==(Orkeon.Forge.ForgeSessionSummary? left, Orkeon.Forge.ForgeSessionSummary? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeTranscriptTurn.operator !=(Orkeon.Forge.ForgeTranscriptTurn? left, Orkeon.Forge.ForgeTranscriptTurn? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeTranscriptTurn.operator ==(Orkeon.Forge.ForgeTranscriptTurn? left, Orkeon.Forge.ForgeTranscriptTurn? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeWorkshopOptions.operator !=(Orkeon.Forge.ForgeWorkshopOptions? left, Orkeon.Forge.ForgeWorkshopOptions? right) -> bool
+[ORKEXP011]static Orkeon.Forge.ForgeWorkshopOptions.operator ==(Orkeon.Forge.ForgeWorkshopOptions? left, Orkeon.Forge.ForgeWorkshopOptions? right) -> bool
+[ORKEXP011]static Orkeon.Forge.UseCases.EmbeddedUseCaseFileSource.Instance.get -> Orkeon.Forge.UseCases.EmbeddedUseCaseFileSource!
+[ORKEXP011]static Orkeon.Forge.UseCases.UnknownUseCase.Message(string! id) -> string!
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCase.operator !=(Orkeon.Forge.UseCases.UseCase? left, Orkeon.Forge.UseCases.UseCase? right) -> bool
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCase.operator ==(Orkeon.Forge.UseCases.UseCase? left, Orkeon.Forge.UseCases.UseCase? right) -> bool
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCaseAnswer.operator !=(Orkeon.Forge.UseCases.UseCaseAnswer? left, Orkeon.Forge.UseCases.UseCaseAnswer? right) -> bool
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCaseAnswer.operator ==(Orkeon.Forge.UseCases.UseCaseAnswer? left, Orkeon.Forge.UseCases.UseCaseAnswer? right) -> bool
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCaseCatalog.Embedded.get -> Orkeon.Forge.UseCases.UseCaseCatalog!
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCaseCatalog.Load(Orkeon.Forge.UseCases.IUseCaseFileSource! files) -> Orkeon.Forge.UseCases.UseCaseCatalog!
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCaseCatalog.Parse(string! manifestJson, Orkeon.Forge.UseCases.IUseCaseFileSource! files) -> Orkeon.Forge.UseCases.UseCaseCatalog!
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCaseExport.operator !=(Orkeon.Forge.UseCases.UseCaseExport? left, Orkeon.Forge.UseCases.UseCaseExport? right) -> bool
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCaseExport.operator ==(Orkeon.Forge.UseCases.UseCaseExport? left, Orkeon.Forge.UseCases.UseCaseExport? right) -> bool
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCaseExporter.Export(Orkeon.Forge.UseCases.UseCaseCatalog! catalog, Orkeon.Forge.UseCases.UseCase! useCase, string! destination, string! language) -> Orkeon.Forge.UseCases.UseCaseExport!
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCaseExporter.Export(Orkeon.Forge.UseCases.UseCaseCatalog! catalog, Orkeon.Forge.UseCases.UseCase! useCase, string! destination, string! language, Orkeon.Domain.FileSystem.IFileSystemService! fileSystem) -> Orkeon.Forge.UseCases.UseCaseExport!
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCaseExporter.TeamCrewFileName(Orkeon.Forge.UseCases.UseCase! useCase) -> string!
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCaseFile.operator !=(Orkeon.Forge.UseCases.UseCaseFile? left, Orkeon.Forge.UseCases.UseCaseFile? right) -> bool
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCaseFile.operator ==(Orkeon.Forge.UseCases.UseCaseFile? left, Orkeon.Forge.UseCases.UseCaseFile? right) -> bool
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCaseLanguages.All.get -> System.Collections.Generic.IReadOnlyList<string!>!
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCaseLanguages.Detect(string? text) -> string?
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCaseLanguages.TryParse(string? value, out string? language) -> bool
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCaseLocalModel.IsNotInstalled(System.Exception! exception) -> bool
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCaseLocalModel.Load() -> Orkeon.Analysis.Abstractions.Interfaces.IEmbeddingProvider!
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCaseMatch.operator !=(Orkeon.Forge.UseCases.UseCaseMatch? left, Orkeon.Forge.UseCases.UseCaseMatch? right) -> bool
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCaseMatch.operator ==(Orkeon.Forge.UseCases.UseCaseMatch? left, Orkeon.Forge.UseCases.UseCaseMatch? right) -> bool
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCaseQuery.operator !=(Orkeon.Forge.UseCases.UseCaseQuery? left, Orkeon.Forge.UseCases.UseCaseQuery? right) -> bool
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCaseQuery.operator ==(Orkeon.Forge.UseCases.UseCaseQuery? left, Orkeon.Forge.UseCases.UseCaseQuery? right) -> bool
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCaseSearchPolicy.Default.get -> Orkeon.Forge.UseCases.UseCaseSearchPolicy!
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCaseSearchPolicy.Everywhere(Orkeon.Forge.UseCases.UseCaseSearchMode mode) -> Orkeon.Forge.UseCases.UseCaseSearchPolicy!
+const Orkeon.Forge.ForgeDiagnostics.Experimental = "ORKEXP011" -> string!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExportRefusedException
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExportRefusedException.Code.get -> string!
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExportRefusedException.UseCaseExportRefusedException() -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExportRefusedException.UseCaseExportRefusedException(string! code, string! message) -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExportRefusedException.UseCaseExportRefusedException(string! message) -> void
+[ORKEXP011]Orkeon.Forge.UseCases.UseCaseExportRefusedException.UseCaseExportRefusedException(string! message, System.Exception! innerException) -> void
+[ORKEXP011]static Orkeon.Forge.UseCases.UseCaseExporter.EnsureExportable(Orkeon.Forge.UseCases.UseCase! useCase) -> void

@@ -32,6 +32,8 @@
       href: guides/drive.md
     - name: L'outil browser
       href: guides/browser.md
+    - name: L'atelier comme bibliothèque
+      href: guides/forge-library.md
     - name: Orkeon dans un conteneur, le navigateur sur le bureau
       href: guides/tool-bridge.md
     - name: Commandes orkeon drive

@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — `Orkeon.Forge`, the forge and the use-case gallery as a library (#526)
+
+- A new package, `Orkeon.Forge` (experimental, diagnostic `ORKEXP011`; depends on `Orkeon`, `Orkeon.Scripting`
+  and `Orkeon.Tools`), holds the forge and the use-case gallery that lived inside the `orkeon` tool: `ForgeWorkshop`
+  and its typed outcomes, the host-services seam `IForgeEngineHostFactory`, `ForgeConversation` with
+  `IForgeEventSink` / `JsonLinesForgeEventSink` and `IForgeUserChannel`, the scheduling seam
+  `ForgeOperatingSystem` / `IForgeOsCommands`, and `Orkeon.Forge.UseCases` (the gallery, its search taking the
+  local model as a `Func<IEmbeddingProvider>`). See [the guide](docs/guides/forge-library.md).
+- `Orkeon.Constants.Protocol.ForgeEventKinds`: the forge's event vocabulary as constants.
+- Behaviour of `orkeon forge` and `orkeon usecases` is unchanged, including the `--events jsonl` stream, byte
+  for byte. The tool keeps argument parsing, the terminal renderer, the stdin/stdout user channels and the
+  engine host built from the settings file.
+- Every file the library reads or writes goes through an `IFileSystemService`: `ForgeWorkshopOptions.FileSystem`
+  maps the host's own roots (null: the machine's), and a path outside its mounts is refused;
+  `UseCaseExporter.Export` takes one too. The paths in the event stream and the session documents stay physical.
+  A path outside the host's mounts is a refusal (exit 1) on every verb: a cycle emits the new error code
+  `FORGE-PATH-OUTSIDE` before any session is opened, a promotion `FORGE-PROMOTE-FAILED`; `ListSessions` and
+  `ReadSession` throw `FileAccessDeniedException`. A directory move (a rename, a promotion) is one atomic rename on
+  the disk, after the file system has checked the rights.
+- Every `ForgeWorkshop` verb takes an optional `CancellationToken`; a cancelled verb ends with
+  `ForgeOutcome.ExitCancelled` (130). A refusal of the engine host (`ForgeEngineHostRefusedException`) is
+  `ExitRefused`, its `MountWarnings` said before it.
+- The gallery's export rules are enforced by the library: `UseCaseExporter.Export` throws
+  `UseCaseExportRefusedException` (`Code`: `USECASES-NOT-IMPORTABLE`, `USECASES-DESTINATION-NOT-EMPTY`) for a
+  reference-only use case or a destination that holds something, before a byte is written;
+  `UseCaseExporter.EnsureExportable` runs the first check alone. `orkeon usecases` delegates to it, its output
+  unchanged.
+
 ## [1.5.0] - 2026-12-01
 
 A minor release: it adds public members (`PublicAPI.Shipped.txt` grows), so it is not a patch. It also carries

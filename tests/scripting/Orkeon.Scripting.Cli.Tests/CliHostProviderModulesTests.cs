@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Orkeon.Scripting.Cli.Commands;
 using Orkeon.Scripting.Cli.Commands.Forge;
+using Orkeon.Forge;
 using Orkeon.Tests.Shared.Produced;
 
 namespace Orkeon.Scripting.Cli.Tests;
@@ -118,7 +119,7 @@ public sealed class CliHostProviderModulesTests
         var path = scratch.WriteFile("settings.json", settings);
         using var console = new TestConsole();
 
-        using var host = ForgeRephrase.BuildHost(console, path, events: null);
+        using var host = ForgeRephraseVerb.BuildHost(console, path, events: null);
 
         Assert.NotNull(host);
     }

@@ -1,6 +1,8 @@
+using Orkeon.Tests.Shared.Forge;
 using System.Text.Json;
 using Orkeon.Application.Crew.Execution;
 using Orkeon.Scripting.Cli.Commands.Forge;
+using Orkeon.Forge;
 
 namespace Orkeon.Scripting.Cli.Tests.Forge;
 
@@ -42,7 +44,7 @@ public sealed class ForgeCrewDecisionCommandTests : IDisposable
     private ForgeSession SessionAtDryPause(string? mode)
     {
         var session = ForgeSession.Create(_workspace, "tri", crewDecision: mode ?? ForgeCrewDecision.None);
-        Assert.True(ForgeBlueprint.TryParse(ForgeCrewDecisionPlanTests.TriageBlueprint, out var blueprint, out _, [], ForgeCrewDecision.Required));
+        Assert.True(ForgeBlueprint.TryParse(ForgeBlueprints.TriageBlueprint, out var blueprint, out _, [], ForgeCrewDecision.Required));
         session.SaveArtifact(ForgeSession.BlueprintFileName, blueprint!);
         ForgeYamlRenderer.Render(ForgeBlueprintCompiler.Compile(blueprint!, crewDecision: mode ?? ForgeCrewDecision.Required), session.Directory);
         session.Document.Budget.RegisterIteration();
@@ -241,7 +243,7 @@ public sealed class ForgeCrewDecisionCommandTests : IDisposable
             Detail = "no Liquid API key: set the environment variable LIQUID_API_KEY, or Orkeon:Liquid:ApiKey",
         };
 
-        var message = ForgeCommand.UnavailableDecisionMessage(circuit);
+        var message = ForgeWorkshop.UnavailableDecisionMessage(circuit);
 
         Assert.Contains("set the environment variable LIQUID_API_KEY", message, StringComparison.Ordinal);
         Assert.EndsWith("give the decision provider its key before its trial.", message, StringComparison.Ordinal);

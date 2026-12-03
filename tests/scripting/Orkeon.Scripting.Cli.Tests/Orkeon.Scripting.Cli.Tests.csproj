@@ -26,6 +26,14 @@
   <ItemGroup>
     <!-- One double for the three test projects that register a provider module. -->
     <Compile Include="..\..\shared\Linked\FakeLlmProviderModule.cs" Link="Doubles\FakeLlmProviderModule.cs" />
+    <!-- Doubles shared with Orkeon.Forge.Tests (#526). -->
+    <Compile Include="..\..\shared\Linked\FakeCircuitRecordingTestBench.cs" Link="Doubles\FakeCircuitRecordingTestBench.cs" />
+    <Compile Include="..\..\shared\Linked\FakeKeywordEmbeddingProvider.cs" Link="Doubles\FakeKeywordEmbeddingProvider.cs" />
+    <Compile Include="..\..\shared\Linked\ScriptedLlmProvider.cs" Link="Doubles\ScriptedLlmProvider.cs" />
+    <Compile Include="..\..\shared\Linked\ForgeTestKit.cs" Link="Forge\ForgeTestKit.cs" />
+    <Compile Include="..\..\shared\Linked\ScheduleForms.cs" Link="Forge\ScheduleForms.cs" />
+    <Compile Include="..\..\shared\Linked\UseCaseFixtures.cs" Link="UseCases\UseCaseFixtures.cs" />
+    <Compile Include="..\..\shared\Linked\FakeUseCaseFileSource.cs" Link="Doubles\FakeUseCaseFileSource.cs" />
   </ItemGroup>
 
 </Project>

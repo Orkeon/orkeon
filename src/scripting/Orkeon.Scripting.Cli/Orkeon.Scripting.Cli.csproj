@@ -29,6 +29,8 @@
     <ProjectReference Include="..\..\constants\Orkeon.Constants.Protocol\Orkeon.Constants.Protocol.csproj" />
     <ProjectReference Include="..\..\constants\Orkeon.Constants.FileSystem\Orkeon.Constants.FileSystem.csproj" />
     <ProjectReference Include="..\Orkeon.Scripting\Orkeon.Scripting.csproj" />
+    <!-- #526: the forge and the use-case gallery, a library hosts run in-process; the tool keeps their verbs. -->
+    <ProjectReference Include="..\Orkeon.Forge\Orkeon.Forge.csproj" />
     <!-- Shared runner host bootstrap (settings, mounts, LLM wiring) — extracted to
          src/hosting so the packable tool no longer ships sample code (R1.5 / ORG-001). -->
     <ProjectReference Include="..\..\hosting\Orkeon.Hosting\Orkeon.Hosting.csproj" />
@@ -56,12 +58,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- FORGE-03: the assistant pack, embedded so `orkeon forge` needs no file on disk;
-         extracted into the session directory at run time (overridable with `-\-pack`). -->
-    <EmbeddedResource Include="Commands\Forge\Packs\**" />
-  </ItemGroup>
-
-  <ItemGroup>
     <!-- GAP-13: the scripted-command typings, written next to a project by `orkeon typings`.
          The DSL typings (orkeon.d.ts) are embedded by Orkeon.Scripting's own build. -->
     <EmbeddedResource Include="..\..\cli\Orkeon.Cli.Commands.Scripting\Typings\orkeon-cli.d.ts"
@@ -73,18 +69,6 @@
          Embedded byte for byte from examples/quickstart/, the folder the README and CI point at. -->
     <EmbeddedResource Include="..\..\..\examples\quickstart\crew.yaml;..\..\..\examples\quickstart\appsettings.json"
                       LogicalName="quickstart/%(Filename)%(Extension)" WithCulture="false" Visible="false" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <!-- The example catalogue. The examples ship nowhere else, so the tool carries
-         what `orkeon usecases` serves: the manifest, and for each catalogued example its crew
-         file and its data/ folder, as usecases/<category>/<id>/<path>. The finance examples'
-         shared _tools/ stays out: they are reference-only (DC-3). No culture is inferred from a
-         file name - a data file named like x.fr.csv must not become a satellite resource. -->
-    <EmbeddedResource Include="..\..\..\examples\usecases.json"
-                      LogicalName="usecases/usecases.json" WithCulture="false" Visible="false" />
-    <EmbeddedResource Include="..\..\..\examples\0?-*\*\config.yaml;..\..\..\examples\0?-*\*\main.ork.ts;..\..\..\examples\0?-*\*\data\**\*"
-                      LogicalName="usecases/%(RecursiveDir)%(Filename)%(Extension)" WithCulture="false" Visible="false" />
   </ItemGroup>
 
   <ItemGroup>

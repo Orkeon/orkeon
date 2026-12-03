@@ -3,6 +3,9 @@ using System.Text.Json.Nodes;
 using Orkeon.Constants.Protocol;
 using Orkeon.Scripting.Cli.Events;
 
+using Orkeon.Forge;
+using Orkeon.Forge.UseCases;
+
 namespace Orkeon.Scripting.Cli.Commands.UseCases;
 
 /// <summary>
