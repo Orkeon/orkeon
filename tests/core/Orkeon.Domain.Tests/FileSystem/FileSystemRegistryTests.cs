@@ -503,4 +503,136 @@ public sealed class FileSystemRegistryTests : IDisposable
 
         Assert.Contains("a path starts with a mount: /workspace/src/stats.js", ex.Message, StringComparison.Ordinal);
     }
+
+    // -------------------------------------------------------------------------
+    // MountsShareOneTrustDomain (#529): a link from one mount into another
+    // -------------------------------------------------------------------------
+
+    /// <summary>Two mounts, <c>/a</c> holding <c>link</c> to the folder <c>target</c> of <c>/b</c>; null without symbolic links.</summary>
+    private (string A, string B, string Target)? LinkedMounts()
+    {
+        var a = CreateSubDir("a");
+        var b = CreateSubDir("b");
+        var target = CreateSubDir(Path.Combine("b", "target"));
+        File.WriteAllText(Path.Combine(target, "kept.txt"), "kept");
+        try
+        {
+            Directory.CreateSymbolicLink(Path.Combine(a, "link"), target);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            return null;
+        }
+
+        return (a, b, target);
+    }
+
+    [Fact]
+    public void ShouldRefuseALinkIntoAnotherMount_WhenTheMountsDoNotShareOneTrustDomain()
+    {
+        var maybeLinked = LinkedMounts();
+        Assert.SkipUnless(maybeLinked is not null, "symbolic links cannot be created here");
+        var linked = maybeLinked.Value;
+        using var registry = new FileSystemRegistry(
+        [
+            new FileSystemMount(linked.A, "/a", FileAccessRights.ReadWrite),
+            new FileSystemMount(linked.B, "/b", FileAccessRights.ReadWrite),
+        ]);
+
+        Assert.False(registry.MountsShareOneTrustDomain);
+        var ex = Assert.Throws<FileAccessDeniedException>(() =>
+            registry.ResolveAndCheckRights("/a/link/kept.txt", FileAccessRights.Read));
+        Assert.Contains("leads outside its mount", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ShouldFollowALinkIntoAnotherMount_WhenTheMountsShareOneTrustDomain()
+    {
+        var maybeLinked = LinkedMounts();
+        Assert.SkipUnless(maybeLinked is not null, "symbolic links cannot be created here");
+        var linked = maybeLinked.Value;
+        using var registry = new FileSystemRegistry(
+        [
+            new FileSystemMount(linked.A, "/a", FileAccessRights.ReadWrite),
+            new FileSystemMount(linked.B, "/b", FileAccessRights.ReadWrite),
+        ])
+        { MountsShareOneTrustDomain = true };
+
+        var physical = registry.ResolveAndCheckRights("/a/link/kept.txt", FileAccessRights.Read | FileAccessRights.Write);
+
+        Assert.Equal(Path.Combine(linked.A, "link", "kept.txt"), physical);
+        Assert.Null(registry.FindUnmountedRealPath("/a/link/kept.txt"));
+    }
+
+    [Fact]
+    public void ShouldRefuseALinkToAPlaceNoMountHolds_EvenUnderOneTrustDomain()
+    {
+        var a = CreateSubDir("a");
+        var outside = CreateSubDir("outside");
+        try
+        {
+            Directory.CreateSymbolicLink(Path.Combine(a, "link"), outside);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            Assert.Skip("symbolic links cannot be created here");
+        }
+
+        using var registry = new FileSystemRegistry([new FileSystemMount(a, "/a", FileAccessRights.ReadWrite)])
+        {
+            MountsShareOneTrustDomain = true,
+        };
+
+        Assert.Throws<FileAccessDeniedException>(() =>
+            registry.ResolveAndCheckRights("/a/link/note.txt", FileAccessRights.Write));
+        Assert.Equal(Path.Combine(outside, "note.txt"), registry.FindUnmountedRealPath("/a/link/note.txt"));
+        Assert.Null(registry.FindUnmountedRealPath("/a/note.txt"));
+    }
+
+    [Fact]
+    public void ShouldNeverWriteThroughALinkIntoAReadOnlyMount_UnderOneTrustDomain()
+    {
+        var maybeLinked = LinkedMounts();
+        Assert.SkipUnless(maybeLinked is not null, "symbolic links cannot be created here");
+        var linked = maybeLinked.Value;
+        using var registry = new FileSystemRegistry(
+        [
+            new FileSystemMount(linked.A, "/a", FileAccessRights.ReadWrite),
+            new FileSystemMount(linked.B, "/b", FileAccessRights.ReadOnly),
+        ])
+        { MountsShareOneTrustDomain = true };
+
+        Assert.Equal(
+            Path.Combine(linked.A, "link", "kept.txt"),
+            registry.ResolveAndCheckRights("/a/link/kept.txt", FileAccessRights.Read));
+        foreach (var right in new[] { FileAccessRights.Write, FileAccessRights.Create, FileAccessRights.Delete })
+        {
+            Assert.Throws<FileAccessDeniedException>(() => registry.ResolveAndCheckRights("/a/link/kept.txt", right));
+            Assert.Throws<FileAccessDeniedException>(() => registry.ResolveAndCheckRights("/a/link/new.txt", right));
+        }
+    }
+
+    [Fact]
+    public void ShouldKeepTheInternalBoundaryAndTheReservedFolder_UnderOneTrustDomain()
+    {
+        var maybeLinked = LinkedMounts();
+        Assert.SkipUnless(maybeLinked is not null, "symbolic links cannot be created here");
+        var linked = maybeLinked.Value;
+        using var hidden = new FileSystemRegistry(
+        [
+            new FileSystemMount(linked.A, "/a", FileAccessRights.ReadWrite),
+            new FileSystemMount(linked.B, "/b", FileAccessRights.ReadWrite, visibility: MountVisibility.Internal),
+        ])
+        { MountsShareOneTrustDomain = true };
+        using var reserved = new FileSystemRegistry(
+        [
+            new FileSystemMount(linked.A, "/a", FileAccessRights.ReadWrite),
+            new FileSystemMount(linked.B, "/b", FileAccessRights.ReadWrite),
+        ])
+        { MountsShareOneTrustDomain = true, ReservedFolder = linked.Target };
+
+        Assert.Throws<FileAccessDeniedException>(() => hidden.ResolveAndCheckRights("/a/link/kept.txt", FileAccessRights.Read));
+        Assert.NotNull(hidden.ResolveAndCheckRights("/a/link/kept.txt", FileAccessRights.Read, includeInternal: true));
+        Assert.Throws<FileAccessDeniedException>(() => reserved.ResolveAndCheckRights("/a/link/kept.txt", FileAccessRights.Read));
+    }
 }

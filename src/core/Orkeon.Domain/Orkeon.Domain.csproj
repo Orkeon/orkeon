@@ -31,8 +31,6 @@
          versions still hears one version, the Domain's. -->
     <InternalsVisibleTo Include="Orkeon.Scripting" />
     <InternalsVisibleTo Include="Orkeon.Tools.Abstractions" />
-    <!-- The forge maps a host path by its real location, as the registry judges it (#529). -->
-    <InternalsVisibleTo Include="Orkeon.Forge" />
   </ItemGroup>
 
   <ItemGroup>

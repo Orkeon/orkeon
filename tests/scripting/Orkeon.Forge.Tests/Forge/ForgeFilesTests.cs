@@ -129,14 +129,21 @@ public sealed class ForgeFilesTests : IDisposable
         Assert.Equal(mapped, files.TryVirtual(path));
     }
 
-    /// <summary>
-    /// #529: on Windows each drive is its own mount, and a folder behind a junction to another drive was refused as a
-    /// link out of its mount. Two mounts and a link from one into the other reproduce it on any system: a host-roots
-    /// facade maps a path by its real location, so the folder is read, written and listed through the mount that holds
-    /// it; deleting the link itself never reaches what it leads to.
-    /// </summary>
-    [Fact]
-    public void ShouldReachAFolderBehindALinkIntoAnotherMount_ThroughThatMount()
+    /// <summary>Two host roots as <see cref="ForgeFiles.ForHost"/> mounts them on Windows (one per drive), one trust domain.</summary>
+    private ForgeFiles HostRoots(string first, string second, FileAccessRights secondRights = FileAccessRights.ReadWrite)
+    {
+        var registry = new FileSystemRegistry(
+        [
+            new FileSystemMount(first, "/host/c", FileAccessRights.ReadWrite, visibility: MountVisibility.Internal),
+            new FileSystemMount(second, "/host/d", secondRights, visibility: MountVisibility.Internal),
+        ])
+        { MountsShareOneTrustDomain = true };
+        _registries.Add(registry);
+        return new ForgeFiles(registry);
+    }
+
+    /// <summary>Two drives, <c>c</c> holding the junction <c>Projects</c> to <c>d/Projects</c>, which holds <c>kept.txt</c>.</summary>
+    private (string First, string Second, string Target, string Link) CrossDriveJunction()
     {
         var first = Directory.CreateDirectory(Path.Combine(_root, "c")).FullName;
         var second = Directory.CreateDirectory(Path.Combine(_root, "d")).FullName;
@@ -144,13 +151,20 @@ public sealed class ForgeFilesTests : IDisposable
         File.WriteAllText(Path.Combine(target, "kept.txt"), "kept");
         var link = Path.Combine(first, "Projects");
         Assert.SkipUnless(TryLink(link, target), "symbolic links cannot be created here");
-        var registry = new FileSystemRegistry(
-        [
-            new FileSystemMount(first, "/host/c", FileAccessRights.ReadWrite, visibility: MountVisibility.Internal),
-            new FileSystemMount(second, "/host/d", FileAccessRights.ReadWrite, visibility: MountVisibility.Internal),
-        ]);
-        _registries.Add(registry);
-        var files = new ForgeFiles(registry);
+        return (first, second, target, link);
+    }
+
+    /// <summary>
+    /// #529: on Windows each drive is its own mount, and a folder behind a junction to another drive was refused as a
+    /// link out of its mount. Two mounts and a link from one into the other reproduce it on any system: the host's
+    /// roots are one trust domain, so the folder is read, written and listed through the link; deleting the link itself
+    /// removes the link and never reaches what it leads to.
+    /// </summary>
+    [Fact]
+    public void ShouldReachAFolderBehindALinkIntoAnotherMount_ThroughThatMount()
+    {
+        var (first, second, target, link) = CrossDriveJunction();
+        var files = HostRoots(first, second);
 
         Assert.True(files.DirectoryExists(link));
         Assert.Equal("kept", files.ReadAllText(Path.Combine(link, "kept.txt")));
@@ -164,9 +178,90 @@ public sealed class ForgeFilesTests : IDisposable
         files.DeleteFile(Path.Combine(link, "kept.txt"));
         Assert.False(File.Exists(Path.Combine(target, "kept.txt")));
 
-        // The link itself is an entry of the first mount: deleting it is refused there, its target untouched.
-        Record.Exception(() => files.DeleteDirectory(link));
+        // Deleting the link deletes the link, as Directory.Delete did: what it leads to is untouched.
+        files.DeleteDirectory(link);
+        Assert.False(Directory.Exists(link));
+        Assert.Null(new FileInfo(link).LinkTarget);
         Assert.True(File.Exists(Path.Combine(target, "team", "MOVED.md")));
+    }
+
+    /// <summary>
+    /// #529: a link is acted on as a link across mounts - a trailing separator included - as System.IO did: a deletion
+    /// removes the link, a move moves the link, a folder holding one moves whole; what they lead to never moves.
+    /// </summary>
+    [Fact]
+    public void ShouldActOnTheLinkItself_WhenItLeadsIntoAnotherMount()
+    {
+        var (first, second, target, link) = CrossDriveJunction();
+        var files = HostRoots(first, second);
+        var fileLink = Path.Combine(first, "kept.lnk");
+        File.CreateSymbolicLink(fileLink, Path.Combine(target, "kept.txt"));
+
+        // A move of a file link moves the link.
+        var movedFileLink = Path.Combine(first, "session", "kept.lnk");
+        files.MoveFile(fileLink, movedFileLink);
+        Assert.NotNull(new FileInfo(movedFileLink).LinkTarget);
+        Assert.Equal("kept", File.ReadAllText(Path.Combine(target, "kept.txt")));
+
+        // A folder holding a link into the other mount moves whole, the link still a link (a session folder promoted).
+        var session = Path.Combine(first, "session");
+        var team = Path.Combine(first, "team");
+        files.MoveDirectory(session, team);
+        Assert.NotNull(new FileInfo(Path.Combine(team, "kept.lnk")).LinkTarget);
+
+        // A junction moved as an entry of a folder (MoveSessionFolders) moves the junction.
+        var movedLink = Path.Combine(team, "Projects");
+        files.MoveDirectory(link, movedLink);
+        Assert.NotNull(new DirectoryInfo(movedLink).LinkTarget);
+        Assert.False(Directory.Exists(link));
+        Assert.Equal(["kept.txt"], Directory.EnumerateFileSystemEntries(target).Select(Path.GetFileName).ToArray());
+
+        // A trailing separator still addresses the link: deleting it removes the link alone.
+        files.DeleteDirectory(movedLink + Path.DirectorySeparatorChar);
+        Assert.False(Directory.Exists(movedLink));
+        Assert.Null(new FileInfo(movedLink).LinkTarget);
+        files.DeleteFile(Path.Combine(team, "kept.lnk"));
+        Assert.Null(new FileInfo(Path.Combine(team, "kept.lnk")).LinkTarget);
+        Assert.Equal("kept", File.ReadAllText(Path.Combine(target, "kept.txt")));
+    }
+
+    /// <summary>#529: a link from a writable root into a read-only one reads through, and never writes there.</summary>
+    [Fact]
+    public void ShouldNeverWriteThroughALinkIntoAReadOnlyMount()
+    {
+        var (first, second, target, link) = CrossDriveJunction();
+        var files = HostRoots(first, second, FileAccessRights.ReadOnly);
+
+        Assert.Equal("kept", files.ReadAllText(Path.Combine(link, "kept.txt")));
+        Assert.Throws<FileAccessDeniedException>(() => files.WriteAllText(Path.Combine(link, "kept.txt"), "changed"));
+        Assert.Throws<FileAccessDeniedException>(() => files.WriteAllText(Path.Combine(link, "new.txt"), "new"));
+        Assert.Throws<FileAccessDeniedException>(() => files.DeleteFile(Path.Combine(link, "kept.txt")));
+        Assert.Equal("kept", File.ReadAllText(Path.Combine(target, "kept.txt")));
+        Assert.False(File.Exists(Path.Combine(target, "new.txt")));
+    }
+
+    /// <summary>
+    /// #529: only the forge's own file system over the host's roots follows a link across mounts; a file system a host
+    /// gave keeps its registry's boundary, so a link from one of its mounts into another is refused there.
+    /// </summary>
+    [Fact]
+    public void ShouldNeverFollowALinkAcrossMounts_ForAFileSystemAHostGave()
+    {
+        var (first, second, _, link) = CrossDriveJunction();
+        var registry = new FileSystemRegistry(
+        [
+            new FileSystemMount(first, "/c", FileAccessRights.ReadWrite, visibility: MountVisibility.Internal),
+            new FileSystemMount(second, "/d", FileAccessRights.ReadWrite, visibility: MountVisibility.Internal),
+        ]);
+        _registries.Add(registry);
+        var given = new ForgeFiles(new FileSystemService(
+            registry, new ForgeHostPathValidator(), NullLogger<FileSystemService>.Instance, scope: null, internalAccess: true));
+
+        Assert.True(ForgeFiles.ForHost().FollowsLinksAcrossMounts);
+        Assert.False(given.FollowsLinksAcrossMounts);
+        Assert.False(registry.MountsShareOneTrustDomain);
+        Assert.Throws<FileAccessDeniedException>(() => given.ReadAllText(Path.Combine(link, "kept.txt")));
+        Assert.Throws<FileAccessDeniedException>(() => given.DirectoryExists(link));
     }
 
     /// <summary>
@@ -257,6 +352,30 @@ public sealed class ForgeFilesTests : IDisposable
         Assert.True(files.Exists(loop));
         Assert.False(files.FileExists(loop));
         Assert.False(files.DirectoryExists(loop));
+    }
+
+    /// <summary>A trailing separator is dropped: the folder, not something under it, is addressed.</summary>
+    [Fact]
+    public void ShouldMapAPathWithATrailingSeparator_AsThePathItself()
+    {
+        var files = Files();
+        var folder = Directory.CreateDirectory(Path.Combine(_mounted, "team")).FullName;
+
+        Assert.Equal("/workspace/team", files.TryVirtual(folder + Path.DirectorySeparatorChar));
+        Assert.True(files.DirectoryExists(folder + Path.DirectorySeparatorChar));
+    }
+
+    /// <summary>A link out of every mount of a file system a host gave is refused, never reported absent.</summary>
+    [Fact]
+    public void ShouldRefuseALinkOutOfEveryMount_ForAFileSystemAHostGave()
+    {
+        var files = Files();
+        var outside = Directory.CreateDirectory(Path.Combine(_root, "outside")).FullName;
+        var link = Path.Combine(_mounted, "linked");
+        Assert.SkipUnless(TryLink(link, outside), "symbolic links cannot be created here");
+
+        Assert.Throws<FileAccessDeniedException>(() => files.DirectoryExists(link));
+        Assert.Throws<FileAccessDeniedException>(() => files.Exists(Path.Combine(link, "note.txt")));
     }
 
     [Fact]
