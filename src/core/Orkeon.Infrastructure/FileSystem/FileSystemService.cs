@@ -16,9 +16,6 @@ public sealed partial class FileSystemService : IFileSystemService
     private readonly ILogger<FileSystemService> _logger;
     private readonly bool _internalAccess;
 
-    /// <summary>Boot mount base paths, used to redact physical paths from error messages.</summary>
-    private readonly IReadOnlyList<string> _basePaths;
-
     /// <summary>Initializes a new instance of <see cref="FileSystemService"/>.</summary>
     /// <param name="registry">The boot-time file system registry (default mounts).</param>
     /// <param name="pathValidator">The path validator.</param>
@@ -50,7 +47,6 @@ public sealed partial class FileSystemService : IFileSystemService
         _logger = logger;
 
         _internalAccess = internalAccess;
-        _basePaths = CollectBasePaths(registry);
     }
 
     /// <summary>
@@ -70,16 +66,23 @@ public sealed partial class FileSystemService : IFileSystemService
     // (`/output:/output:rw`, see docker/orkeon-example). It no longer covers runner
     // auto-injection: the crew directory and the exchange-log directory are mounted under
     // names now, so both are redacted like any other physical path.
+    // A file-system root (`/`, `C:\`) is excluded too: every path starts with it, so redacting it hides
+    // nothing and turns each separator of a message into "[REDACTED]" (#533).
     private static List<string> CollectBasePaths(FileSystemRegistry registry)
     {
         return registry.GetAllMountsInternal()
             .Select(m => (m.VirtualPath, BasePath: GetBasePathFromRegistry(registry, m.VirtualPath)))
             .Where(x => x.BasePath is not null
-                        && !string.Equals(x.BasePath, x.VirtualPath, StringComparison.Ordinal))
+                        && !string.Equals(x.BasePath, x.VirtualPath, StringComparison.Ordinal)
+                        && !IsFileSystemRoot(x.BasePath))
             .Select(x => x.BasePath!)
             .Distinct(StringComparer.Ordinal)
             .ToList();
     }
+
+    private static bool IsFileSystemRoot(string path) =>
+        Path.GetPathRoot(path) is { Length: > 0 } root
+        && string.Equals(Path.TrimEndingDirectorySeparator(root), Path.TrimEndingDirectorySeparator(path), StringComparison.Ordinal);
 
     /// <inheritdoc />
     public PathValidationResult ResolveAndValidate(string virtualPath, FileAccessRights requiredRight)
@@ -154,11 +157,12 @@ public sealed partial class FileSystemService : IFileSystemService
     {
         // Redact boot mount paths plus, when an execution flow has entered a scoped registry, that
         // scope's mount paths too — so scoped physical paths are never leaked in denial messages.
-        // Only runs on the (cold) access-denied path, so recomputing scope base paths is cheap.
+        // Only runs on the (cold) access-denied path, so the base paths are collected per message:
+        // a mount added to the registry since this service was built is redacted too (#533).
         var scoped = _scope?.Current;
         var basePaths = scoped is not null && !ReferenceEquals(scoped, _bootRegistry)
-            ? _basePaths.Concat(CollectBasePaths(scoped))
-            : _basePaths;
+            ? CollectBasePaths(_bootRegistry).Concat(CollectBasePaths(scoped))
+            : CollectBasePaths(_bootRegistry);
 
         return basePaths.Aggregate(message, (current, basePath) =>
             current.Contains(basePath, StringComparison.Ordinal)

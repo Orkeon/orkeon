@@ -35,6 +35,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `UseCaseExporter.EnsureExportable` runs the first check alone. `orkeon usecases` delegates to it, its output
   unchanged.
 
+### Fixed — the forge's file access behaves as the System.IO code it replaced (#533)
+
+- A dangling link or a loop of links counts as present (`File.Exists` on Unix): a session name never takes it, a
+  promotion never moves a file over it, and a dangling link in a session folder moves as a link instead of aborting
+  the promotion.
+- A file move without overwrite refuses a destination created meanwhile, never replaces it.
+- `IFileSystemService.EnumerateFilesAsync` (`FileSystemService`) skips an entry gone since it was listed instead of
+  ending there: a folder survey is no longer truncated.
+- Asking whether a blank, NUL-bearing or over-long path exists answers false instead of throwing; the forge accepts
+  Windows paths up to 32,767 characters.
+- A denial message keeps its `/` when a mount is a file-system root, and a mount added after the service was built
+  is redacted too (`FileSystemService`).
+- On Windows the forge no longer probes every drive at its first file access: each root is mounted when first used.
+- `forge --read` with a path the system cannot spell is exit 2 again, not an unhandled exception.
+- systemd units are installed byte for byte again.
+- A settings refusal (`RunnerSettingsException`) anywhere in a cycle or an adoption is exit 1 again.
+- Still different from 1.5.0: a cancelled reopen, schedule or rename ends with 130 ("interrupted.") where 1.5.0 gave
+  2 (only through the library: the CLI passes no token). A folder rename, a move without overwrite and the
+  executable bit are made on the physical paths the service resolved, so `ForgeWorkshopOptions.FileSystem` must be
+  disk-backed.
+
 ### Fixed — the forge reaches a folder behind a junction to another drive (#529)
 
 - With no `ForgeWorkshopOptions.FileSystem`, the forge maps a host path by its real location: a workspace, read

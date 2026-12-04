@@ -64,6 +64,13 @@ public sealed partial class ForgeWorkshop
             conversation.Notices?.Notice(ex.Message);
             return Outcome(ForgeOutcome.ExitRefused, ex.Message);
         }
+        catch (Orkeon.Hosting.RunnerSettingsException ex)
+        {
+            // A settings refusal later than the host's build (a profile read from the built host) is a refusal too,
+            // exit 1, as 1.5.0's net caught it anywhere in the cycle or the adoption (GAP-35, #533).
+            conversation.Notices?.Notice(ex.Message);
+            return Outcome(ForgeOutcome.ExitRefused, ex.Message);
+        }
 #pragma warning disable CA1031 // the library's boundary: anything unexpected becomes exit 2, like `orkeon run`
         catch (Exception ex)
         {

@@ -30,6 +30,12 @@ public sealed record ForgeWorkshopOptions
     /// its own roots. The paths the workshop is handed (<see cref="Workspace"/>, team folders, a promotion's
     /// destination, a read folder) are host paths, resolved through it; a path outside every mount it gives is refused.
     /// Null: the machine's roots, with every right.
+    /// <para>
+    /// It must be disk-backed: the physical path it resolves (<see cref="IFileSystemService.ResolveAndValidate"/>) is the
+    /// file it reads and writes. The service has no folder rename, no move that refuses an existing destination and
+    /// no file mode, so the workshop makes those three on the physical paths the service resolved and validated for the
+    /// rights they need: an in-memory or remote file system, or a view that maps elsewhere, would not see them.
+    /// </para>
     /// </summary>
     public IFileSystemService? FileSystem { get; init; }
 }

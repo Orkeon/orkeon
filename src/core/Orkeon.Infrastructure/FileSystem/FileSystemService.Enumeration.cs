@@ -66,7 +66,10 @@ public sealed partial class FileSystemService
             if (scope is not null && !ResolveAndValidate(virtualPath, FileAccessRights.Read).IsAllowed)
                 continue;
 
-            yield return BuildEntry(physicalEntry, virtualPath);
+            // An entry gone between the listing and its metadata is skipped, never the end of the
+            // enumeration: a folder others write to keeps the rest of its listing (#533).
+            if (TryBuildEntry(physicalEntry, virtualPath) is { } entry)
+                yield return entry;
         }
 
         await Task.CompletedTask.ConfigureAwait(false);
@@ -547,6 +550,21 @@ public sealed partial class FileSystemService
         }
 
         return matcher;
+    }
+
+    /// <summary>
+    /// <see cref="BuildEntry"/>, or null when the entry vanished since it was listed.
+    /// </summary>
+    internal static VirtualFileEntry? TryBuildEntry(string physicalPath, string virtualPath)
+    {
+        try
+        {
+            return BuildEntry(physicalPath, virtualPath);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
     }
 
     private static VirtualFileEntry BuildEntry(string physicalPath, string virtualPath)
