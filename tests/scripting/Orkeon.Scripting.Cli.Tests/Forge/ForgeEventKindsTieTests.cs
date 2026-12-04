@@ -195,7 +195,8 @@ public sealed partial class ForgeEventKindsTieTests : IDisposable
             var line = JsonSerializer.Serialize(new { kind, text = "x", value = "accept", blueprint = new { }, folders = Array.Empty<object>() });
             foreach (var read in readers)
             {
-                if (await read(new JsonLinesUserChannel(new StringReader(line + "\n"))))
+                using var reader = new StringReader(line + "\n");
+                if (await read(new JsonLinesUserChannel(reader)))
                     accepted.Add(kind);
             }
         }
