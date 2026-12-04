@@ -70,5 +70,10 @@ internal sealed class FakeControlledEmbeddingProvider : IEmbeddingProvider, IDis
             DisposedWhileEmbedding = true;
         Interlocked.Increment(ref Disposals);
         _inner.Dispose();
+        if (DisposeFailure is { } failure)
+            throw failure;
     }
+
+    /// <summary>When set, every <see cref="Dispose"/> throws it, after counting the call.</summary>
+    public Exception? DisposeFailure;
 }

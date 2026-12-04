@@ -80,9 +80,10 @@ public sealed record ForgeComposeRequest
     public string? Language { get; init; }
 
     /// <summary>
-    /// The use case a new session is composed from ("inspired by"), by its id in the built-in catalogue
-    /// (<see cref="UseCases.UseCaseCatalog.Embedded"/>): a host's own catalogue can be searched and exported, not
-    /// referenced here.
+    /// The use case a new session is composed from ("inspired by"), by its id in the workshop's catalogue
+    /// (<see cref="ForgeWorkshopOptions.UseCases"/>; the built-in one, <see cref="UseCases.UseCaseCatalog.Embedded"/>,
+    /// when the host names none). An id that catalogue does not know is refused with <c>USECASES-UNKNOWN-ID</c> before
+    /// any session is opened.
     /// </summary>
     public string? Reference { get; init; }
 

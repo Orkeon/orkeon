@@ -386,12 +386,12 @@ public sealed partial class ForgeWorkshop
     /// The reference a resumed session composes with: the one it recorded (D-01). A use case this build no longer
     /// carries is said and composed without — the session still resumes, and keeps its provenance as recorded.
     /// </summary>
-    private static async Task<ForgeReference?> RecordedReferenceAsync(ForgeConversation io, ForgeSession session)
+    private async Task<ForgeReference?> RecordedReferenceAsync(ForgeConversation io, ForgeSession session)
     {
         if (session.Document.Reference is not { } recorded)
             return null;
 
-        var reference = ForgeReference.Recorded(recorded);
+        var reference = ForgeReference.Recorded(_useCases, recorded);
         if (reference is null)
         {
             await NoticeAsync(io,

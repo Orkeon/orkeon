@@ -21,6 +21,15 @@ public sealed record ForgeWorkshopOptions
     public TimeProvider? Clock { get; init; }
 
     /// <summary>
+    /// The use-case catalogue a composition's reference (<see cref="ForgeComposeRequest.Reference"/>) is an id of, and the
+    /// one a resumed session finds the reference it recorded in; the built-in catalogue
+    /// (<see cref="UseCases.UseCaseCatalog.Embedded"/>) when null. A host with its own catalogue
+    /// (<see cref="UseCases.UseCaseCatalog.Load"/>) hands the same one to every workshop over a workspace: a session
+    /// resumed with a catalogue that no longer knows its reference composes without it, its provenance kept as recorded.
+    /// </summary>
+    public UseCases.UseCaseCatalog? UseCases { get; init; }
+
+    /// <summary>
     /// The operating system the schedule operations act on, and that a promotion writes its launchers for. Null: this
     /// machine, its real scheduler (<c>schtasks</c>, <c>systemctl --user</c> or <c>crontab</c>).
     /// </summary>
@@ -118,6 +127,7 @@ public sealed partial class ForgeWorkshop
     private readonly TimeProvider _clock;
     private readonly string _workspace;
     private readonly ForgeFiles _files;
+    private readonly UseCases.UseCaseCatalog _useCases;
 
     /// <summary>Creates a workshop on <paramref name="options"/>.</summary>
     /// <param name="options">The workspace, the engine hosts and the operating system.</param>
@@ -130,6 +140,7 @@ public sealed partial class ForgeWorkshop
         _clock = options.Clock ?? TimeProvider.System;
         _workspace = options.Workspace;
         _files = options.FileSystem is { } fileSystem ? new ForgeFiles(fileSystem) : ForgeFiles.Default;
+        _useCases = options.UseCases ?? UseCases.UseCaseCatalog.Embedded;
     }
 
     /// <summary>The folder that holds the workspace's sessions.</summary>
@@ -154,22 +165,23 @@ public sealed partial class ForgeWorkshop
     }
 
     /// <summary>
-    /// A use case of the embedded catalogue, as a new session may be composed from it: null with the catalogue's own
-    /// error (<c>USECASES-UNKNOWN-ID</c>) when <paramref name="useCaseId"/> names none.
+    /// A use case of the workshop's catalogue (<see cref="ForgeWorkshopOptions.UseCases"/>), as a new session may be
+    /// composed from it: null with the catalogue's own error (<c>USECASES-UNKNOWN-ID</c>) when <paramref name="useCaseId"/>
+    /// names none.
     /// </summary>
-    internal static ForgeReference? LoadReference(string? useCaseId, out string? unknown)
+    internal ForgeReference? LoadReference(string? useCaseId, out string? unknown)
     {
         unknown = null;
         if (useCaseId is null)
             return null;
 
-        if (!UseCases.UseCaseCatalog.Embedded.TryGet(useCaseId, out _))
+        if (!_useCases.TryGet(useCaseId, out _))
         {
             unknown = UseCases.UnknownUseCase.Message(useCaseId);
             return null;
         }
 
-        return ForgeReference.Load(useCaseId);
+        return ForgeReference.Load(_useCases, useCaseId);
     }
 
     /// <summary>The protocol's word for where a session stands, for an operation that refused to move it.</summary>

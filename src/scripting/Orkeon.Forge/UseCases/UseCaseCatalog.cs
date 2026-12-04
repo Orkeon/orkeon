@@ -64,7 +64,7 @@ public sealed class EmbeddedUseCaseFileSource : IUseCaseFileSource
         _resources.TryGetValue(path, out var name) ? _assembly.GetManifestResourceStream(name) : null;
 }
 
-/// <summary>The error codes of the use-case gallery, as the CLI's <c>usecases</c> verb reports them on its event stream and stderr.</summary>
+/// <summary>The error codes of the use-case gallery: the codes a host reports its refusals and failures under.</summary>
 [System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
 public static class UseCaseErrorCodes
 {
@@ -102,8 +102,8 @@ public static class UnknownUseCase
     public const string Code = UseCaseErrorCodes.UnknownId;
 
     /// <summary>
-    /// The sentence that reports <paramref name="id"/>, in no host's words: a host adds how its user lists the
-    /// ids (the CLI: <c>orkeon usecases list</c>).
+    /// The sentence that reports <paramref name="id"/>, in no host's words: a host adds how its own user lists the
+    /// ids.
     /// </summary>
     public static string Message(string id) =>
         $"unknown use case '{id}' ({Code}): no use case of the catalogue has this id.";
@@ -143,8 +143,9 @@ public sealed class UseCaseCatalog
     }
 
     /// <summary>
-    /// The built-in catalogue embedded in this build, read once per process and shared by every host in it. The forge's
-    /// <c>--reference</c> (<c>ForgeComposeRequest.Reference</c>) reads this one, never a host's own catalogue.
+    /// The built-in catalogue embedded in this build, read once per process and shared by every host in it. The forge
+    /// resolves <c>ForgeComposeRequest.Reference</c> in this one unless the host names its own
+    /// (<c>ForgeWorkshopOptions.UseCases</c>).
     /// </summary>
     public static UseCaseCatalog Embedded => EmbeddedCatalog.Value;
 
@@ -182,9 +183,15 @@ public sealed class UseCaseCatalog
         return new UseCaseCatalog([.. languages], [.. useCases], files);
     }
 
-    /// <summary>The sheet of <paramref name="id"/>; an unknown id throws <see cref="KeyNotFoundException"/> with <see cref="UnknownUseCase.Message"/>.</summary>
-    public UseCase Get(string id) =>
-        TryGet(id, out var useCase) ? useCase : throw new KeyNotFoundException(UnknownUseCase.Message(id));
+    /// <summary>The sheet of <paramref name="id"/>.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="id"/> is empty or white space.</exception>
+    /// <exception cref="KeyNotFoundException">No sheet has this id; the message is <see cref="UnknownUseCase.Message"/>.</exception>
+    public UseCase Get(string id)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        return TryGet(id, out var useCase) ? useCase : throw new KeyNotFoundException(UnknownUseCase.Message(id));
+    }
 
     /// <summary>The sheet of <paramref name="id"/>, if the catalogue has one.</summary>
     public bool TryGet(string id, [NotNullWhen(true)] out UseCase? useCase) => _byId.TryGetValue(id, out useCase);

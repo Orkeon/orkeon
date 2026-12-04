@@ -243,7 +243,7 @@ internal static class UseCasesCommand
             var id = options.Id.Trim();
             if (!catalog.TryGet(id, out var useCase))
             {
-                return await output.FailAsync(UnknownUseCase.Code, UnknownIdMessage(id), alreadyCoded: true).ConfigureAwait(false);
+                return await output.FailAsync(UnknownUseCase.Code, UnknownUseCaseHint.Message(id), alreadyCoded: true).ConfigureAwait(false);
             }
 
             var files = catalog.FilesOf(useCase.Id);
@@ -276,7 +276,7 @@ internal static class UseCasesCommand
             var id = options.Id.Trim();
             if (!catalog.TryGet(id, out var useCase))
             {
-                return await output.FailAsync(UnknownUseCase.Code, UnknownIdMessage(id), alreadyCoded: true).ConfigureAwait(false);
+                return await output.FailAsync(UnknownUseCase.Code, UnknownUseCaseHint.Message(id), alreadyCoded: true).ConfigureAwait(false);
             }
 
             // The gallery's rules are the library's (#526): a reference-only case, then a destination that holds
@@ -602,10 +602,6 @@ internal static class UseCasesCommand
     /// What an export wrote, and the folder's own launch: from inside it, with its mounts — a bare
     /// <c>orkeon run</c> of the crew would read and write nowhere.
     /// </summary>
-    /// <summary>The library's unknown-id sentence, with the command that lists the ids.</summary>
-    private static string UnknownIdMessage(string id) =>
-        $"{UnknownUseCase.Message(id)} `orkeon usecases list` shows every id.";
-
     private static string RenderExport(UseCaseExport export)
     {
         var text = new System.Text.StringBuilder();

@@ -397,6 +397,90 @@ public sealed class UseCaseSearchEngineTests
         Assert.Equal("the local embedding model failed to load: broken session", answer.Degraded);
     }
 
+    /// <summary>#536: two hybrid searches at once load the model once - the second waits for the first's load at the gate.</summary>
+    [Fact]
+    public async Task Two_concurrent_hybrid_searches_load_the_model_once()
+    {
+        var loads = 0;
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var model = new FakeControlledEmbeddingProvider { Hold = hold };
+        using var engine = UseCaseFixtures.Engine(UseCaseSearchMode.Hybrid, () =>
+        {
+            Interlocked.Increment(ref loads);
+            return model;
+        });
+
+        var first = engine.SearchAsync(new UseCaseQuery { Text = "email", Language = "en" }, Ct);
+        await model.Entered.Task.WaitAsync(Ct);
+        // The first search holds the gate, its sheets' embed held open: the second is started while it waits.
+        var second = engine.SearchAsync(new UseCaseQuery { Text = "invoice", Language = "en" }, Ct);
+        Assert.False(second.IsCompleted);
+
+        hold.SetResult();
+        var answers = await Task.WhenAll(first, second);
+
+        Assert.Equal(1, loads);
+        Assert.All(answers, answer => Assert.Equal(UseCaseSearchMode.Hybrid, answer.Mode));
+        // One batch for the sheets, then one per query.
+        Assert.Equal(3, model.Batches);
+    }
+
+    /// <summary>
+    /// #536: a search already started, waiting at the gate when Dispose runs, answers by terms with the reason; it never
+    /// throws <see cref="ObjectDisposedException"/>, and never loads the model again.
+    /// </summary>
+    [Fact]
+    public async Task A_search_waiting_for_the_model_when_Dispose_runs_answers_by_terms()
+    {
+        var loads = 0;
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var model = new FakeControlledEmbeddingProvider { Hold = hold };
+        var engine = UseCaseFixtures.Engine(UseCaseSearchMode.Hybrid, () =>
+        {
+            Interlocked.Increment(ref loads);
+            return model;
+        });
+
+        var holder = engine.SearchAsync(new UseCaseQuery { Text = "email", Language = "en" }, Ct);
+        await model.Entered.Task.WaitAsync(Ct);
+        var waiting = engine.SearchAsync(new UseCaseQuery { Text = "invoice", Language = "en" }, Ct);
+
+        engine.Dispose();
+        Assert.Equal(0, model.Disposals);
+        hold.SetResult();
+
+        var held = await holder;
+        var waited = await waiting;
+
+        Assert.Equal(UseCaseSearchMode.Hybrid, held.Mode);
+        Assert.Equal(UseCaseSearchMode.Bm25, waited.Mode);
+        Assert.Equal("the search engine was disposed while this search waited for the local embedding model", waited.Degraded);
+        Assert.NotEmpty(waited.Matches);
+        Assert.Equal(1, loads);
+        Assert.Equal(1, model.Disposals);
+        Assert.False(model.DisposedWhileEmbedding);
+    }
+
+    /// <summary>#536: a provider whose disposal throws never replaces the reason the search fell back to terms.</summary>
+    [Fact]
+    public async Task A_provider_that_throws_on_disposal_keeps_the_fall_back_reason()
+    {
+        using var model = new FakeControlledEmbeddingProvider
+        {
+            Failure = new InvalidOperationException("broken session"),
+            DisposeFailure = new InvalidOperationException("dispose failed"),
+        };
+        var engine = UseCaseFixtures.Engine(UseCaseSearchMode.Hybrid, () => model);
+
+        var answer = await engine.SearchAsync(new UseCaseQuery { Text = "email", Language = "en" }, Ct);
+        engine.Dispose();
+
+        Assert.Equal(UseCaseSearchMode.Bm25, answer.Mode);
+        Assert.Equal("the local embedding model failed to load: broken session", answer.Degraded);
+        Assert.Equal(1, model.Disposals);
+        model.DisposeFailure = null;
+    }
+
     [Fact]
     public void A_policy_cannot_be_changed_by_a_cast()
     {
