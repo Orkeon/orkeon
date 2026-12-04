@@ -265,23 +265,40 @@ public sealed class FileSystemRegistry : IDisposable
             // refuses a link into another mount: it would borrow this mount's rights there.
             var realPath = PhysicalRealPath.Resolve(physicalPath);
             var realRoot = PhysicalRealPath.Resolve(Path.GetFullPath(mount.BasePath));
-            if (realPath is null || realRoot is null || !PhysicalPathContainment.IsUnder(realPath, realRoot))
+            if (realPath is null || realRoot is null)
+                throw LinkLeavesItsMount(virtualPath, requiredRight);
+
+            // Under one trust domain (#529) a link into another mount is followed, never into a place no mount covers,
+            // and the mount it lands in judges the access too: its rights on the real location must also grant the
+            // right asked, so a link from a writable mount into a read-only one never writes there, and its reserved
+            // folder (5c) applies as well. The rights are the stricter of the two mounts, never wider than either.
+            (FileSystemMount Mount, string RealRoot)? landing = null;
+            if (!PhysicalPathContainment.IsUnder(realPath, realRoot))
             {
-                throw new FileAccessDeniedException(
-                    $"Access denied for '{virtualPath}': a symbolic link on the path leads outside its mount.",
-                    virtualPath,
-                    requiredRight);
+                if (!MountsShareOneTrustDomain || FindMountByRealPathUnsafe(realPath) is not { } other)
+                    throw LinkLeavesItsMount(virtualPath, requiredRight);
+
+                var landingRights = other.Mount.ResolveRights(
+                    Path.GetRelativePath(other.RealRoot, realPath) is var relative && relative != "." ? relative : string.Empty);
+                if (!landingRights.HasFlag(requiredRight))
+                    throw RightsDenied(virtualPath, requiredRight, effectiveRights & landingRights);
+                landing = other;
             }
 
             // 5c. A reserved folder is reached by the mounts made in it alone, as the links lead now: a link replaced since
-            // the host compared its mounts must not turn one of them into a way in.
-            if (ReservedFolder is { } reserved && !mount.InReservedFolder
-                && PhysicalOverlap.Between(PhysicalRealPath.Resolve(reserved) ?? reserved, realRoot))
+            // the host compared its mounts must not turn one of them into a way in. The mount a link lands in is held to it
+            // as if it were addressed itself.
+            if (ReservedFolder is { } reserved)
             {
-                throw new FileAccessDeniedException(
-                    $"Access denied for '{virtualPath}': this path is reserved by the runtime.",
-                    virtualPath,
-                    requiredRight);
+                var realReserved = PhysicalRealPath.Resolve(reserved) ?? reserved;
+                if ((!mount.InReservedFolder && PhysicalOverlap.Between(realReserved, realRoot))
+                    || (landing is { } other && !other.Mount.InReservedFolder && PhysicalOverlap.Between(realReserved, other.RealRoot)))
+                {
+                    throw new FileAccessDeniedException(
+                        $"Access denied for '{virtualPath}': this path is reserved by the runtime.",
+                        virtualPath,
+                        requiredRight);
+                }
             }
 
             // 6. An Internal mount is a boundary in PHYSICAL space, not only in the virtual
@@ -301,6 +318,72 @@ public sealed class FileSystemRegistry : IDisposable
             }
 
             return physicalPath;
+        }
+        finally { _lock.ExitReadLock(); }
+    }
+
+    private static FileAccessDeniedException LinkLeavesItsMount(string virtualPath, FileAccessRights requiredRight) =>
+        new(
+            $"Access denied for '{virtualPath}': a symbolic link on the path leads outside its mount.",
+            virtualPath,
+            requiredRight);
+
+    /// <summary>
+    /// The mount whose real root holds <paramref name="realPath"/> - the deepest one, so a nested mount wins over the
+    /// mount it sits in - with that real root; null when no mount holds it. The caller holds the read lock.
+    /// </summary>
+    private (FileSystemMount Mount, string RealRoot)? FindMountByRealPathUnsafe(string realPath)
+    {
+        (FileSystemMount Mount, string RealRoot)? best = null;
+        foreach (var candidate in _mounts)
+        {
+            if (PhysicalRealPath.Resolve(Path.GetFullPath(candidate.BasePath)) is not { } root
+                || !PhysicalPathContainment.IsUnder(realPath, root))
+            {
+                continue;
+            }
+
+            if (best is null || root.Length > best.Value.RealRoot.Length)
+                best = (candidate, root);
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// Whether the mounts of this registry form one trust domain (#529): a symbolic link or a junction from one mount
+    /// into another is then followed, where a registry without it refuses every link that leaves the mount it is
+    /// reached through. Set it for mounts one owner holds entirely - the forge's mounts of the host's own drives - and
+    /// never for mounts handed to an agent, where it would let a link carry one mount's access into another.
+    /// <para>
+    /// The real location must still lie under some mount of the registry (an internal one included): a link to a place
+    /// no mount covers is refused as before. The mount the real location lies in judges the access too - its rights
+    /// on that location must grant the right asked, its reserved folder and its visibility apply - so a link never
+    /// reaches more than both mounts allow. Default <see langword="false"/>.
+    /// </para>
+    /// </summary>
+    public bool MountsShareOneTrustDomain { get; init; }
+
+    /// <summary>
+    /// The real location of <paramref name="virtualPath"/> - every link on it followed - when it lies under no mount
+    /// of this registry; <see langword="null"/> when a mount holds it, when no mount covers the virtual path, or when
+    /// its links never end. It is what a host that grows its mounts on demand mounts next (#529): a link to a drive or
+    /// a share it has not mounted yet. No right is checked and nothing is opened.
+    /// </summary>
+    public string? FindUnmountedRealPath(string virtualPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(virtualPath);
+
+        _lock.EnterReadLock();
+        try
+        {
+            if (FindMountUnsafe(virtualPath) is not { } mount)
+                return null;
+
+            var physicalPath = Path.GetFullPath(Path.Combine(mount.BasePath, ExtractRelativePath(virtualPath, mount.VirtualPath)));
+            return PhysicalRealPath.Resolve(physicalPath) is { } realPath && FindMountByRealPathUnsafe(realPath) is null
+                ? realPath
+                : null;
         }
         finally { _lock.ExitReadLock(); }
     }

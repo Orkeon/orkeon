@@ -1,1 +1,4 @@
 #nullable enable
+Orkeon.Domain.FileSystem.FileSystemRegistry.FindUnmountedRealPath(string! virtualPath) -> string?
+Orkeon.Domain.FileSystem.FileSystemRegistry.MountsShareOneTrustDomain.get -> bool
+Orkeon.Domain.FileSystem.FileSystemRegistry.MountsShareOneTrustDomain.init -> void

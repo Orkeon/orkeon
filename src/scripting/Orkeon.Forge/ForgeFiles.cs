@@ -73,10 +73,15 @@ internal sealed class ForgeFiles
         if (!OperatingSystem.IsWindows())
             mounts.Add(new FileSystemMount("/", "/host", All, visibility: MountVisibility.Internal));
 
+        // The host's drives are one owner's (#529): a junction from one drive to another is followed, as System.IO
+        // followed it, and judged by the mount it lands in as well; a facade over a host's own file system never is.
 #pragma warning disable CA2000 // the registry lives as long as the file system that holds it: the process, for the default
-        return new ForgeFiles(new FileSystemRegistry(mounts));
+        return new ForgeFiles(new FileSystemRegistry(mounts) { MountsShareOneTrustDomain = true });
 #pragma warning restore CA2000
     }
+
+    /// <summary>Whether a link from one of this facade's mounts into another is followed (<see cref="ForHost"/> only).</summary>
+    internal bool FollowsLinksAcrossMounts => _growable?.MountsShareOneTrustDomain ?? false;
 
     /// <summary>
     /// <paramref name="path"/> made absolute and normalised, as a string. Pure path arithmetic, no disk access: it is
@@ -86,45 +91,41 @@ internal sealed class ForgeFiles
     public static string FullPath(string path) => Path.GetFullPath(path);
 
     /// <summary>
-    /// The virtual path of <paramref name="path"/>, or null when it lies outside every mount. A host-roots facade maps
-    /// a path by its real location (#529): the links and junctions on the way to it are followed first, so a folder
-    /// behind a junction to another drive is reached through that drive's mount, never refused as a link out of the
-    /// mount it is spelled under. The last component is followed only when it is a link the mount it is spelled under
-    /// would refuse; otherwise it is the entry itself, so a link there is read, moved and deleted as a link.
+    /// The virtual path of <paramref name="path"/> as it is spelled, or null when it lies outside every mount or is not a
+    /// path at all (blank, with a NUL, one <see cref="Path.GetFullPath(string)"/> rejects). A trailing separator is
+    /// dropped, so <c>link/</c> addresses the link as <c>link</c> does and a deletion or a move never reaches what it
+    /// leads to. The links on the way are left to the registry, which follows one into another of the host's mounts
+    /// (<see cref="FileSystemRegistry.MountsShareOneTrustDomain"/>, #529); a host-roots facade first mounts the root of a
+    /// real location no mount holds yet - the drive or the share a junction leads to - so the registry finds it there.
     /// </summary>
-    public string? TryVirtual(string path) => TryMap(path, followLastLink: true);
-
-    /// <summary>
-    /// <see cref="TryVirtual(string)"/>; with <paramref name="followLastLink"/> false a link in the last component is
-    /// never followed, so a deletion or a move acts on the link and never on what it leads to.
-    /// </summary>
-    private string? TryMap(string path, bool followLastLink)
+    public string? TryVirtual(string path)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        var full = FullPath(path);
-        if (_growable is null)
-            return Service.ToVirtualPath(full);
+        if (TryFullPath(path) is not { } full)
+            return null;
 
-        // The parent's real location, the last component as written: a link there stays the entry addressed.
-        var parent = Path.GetDirectoryName(full);
-        var located = parent is null ? full : Path.Combine(PhysicalRealPath.Resolve(parent) ?? parent, Path.GetFileName(full));
-        var mapped = Service.ToVirtualPath(located) ?? Grow(located);
-        if (!followLastLink || mapped is null
-            || PhysicalRealPath.Resolve(full) is not { } real || SamePath(real, located)
-            || Service.ResolveAndValidate(mapped, FileAccessRights.None).IsAllowed)
-        {
-            return mapped;
-        }
-
-        // The last component is a link into another mount (the registry refuses it under its own): its target.
-        return Service.ToVirtualPath(real) ?? Grow(real) ?? mapped;
+        var mapped = Service.ToVirtualPath(full) ?? Grow(full);
+        if (mapped is not null && _growable?.FindUnmountedRealPath(mapped) is { } real)
+            Grow(real);
+        return mapped;
     }
 
-    private static bool SamePath(string left, string right) =>
-        string.Equals(
-            Path.TrimEndingDirectorySeparator(left),
-            Path.TrimEndingDirectorySeparator(right),
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+    /// <summary>
+    /// <paramref name="path"/> made absolute, normalised and without a trailing separator (a root keeps its own); null
+    /// for a blank path, one holding a NUL or one the platform's path rules reject.
+    /// </summary>
+    private static string? TryFullPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || path.Contains('\0', StringComparison.Ordinal))
+            return null;
+        try
+        {
+            return Path.TrimEndingDirectorySeparator(FullPath(path));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>
     /// A host-roots facade mounts the root of <paramref name="fullPath"/> - with every right, under a fresh
@@ -169,13 +170,8 @@ internal sealed class ForgeFiles
     }
 
     /// <summary>The virtual path of <paramref name="path"/>; refused when it lies outside every mount.</summary>
-    public string Virtual(string path) => Map(path, followLastLink: true);
-
-    /// <summary>The virtual path of the entry at <paramref name="path"/>, a link in its last component never followed.</summary>
-    private string EntryVirtual(string path) => Map(path, followLastLink: false);
-
-    private string Map(string path, bool followLastLink) =>
-        TryMap(path, followLastLink) ?? throw new FileAccessDeniedException(
+    public string Virtual(string path) =>
+        TryVirtual(path) ?? throw new FileAccessDeniedException(
             $"'{path}' lies outside every folder the host's file system maps.",
             path);
 
@@ -241,14 +237,14 @@ internal sealed class ForgeFiles
     public void DeleteFile(string path)
     {
         if (FileExists(path))
-            Wait(Service.DeleteAsync(EntryVirtual(path), recursive: false, CancellationToken.None));
+            Wait(Service.DeleteAsync(Virtual(path), recursive: false, CancellationToken.None));
     }
 
     /// <summary>Deletes the directory at <paramref name="path"/>; nothing when there is none (a file there is left alone).</summary>
     public void DeleteDirectory(string path, bool recursive = true)
     {
         if (DirectoryExists(path))
-            Wait(Service.DeleteAsync(EntryVirtual(path), recursive, CancellationToken.None));
+            Wait(Service.DeleteAsync(Virtual(path), recursive, CancellationToken.None));
     }
 
     /// <summary>
@@ -265,7 +261,7 @@ internal sealed class ForgeFiles
             throw new FileNotFoundException($"Could not find file '{source}'.", source);
         if (overwrite)
         {
-            Wait(Service.MoveAsync(EntryVirtual(source), EntryVirtual(destination), CancellationToken.None));
+            Wait(Service.MoveAsync(Virtual(source), Virtual(destination), CancellationToken.None));
             return;
         }
 
@@ -307,7 +303,7 @@ internal sealed class ForgeFiles
     /// <summary>The physical path the service resolves <paramref name="path"/> to for <paramref name="right"/>; refused when denied.</summary>
     private string Resolve(string path, FileAccessRights right)
     {
-        var virtualPath = EntryVirtual(path);
+        var virtualPath = Virtual(path);
         var resolved = Service.ResolveAndValidate(virtualPath, right);
         if (!resolved.IsAllowed)
             throw new FileAccessDeniedException(resolved.DenialReason ?? $"'{path}' may not be accessed.", virtualPath, right);
@@ -463,23 +459,27 @@ internal sealed class ForgeFiles
     /// What stands at <paramref name="path"/>: whether anything does - a dangling link or a loop of links included -,
     /// its kind with a link resolved (null when there is nothing, or a link that leads nowhere), and whether it is a
     /// link. A path the service may not read is refused, never reported absent: an absence would let a move overwrite
-    /// it. A malformed path - blank, with a NUL, longer than the forge's host accepts - is absent, as System.IO answers
-    /// (#533).
+    /// it. A malformed path - blank, with a NUL, one <see cref="Path.GetFullPath(string)"/> rejects, longer than the
+    /// forge's host accepts - is absent, and a path whose links never end is answered as <see cref="Path.Exists"/>
+    /// answers it: present when its last component is the loop, absent when the loop is a folder on the way (#533).
     /// </summary>
     private (bool Present, VirtualEntryKind? Kind, bool IsLink) Inspect(string path)
     {
-        if (string.IsNullOrWhiteSpace(path) || path.Contains('\0', StringComparison.Ordinal)
-            || path.Length > ForgeHostPathValidator.MaxPathLength)
-        {
+        if (TryFullPath(path) is not { } full || full.Length > ForgeHostPathValidator.MaxPathLength)
             return (false, null, false);
-        }
 
-        var entry = TryGetEntry(path);
+        var entry = TryGetEntry(full);
         if (entry is null)
         {
-            if (IsLinkLoop(path))
-                return (true, null, true);
-            Resolve(path, FileAccessRights.Read);
+            try
+            {
+                Resolve(full, FileAccessRights.Read);
+            }
+            catch (FileAccessDeniedException) when (LinksNeverEnd(full) is { } loopIsLast)
+            {
+                return (loopIsLast, null, loopIsLast);
+            }
+
             return (false, null, false);
         }
 
@@ -489,15 +489,27 @@ internal sealed class ForgeFiles
     }
 
     /// <summary>
-    /// Whether the last component of <paramref name="path"/> is a link that never ends (a loop, or a chain past the
-    /// kernel's bound) under a folder that resolves: the service refuses it, and System.IO sees the link itself.
+    /// Whether the links on <paramref name="fullPath"/> never end - a loop, or a chain past the kernel's bound, in any
+    /// component - and if so whether its last component is the link that loops (System.IO then sees the link itself):
+    /// null when they end, so the registry's refusal of the path stands. The service refuses such a path without saying
+    /// why, so the forge asks the system, as 1.5.0's System.IO did.
     /// </summary>
-    private static bool IsLinkLoop(string path)
+    [SuppressVfsCompliance("OUT-OF-SCOPE: probes whether the links on a host path the forge's IFileSystemService refused never end, to answer as System.IO did; it opens nothing.")]
+    private static bool? LinksNeverEnd(string fullPath)
     {
-        var full = FullPath(path);
-        return Path.GetDirectoryName(full) is { } parent
-            && PhysicalRealPath.Resolve(parent) is not null
-            && PhysicalRealPath.Resolve(full) is null;
+        try
+        {
+            File.ResolveLinkTarget(fullPath, returnFinalTarget: true);
+            return null;
+        }
+        catch (IOException ex) when (ex is not (FileNotFoundException or DirectoryNotFoundException or PathTooLongException))
+        {
+            return Path.Exists(fullPath);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>What a link at <paramref name="virtualPath"/> leads to, a few hops deep; null for a dangling one.</summary>
