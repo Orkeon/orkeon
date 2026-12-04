@@ -332,7 +332,8 @@ internal static class ForgeErrorCodes
 
     /// <summary>
     /// A cycle names a workspace or a read folder outside the folders the forge's host gave it
-    /// (<see cref="ForgeWorkshopOptions.FileSystem"/>): refused before any session is opened.
+    /// (<see cref="ForgeWorkshopOptions.FileSystem"/>): refused before any session is opened. Also the
+    /// error of a cycle ended by an access the host's file system refused on the way.
     /// </summary>
     public const string PathOutside = "FORGE-PATH-OUTSIDE";
 

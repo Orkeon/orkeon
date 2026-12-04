@@ -128,6 +128,46 @@ public sealed class ForgeFilesTests : IDisposable
         Assert.Equal(mapped, files.TryVirtual(path));
     }
 
+    /// <summary>
+    /// #529: on Windows each drive is its own mount, and a folder behind a junction to another drive was refused as a
+    /// link out of its mount. Two mounts and a link from one into the other reproduce it on any system: a host-roots
+    /// facade maps a path by its real location, so the folder is read, written and listed through the mount that holds
+    /// it; deleting the link itself never reaches what it leads to.
+    /// </summary>
+    [Fact]
+    public void ShouldReachAFolderBehindALinkIntoAnotherMount_ThroughThatMount()
+    {
+        var first = Directory.CreateDirectory(Path.Combine(_root, "c")).FullName;
+        var second = Directory.CreateDirectory(Path.Combine(_root, "d")).FullName;
+        var target = Directory.CreateDirectory(Path.Combine(second, "Projects")).FullName;
+        File.WriteAllText(Path.Combine(target, "kept.txt"), "kept");
+        var link = Path.Combine(first, "Projects");
+        Assert.SkipUnless(TryLink(link, target), "symbolic links cannot be created here");
+        var registry = new FileSystemRegistry(
+        [
+            new FileSystemMount(first, "/host/c", FileAccessRights.ReadWrite, visibility: MountVisibility.Internal),
+            new FileSystemMount(second, "/host/d", FileAccessRights.ReadWrite, visibility: MountVisibility.Internal),
+        ]);
+        _registries.Add(registry);
+        var files = new ForgeFiles(registry);
+
+        Assert.True(files.DirectoryExists(link));
+        Assert.Equal("kept", files.ReadAllText(Path.Combine(link, "kept.txt")));
+        files.WriteAllText(Path.Combine(link, "team", "FORGE.md"), "card");
+        Assert.Equal("card", File.ReadAllText(Path.Combine(target, "team", "FORGE.md")));
+        Assert.Equal(
+            ["kept.txt"],
+            files.EnumerateFiles(link).Select(Path.GetFileName).ToArray());
+        files.MoveFile(Path.Combine(link, "team", "FORGE.md"), Path.Combine(link, "team", "MOVED.md"));
+        Assert.True(File.Exists(Path.Combine(target, "team", "MOVED.md")));
+        files.DeleteFile(Path.Combine(link, "kept.txt"));
+        Assert.False(File.Exists(Path.Combine(target, "kept.txt")));
+
+        // The link itself is an entry of the first mount: deleting it is refused there, its target untouched.
+        Record.Exception(() => files.DeleteDirectory(link));
+        Assert.True(File.Exists(Path.Combine(target, "team", "MOVED.md")));
+    }
+
     [Fact]
     public void ShouldNotGrowAFacadeAHostGave()
     {

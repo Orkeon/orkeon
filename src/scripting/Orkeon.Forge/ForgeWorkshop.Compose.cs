@@ -54,8 +54,7 @@ public sealed partial class ForgeWorkshop
         catch (FileAccessDeniedException ex)
         {
             // A path the host's file system refuses on the way: a refusal, exit 1, never a crash.
-            conversation.Notices?.Notice(ex.Message);
-            return Outcome(ForgeOutcome.ExitRefused, ex.Message);
+            return RefuseDenied(conversation, ex.Message);
         }
         catch (ForgeEngineHostRefusedException ex)
         {
@@ -98,6 +97,25 @@ public sealed partial class ForgeWorkshop
         events.Error(ForgeErrorCodes.PathOutside, error, recoverable: false, terminal: true);
         events.SessionFinished("failed", ForgeOutcome.ExitRefused);
         return Outcome(ForgeOutcome.ExitRefused, error);
+    }
+
+    /// <summary>
+    /// An access the host's file system refused during the cycle (#529), exit 1: the notice, and on a stream the error
+    /// and «failed», so a client learns why the cycle ended (<c>FORGE-PATH-OUTSIDE</c>, as before any session).
+    /// </summary>
+    // INTEGRATION (#529 point 3): a local stand-in, to fold into the workshop's "refusal -> error + session.finished"
+    // helper of #532 once both land.
+    private ForgeOutcome RefuseDenied(ForgeConversation io, string message)
+    {
+        io.Notices?.Notice(message);
+        if (!io.IsTerminal)
+        {
+            var events = NewEvents(io);
+            events.Error(ForgeErrorCodes.PathOutside, message, recoverable: false, terminal: true);
+            events.SessionFinished("failed", ForgeOutcome.ExitRefused);
+        }
+
+        return Outcome(ForgeOutcome.ExitRefused, message);
     }
 
     private static async Task<ForgeOutcome> RefuseAsync(ForgeConversation io, string message, ForgeSession? session = null)

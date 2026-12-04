@@ -92,13 +92,46 @@ internal sealed class ForgeFiles
     [SuppressVfsCompliance("OUT-OF-SCOPE: normalises a host path as a string before it is mapped through the forge's IFileSystemService; it opens nothing.")]
     public static string FullPath(string path) => Path.GetFullPath(path);
 
-    /// <summary>The virtual path of <paramref name="path"/>, or null when it lies outside every mount.</summary>
-    public string? TryVirtual(string path)
+    /// <summary>
+    /// The virtual path of <paramref name="path"/>, or null when it lies outside every mount. A host-roots facade maps
+    /// a path by its real location (#529): the links and junctions on the way to it are followed first, so a folder
+    /// behind a junction to another drive is reached through that drive's mount, never refused as a link out of the
+    /// mount it is spelled under. The last component is followed only when it is a link the mount it is spelled under
+    /// would refuse; otherwise it is the entry itself, so a link there is read, moved and deleted as a link.
+    /// </summary>
+    public string? TryVirtual(string path) => TryMap(path, followLastLink: true);
+
+    /// <summary>
+    /// <see cref="TryVirtual(string)"/>; with <paramref name="followLastLink"/> false a link in the last component is
+    /// never followed, so a deletion or a move acts on the link and never on what it leads to.
+    /// </summary>
+    private string? TryMap(string path, bool followLastLink)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var full = FullPath(path);
-        return Service.ToVirtualPath(full) ?? Grow(full);
+        if (_growable is null)
+            return Service.ToVirtualPath(full);
+
+        // The parent's real location, the last component as written: a link there stays the entry addressed.
+        var parent = Path.GetDirectoryName(full);
+        var located = parent is null ? full : Path.Combine(PhysicalRealPath.Resolve(parent) ?? parent, Path.GetFileName(full));
+        var mapped = Service.ToVirtualPath(located) ?? Grow(located);
+        if (!followLastLink || mapped is null
+            || PhysicalRealPath.Resolve(full) is not { } real || SamePath(real, located)
+            || Service.ResolveAndValidate(mapped, FileAccessRights.None).IsAllowed)
+        {
+            return mapped;
+        }
+
+        // The last component is a link into another mount (the registry refuses it under its own): its target.
+        return Service.ToVirtualPath(real) ?? Grow(real) ?? mapped;
     }
+
+    private static bool SamePath(string left, string right) =>
+        string.Equals(
+            Path.TrimEndingDirectorySeparator(left),
+            Path.TrimEndingDirectorySeparator(right),
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     /// <summary>
     /// A host-roots facade mounts the root of <paramref name="fullPath"/> - with every right, under a fresh
@@ -143,8 +176,13 @@ internal sealed class ForgeFiles
     }
 
     /// <summary>The virtual path of <paramref name="path"/>; refused when it lies outside every mount.</summary>
-    public string Virtual(string path) =>
-        TryVirtual(path) ?? throw new FileAccessDeniedException(
+    public string Virtual(string path) => Map(path, followLastLink: true);
+
+    /// <summary>The virtual path of the entry at <paramref name="path"/>, a link in its last component never followed.</summary>
+    private string EntryVirtual(string path) => Map(path, followLastLink: false);
+
+    private string Map(string path, bool followLastLink) =>
+        TryMap(path, followLastLink) ?? throw new FileAccessDeniedException(
             $"'{path}' lies outside every folder the forge's host gave it (ForgeWorkshopOptions.FileSystem).",
             path);
 
@@ -207,14 +245,14 @@ internal sealed class ForgeFiles
     public void DeleteFile(string path)
     {
         if (FileExists(path))
-            Wait(Service.DeleteAsync(Virtual(path), recursive: false, CancellationToken.None));
+            Wait(Service.DeleteAsync(EntryVirtual(path), recursive: false, CancellationToken.None));
     }
 
     /// <summary>Deletes the directory at <paramref name="path"/>; nothing when there is none (a file there is left alone).</summary>
     public void DeleteDirectory(string path, bool recursive = true)
     {
         if (DirectoryExists(path))
-            Wait(Service.DeleteAsync(Virtual(path), recursive, CancellationToken.None));
+            Wait(Service.DeleteAsync(EntryVirtual(path), recursive, CancellationToken.None));
     }
 
     /// <summary>
@@ -228,7 +266,7 @@ internal sealed class ForgeFiles
             throw new FileNotFoundException($"Could not find file '{source}'.", source);
         if (!overwrite && Exists(destination))
             throw new IOException($"Cannot move '{source}': '{destination}' already exists.");
-        Wait(Service.MoveAsync(Virtual(source), Virtual(destination), CancellationToken.None));
+        Wait(Service.MoveAsync(EntryVirtual(source), EntryVirtual(destination), CancellationToken.None));
     }
 
     /// <summary>
@@ -255,7 +293,7 @@ internal sealed class ForgeFiles
     /// <summary>The physical path the service resolves <paramref name="path"/> to for <paramref name="right"/>; refused when denied.</summary>
     private string Resolve(string path, FileAccessRights right)
     {
-        var virtualPath = Virtual(path);
+        var virtualPath = EntryVirtual(path);
         var resolved = Service.ResolveAndValidate(virtualPath, right);
         if (!resolved.IsAllowed)
             throw new FileAccessDeniedException(resolved.DenialReason ?? $"'{path}' may not be accessed.", virtualPath, right);

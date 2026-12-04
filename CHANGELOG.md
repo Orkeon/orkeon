@@ -35,6 +35,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `UseCaseExporter.EnsureExportable` runs the first check alone. `orkeon usecases` delegates to it, its output
   unchanged.
 
+### Fixed — the forge reaches a folder behind a junction to another drive (#529)
+
+- With no `ForgeWorkshopOptions.FileSystem`, the forge maps a host path by its real location: a workspace, read
+  folder, team folder or export behind a junction or link to another drive (each drive is its own mount on Windows),
+  a UNC share or a mounted volume is reached through the mount that holds it, as 1.5.0's System.IO followed the
+  link. A deletion or a move still acts on a link itself, never on its target. A file system a host gave is
+  unchanged.
+- A cycle ended by an access the host's file system refuses says it on the stream: an `error`
+  (`FORGE-PATH-OUTSIDE`) then `session.finished` «failed», exit 1, no longer stderr alone.
+
 ### Fixed — `forge promote --copy-settings` keeps the settings file's owner-only mode (#528)
 
 - `IFileSystemService.CopyAsync` (`FileSystemService`) gives the copy the source's Unix mode when it copies through

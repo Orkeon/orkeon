@@ -138,6 +138,34 @@ public sealed class ForgeWorkshopFileSystemTests : IDisposable
         Assert.False(Directory.Exists(ForgeSession.RootFor(_mounted)));
     }
 
+    /// <summary>
+    /// #529: an access the host's file system refuses during the cycle - here a read folder behind a link out of its
+    /// mount - is said on the stream, an error then «failed», not on stderr alone.
+    /// </summary>
+    [Fact]
+    public async Task ShouldRefuseTheCycle_WithAnError_WhenTheReadFolderIsALinkOutOfItsMount()
+    {
+        var link = Path.Combine(_mounted, "linked");
+        try
+        {
+            Directory.CreateSymbolicLink(link, _outside);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            Assert.Skip("symbolic links cannot be created here");
+        }
+
+        var events = new FakeForgeEventSink();
+
+        var outcome = await Workshop(_mounted).ComposeAsync(
+            new ForgeComposeRequest { Need = "un besoin", ReadDirectory = link }, Conversation(events),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(ForgeOutcome.ExitRefused, outcome.ExitCode);
+        Assert.Contains(events.Events, e => e.Kind == "error");
+        Assert.Equal("session.finished", events.Events[^1].Kind);
+    }
+
     [Fact]
     public void ShouldRefuseToList_WhenTheWorkspaceLiesOutsideTheMounts()
     {
