@@ -7,7 +7,7 @@ namespace Orkeon.Forge;
 /// the JSONL stdin in <c>--events</c> mode, a script in the tests. Returning null means the
 /// channel closed — the engine treats it as an interruption, never as an answer.
 /// </summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public interface IForgeUserChannel
 {
     /// <summary>Reads the user's next message.</summary>

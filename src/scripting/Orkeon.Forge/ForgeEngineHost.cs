@@ -5,7 +5,7 @@ using Orkeon.Hosting;
 namespace Orkeon.Forge;
 
 /// <summary>What a forge operation needs an engine host for (#526).</summary>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public enum ForgeEngineHostPurpose
 {
     /// <summary>
@@ -23,7 +23,7 @@ public enum ForgeEngineHostPurpose
 /// profiles, secrets, RAG, logging, outbound policy — with the forge's own on top
 /// (<see cref="AddForgeServices"/>), and the file system of <see cref="MountPlan"/>.
 /// </summary>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record ForgeEngineHostRequest
 {
     /// <summary>What the host is for.</summary>
@@ -49,7 +49,7 @@ public sealed record ForgeEngineHostRequest
 /// <see cref="IDisposable.Dispose"/> must be idempotent (#532): the forge may dispose a host twice, releasing it before
 /// it deletes a session refused on it, then again as it leaves the operation.
 /// </remarks>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public interface IForgeEngineHost : IDisposable
 {
     /// <summary>The host's services, the forge's included.</summary>
@@ -82,7 +82,7 @@ public interface IForgeEngineHost : IDisposable
 /// Builds the engine hosts the forge runs on (#526): the seam through which a host application gives the forge its
 /// own services instead of a settings file on disk. The <c>orkeon</c> tool builds them from its settings file.
 /// </summary>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public interface IForgeEngineHostFactory
 {
     /// <summary>
@@ -100,7 +100,7 @@ public interface IForgeEngineHostFactory
 }
 
 /// <summary>A configuration the engine host refuses (<c>FORGE-SETTINGS-REFUSED</c>).</summary>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed class ForgeEngineHostRefusedException : InvalidOperationException
 {
     /// <summary>Creates the refusal.</summary>

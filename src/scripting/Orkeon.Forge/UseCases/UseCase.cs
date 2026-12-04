@@ -12,7 +12,7 @@ namespace Orkeon.Forge.UseCases;
 /// <see cref="Problem"/> keep the order their languages were given in — the manifest's — on every run.
 /// </para>
 /// </summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record UseCase
 {
     /// <summary>The crew format of an example written as a TypeScript crew.</summary>
@@ -187,5 +187,5 @@ internal sealed class UseCaseTexts : IReadOnlyDictionary<string, string>
 /// <summary>One file the catalogue carries for an example, by its path inside the example folder.</summary>
 /// <param name="Path">Relative, with forward slashes: <c>config.yaml</c>, <c>data/orders.csv</c>.</param>
 /// <param name="Length">Its size in bytes.</param>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record UseCaseFile(string Path, long Length);

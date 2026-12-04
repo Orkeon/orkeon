@@ -22,7 +22,7 @@ namespace Orkeon.Forge.UseCases;
 /// all: the search reads no file through it, and nothing could.
 /// </para>
 /// </summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public static class UseCaseLocalModel
 {
     /// <summary>Where the SmartComponents package puts the model, under the application's folder (<see cref="AppContext.BaseDirectory"/>).</summary>

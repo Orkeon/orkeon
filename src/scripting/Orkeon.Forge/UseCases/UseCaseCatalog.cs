@@ -12,7 +12,7 @@ namespace Orkeon.Forge.UseCases;
 /// and the manifest <see cref="UseCaseCatalog.ManifestPath"/>. <see cref="EmbeddedUseCaseFileSource"/> reads the
 /// built-in catalogue from this library's assembly; a host may hand in its own, and a test a few files from memory.
 /// </summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public interface IUseCaseFileSource
 {
     /// <summary>Every file the source holds.</summary>
@@ -33,7 +33,7 @@ public interface IUseCaseFileSource
 /// Windows build writes backslashes where a Linux build writes slashes.
 /// </para>
 /// </summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed class EmbeddedUseCaseFileSource : IUseCaseFileSource
 {
     /// <summary>The prefix of every resource of the catalogue.</summary>
@@ -65,7 +65,7 @@ public sealed class EmbeddedUseCaseFileSource : IUseCaseFileSource
 }
 
 /// <summary>The error codes of the use-case gallery: the codes a host reports its refusals and failures under.</summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public static class UseCaseErrorCodes
 {
     /// <summary>No use case of the catalogue has this id.</summary>
@@ -95,7 +95,7 @@ public static class UseCaseErrorCodes
 /// <see cref="UseCaseErrorCodes.UnknownId"/>: a caller checks the id with
 /// <see cref="UseCaseCatalog.TryGet"/> and reports it before doing anything else with it.
 /// </summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public static class UnknownUseCase
 {
     /// <summary>The code this error is reported under.</summary>
@@ -113,7 +113,7 @@ public static class UnknownUseCase
 /// The use-case catalogue: the manifest's sheets, and the files carried for each. Immutable: its lists and its
 /// sheets cannot be changed, so <see cref="Embedded"/> is safely shared by every host of the process.
 /// </summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed class UseCaseCatalog
 {
     /// <summary>The manifest's path in an <see cref="IUseCaseFileSource"/>.</summary>

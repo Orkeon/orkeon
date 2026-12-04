@@ -9,4 +9,9 @@ public static class ForgeDiagnostics
     /// (docs/reference/stability.md).
     /// </summary>
     public const string Experimental = "ORKEXP011";
+
+    /// <summary>Where the experimental diagnostics are described: the help link of <see cref="Experimental"/>.</summary>
+#pragma warning disable S1075 // Documentation link of a shipped public constant, used as the [Experimental] UrlFormat; not a filesystem path.
+    public const string ExperimentalUrl = "https://github.com/Orkeon/orkeon/blob/main/docs/reference/experimental-apis.md";
+#pragma warning restore S1075
 }
