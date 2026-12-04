@@ -43,17 +43,63 @@ public sealed class UseCaseExporterTests : IDisposable
 
     private static UseCase ReferenceOnly => Catalog.UseCases.First(u => !u.Importable);
 
-    /// <summary>#531: a reference-only case made importable by a <c>with</c> is not the catalogue's sheet.</summary>
+    /// <summary>#531: the export decides from the catalogue's own sheet - a <c>with</c> making a reference-only case importable changes nothing.</summary>
     [Fact]
-    public void ShouldRefuseARecordThatDiffersFromTheCataloguesSheet_AndWriteNothing()
+    public void ShouldDecideFromTheCataloguesOwnSheet_AndWriteNothingForAForgedRecord()
     {
         var destination = Path.Combine(_root, "forged");
 
-        var error = Assert.Throws<ArgumentException>(
+        var refusal = Assert.Throws<UseCaseExportRefusedException>(
             () => UseCaseExporter.Export(Catalog, ReferenceOnly with { Importable = true }, destination, "en", _fileSystem));
 
-        Assert.Equal("useCase", error.ParamName);
+        Assert.Equal(UseCaseErrorCodes.NotImportable, refusal.Code);
         Assert.False(Path.Exists(destination));
+    }
+
+    /// <summary>#531: a record of the same content from another load, or read back from JSON, exports like the catalogue's own.</summary>
+    [Fact]
+    public void ShouldExportARecordFromAnotherLoadOrFromJson_AsTheCataloguesOwnSheet()
+    {
+        var catalog = UseCaseCatalog.Parse(UseCaseFixtures.Manifest, UseCaseFixtures.Files());
+        var otherLoad = UseCaseCatalog.Parse(UseCaseFixtures.Manifest, UseCaseFixtures.Files()).Get(UseCaseFixtures.MailDigest);
+        var fromJson = System.Text.Json.JsonSerializer.Deserialize<UseCase>(System.Text.Json.JsonSerializer.Serialize(otherLoad))!;
+
+        var first = UseCaseExporter.Export(catalog, otherLoad, Path.Combine(_root, "other-load"), "en", _fileSystem);
+        var second = UseCaseExporter.Export(catalog, fromJson with { Mounts = [] }, Path.Combine(_root, "from-json"), "en", _fileSystem);
+
+        Assert.Same(catalog.Get(UseCaseFixtures.MailDigest), first.UseCase);
+        Assert.Same(catalog.Get(UseCaseFixtures.MailDigest), second.UseCase);
+        // The mounts are the sheet's, not the caller's: the output folder stands behind ./output.
+        Assert.Equal(first.Folders, second.Folders);
+        Assert.True(Directory.Exists(Path.Combine(_root, "from-json", "output")));
+    }
+
+    /// <summary>
+    /// #531 point 3: a take-back that fails in turn - the host's file system grants no Delete - still lets the export's
+    /// ORIGINAL error through, never its own.
+    /// </summary>
+    [Fact]
+    public void ShouldRethrowTheOriginalError_WhenTheTakeBackItselfIsRefused()
+    {
+        var noDeleteRoot = Directory.CreateDirectory(Path.Combine(_root, "no-delete")).FullName;
+        using var registry = new FileSystemRegistry(
+        [
+            new FileSystemMount(noDeleteRoot, "/workspace", FileAccessRights.ReadWriteNoDelete, visibility: MountVisibility.Internal),
+        ]);
+        var noDelete = new FileSystemService(
+            registry, new ForgeHostPathValidator(), NullLogger<FileSystemService>.Instance, scope: null, internalAccess: true);
+        var data = $"01-enterprise/{UseCaseFixtures.MailDigest}/data/inbox.eml";
+        var catalog = UseCaseCatalog.Parse(
+            UseCaseFixtures.Manifest,
+            new StubThrowingUseCaseFileSource(UseCaseFixtures.Files(), data, new NotSupportedException("the export's own error")));
+        var destination = Path.Combine(noDeleteRoot, "halfway");
+
+        var error = Assert.Throws<NotSupportedException>(
+            () => UseCaseExporter.Export(catalog, catalog.Get(UseCaseFixtures.MailDigest), destination, "en", noDelete));
+
+        Assert.Equal("the export's own error", error.Message);
+        // Without Delete the half team stays: the documented limit, not a silent success.
+        Assert.True(File.Exists(Path.Combine(destination, "crew", "config.yaml")));
     }
 
     /// <summary>#531: an id the catalogue does not know is refused before the destination is created.</summary>

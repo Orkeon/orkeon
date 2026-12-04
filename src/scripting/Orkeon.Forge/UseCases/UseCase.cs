@@ -5,19 +5,16 @@ namespace Orkeon.Forge.UseCases;
 
 /// <summary>
 /// One entry of <c>examples/usecases.json</c>, under the manifest's own field names:
-/// the JSON the CLI reads is the JSON it writes back on the event stream, so a reader of either
-/// learns one vocabulary.
+/// the JSON a host reads is the JSON it can write back, so a reader of either learns one vocabulary.
 /// <para>
 /// Its collections are immutable, whatever a caller hands in: a sheet of a shared catalogue
-/// (<see cref="UseCaseCatalog.Embedded"/>) cannot be changed by a cast, for one host or for all.
+/// (<see cref="UseCaseCatalog.Embedded"/>) cannot be changed by a cast, for one host or for all. <see cref="Title"/> and
+/// <see cref="Problem"/> keep the order their languages were given in — the manifest's — on every run.
 /// </para>
 /// </summary>
 [System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
 public sealed record UseCase
 {
-    private static readonly ImmutableDictionary<string, string> EmptyTexts =
-        ImmutableDictionary<string, string>.Empty.WithComparers(StringComparer.Ordinal);
-
     /// <summary>The crew format of an example written as a TypeScript crew.</summary>
     public const string ScriptFormat = "ork.ts";
 
@@ -67,11 +64,11 @@ public sealed record UseCase
 
     /// <summary>The title, by language code; a value may still be empty.</summary>
     [JsonPropertyName("title")]
-    public IReadOnlyDictionary<string, string> Title { get; init => field = Freeze(value); } = EmptyTexts;
+    public IReadOnlyDictionary<string, string> Title { get; init => field = Freeze(value); } = UseCaseTexts.Empty;
 
     /// <summary>The problem it solves, phrased as a user states a need, by language code.</summary>
     [JsonPropertyName("problem")]
-    public IReadOnlyDictionary<string, string> Problem { get; init => field = Freeze(value); } = EmptyTexts;
+    public IReadOnlyDictionary<string, string> Problem { get; init => field = Freeze(value); } = UseCaseTexts.Empty;
 
     /// <summary>Free keywords.</summary>
     [JsonPropertyName("tags")]
@@ -106,8 +103,7 @@ public sealed record UseCase
     private static ImmutableArray<string> Freeze(IReadOnlyList<string>? values) =>
         values is null ? [] : values.ToImmutableArray();
 
-    private static ImmutableDictionary<string, string> Freeze(IReadOnlyDictionary<string, string>? texts) =>
-        texts is null ? EmptyTexts : texts.ToImmutableDictionary(StringComparer.Ordinal);
+    private static UseCaseTexts Freeze(IReadOnlyDictionary<string, string>? texts) => UseCaseTexts.Of(texts);
 
     private static string InLanguage(IReadOnlyDictionary<string, string> texts, string language)
     {
@@ -119,6 +115,73 @@ public sealed record UseCase
 
         return texts.Values.FirstOrDefault(text => !string.IsNullOrWhiteSpace(text)) ?? string.Empty;
     }
+}
+
+/// <summary>
+/// Texts by language code, frozen in the order they were given (#536): an <see cref="ImmutableDictionary{TKey, TValue}"/>
+/// enumerates in hash order, and string hashes change from one process to the next, so the order a sheet's texts are
+/// written in — and the text a last-resort fall-back picks — would too. Read-only behind every interface it implements:
+/// a cast finds nothing to change.
+/// </summary>
+internal sealed class UseCaseTexts : IReadOnlyDictionary<string, string>
+{
+    private readonly ImmutableArray<KeyValuePair<string, string>> _entries;
+    private readonly Dictionary<string, string> _byLanguage;
+
+    private UseCaseTexts(ImmutableArray<KeyValuePair<string, string>> entries, Dictionary<string, string> byLanguage)
+    {
+        _entries = entries;
+        _byLanguage = byLanguage;
+    }
+
+    /// <summary>No text at all.</summary>
+    public static UseCaseTexts Empty { get; } = new([], new Dictionary<string, string>(StringComparer.Ordinal));
+
+    /// <summary><paramref name="texts"/>, frozen in its own enumeration order; a language named twice keeps its first text.</summary>
+    public static UseCaseTexts Of(IReadOnlyDictionary<string, string>? texts)
+    {
+        switch (texts)
+        {
+            case null:
+                return Empty;
+            case UseCaseTexts frozen:
+                return frozen;
+        }
+
+        var entries = ImmutableArray.CreateBuilder<KeyValuePair<string, string>>(texts.Count);
+        var byLanguage = new Dictionary<string, string>(texts.Count, StringComparer.Ordinal);
+        foreach (var (language, text) in texts)
+        {
+            if (byLanguage.TryAdd(language, text))
+                entries.Add(new KeyValuePair<string, string>(language, text));
+        }
+
+        return entries.Count == 0 ? Empty : new UseCaseTexts(entries.DrainToImmutable(), byLanguage);
+    }
+
+    /// <inheritdoc />
+    public string this[string key] => _byLanguage[key];
+
+    /// <inheritdoc />
+    public IEnumerable<string> Keys => _entries.Select(entry => entry.Key);
+
+    /// <inheritdoc />
+    public IEnumerable<string> Values => _entries.Select(entry => entry.Value);
+
+    /// <inheritdoc />
+    public int Count => _entries.Length;
+
+    /// <inheritdoc />
+    public bool ContainsKey(string key) => _byLanguage.ContainsKey(key);
+
+    /// <inheritdoc />
+    public bool TryGetValue(string key, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out string value) =>
+        _byLanguage.TryGetValue(key, out value);
+
+    /// <inheritdoc />
+    public IEnumerator<KeyValuePair<string, string>> GetEnumerator() => ((IEnumerable<KeyValuePair<string, string>>)_entries).GetEnumerator();
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
 }
 
 /// <summary>One file the catalogue carries for an example, by its path inside the example folder.</summary>

@@ -627,6 +627,7 @@ internal static class ForgeCommand
             }
 
             outcome = await workshop.ComposeAsync(request, conversation).ConfigureAwait(false);
+            await UseCases.UnknownUseCaseHint.AfterComposeAsync(console.ErrorOutput, request, outcome).ConfigureAwait(false);
         }
 
         return outcome.ExitCode;

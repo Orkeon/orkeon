@@ -326,7 +326,8 @@ public sealed partial class ForgeWorkshop
                 _options.EngineHosts.LauncherSettingsPath,
                 request.WithSettings,
                 platform,
-                now);
+                now,
+                _useCases);
 
             session.AppendHistory(ForgeState.Ready, ForgeTrigger.Promote, ForgeState.Promoted, now);
             session.SetState(ForgeState.Promoted);

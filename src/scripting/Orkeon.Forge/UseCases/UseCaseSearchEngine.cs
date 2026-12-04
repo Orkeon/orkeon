@@ -153,8 +153,10 @@ public sealed record UseCaseAnswer
 /// Without the model it searches by terms and says why on every answer (D-05).
 /// <para>
 /// Safe for concurrent searches: the model is loaded, the sheets embedded and each query embedded under one gate, so a
-/// search by meaning waits for the one before it. <see cref="Dispose"/> during a search leaves the model to that search,
-/// which releases it as it ends; a search started after <see cref="Dispose"/> throws <see cref="ObjectDisposedException"/>.
+/// search by meaning waits for the one before it. <see cref="Dispose"/> during a search leaves the model to the search
+/// that holds it, which releases it as it ends; a search still waiting for its turn when <see cref="Dispose"/> runs
+/// answers by terms, with the reason in <see cref="UseCaseAnswer.Degraded"/>. Only a search started after
+/// <see cref="Dispose"/> throws <see cref="ObjectDisposedException"/>.
 /// </para>
 /// </summary>
 [System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
@@ -170,6 +172,8 @@ public sealed class UseCaseSearchEngine : IDisposable
     private const int FusionDepth = 20;
 
     private const string CosineOrigin = "local-cosine";
+
+    private const string DisposedDuringSearch = "the search engine was disposed while this search waited for the local embedding model";
 
     private readonly UseCaseSearchPolicy _policy;
     private readonly Func<IEmbeddingProvider> _loadModel;
@@ -195,8 +199,12 @@ public sealed class UseCaseSearchEngine : IDisposable
     /// The engine owns what it returns: an <see cref="IDisposable"/> provider is disposed by <see cref="Dispose"/>, or as
     /// soon as it fails to embed the sheets (the search then runs by terms for the life of the engine). A failed query
     /// embed keeps it. A host handing in a shared instance — a singleton of its container — wraps it in a provider whose
-    /// disposal does nothing, or the engine disposes the host's instance.
+    /// disposal does nothing, or the engine disposes the host's instance. A provider whose disposal throws is still
+    /// dropped: that error is swallowed, never reported in place of the search's answer. Required, even for a policy
+    /// that never searches by meaning: pass a loader that throws when no model is wanted.
     /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="catalog"/>, <paramref name="policy"/> or
+    /// <paramref name="loadModel"/> is null.</exception>
     public UseCaseSearchEngine(UseCaseCatalog catalog, UseCaseSearchPolicy policy, Func<IEmbeddingProvider> loadModel)
     {
         ArgumentNullException.ThrowIfNull(catalog);
@@ -387,7 +395,11 @@ public sealed class UseCaseSearchEngine : IDisposable
         float[] query;
         try
         {
-            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            // Dispose ran while this search waited for its turn: the model is gone, or goes as the holder leaves, and
+            // must not be loaded again — this search, started before Dispose, still answers, by terms.
+            if (Volatile.Read(ref _disposed) != 0)
+                return (null, DisposedDuringSearch);
+
             if (await EnsureSheetVectorsAsync(cancellationToken).ConfigureAwait(false) is not { } model)
                 return (null, _modelUnavailable);
 
@@ -469,7 +481,10 @@ public sealed class UseCaseSearchEngine : IDisposable
     /// <summary>
     /// Releases the gate; then, when <see cref="Dispose"/> ran while this search held it, releases the model in its
     /// stead. Dispose marks the engine before it tries the gate, and this search reads the mark after it released the
-    /// gate: one of the two always sees the other, so the model is released exactly when the last holder leaves.
+    /// gate: one of the two always sees the other, so the model is released exactly when the last holder leaves. When
+    /// the gate went straight to a waiting search instead, that search sees the mark too, loads nothing and releases the
+    /// model as it leaves in turn; and since no holder loads a model once the mark is set, nothing loaded can outlive the
+    /// last release — <see cref="Dispose"/>'s own included.
     /// </summary>
     private void LeaveGate()
     {
@@ -487,13 +502,25 @@ public sealed class UseCaseSearchEngine : IDisposable
         }
     }
 
-    /// <summary>Disposes the model, if one is loaded. Under the gate.</summary>
+    /// <summary>
+    /// Disposes the model, if one is loaded. Under the gate. Never throws: it runs where the search falls back to terms
+    /// with its own reason, and in <see cref="Dispose"/>; a provider whose disposal fails is dropped all the same.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification =
+        "D-05: a provider that throws on disposal must not replace the reason the search fell back to terms, nor fail Dispose.")]
     private void ReleaseModel()
     {
         var model = _model;
         _model = null;
         _vectors = null;
-        (model as IDisposable)?.Dispose();
+        try
+        {
+            (model as IDisposable)?.Dispose();
+        }
+        catch (Exception)
+        {
+            // The model is dropped either way; nothing a caller could do with its disposal error.
+        }
     }
 
     private static float[] Unit(ReadOnlySpan<float> vector)
