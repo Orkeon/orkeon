@@ -195,9 +195,44 @@ public sealed partial class FileSystemService
             // the file and applied again on the open handle, before any byte is written, so an
             // overwritten destination takes the source's mode too and the umask cannot widen it.
             if (!OperatingSystem.IsWindows())
-                File.SetUnixFileMode(dstStream.SafeFileHandle, File.GetUnixFileMode(srcStream.SafeFileHandle));
+                TryApplyMode(dstStream, CopiedMode(srcStream));
 
             await srcStream.CopyToAsync(dstStream, bufferSize, ct).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// The permission bits a copy carries over: read, write and execute for the owner, the group and the others,
+    /// never the set-user-id, set-group-id or sticky bit. That is what File.Copy hands its destination on Unix
+    /// (measured on .NET 10: a 4740 source gives a 0740 copy), and a copy that granted the copier's identity to
+    /// whoever runs the file would be a privilege the source never gave.
+    /// </summary>
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    private static UnixFileMode CopiedMode(FileStream source) =>
+        File.GetUnixFileMode(source.SafeFileHandle) & PermissionBits;
+
+    /// <summary>Owner, group and others' read, write and execute bits (0777).</summary>
+    private const UnixFileMode PermissionBits =
+        UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+        | UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute
+        | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
+
+    /// <summary>
+    /// Applies <paramref name="mode"/> to the open destination. A file system or an owner that refuses the change
+    /// (EPERM on a file another user owns in a shared folder, a FAT, exFAT or CIFS volume) leaves the mode the file
+    /// has and the copy goes on, as File.Copy goes on there: the bytes matter more than the mode, and a new file
+    /// was already created with the source's mode, so only an overwritten one keeps its own.
+    /// </summary>
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    private static void TryApplyMode(FileStream destination, UnixFileMode mode)
+    {
+        try
+        {
+            File.SetUnixFileMode(destination.SafeFileHandle, mode);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            // the mode the destination has stands
         }
     }
 
@@ -216,7 +251,7 @@ public sealed partial class FileSystemService
             Options = FileOptions.Asynchronous,
         };
         if (!OperatingSystem.IsWindows())
-            options.UnixCreateMode = File.GetUnixFileMode(source.SafeFileHandle);
+            options.UnixCreateMode = CopiedMode(source);
         return options;
     }
 

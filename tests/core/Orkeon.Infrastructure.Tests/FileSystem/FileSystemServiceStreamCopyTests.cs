@@ -175,6 +175,35 @@ public sealed class FileSystemServiceStreamCopyTests : IDisposable
         Assert.Equal(mode, File.GetUnixFileMode(Path.Combine(to, "settings.json")));
     }
 
+    /// <summary>
+    /// The copy carries the permission bits alone, as File.Copy does: a set-user-id, set-group-id or sticky bit on
+    /// the source is never handed to the copy, created or overwritten.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public async Task CopyAsync_AcrossMounts_DropsTheSpecialModeBits(bool overwrite)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file modes only.");
+        var service = BuildTwoMountService(out var from, out var to);
+        var source = Path.Combine(from, "tool.sh");
+        var destination = Path.Combine(to, "tool.sh");
+        await File.WriteAllTextAsync(source, "#!/bin/sh", TestContext.Current.CancellationToken);
+        const UnixFileMode Permissions = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+                                          | UnixFileMode.GroupRead | UnixFileMode.GroupExecute;
+        File.SetUnixFileMode(source, Permissions | UnixFileMode.SetUser | UnixFileMode.SetGroup);
+        var special = File.GetUnixFileMode(source) & (UnixFileMode.SetUser | UnixFileMode.SetGroup | UnixFileMode.StickyBit);
+        Assert.SkipWhen(special == 0, "this file system keeps no set-user-id bit.");
+        if (overwrite)
+            await File.WriteAllTextAsync(destination, "{}", TestContext.Current.CancellationToken);
+
+        await service.CopyAsync("/a/tool.sh", "/b/tool.sh", overwrite, TestContext.Current.CancellationToken);
+
+        Assert.Equal(Permissions, File.GetUnixFileMode(destination));
+        Assert.Equal("#!/bin/sh", await File.ReadAllTextAsync(destination, TestContext.Current.CancellationToken));
+    }
+
     [Fact]
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public async Task CopyAsync_AcrossMounts_OverwriteAppliesTheSourceModeToTheExistingDestination()
