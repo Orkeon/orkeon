@@ -33,8 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The gallery's export rules are enforced by the library: `UseCaseExporter.Export` throws
   `UseCaseExportRefusedException` (`Code`: `USECASES-NOT-IMPORTABLE`, `USECASES-DESTINATION-NOT-EMPTY`) for a
   reference-only use case or a destination that holds something, before a byte is written;
-  `UseCaseExporter.EnsureExportable` runs the first check alone. `orkeon usecases` delegates to it, its output
-  unchanged.
+  `UseCaseExporter.EnsureExportable` runs the first check alone. `orkeon usecases` delegates to it; what its
+  output gained is listed under "Changed — `orkeon forge` and `orkeon usecases`" below.
 
 ### Fixed — follow-ups to the move to `Orkeon.Forge`
 
@@ -71,12 +71,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   change the session's format or decision mode, an adoption without its session and a blank need to rephrase (#532)
 - On a stream (a `ForgeConversation` without `Terminal`) every refusal of compose, promote and reopen is an `error`
   (its code, `terminal: true`) then `session.finished`, on the status the session keeps or `failed`; schedule and
-  rename, which open no session, end with the `error` alone. With a `Terminal` a refusal raised before the engine
-  runs is one notice and no event. A workspace outside the host's mounts is now checked on reopen, promote and
+  rename, which open no session, end with the `error` alone. With a `Terminal` a refusal found before the verb's work
+  starts is one notice and no event; one raised once under way stays events the terminal renders, an adoption not at
+  its pause and a reopen of an unreadable team folder (`RefuseReopenAsync`) adding a notice, a promotion whose
+  destination lies outside the mounts none ([the guide's table](docs/guides/forge-library.md#refusals-failures-and-cancellation)). A workspace outside the host's mounts is now checked on reopen, promote and
   rename as compose checks it (`FORGE-PATH-OUTSIDE`). A new session refused once opened (settings, no language
   model, a `required` crew without a decision circuit, an access the mounts deny before `session.started`) is
   deleted, a resumed one keeps its status; a refused new session is no longer named by the outcome. An unforeseen
   exception of promote, reopen, schedule or rename is exit 2 with `FORGE-ENGINE-CRASHED` on the stream (#532)
+- A session folder that follows its team after a promotion or a rename is always named with a slug: a team folder
+  whose name ends with a dot or a space, or holds `:` or a character a file name cannot hold (`promote --to /x/v2.`,
+  `/x/a:b`), gives its name made a slug (`v2`, `a-b`), where it gave a session `forge list` showed and resume and
+  promote refused (#532)
+- On a terminal, an access the mounts deny in the middle of `schedule`, `unschedule` or `rename` is said once, as the
+  notice 1.5.0 gave, no longer a rendered `error` besides; on a stream it is the `error` and the notice (#532)
+- A reopen that finds its session but cannot point it at the moved team folder (an access the mounts deny on its
+  `session.json`) closes the stream on the status the session keeps, no longer on «failed» (#532)
+- A settings refusal the engine host reported itself (`ForgeEngineHostRefusedException.Reported`) says the
+  `MountWarnings` it carries too, as `FORGE-MOUNT-AMBIGUOUS` warnings before its close, as its doc promised (#532)
 - `seq` runs on within a verb call: one writer per call, where 1.5.0 started a settings refusal after mount warnings
   at `seq` 1 again with a second writer. `seq` still starts at 1 on each call (#532)
 - `RephraseAsync` no longer throws: a failing model call or engine host is exit 2 with `FORGE-REPHRASE-FAILED`, a
@@ -113,24 +125,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Reference` is an id of (null: the built-in one, which `orkeon forge --reference` always reads). The
   library's messages no longer name the CLI (`UnknownUseCase.Message`, the reference-only refusal, the missing
   model; `orkeon usecases` adds its own hint), and an export streams each data file again (#536)
+- `UseCaseCatalog.Get` with an empty or white-space id throws `ArgumentException`, no longer `KeyNotFoundException`;
+  an id the catalogue does not hold is still `KeyNotFoundException` (#536)
+- `IFileSystemService.CopyAsync` (`FileSystemService`, the stream copy of #528) goes on with the destination's own
+  mode only when the mode change is refused (EPERM, EACCES, ENOTSUP), and says so as a warning on the service's
+  logger, under the virtual path; any other failure of the mode change (EIO, a volume gone read-only) now fails the
+  copy instead of being swallowed (#528)
 
 ### Changed — clean-ups after the move to `Orkeon.Forge`
 
 - `orkeon forge rephrase` keeps no code of its own around the library: its test-only entry points and its
-  catch-all are gone, the library answering every failure with an outcome. No behaviour change (#537)
+  catch-all are gone, the library answering every failure with an outcome; what that changed under `--events` is
+  listed under "Changed — `orkeon forge` and `orkeon usecases`" below (#537)
 - `[Experimental("ORKEXP011")]` carries a help link (`ForgeDiagnostics.ExperimentalUrl`), as `ORKEXP001`–`ORKEXP010`
   do; the documentation of the library follows its code (#535)
 
 ### Changed — `orkeon forge` and `orkeon usecases` (#532, #536)
 
 - With `--events jsonl`, a refusal of a cycle, a resume, a promotion or a reopen that 1.5.0 wrote on stderr alone is
-  now on the stream, as an `error` then `session.finished`, with nothing on stderr: an unknown `--format` or
+  now on the stream too, as an `error` then `session.finished`, and still on stderr, the same `orkeon forge:
+  <sentence>` line once: an unknown `--format` or
   `--crew-decision`, a `--read` that is no directory, a resume that would change the format or the decision mode
   (`FORGE-REQUEST-INVALID`); an unknown or malformed slug (`FORGE-SESSION-UNKNOWN`), an unreadable session
   (`FORGE-SESSION-CORRUPT`); a resume of a failed session, an `--edit` of a session not paused before its trial, a
   promotion of a session that is not ready (`FORGE-INVALID-STATE`); a script session resumed without esbuild
   (`FORGE-ESBUILD-MISSING`); no LLM (`FORGE-LLM-UNAVAILABLE`); a settings file whose mounts cannot be placed
-  (`FORGE-SETTINGS-REFUSED`). In the terminal each is the same `orkeon forge: <sentence>` line on stderr
+  (`FORGE-SETTINGS-REFUSED`, the host's own lines on stderr, as before). A script or a client reading stderr sees
+  what 1.5.0 wrote there. In the terminal each is the same `orkeon forge: <sentence>` line on stderr
 - A new session refused for a missing LLM, or because the settings cannot place its mounts, is deleted: 1.5.0 left
   its folder behind, listed and resumable
 - `resume ../x` and other slugs that are not a folder name directly under `.orkeon/forge/` are refused
@@ -154,7 +175,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   together, all at the same version: a project that references `Orkeon` at one version and `Orkeon.Tools`,
   `Orkeon.Scripting` or `Orkeon.Forge` at another now gets a restore error (NU1608 / NU1107) instead of a run-time
   failure. `scripts/check-package-closure.py` refuses a cross-package `InternalsVisibleTo` whose dependency is not
-  exact (#534)
+  exact: from the sources on every build, and at tag time, after `dotnet pack`, a packed range that is not exact
+  (#534)
 
 ## [1.5.0] - 2026-12-01
 

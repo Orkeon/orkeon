@@ -62,15 +62,24 @@ forbids (a null request or conversation, a blank team folder or name) throws `Ar
   that closes mid-question, is `ExitCancelled` (130); a cycle's session is saved and resumable.
 - Every code is a constant of `Orkeon.Constants.Protocol.ForgeErrorCodes`, save the refusal of an unknown use case,
   which carries the gallery's own `USECASES-UNKNOWN-ID` (`UseCaseErrorCodes.UnknownId`).
-- **On a stream** (a `ForgeConversation` without `Terminal`), a refusal of `ComposeAsync`, `PromoteAsync` or
-  `ReopenAsync` is an `error` (its code, `terminal: true`) then `session.finished`, on the status the session keeps,
-  or `failed` when no session is left: never opened, or deleted with the refusal. `ScheduleAsync` and `RenameAsync`
-  open no session: they end with the `error` alone.
-- **With a `Terminal` set** (a person reads the rendered stream), a refusal raised before the engine runs is one
-  sentence through `Notices`, with no event. The refusals the engine or a team verb raises once it is under way
-  (`FORGE-DECISION-UNAVAILABLE`, an adoption not at its pause, an edit refused once read or out of iterations,
-  `FORGE-PROMOTE-FAILED`, the `FORGE-TEAM-UNREADABLE` of a reopen, every refusal of `ScheduleAsync` and `RenameAsync`) are events whatever the conversation, which the
-  terminal renders.
+- What a refusal produces depends on the conversation: **on a stream** (a `ForgeConversation` without `Terminal`, a
+  host reading the events) or **on a terminal** (`Terminal` set, a person reading the rendered events). The `error`
+  carries its code and `terminal: true`; `session.finished` closes on the status the session keeps, or `failed` when
+  no session is left (never opened, or deleted with the refusal). The `orkeon` tool writes every notice on stderr.
+
+| Refusal | On a stream | On a terminal |
+|---|---|---|
+| A refusal of `ComposeAsync`, `PromoteAsync` or `ReopenAsync` found before its work starts: a request it cannot act on, a path outside the mounts (the workspace, the read folder, an access denied on the way), an unknown reference, an unknown or corrupt session, a session in a state the verb refuses (a failed resume, an `Edit` not at its pause, a promotion of a session not Ready), no script toolchain, no language model, the settings the engine host refuses, a reopen that cannot point its session at a moved folder | `error`, `session.finished` | one notice, no event |
+| The settings refused by a host that said why itself (`Reported`) | `error`, `session.finished` | nothing from the forge |
+| `FORGE-DECISION-UNAVAILABLE` (a `required` crew, the decision circuit off, not `Dry`) | `session.started`, `error`, `session.finished`, and the notice | `session.started`, `session.finished` rendered, and the notice |
+| An `Edit` out of iterations (`FORGE-BUDGET-EXHAUSTED`) | `session.started`, `error`, `session.finished`, and the notice | the same events rendered, and the notice |
+| An adoption not at its pause (`FORGE-INVALID-STATE`) | `session.started`, `error`, `session.finished` | the same events rendered, and the notice |
+| An edited blueprint refused once read | `session.started`, its `error`s, `session.finished` on `paused` | the same events rendered |
+| A reopen whose team folder is outside the mounts, absent or unreadable (`FORGE-TEAM-UNREADABLE`) | `error`, `session.finished` | the same events rendered, and the notice |
+| A promotion whose destination is outside the mounts or whose write failed (`FORGE-PROMOTE-FAILED`) | `session.started`, `error`, `session.finished` on `ready` | the same events rendered |
+| A refusal of `ScheduleAsync` or `RenameAsync` | `error` | the `error` rendered |
+| An access the mounts deny in the middle of `ScheduleAsync` or `RenameAsync` (`FORGE-PATH-OUTSIDE`) | `error`, and the notice | one notice, no event |
+
 - A failure (exit 2) is said through `Notices` whatever the conversation and, on a stream, is also an `error`
   `FORGE-ENGINE-CRASHED`, followed by `session.finished` for the verbs whose stream ends with it. A cancellation is a
   notice; a cycle that already announced its session closes the stream on the status the session keeps.
@@ -86,7 +95,7 @@ forbids (a null request or conversation, a blank team folder or name) throws `Ar
 | `ComposeAsync` | a resumed script session and no script toolchain | `FORGE-ESBUILD-MISSING` |
 | `ComposeAsync` | the engine host refuses its settings (`ForgeEngineHostRefusedException`, or a `RunnerSettingsException` later in the cycle) | `FORGE-SETTINGS-REFUSED` |
 | `ComposeAsync` | the engine host has no language model | `FORGE-LLM-UNAVAILABLE` |
-| `ComposeAsync` | a `required` crew and the host's decision circuit off | `FORGE-DECISION-UNAVAILABLE` |
+| `ComposeAsync` | a `required` crew and the host's decision circuit off; a `Dry` run only warns, since it stops before the trial | `FORGE-DECISION-UNAVAILABLE` |
 | `PromoteAsync` | a `Workspace` outside the forge's file system | `FORGE-PATH-OUTSIDE` |
 | `PromoteAsync` | a `Destination` outside the forge's file system, or a write that failed: the session stays Ready | `FORGE-PROMOTE-FAILED` |
 | `ReopenAsync` | a `Workspace` outside the forge's file system | `FORGE-PATH-OUTSIDE` |
@@ -134,13 +143,14 @@ through `IForgeEngineHostFactory`:
   it builds its container.
 - `IForgeEngineHost.Dispose` must be idempotent: the forge may release a host before it deletes a session refused on
   it, then again as it leaves the operation.
-- `IsScriptToolchainAvailable()` and `LauncherSettingsPath` say whether the scripts can be bundled and
-  where the launcher settings live.
+- The factory's own `IsScriptToolchainAvailable()` and `LauncherSettingsPath` (members of
+  `IForgeEngineHostFactory`, not of a host) say whether the scripts can be bundled and where the launcher settings
+  live.
 - A host that cannot serve a request throws `ForgeEngineHostRefusedException`; the forge turns it into a
   refused `ForgeOutcome` (exit code 1, `FORGE-SETTINGS-REFUSED`). In a cycle, the `MountWarnings` it carries go out
   first as `FORGE-MOUNT-AMBIGUOUS` warnings, on the same writer as the refusal. With `Reported` set, the host has
-  already told the person: a terminal gets nothing more, a stream gets the `error` and the closing
-  `session.finished`, and its `MountWarnings` are not emitted.
+  already told the person: a terminal gets no notice, a stream gets the `error` and the closing
+  `session.finished`; its `MountWarnings` are emitted all the same, before them.
 
 ### What `Services` must hold
 
@@ -226,7 +236,9 @@ case's id, and copy the catalogue's own sheet of that id:
   `USECASES-DESTINATION-NOT-EMPTY` for a destination that is a file or a folder holding something (an export never
   merges);
 - `ArgumentException` for a relative destination;
-- `FileAccessDeniedException` for a destination outside the file system's mounts.
+- with the `IFileSystemService` overload, `FileAccessDeniedException` for a destination outside the file system's
+  mounts, nothing written. The overload without a file system writes on the machine's own disk, wherever the
+  destination lies: it has no mounts to refuse.
 
 `UseCaseExporter.EnsureExportable(useCase)` runs the reference-only check alone, for a caller that has no
 destination yet. An export that fails halfway, whatever the error, takes back what it wrote (the destination it

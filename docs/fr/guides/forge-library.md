@@ -67,15 +67,25 @@ argument que la signature interdit (une requête ou une conversation null, un do
   sauvegardée et reprenable.
 - Chaque code est une constante de `Orkeon.Constants.Protocol.ForgeErrorCodes`, sauf le refus d'un cas d'usage
   inconnu, qui porte le `USECASES-UNKNOWN-ID` propre à la galerie (`UseCaseErrorCodes.UnknownId`).
-- **Sur un flux** (une `ForgeConversation` sans `Terminal`), un refus de `ComposeAsync`, `PromoteAsync` ou
-  `ReopenAsync` est une `error` (son code, `terminal: true`) puis `session.finished`, sur le statut que garde la
-  session, ou `failed` quand il ne reste aucune session : jamais ouverte, ou supprimée avec le refus. `ScheduleAsync`
-  et `RenameAsync` n'ouvrent aucune session : ils se terminent par la seule `error`.
-- **Avec un `Terminal` renseigné** (une personne lit le flux rendu), un refus levé avant que le moteur ne tourne est
-  une phrase passée par `Notices`, sans événement. Les refus que le moteur ou un verbe d'équipe lève une fois en
-  cours de route (`FORGE-DECISION-UNAVAILABLE`, une adoption hors de sa pause, une édition refusée une fois lue ou
-  à court d'itérations, `FORGE-PROMOTE-FAILED`, le `FORGE-TEAM-UNREADABLE` d'une réouverture, chaque refus de
-  `ScheduleAsync` et de `RenameAsync`) sont des événements quelle que soit la conversation, que le terminal rend.
+- Ce que produit un refus dépend de la conversation : **sur un flux** (une `ForgeConversation` sans `Terminal`, un
+  hôte qui lit les événements) ou **sur un terminal** (`Terminal` renseigné, une personne qui lit les événements
+  rendus). L'`error` porte son code et `terminal: true` ; `session.finished` ferme sur le statut que garde la
+  session, ou `failed` quand il ne reste aucune session (jamais ouverte, ou supprimée avec le refus). L'outil
+  `orkeon` écrit chaque avis sur stderr.
+
+| Refus | Sur un flux | Sur un terminal |
+|---|---|---|
+| Un refus de `ComposeAsync`, `PromoteAsync` ou `ReopenAsync` trouvé avant que son travail ne commence : une requête qu'il ne peut pas traiter, un chemin hors des montages (l'espace de travail, le dossier lu, un accès refusé en route), une référence inconnue, une session inconnue ou corrompue, une session dans un état que le verbe refuse (la reprise d'une session en échec, un `Edit` hors de sa pause, la promotion d'une session qui n'est pas Ready), pas de chaîne de script, pas de modèle de langage, les réglages que l'hôte moteur refuse, une réouverture qui ne peut pas pointer sa session sur un dossier déplacé | `error`, `session.finished` | un avis, aucun événement |
+| Les réglages refusés par un hôte qui a dit pourquoi lui-même (`Reported`) | `error`, `session.finished` | rien de la part de l'atelier |
+| `FORGE-DECISION-UNAVAILABLE` (un crew `required`, le circuit de décision désactivé, hors `Dry`) | `session.started`, `error`, `session.finished`, et l'avis | `session.started`, `session.finished` rendus, et l'avis |
+| Un `Edit` à court d'itérations (`FORGE-BUDGET-EXHAUSTED`) | `session.started`, `error`, `session.finished`, et l'avis | les mêmes événements rendus, et l'avis |
+| Une adoption hors de sa pause (`FORGE-INVALID-STATE`) | `session.started`, `error`, `session.finished` | les mêmes événements rendus, et l'avis |
+| Un blueprint édité refusé une fois lu | `session.started`, ses `error`, `session.finished` sur `paused` | les mêmes événements rendus |
+| Une réouverture dont le dossier d'équipe est hors des montages, absent ou illisible (`FORGE-TEAM-UNREADABLE`) | `error`, `session.finished` | les mêmes événements rendus, et l'avis |
+| Une promotion dont la destination est hors des montages ou dont l'écriture a échoué (`FORGE-PROMOTE-FAILED`) | `session.started`, `error`, `session.finished` sur `ready` | les mêmes événements rendus |
+| Un refus de `ScheduleAsync` ou de `RenameAsync` | `error` | l'`error` rendue |
+| Un accès que les montages refusent au milieu de `ScheduleAsync` ou de `RenameAsync` (`FORGE-PATH-OUTSIDE`) | `error`, et l'avis | un avis, aucun événement |
+
 - Un échec (sortie 2) est dit par `Notices` quelle que soit la conversation et, sur un flux, est aussi une `error`
   `FORGE-ENGINE-CRASHED`, suivie de `session.finished` pour les verbes dont le flux se termine par lui. Une
   annulation est un avis ; un cycle qui a déjà annoncé sa session ferme le flux sur le statut que garde la session.
@@ -91,7 +101,7 @@ argument que la signature interdit (une requête ou une conversation null, un do
 | `ComposeAsync` | une session de script reprise et aucune chaîne d'outils de script | `FORGE-ESBUILD-MISSING` |
 | `ComposeAsync` | l'hôte du moteur refuse ses réglages (`ForgeEngineHostRefusedException`, ou une `RunnerSettingsException` plus tard dans le cycle) | `FORGE-SETTINGS-REFUSED` |
 | `ComposeAsync` | l'hôte du moteur n'a pas de modèle de langage | `FORGE-LLM-UNAVAILABLE` |
-| `ComposeAsync` | un crew `required` et le circuit de décision de l'hôte désactivé | `FORGE-DECISION-UNAVAILABLE` |
+| `ComposeAsync` | un crew `required` et le circuit de décision de l'hôte désactivé ; une exécution `Dry` ne fait qu'avertir, puisqu'elle s'arrête avant l'essai | `FORGE-DECISION-UNAVAILABLE` |
 | `PromoteAsync` | un `Workspace` hors du système de fichiers de l'atelier | `FORGE-PATH-OUTSIDE` |
 | `PromoteAsync` | une `Destination` hors du système de fichiers de l'atelier, ou une écriture qui a échoué : la session reste Ready | `FORGE-PROMOTE-FAILED` |
 | `ReopenAsync` | un `Workspace` hors du système de fichiers de l'atelier | `FORGE-PATH-OUTSIDE` |
@@ -142,13 +152,13 @@ l'hôte qui le fait, par `IForgeEngineHostFactory` :
   services, pendant qu'il construit son conteneur.
 - `IForgeEngineHost.Dispose` doit être idempotent : l'atelier peut libérer un hôte avant de supprimer une session
   refusée sur lui, puis encore en quittant l'opération.
-- `IsScriptToolchainAvailable()` et `LauncherSettingsPath` disent si les scripts peuvent être empaquetés et
-  où vivent les réglages du lanceur.
+- `IsScriptToolchainAvailable()` et `LauncherSettingsPath`, membres de la fabrique (`IForgeEngineHostFactory`) et non
+  d'un hôte, disent si les scripts peuvent être empaquetés et où vivent les réglages du lanceur.
 - Un hôte qui ne peut pas servir une requête lève `ForgeEngineHostRefusedException` ; l'atelier la transforme en
   `ForgeOutcome` refusé (code de sortie 1, `FORGE-SETTINGS-REFUSED`). Dans un cycle, les `MountWarnings` qu'elle porte
   partent d'abord en avertissements `FORGE-MOUNT-AMBIGUOUS`, sur le même rédacteur que le refus. Avec `Reported` à
-  vrai, l'hôte a déjà prévenu la personne : un terminal n'obtient rien de plus, un flux obtient l'`error` et le
-  `session.finished` de clôture, et ses `MountWarnings` ne sont pas émis.
+  vrai, l'hôte a déjà prévenu la personne : un terminal n'obtient aucun avis, un flux obtient l'`error` et le
+  `session.finished` de clôture ; ses `MountWarnings` sont émis malgré tout, avant eux.
 
 ### Ce que `Services` doit contenir
 
@@ -240,7 +250,9 @@ ne lisent que l'id du cas d'usage, et copient la fiche du catalogue portant cet 
   et `USECASES-DESTINATION-NOT-EMPTY` pour une destination qui est un fichier ou un dossier non vide (un export ne
   fusionne jamais) ;
 - `ArgumentException` pour une destination relative ;
-- `FileAccessDeniedException` pour une destination hors des montages du système de fichiers.
+- avec la surcharge qui prend un `IFileSystemService`, `FileAccessDeniedException` pour une destination hors des
+  montages du système de fichiers, sans rien écrire. La surcharge sans système de fichiers écrit sur le disque de la
+  machine, où que soit la destination : elle n'a pas de montages pour refuser.
 
 `UseCaseExporter.EnsureExportable(useCase)` fait la seule vérification de référence seulement, pour un appelant qui
 n'a pas encore de destination. Un export qui échoue en cours de route, quelle qu'en soit l'erreur, reprend ce qu'il
