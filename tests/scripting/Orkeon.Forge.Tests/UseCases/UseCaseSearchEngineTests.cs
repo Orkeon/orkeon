@@ -290,6 +290,119 @@ public sealed class UseCaseSearchEngineTests
         Assert.Equal(UseCaseLanguageSource.Option, answer.LanguageSource);
     }
 
+    /// <summary>#536: a first search cancelled while the sheets embed neither leaks the model nor loads a second one.</summary>
+    [Fact]
+    public async Task A_search_cancelled_while_the_sheets_embed_keeps_its_model_for_the_next()
+    {
+        var loads = 0;
+        using var model = new FakeControlledEmbeddingProvider { Hold = new TaskCompletionSource() };
+        using (var engine = UseCaseFixtures.Engine(UseCaseSearchMode.Hybrid, () =>
+        {
+            loads++;
+            return model;
+        }))
+        {
+            using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+            var first = engine.SearchAsync(new UseCaseQuery { Text = "email", Language = "en" }, cancel.Token);
+            await model.Entered.Task.WaitAsync(Ct);
+            await cancel.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+
+            var second = await engine.SearchAsync(new UseCaseQuery { Text = "inbox", Language = "en" }, Ct);
+
+            Assert.Equal(1, loads);
+            Assert.Equal(0, model.Disposals);
+            Assert.Equal(UseCaseSearchMode.Hybrid, second.Mode);
+        }
+
+        Assert.Equal(1, model.Disposals);
+    }
+
+    /// <summary>#536: a provider's own timeout is not the caller's cancellation — the model is marked unavailable and released.</summary>
+    [Fact]
+    public async Task A_provider_timeout_on_the_sheets_marks_the_model_unavailable_and_releases_it()
+    {
+        var loads = 0;
+        using var model = new FakeControlledEmbeddingProvider { Failure = new TaskCanceledException("the provider timed out") };
+        using var engine = UseCaseFixtures.Engine(UseCaseSearchMode.Hybrid, () =>
+        {
+            loads++;
+            return model;
+        });
+
+        var first = await engine.SearchAsync(new UseCaseQuery { Text = "email", Language = "en" }, Ct);
+        var second = await engine.SearchAsync(new UseCaseQuery { Text = "invoice", Language = "en" }, Ct);
+
+        Assert.Equal(1, loads);
+        Assert.Equal(1, model.Disposals);
+        Assert.Equal(UseCaseSearchMode.Bm25, first.Mode);
+        Assert.Contains("the provider timed out", first.Degraded, StringComparison.Ordinal);
+        Assert.Equal(first.Degraded, second.Degraded);
+    }
+
+    /// <summary>#536: a provider timeout on one query degrades that query only; the model stays.</summary>
+    [Fact]
+    public async Task A_provider_timeout_on_a_query_degrades_that_query_only()
+    {
+        using var model = new FakeControlledEmbeddingProvider();
+        using var engine = UseCaseFixtures.Engine(UseCaseSearchMode.Hybrid, () => model);
+        await engine.SearchAsync(new UseCaseQuery { Text = "email", Language = "en" }, Ct);
+
+        model.Failure = new TaskCanceledException("the provider timed out");
+        var timedOut = await engine.SearchAsync(new UseCaseQuery { Text = "invoice", Language = "en" }, Ct);
+        var next = await engine.SearchAsync(new UseCaseQuery { Text = "inbox", Language = "en" }, Ct);
+
+        Assert.StartsWith("the local embedding model failed on this query: ", timedOut.Degraded, StringComparison.Ordinal);
+        Assert.Equal(UseCaseSearchMode.Hybrid, next.Mode);
+        Assert.Equal(0, model.Disposals);
+    }
+
+    /// <summary>#536: Dispose during a search never releases the model under the embed; the search releases it as it ends.</summary>
+    [Fact]
+    public async Task Disposing_during_a_search_releases_the_model_once_the_search_ends()
+    {
+        using var model = new FakeControlledEmbeddingProvider();
+        var engine = UseCaseFixtures.Engine(UseCaseSearchMode.Hybrid, () => model);
+        await engine.SearchAsync(new UseCaseQuery { Text = "email", Language = "en" }, Ct);
+
+        var hold = new TaskCompletionSource();
+        model.Hold = hold;
+        model.Entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var running = engine.SearchAsync(new UseCaseQuery { Text = "inbox", Language = "en" }, Ct);
+        await model.Entered.Task.WaitAsync(Ct);
+
+        engine.Dispose();
+        Assert.Equal(0, model.Disposals);
+
+        hold.SetResult();
+        var answer = await running;
+
+        Assert.Equal(UseCaseSearchMode.Hybrid, answer.Mode);
+        Assert.Equal(1, model.Disposals);
+        Assert.False(model.DisposedWhileEmbedding);
+        await Assert.ThrowsAsync<ObjectDisposedException>(
+            () => engine.SearchAsync(new UseCaseQuery { Text = "email", Language = "en" }, Ct));
+    }
+
+    /// <summary>#536: the engine owns the provider — one whose sheets fail to embed is released at once.</summary>
+    [Fact]
+    public async Task A_model_that_fails_on_the_sheets_is_released_at_once()
+    {
+        using var model = new FakeControlledEmbeddingProvider { Failure = new InvalidOperationException("broken session") };
+        using var engine = UseCaseFixtures.Engine(UseCaseSearchMode.Hybrid, () => model);
+
+        var answer = await engine.SearchAsync(new UseCaseQuery { Text = "email", Language = "en" }, Ct);
+
+        Assert.Equal(1, model.Disposals);
+        Assert.Equal("the local embedding model failed to load: broken session", answer.Degraded);
+    }
+
+    [Fact]
+    public void A_policy_cannot_be_changed_by_a_cast()
+    {
+        Assert.False(UseCaseSearchPolicy.Default.Modes is IDictionary<string, UseCaseSearchMode> { IsReadOnly: false });
+    }
+
     private static IEmbeddingProvider Unused() => throw new InvalidOperationException("unused");
 
     [Fact]

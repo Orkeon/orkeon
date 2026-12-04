@@ -75,7 +75,11 @@ public sealed record ForgeComposeRequest
     /// <summary>The language the interview speaks; the person's when null.</summary>
     public string? Language { get; init; }
 
-    /// <summary>The use case a new session is composed from ("inspired by"), by its catalogue id.</summary>
+    /// <summary>
+    /// The use case a new session is composed from ("inspired by"), by its id in the built-in catalogue
+    /// (<see cref="UseCases.UseCaseCatalog.Embedded"/>): a host's own catalogue can be searched and exported, not
+    /// referenced here.
+    /// </summary>
     public string? Reference { get; init; }
 
     /// <summary>The directory the cycle reads as <c>/workspace</c>; the workspace itself when null. Absolute.</summary>

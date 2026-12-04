@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.Json.Serialization;
 
 namespace Orkeon.Forge.UseCases;
@@ -6,10 +7,17 @@ namespace Orkeon.Forge.UseCases;
 /// One entry of <c>examples/usecases.json</c>, under the manifest's own field names:
 /// the JSON the CLI reads is the JSON it writes back on the event stream, so a reader of either
 /// learns one vocabulary.
+/// <para>
+/// Its collections are immutable, whatever a caller hands in: a sheet of a shared catalogue
+/// (<see cref="UseCaseCatalog.Embedded"/>) cannot be changed by a cast, for one host or for all.
+/// </para>
 /// </summary>
 [System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
 public sealed record UseCase
 {
+    private static readonly ImmutableDictionary<string, string> EmptyTexts =
+        ImmutableDictionary<string, string>.Empty.WithComparers(StringComparer.Ordinal);
+
     /// <summary>The crew format of an example written as a TypeScript crew.</summary>
     public const string ScriptFormat = "ork.ts";
 
@@ -43,7 +51,7 @@ public sealed record UseCase
 
     /// <summary>The tools its agents use, sorted.</summary>
     [JsonPropertyName("tools")]
-    public IReadOnlyList<string> Tools { get; init; } = [];
+    public IReadOnlyList<string> Tools { get; init => field = Freeze(value); } = ImmutableArray<string>.Empty;
 
     /// <summary>Whether the example ships a <c>data/</c> folder.</summary>
     [JsonPropertyName("hasSampleData")]
@@ -55,29 +63,31 @@ public sealed record UseCase
 
     /// <summary>The environment variables of the third-party keys it needs; empty when none.</summary>
     [JsonPropertyName("requiresKeys")]
-    public IReadOnlyList<string> RequiresKeys { get; init; } = [];
+    public IReadOnlyList<string> RequiresKeys { get; init => field = Freeze(value); } = ImmutableArray<string>.Empty;
 
     /// <summary>The title, by language code; a value may still be empty.</summary>
     [JsonPropertyName("title")]
-    public IReadOnlyDictionary<string, string> Title { get; init; } = new Dictionary<string, string>();
+    public IReadOnlyDictionary<string, string> Title { get; init => field = Freeze(value); } = EmptyTexts;
 
     /// <summary>The problem it solves, phrased as a user states a need, by language code.</summary>
     [JsonPropertyName("problem")]
-    public IReadOnlyDictionary<string, string> Problem { get; init; } = new Dictionary<string, string>();
+    public IReadOnlyDictionary<string, string> Problem { get; init => field = Freeze(value); } = EmptyTexts;
 
     /// <summary>Free keywords.</summary>
     [JsonPropertyName("tags")]
-    public IReadOnlyList<string> Tags { get; init; } = [];
+    public IReadOnlyList<string> Tags { get; init => field = Freeze(value); } = ImmutableArray<string>.Empty;
 
     /// <summary>The mounts the crew expects, relative to its folder (<c>./data:/data:ro</c>).</summary>
     [JsonPropertyName("mounts")]
-    public IReadOnlyList<string> Mounts { get; init; } = [];
+    public IReadOnlyList<string> Mounts { get; init => field = Freeze(value); } = ImmutableArray<string>.Empty;
 
     /// <summary>
     /// False for a reference-only example (DC-3): the finance crews depend on a shared
-    /// <c>_tools/</c> folder the CLI does not carry — searchable, readable, not importable.
+    /// <c>_tools/</c> folder the catalogue does not carry — searchable, readable, not importable.
+    /// Required in a manifest: a sheet that does not say is refused, never taken for one or the other.
     /// </summary>
     [JsonPropertyName("importable")]
+    [JsonRequired]
     public bool Importable { get; init; }
 
     /// <summary>The crew file's name inside the example folder.</summary>
@@ -93,6 +103,12 @@ public sealed record UseCase
     /// <summary>The problem in <paramref name="language"/>, with the fall-back of <see cref="TitleIn"/>.</summary>
     public string ProblemIn(string language) => InLanguage(Problem, language);
 
+    private static ImmutableArray<string> Freeze(IReadOnlyList<string>? values) =>
+        values is null ? [] : values.ToImmutableArray();
+
+    private static ImmutableDictionary<string, string> Freeze(IReadOnlyDictionary<string, string>? texts) =>
+        texts is null ? EmptyTexts : texts.ToImmutableDictionary(StringComparer.Ordinal);
+
     private static string InLanguage(IReadOnlyDictionary<string, string> texts, string language)
     {
         foreach (var candidate in (string[])[language, UseCaseLanguages.English, UseCaseLanguages.French])
@@ -105,7 +121,7 @@ public sealed record UseCase
     }
 }
 
-/// <summary>One file the CLI embeds for an example, by its path inside the example folder.</summary>
+/// <summary>One file the catalogue carries for an example, by its path inside the example folder.</summary>
 /// <param name="Path">Relative, with forward slashes: <c>config.yaml</c>, <c>data/orders.csv</c>.</param>
 /// <param name="Length">Its size in bytes.</param>
 [System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]

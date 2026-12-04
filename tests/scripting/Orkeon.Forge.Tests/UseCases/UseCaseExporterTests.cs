@@ -1,7 +1,10 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Orkeon.Domain.FileSystem;
 using Orkeon.Forge;
+using Orkeon.Forge.Tests.Doubles;
 using Orkeon.Forge.UseCases;
+using Orkeon.Tests.Shared.Doubles;
+using Orkeon.Tests.Shared.Forge;
 using Orkeon.Infrastructure.FileSystem;
 
 namespace Orkeon.Forge.Tests.UseCases;
@@ -40,6 +43,72 @@ public sealed class UseCaseExporterTests : IDisposable
 
     private static UseCase ReferenceOnly => Catalog.UseCases.First(u => !u.Importable);
 
+    /// <summary>#531: a reference-only case made importable by a <c>with</c> is not the catalogue's sheet.</summary>
+    [Fact]
+    public void ShouldRefuseARecordThatDiffersFromTheCataloguesSheet_AndWriteNothing()
+    {
+        var destination = Path.Combine(_root, "forged");
+
+        var error = Assert.Throws<ArgumentException>(
+            () => UseCaseExporter.Export(Catalog, ReferenceOnly with { Importable = true }, destination, "en", _fileSystem));
+
+        Assert.Equal("useCase", error.ParamName);
+        Assert.False(Path.Exists(destination));
+    }
+
+    /// <summary>#531: an id the catalogue does not know is refused before the destination is created.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ShouldRefuseAnUnknownId_AndLeaveTheDestinationAsItWas(bool existing)
+    {
+        var destination = Path.Combine(_root, "unknown");
+        if (existing)
+            Directory.CreateDirectory(destination);
+
+        var refusal = Assert.Throws<UseCaseExportRefusedException>(
+            () => UseCaseExporter.Export(Catalog, Importable with { Id = "99-no-such-example" }, destination, "en", _fileSystem));
+
+        Assert.Equal(UseCaseErrorCodes.UnknownId, refusal.Code);
+        Assert.Equal(UnknownUseCase.Message("99-no-such-example"), refusal.Message);
+        Assert.Equal(existing, Directory.Exists(destination));
+        if (existing)
+            Assert.Empty(Directory.EnumerateFileSystemEntries(destination));
+    }
+
+    /// <summary>#531: an error of a type no filter lists still takes the half team back.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ShouldTakeBackWhatItWrote_WhateverStopsIt(bool existing)
+    {
+        var data = $"01-enterprise/{UseCaseFixtures.MailDigest}/data/inbox.eml";
+        var catalog = UseCaseCatalog.Parse(
+            UseCaseFixtures.Manifest,
+            new StubThrowingUseCaseFileSource(UseCaseFixtures.Files(), data, new NotSupportedException("a host's own error")));
+        var destination = Path.Combine(_root, "halfway");
+        if (existing)
+            Directory.CreateDirectory(destination);
+
+        var error = Assert.Throws<NotSupportedException>(
+            () => UseCaseExporter.Export(catalog, catalog.Get(UseCaseFixtures.MailDigest), destination, "en", _fileSystem));
+
+        Assert.Equal("a host's own error", error.Message);
+        Assert.Equal(existing, Directory.Exists(destination));
+        if (existing)
+            Assert.Empty(Directory.EnumerateFileSystemEntries(destination));
+    }
+
+    /// <summary>#531: a relative destination would land wherever the process runs; it is refused.</summary>
+    [Fact]
+    public void ShouldRefuseARelativeDestination()
+    {
+        var error = Assert.Throws<ArgumentException>(
+            () => UseCaseExporter.Export(Catalog, Importable, "relative-team", "en", _fileSystem));
+
+        Assert.Equal("destination", error.ParamName);
+    }
+
     [Fact]
     public void ShouldRefuseAReferenceOnlyUseCase_AndWriteNothing()
     {
@@ -51,8 +120,8 @@ public sealed class UseCaseExporterTests : IDisposable
 
         Assert.Equal(UseCaseErrorCodes.NotImportable, refusal.Code);
         Assert.Equal(
-            $"'{useCase.Id}' is reference only: its crew depends on files the CLI does not carry, so it cannot be exported as a team"
-            + $" — it stays searchable and readable (orkeon usecases show {useCase.Id} --crew).",
+            $"'{useCase.Id}' is reference only: its crew depends on files the catalogue does not carry, so it cannot be exported as a team"
+            + " — it stays searchable and readable.",
             refusal.Message);
         Assert.False(Path.Exists(destination));
     }

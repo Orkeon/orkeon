@@ -110,6 +110,54 @@ public sealed class UseCaseCatalogTests
         Assert.False(Embedded.TryGet("99-no-such-example", out _));
     }
 
+    /// <summary>#536: the shared catalogue and its sheets cannot be changed by a cast, for one host or for all.</summary>
+    [Fact]
+    public void The_catalogue_and_its_sheets_are_immutable()
+    {
+        Assert.False(Embedded.UseCases is IList<UseCase> { IsReadOnly: false });
+        Assert.False(Embedded.Languages is IList<string> { IsReadOnly: false });
+        foreach (var useCase in Embedded.UseCases)
+        {
+            foreach (var list in (IReadOnlyList<string>[])[useCase.Tools, useCase.Tags, useCase.Mounts, useCase.RequiresKeys])
+                Assert.False(list is IList<string> { IsReadOnly: false }, useCase.Id);
+            foreach (var texts in (IReadOnlyDictionary<string, string>[])[useCase.Title, useCase.Problem])
+                Assert.False(texts is IDictionary<string, string> { IsReadOnly: false }, useCase.Id);
+        }
+    }
+
+    [Fact]
+    public void A_sheet_built_from_mutable_lists_keeps_its_own_copy()
+    {
+        var tags = new List<string> { "email" };
+        var useCase = new UseCase { Id = "x", Category = "c", Format = "yaml", Process = "sequential", Tags = tags };
+
+        tags.Add("changed");
+
+        Assert.Equal(["email"], useCase.Tags);
+    }
+
+    /// <summary>#536: a host writing its own manifest gets a clear error for a duplicate id and a missing importable.</summary>
+    [Fact]
+    public void A_manifest_naming_an_id_twice_is_refused()
+    {
+        var sheet = """{ "id": "01-a", "category": "c", "format": "yaml", "process": "sequential", "importable": true }""";
+        var manifest = $$"""{ "languages": ["en"], "useCases": [{{sheet}}, {{sheet}}] }""";
+
+        var error = Assert.Throws<InvalidDataException>(() => UseCaseCatalog.Parse(manifest, new FakeUseCaseFileSource()));
+
+        Assert.Contains("'01-a' twice", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_sheet_without_importable_is_refused()
+    {
+        var manifest = """{ "languages": ["en"], "useCases": [{ "id": "01-a", "category": "c", "format": "yaml", "process": "sequential" }] }""";
+
+        var error = Assert.Throws<JsonException>(() => UseCaseCatalog.Parse(manifest, new FakeUseCaseFileSource()));
+
+        Assert.Contains("importable", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_title_falls_back_to_another_language_when_the_asked_one_is_empty()
     {
