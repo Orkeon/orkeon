@@ -58,6 +58,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The forge emits, and the CLI's channel and renderer compare, through the `ForgeEventKinds` constants; a test
   fails when the emitted kinds, the read kinds and the constants disagree.
 
+### Changed — clean-ups after the move to `Orkeon.Forge` (#537)
+
+- `orkeon forge rephrase` keeps no code of its own around the library: its test-only entry points and its
+  catch-all are gone, the library answering every failure with an outcome (#532). No behaviour change.
+- The test-double naming rule (`CONTRIBUTING.md`) admits `Recording*`, a double that records the calls it receives.
+
 ## [1.5.0] - 2026-12-01
 
 A minor release: it adds public members (`PublicAPI.Shipped.txt` grows), so it is not a patch. It also carries

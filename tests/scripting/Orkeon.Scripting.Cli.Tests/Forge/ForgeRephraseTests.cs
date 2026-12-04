@@ -3,6 +3,7 @@ using Orkeon.Constants.Protocol;
 using Orkeon.Domain.SharedKernel;
 using Orkeon.Domain.SharedKernel.ValueObjects;
 using Orkeon.Scripting.Cli.Commands.Forge;
+using Orkeon.Scripting.Cli.Tests.Doubles;
 using Orkeon.Forge;
 
 namespace Orkeon.Scripting.Cli.Tests.Forge;
@@ -225,8 +226,7 @@ public sealed class ForgeRephraseTests
     {
         using var console = new TestConsole();
 
-        var exitCode = await ForgeRephraseVerb.AnswerAsync(
-            console, Rephrase("un besoin", "--events", "jsonl"), new ForgeEventWriter(console.Output), new ScriptedLlm(answer));
+        var exitCode = await RunAsync(console, Rephrase("un besoin", "--events", "jsonl"), new ScriptedLlm(answer));
 
         Assert.Equal(1, exitCode);
         var lines = console.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries);
@@ -247,7 +247,7 @@ public sealed class ForgeRephraseTests
     {
         using var console = new TestConsole();
 
-        var exitCode = await ForgeRephraseVerb.AnswerAsync(console, Rephrase("un besoin"), events: null, new ScriptedLlm("   "));
+        var exitCode = await RunAsync(console, Rephrase("un besoin"), new ScriptedLlm("   "));
 
         Assert.Equal(1, exitCode);
         Assert.Equal("orkeon forge: the model gave no rewritten request.", console.Stderr.Trim());
@@ -261,7 +261,7 @@ public sealed class ForgeRephraseTests
     {
         using var console = new TestConsole();
 
-        var exitCode = await ForgeRephraseVerb.AnswerAsync(console, Rephrase("un besoin"), events: null, provider: null);
+        var exitCode = await RunAsync(console, Rephrase("un besoin"), provider: null);
 
         Assert.Equal(1, exitCode);
         Assert.Equal("orkeon forge: no LLM is configured — run `orkeon init`, or pass --settings.", console.Stderr.Trim());
@@ -274,17 +274,40 @@ public sealed class ForgeRephraseTests
     public async Task A_usable_answer_is_written_and_the_verb_exits_zero()
     {
         using var terminal = new TestConsole();
-        Assert.Equal(0, await ForgeRephraseVerb.AnswerAsync(terminal, Rephrase("un besoin"), events: null, new ScriptedLlm("Le besoin, clair.")));
+        Assert.Equal(0, await RunAsync(terminal, Rephrase("un besoin"), new ScriptedLlm("Le besoin, clair.")));
         Assert.Equal("Le besoin, clair.", terminal.Stdout.Trim());
 
         using var stream = new TestConsole();
-        Assert.Equal(0, await ForgeRephraseVerb.AnswerAsync(
-            stream, Rephrase("un besoin", "--events", "jsonl"), new ForgeEventWriter(stream.Output), new ScriptedLlm("Le besoin, clair.")));
+        Assert.Equal(0, await RunAsync(stream, Rephrase("un besoin", "--events", "jsonl"), new ScriptedLlm("Le besoin, clair.")));
         var rephrased = JsonElement.Parse(Assert.Single(stream.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries),
             l => l.Contains(ForgeEventKinds.NeedRephrased, StringComparison.Ordinal)));
         Assert.Equal("Le besoin, clair.", rephrased.GetProperty("text").GetString());
         Assert.Equal("un besoin", rephrased.GetProperty("original").GetString());
     }
+
+    /// <summary>#532, #537: a host that fails to build is exit 2 with its sentence, no exception out of the verb.</summary>
+    [Fact]
+    public async Task A_failing_engine_host_is_exit_two_with_its_sentence()
+    {
+        using var terminal = new TestConsole();
+        var failing = new StubForgeEngineHostFactory { Failure = new InvalidOperationException("the provider module crashed") };
+
+        Assert.Equal(2, await ForgeRephraseVerb.RunAsync(terminal, Workshop(failing), Rephrase("un besoin")));
+        Assert.Equal("orkeon forge: the provider module crashed", terminal.Stderr.Trim());
+
+        using var stream = new TestConsole();
+        Assert.Equal(2, await ForgeRephraseVerb.RunAsync(stream, Workshop(failing), Rephrase("un besoin", "--events", "jsonl")));
+        var error = JsonElement.Parse(Assert.Single(stream.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries)));
+        Assert.Equal(ForgeErrorCodes.RephraseFailed, error.GetProperty("code").GetString());
+        Assert.Empty(stream.Stderr);
+    }
+
+    /// <summary>The verb as the command runs it, on a workshop whose engine host holds <paramref name="provider"/>.</summary>
+    private static Task<int> RunAsync(TestConsole console, ForgeCommandOptions options, ILlmProvider? provider) =>
+        ForgeRephraseVerb.RunAsync(console, Workshop(new StubForgeEngineHostFactory { Provider = provider }), options);
+
+    private static ForgeWorkshop Workshop(StubForgeEngineHostFactory hosts) =>
+        new(new ForgeWorkshopOptions { Workspace = Path.GetTempPath(), EngineHosts = hosts });
 
     private static ForgeCommandOptions Rephrase(params string[] rest)
     {

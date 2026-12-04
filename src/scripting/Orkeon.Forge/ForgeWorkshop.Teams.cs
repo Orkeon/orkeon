@@ -453,7 +453,7 @@ public sealed partial class ForgeWorkshop
     /// The rephrase once the host is built: refuses without <paramref name="provider"/> (<c>FORGE-LLM-UNAVAILABLE</c>),
     /// asks it once, refuses an answer it did not give (<c>FORGE-REPHRASE-EMPTY</c>) or streams the rewritten request.
     /// </summary>
-    internal static async Task<ForgeRephraseOutcome> AnswerAsync(
+    private static async Task<ForgeRephraseOutcome> AnswerAsync(
         ILlmProvider? provider, string need, ForgeEventWriter? writer, CancellationToken cancellationToken)
     {
         if (provider is null)
