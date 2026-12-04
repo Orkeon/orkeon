@@ -35,6 +35,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `UseCaseExporter.EnsureExportable` runs the first check alone. `orkeon usecases` delegates to it, its output
   unchanged.
 
+### Fixed — the use-case gallery's public API
+
+- `UseCaseSearchEngine`: a search cancelled while the sheets embed keeps the model it loaded instead of leaking
+  it and loading another; a provider's own timeout marks the model unavailable and releases it; the query is
+  embedded under the engine's gate, and `Dispose` during a search releases the model once that search ends (a
+  search started after it throws `ObjectDisposedException`). The engine owns what its `Func<IEmbeddingProvider>`
+  returns, as its XML doc now says: a host handing in a container singleton wraps it. `UseCaseCatalog`, its sheets
+  and `UseCaseSearchPolicy.Modes` are immutable; a manifest naming an id twice, or a sheet without `importable`,
+  is refused. `--reference` reads the built-in catalogue only (documented). The library's messages no longer name
+  the CLI (`UnknownUseCase.Message`, the reference-only refusal, the missing model; `orkeon usecases` adds its own
+  hint), and an export streams each data file again (#536)
+
 ## [1.5.0] - 2026-12-01
 
 A minor release: it adds public members (`PublicAPI.Shipped.txt` grows), so it is not a patch. It also carries

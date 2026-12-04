@@ -145,7 +145,7 @@ internal sealed class ForgeFiles
     /// <summary>The virtual path of <paramref name="path"/>; refused when it lies outside every mount.</summary>
     public string Virtual(string path) =>
         TryVirtual(path) ?? throw new FileAccessDeniedException(
-            $"'{path}' lies outside every folder the forge's host gave it (ForgeWorkshopOptions.FileSystem).",
+            $"'{path}' lies outside every folder the host's file system maps.",
             path);
 
     /// <summary>Whether a file, a directory or a link stands at <paramref name="path"/>.</summary>

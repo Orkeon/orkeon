@@ -7,7 +7,7 @@ using Orkeon.Forge;
 
 namespace Orkeon.Forge.UseCases;
 
-/// <summary>What <c>orkeon usecases export</c> wrote: the <c>usecases.exported</c> answer.</summary>
+/// <summary>What one export wrote — what the CLI reports as its <c>usecases.exported</c> answer.</summary>
 [System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
 public sealed record UseCaseExport
 {
@@ -41,7 +41,11 @@ public sealed record UseCaseExport
 [System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
 public sealed class UseCaseExportRefusedException : InvalidOperationException
 {
-    /// <summary>Creates the refusal with <see cref="UseCaseErrorCodes.Failed"/> as its code.</summary>
+    /// <summary>
+    /// Creates the refusal with <see cref="UseCaseErrorCodes.Failed"/> as its code. The three conventional constructors
+    /// exist for the exception conventions only: every refusal of the gallery names its own code
+    /// (<see cref="UseCaseExportRefusedException(string, string)"/>).
+    /// </summary>
     public UseCaseExportRefusedException()
     {
         Code = UseCaseErrorCodes.Failed;
@@ -131,8 +135,8 @@ public static class UseCaseExporter
         if (!useCase.Importable)
         {
             throw new UseCaseExportRefusedException(UseCaseErrorCodes.NotImportable,
-                $"'{useCase.Id}' is reference only: its crew depends on files the CLI does not carry, so it cannot be exported as a team"
-                + $" — it stays searchable and readable (orkeon usecases show {useCase.Id} --crew).");
+                $"'{useCase.Id}' is reference only: its crew depends on files the catalogue does not carry, so it cannot be exported as a team"
+                + " — it stays searchable and readable.");
         }
     }
 
@@ -269,9 +273,10 @@ public static class UseCaseExporter
     {
         files.CreateDirectory(Path.GetDirectoryName(target)!);
         using var input = catalog.OpenFile(id, source);
-        using var bytes = new MemoryStream();
-        input.CopyTo(bytes);
-        files.WriteAllBytes(target, bytes.ToArray());
+
+        // Streamed, as 1.5.0 did: a large data file is never held whole in memory.
+        using var output = files.Service.OpenWriteStreamAsync(files.Virtual(target)).ConfigureAwait(false).GetAwaiter().GetResult();
+        input.CopyTo(output);
     }
 
     /// <summary>

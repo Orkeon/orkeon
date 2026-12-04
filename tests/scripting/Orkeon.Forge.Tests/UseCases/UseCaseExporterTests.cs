@@ -51,8 +51,8 @@ public sealed class UseCaseExporterTests : IDisposable
 
         Assert.Equal(UseCaseErrorCodes.NotImportable, refusal.Code);
         Assert.Equal(
-            $"'{useCase.Id}' is reference only: its crew depends on files the CLI does not carry, so it cannot be exported as a team"
-            + $" — it stays searchable and readable (orkeon usecases show {useCase.Id} --crew).",
+            $"'{useCase.Id}' is reference only: its crew depends on files the catalogue does not carry, so it cannot be exported as a team"
+            + " — it stays searchable and readable.",
             refusal.Message);
         Assert.False(Path.Exists(destination));
     }

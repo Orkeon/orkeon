@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Orkeon.Analysis.Abstractions.Interfaces;
 using Orkeon.Rag.Abstractions.Models;
 using Orkeon.Rag.Retrieval;
@@ -58,13 +59,13 @@ public sealed class UseCaseSearchPolicy
     public UseCaseSearchPolicy(IReadOnlyDictionary<string, UseCaseSearchMode> modes)
     {
         ArgumentNullException.ThrowIfNull(modes);
-        Modes = UseCaseLanguages.All.ToDictionary(
+        Modes = UseCaseLanguages.All.ToImmutableDictionary(
             language => language,
             language => modes.GetValueOrDefault(language, UseCaseSearchMode.Bm25),
             StringComparer.Ordinal);
     }
 
-    /// <summary>The mode of each of the five languages.</summary>
+    /// <summary>The mode of each of the five languages; immutable, so <see cref="Default"/> is the same for every host.</summary>
     public IReadOnlyDictionary<string, UseCaseSearchMode> Modes { get; }
 
     /// <summary>One mode for every language — what the golden set measures each mode with.</summary>
@@ -150,6 +151,11 @@ public sealed record UseCaseAnswer
 /// are fused in by RRF for the languages whose policy says so (D-02) — loaded, and the sheets
 /// embedded, at the first search that needs them, then kept for the life of the process (D-03).
 /// Without the model it searches by terms and says why on every answer (D-05).
+/// <para>
+/// Safe for concurrent searches: the model is loaded, the sheets embedded and each query embedded under one gate, so a
+/// search by meaning waits for the one before it. <see cref="Dispose"/> during a search leaves the model to that search,
+/// which releases it as it ends; a search started after <see cref="Dispose"/> throws <see cref="ObjectDisposedException"/>.
+/// </para>
 /// </summary>
 [System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
 public sealed class UseCaseSearchEngine : IDisposable
@@ -169,13 +175,28 @@ public sealed class UseCaseSearchEngine : IDisposable
     private readonly Func<IEmbeddingProvider> _loadModel;
     private readonly Bm25Index _index = new();
     private readonly Dictionary<string, Sheet> _sheets = new(StringComparer.Ordinal);
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213", Justification =
+        "Never disposed on purpose: a search still waiting on the gate when Dispose runs must take it, see the engine "
+        + "disposed and leave. Its wait handle is never asked for, so there is nothing for Dispose to free.")]
     private readonly SemaphoreSlim _modelGate = new(1, 1);
 
+    // Read and written under _modelGate only.
     private IEmbeddingProvider? _model;
     private List<(Sheet Sheet, float[] Vector)>? _vectors;
     private string? _modelUnavailable;
 
+    private int _disposed;
+
     /// <summary>Indexes <paramref name="catalog"/>; <paramref name="loadModel"/> runs at the first search that needs meaning.</summary>
+    /// <param name="catalog">The sheets to search.</param>
+    /// <param name="policy">The mode of each language.</param>
+    /// <param name="loadModel">
+    /// Called at most once while the model works — again only after a search was cancelled before it ever loaded one.
+    /// The engine owns what it returns: an <see cref="IDisposable"/> provider is disposed by <see cref="Dispose"/>, or as
+    /// soon as it fails to embed the sheets (the search then runs by terms for the life of the engine). A failed query
+    /// embed keeps it. A host handing in a shared instance — a singleton of its container — wraps it in a provider whose
+    /// disposal does nothing, or the engine disposes the host's instance.
+    /// </param>
     public UseCaseSearchEngine(UseCaseCatalog catalog, UseCaseSearchPolicy policy, Func<IEmbeddingProvider> loadModel)
     {
         ArgumentNullException.ThrowIfNull(catalog);
@@ -204,6 +225,7 @@ public sealed class UseCaseSearchEngine : IDisposable
         ArgumentNullException.ThrowIfNull(query);
         ArgumentException.ThrowIfNullOrWhiteSpace(query.Text);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(query.Top);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
         var (language, source) = ResolveLanguage(query);
         var terms = UseCaseText.Tokenize(query.Text);
@@ -271,12 +293,26 @@ public sealed class UseCaseSearchEngine : IDisposable
         };
     }
 
-    /// <summary>Releases the local model, if a search loaded it.</summary>
+    /// <summary>
+    /// Releases the local model, if a search loaded it — at once, or, when a search holds the model, as that search ends:
+    /// never under an embedding in flight.
+    /// </summary>
     public void Dispose()
     {
-        (_model as IDisposable)?.Dispose();
-        _model = null;
-        _modelGate.Dispose();
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
+        if (_modelGate.Wait(0))
+        {
+            try
+            {
+                ReleaseModel();
+            }
+            finally
+            {
+                _modelGate.Release();
+            }
+        }
     }
 
     /// <summary>
@@ -344,19 +380,36 @@ public sealed class UseCaseSearchEngine : IDisposable
     private async Task<(IReadOnlyList<ScoredChunk>? Ranking, string? Failure)> RankByMeaningAsync(
         string text, CancellationToken cancellationToken)
     {
-        var vectors = await EnsureSheetVectorsAsync(cancellationToken).ConfigureAwait(false);
-        if (vectors is null)
-            return (null, _modelUnavailable);
-
+        // Every caller takes the gate, even once the vectors exist: one wait per query is nothing next to an
+        // embedding, it keeps the load strictly single, and the model is never used while Dispose releases it.
+        await _modelGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        List<(Sheet Sheet, float[] Vector)> vectors;
         float[] query;
         try
         {
-            var embedded = await _model!.EmbedBatchAsync([text], cancellationToken).ConfigureAwait(false);
-            query = Unit(embedded[0].Span);
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            if (await EnsureSheetVectorsAsync(cancellationToken).ConfigureAwait(false) is not { } model)
+                return (null, _modelUnavailable);
+
+            vectors = _vectors!;
+            try
+            {
+                var embedded = await model.EmbedBatchAsync([text], cancellationToken).ConfigureAwait(false);
+                query = Unit(embedded[0].Span);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // A provider's own timeout lands here too: this query runs by terms, the next one tries again.
+                return (null, $"the local embedding model failed on this query: {ex.Message}");
+            }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        finally
         {
-            return (null, $"the local embedding model failed on this query: {ex.Message}");
+            LeaveGate();
         }
 
         return (
@@ -374,43 +427,73 @@ public sealed class UseCaseSearchEngine : IDisposable
             null);
     }
 
+    /// <summary>
+    /// The model, its sheets embedded — or null once it proved unavailable. Runs under the gate. A search the caller
+    /// cancels keeps the model it loaded for the next search (the engine still owns it); anything else that stops the
+    /// first embed — a provider's own timeout included — marks the model unavailable and releases it.
+    /// </summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification =
         "D-05: a model that cannot load degrades the search to terms, with the reason recorded and reported on every answer.")]
-    private async Task<List<(Sheet Sheet, float[] Vector)>?> EnsureSheetVectorsAsync(CancellationToken cancellationToken)
+    private async Task<IEmbeddingProvider?> EnsureSheetVectorsAsync(CancellationToken cancellationToken)
     {
-        // Every caller takes the gate, even once the vectors exist: one uncontended wait per
-        // query is nothing next to an embedding, and it keeps the load strictly single.
-        await _modelGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        if (_vectors is not null)
+            return _model;
+        if (_modelUnavailable is not null)
+            return null;
+
         try
         {
-            if (_vectors is not null || _modelUnavailable is not null)
-                return _vectors;
+            _model ??= _loadModel();
+            var sheets = _sheets.Values.ToList();
+            var embedded = await _model
+                .EmbedBatchAsync([.. sheets.Select(sheet => EnglishText(sheet.UseCase))], cancellationToken)
+                .ConfigureAwait(false);
 
-            try
-            {
-                _model = _loadModel();
-                var sheets = _sheets.Values.ToList();
-                var embedded = await _model
-                    .EmbedBatchAsync([.. sheets.Select(sheet => EnglishText(sheet.UseCase))], cancellationToken)
-                    .ConfigureAwait(false);
+            _vectors = [.. sheets.Select((sheet, i) => (sheet, Unit(embedded[i].Span)))];
+            return _model;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _modelUnavailable = UseCaseLocalModel.IsNotInstalled(ex)
+                ? ex.Message
+                : $"the local embedding model failed to load: {ex.Message}";
+            ReleaseModel();
+            return null;
+        }
+    }
 
-                _vectors = [.. sheets.Select((sheet, i) => (sheet, Unit(embedded[i].Span)))];
-                return _vectors;
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _modelUnavailable = UseCaseLocalModel.IsNotInstalled(ex)
-                    ? ex.Message
-                    : $"the local embedding model failed to load: {ex.Message}";
-                (_model as IDisposable)?.Dispose();
-                _model = null;
-                return null;
-            }
+    /// <summary>
+    /// Releases the gate; then, when <see cref="Dispose"/> ran while this search held it, releases the model in its
+    /// stead. Dispose marks the engine before it tries the gate, and this search reads the mark after it released the
+    /// gate: one of the two always sees the other, so the model is released exactly when the last holder leaves.
+    /// </summary>
+    private void LeaveGate()
+    {
+        _modelGate.Release();
+        if (Volatile.Read(ref _disposed) == 0 || !_modelGate.Wait(0))
+            return;
+
+        try
+        {
+            ReleaseModel();
         }
         finally
         {
             _modelGate.Release();
         }
+    }
+
+    /// <summary>Disposes the model, if one is loaded. Under the gate.</summary>
+    private void ReleaseModel()
+    {
+        var model = _model;
+        _model = null;
+        _vectors = null;
+        (model as IDisposable)?.Dispose();
     }
 
     private static float[] Unit(ReadOnlySpan<float> vector)
