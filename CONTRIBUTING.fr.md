@@ -121,6 +121,7 @@ src/
 ├── rag/         # Sous-système RAG : Rag.Abstractions, Rag, Rag.Onnx, Rag.Onnx.Model
 ├── analysis/    # Moteur RaggableTree : Analysis.Abstractions, Analysis
 ├── scripting/   # Orkeon.Scripting (DSL .ork.ts) + Orkeon.Scripting.Cli (le tool `orkeon`)
+│                #   + Orkeon.Forge (l'atelier et la galerie de cas d'usage comme bibliothèque, ORKEXP011)
 ├── cli/         # Cli.Abstractions, Cli, Cli.Commands.Scripting, Cli.TerminalGui
 ├── constants/   # Satellites sans dépendance de constantes PARTAGÉES (ADR-009) :
 │                #   Constants.Llm, Constants.FileSystem, Constants.Configuration, Constants.Protocol, Constants.Cli
@@ -134,7 +135,7 @@ src/
 ├── packaging/   # Projets d'empaquetage NuGet : Orkeon (le framework en un nupkg), Orkeon.Tools,
 │                #   Orkeon.Templates (modèles `dotnet new`),
 │                #   + les wrappers Rag.Onnx / Tools.Embeddings.Local / Interop.AgentFramework /
-│                #   Interop.AgentCli / Hosting.Aspire / Scripting / Cli.TerminalGui dépendant de l'ombrelle Orkeon
+│                #   Interop.AgentCli / Hosting.Aspire / Scripting / Cli.TerminalGui / Forge dépendant de l'ombrelle Orkeon
 └── apps/        # Orkeon.ConsoleApp (orkeon-repl)
 
 examples/        # 104 exemples embarqués (9 catégories + vitrines) — solution dédiée

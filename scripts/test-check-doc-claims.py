@@ -128,6 +128,8 @@ class DocsCountTests(unittest.TestCase):
         self.write("src/packaging/Orkeon/Orkeon.csproj", f"<Project>{refs(['Llm', 'FileSystem'], 'Constants')}</Project>")
         self.write("src/packaging/Orkeon.Tools/Orkeon.Tools.csproj",
                    f"<Project>{refs(['Code', 'Data', 'Web'], 'Tools')}</Project>")
+        for n in ("Forge", "Rag.Onnx"):
+            self.write(f"src/packaging/Orkeon.{n}/Orkeon.{n}.Package.csproj", "<Project/>")
         _git(self.root, "add", "-A")
 
     def tearDown(self) -> None:
@@ -151,6 +153,7 @@ class DocsCountTests(unittest.TestCase):
         self.assertEqual(3, gate.gt_constants_satellites())
         self.assertEqual(2, gate.gt_umbrella_satellites())
         self.assertEqual(3, gate.gt_tool_families())
+        self.assertEqual(2, gate.gt_opt_in_wrappers())
 
     def test_exact_claims_pass(self) -> None:
         text = ("120 built-in tool classes, **120** outils intégrés, 120 tools by category.\n"
@@ -158,6 +161,12 @@ class DocsCountTests(unittest.TestCase):
                 "three built-in tool families, trois familles d'outils, the three `Orkeon.Tools.<family>` projects\n"
                 "two `Orkeon.Constants.*` satellites, three zero-dependency constants satellites\n")
         self.assertEqual("", self.errors_for(text))
+
+    def test_a_stale_opt_in_wrapper_count_is_reported_in_both_languages(self) -> None:
+        self.assertEqual("", self.errors_for("Orkeon, Orkeon.Tools, 2 opt-in wrappers and Orkeon.Templates"))
+        self.assertIn("'7'", self.errors_for("Orkeon, Orkeon.Tools, 7 opt-in wrappers"))
+        (self.root / "docs/page.md").unlink()
+        self.assertIn("docs/fr/page.md:1", self.errors_for("7 enveloppes optionnelles", "docs/fr/page.md"))
 
     def test_a_stale_built_in_tool_count_is_reported_in_both_languages(self) -> None:
         self.assertIn("docs/page.md:1", self.errors_for("102 built-in tools"))

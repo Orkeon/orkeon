@@ -310,7 +310,7 @@ Twenty-nine tools over the RaggableTree semantic code graph — the full guide i
 Deliberately **not** part of the 135 built-in tool classes:
 
 - `brief_submit` / `blueprint_submit` — internal to the `orkeon forge` command
-  (`ForgeSubmission.cs`, `Orkeon.Scripting.Cli`); the engine's own agents use them, a
+  (`ForgeSubmission.cs`, `Orkeon.Forge`); the engine's own agents use them, a
   crew never lists them.
 - `McpToolAdapter` (`Orkeon.Infrastructure.MCP`) — bridges an external MCP server tool
   into `IBaseTool`; its name is the remote tool's, decided at runtime
