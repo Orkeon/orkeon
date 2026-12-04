@@ -183,12 +183,38 @@ public sealed partial class FileSystemService
             var srcStream = new FileStream(srcPhysical, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize, useAsync: true);
             await using var __srcStream = srcStream.ConfigureAwait(false);
 
-            var dstStream = new FileStream(dstPhysical, overwrite ? FileMode.Create : FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize, useAsync: true);
+            var dstStream = new FileStream(dstPhysical, DestinationOptions(srcStream, overwrite, bufferSize));
             await using var __dstStream = dstStream.ConfigureAwait(false);
 #pragma warning restore S2930
 
+            // The copy keeps the source's Unix mode, as File.Copy does (#528): a settings file kept
+            // owner-only stays owner-only, an executable stays executable. The mode is created with
+            // the file and applied again on the open handle, before any byte is written, so an
+            // overwritten destination takes the source's mode too and the umask cannot widen it.
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(dstStream.SafeFileHandle, File.GetUnixFileMode(srcStream.SafeFileHandle));
+
             await srcStream.CopyToAsync(dstStream, bufferSize, ct).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// The options of a copy's destination stream: created with the source's Unix mode where there is one, so the
+    /// new file is never readable more widely than the source, even before its mode is applied again.
+    /// </summary>
+    private static FileStreamOptions DestinationOptions(FileStream source, bool overwrite, int bufferSize)
+    {
+        var options = new FileStreamOptions
+        {
+            Mode = overwrite ? FileMode.Create : FileMode.CreateNew,
+            Access = FileAccess.Write,
+            Share = FileShare.None,
+            BufferSize = bufferSize,
+            Options = FileOptions.Asynchronous,
+        };
+        if (!OperatingSystem.IsWindows())
+            options.UnixCreateMode = File.GetUnixFileMode(source.SafeFileHandle);
+        return options;
     }
 
     /// <inheritdoc />

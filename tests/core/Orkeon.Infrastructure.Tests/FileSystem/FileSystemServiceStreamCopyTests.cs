@@ -154,6 +154,61 @@ public sealed class FileSystemServiceStreamCopyTests : IDisposable
     }
 
     // -------------------------------------------------------------------------
+    // CopyAsync — across mounts (the stream path) keeps the source's Unix mode (#528)
+    // -------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(UnixFileMode.UserRead | UnixFileMode.UserWrite)]
+    [InlineData(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+                | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute)]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public async Task CopyAsync_AcrossMounts_KeepsTheSourceMode(UnixFileMode mode)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file modes only.");
+        var service = BuildTwoMountService(out var from, out var to);
+        var source = Path.Combine(from, "settings.json");
+        await File.WriteAllTextAsync(source, "{}", TestContext.Current.CancellationToken);
+        File.SetUnixFileMode(source, mode);
+
+        await service.CopyAsync("/a/settings.json", "/b/settings.json", ct: TestContext.Current.CancellationToken);
+
+        Assert.Equal(mode, File.GetUnixFileMode(Path.Combine(to, "settings.json")));
+    }
+
+    [Fact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public async Task CopyAsync_AcrossMounts_OverwriteAppliesTheSourceModeToTheExistingDestination()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file modes only.");
+        var service = BuildTwoMountService(out var from, out var to);
+        var source = Path.Combine(from, "settings.json");
+        var destination = Path.Combine(to, "settings.json");
+        await File.WriteAllTextAsync(source, "{ \"new\": 1 }", TestContext.Current.CancellationToken);
+        File.SetUnixFileMode(source, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        await File.WriteAllTextAsync(destination, "{}", TestContext.Current.CancellationToken);
+        File.SetUnixFileMode(destination,
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+
+        await service.CopyAsync("/a/settings.json", "/b/settings.json", overwrite: true, TestContext.Current.CancellationToken);
+
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(destination));
+        Assert.Equal("{ \"new\": 1 }", await File.ReadAllTextAsync(destination, TestContext.Current.CancellationToken));
+    }
+
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The registry is captured by the returned FileSystemService and lives for the duration of the test.")]
+    private FileSystemService BuildTwoMountService(out string from, out string to)
+    {
+        from = Directory.CreateDirectory(Path.Combine(_tempDir, "a")).FullName;
+        to = Directory.CreateDirectory(Path.Combine(_tempDir, "b")).FullName;
+        var registry = new FileSystemRegistry([
+            new FileSystemMount(from, "/a", FileAccessRights.ReadWrite),
+            new FileSystemMount(to, "/b", FileAccessRights.ReadWrite),
+        ]);
+        var pathValidator = new StubPathValidator().RespondWith((p, _) => PathValidationResult.Allowed(p));
+        return new FileSystemService(registry, pathValidator, NullLogger<FileSystemService>.Instance);
+    }
+
+    // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
 

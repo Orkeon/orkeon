@@ -35,6 +35,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `UseCaseExporter.EnsureExportable` runs the first check alone. `orkeon usecases` delegates to it, its output
   unchanged.
 
+### Fixed — `forge promote --copy-settings` keeps the settings file's owner-only mode (#528)
+
+- `IFileSystemService.CopyAsync` (`FileSystemService`) gives the copy the source's Unix mode when it copies through
+  streams (two mounts, or internal ones), on a new file and on an overwritten one, as `File.Copy` does: a promoted
+  team's `appsettings.json` keeps the `0600` of the file it was copied from, and a crew file its executable bit.
+
 ## [1.5.0] - 2026-12-01
 
 A minor release: it adds public members (`PublicAPI.Shipped.txt` grows), so it is not a patch. It also carries
