@@ -64,8 +64,13 @@ internal sealed class RecordingFileSystemService(IFileSystemService inner) : IFi
     public Task<int> AppendAllTextAsync(string virtualPath, string content, CancellationToken ct) =>
         Record(virtualPath, inner.AppendAllTextAsync(virtualPath, content, ct));
 
+    /// <summary>A virtual path whose metadata read fails with <see cref="UnauthorizedAccessException"/>: an entry the process may not read.</summary>
+    public string? UnreadableEntry;
+
     public Task<VirtualFileEntry?> TryGetEntryAsync(string virtualPath, CancellationToken ct) =>
-        Record(virtualPath, inner.TryGetEntryAsync(virtualPath, ct));
+        string.Equals(virtualPath, UnreadableEntry, StringComparison.Ordinal)
+            ? throw new UnauthorizedAccessException($"Access to the path '{virtualPath}' is denied.")
+            : Record(virtualPath, inner.TryGetEntryAsync(virtualPath, ct));
 
     public Task<Stream> OpenWriteStreamAsync(string virtualPath, CancellationToken ct = default) =>
         Record(virtualPath, inner.OpenWriteStreamAsync(virtualPath, ct));

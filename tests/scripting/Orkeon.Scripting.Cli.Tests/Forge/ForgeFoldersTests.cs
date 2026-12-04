@@ -820,6 +820,54 @@ public sealed class ForgeFoldersTests : IDisposable
         Assert.Contains("`inpdf/`", card, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// #533 point 1: a dangling link is an entry like any other on promotion - the team's own is kept, never moved
+    /// over, and one in the session's folder moves into the team as a link instead of aborting the move.
+    /// </summary>
+    [Fact]
+    public void Promotion_keeps_a_dangling_link_the_team_holds_and_moves_one_the_session_holds()
+    {
+        var session = ForgeSession.Create(_workspace, "promote");
+        Assert.True(ForgeBrief.TryParse(PdfBrief, out var brief, out _));
+        session.SaveArtifact(ForgeSession.BriefFileName, brief!);
+        Assert.True(ForgeBlueprint.TryParse(PdfBlueprint, out var blueprint, out _, []));
+        session.SaveArtifact(ForgeSession.BlueprintFileName, blueprint!);
+        IReadOnlyList<ForgeFolder> folders = [Folder("/inpdf", "input"), Folder("/outmd", "output")];
+        session.SaveArtifact(ForgeFolders.FileName, new ForgeFolderList { Folders = folders });
+        ForgeYamlRenderer.Render(ForgeBlueprintCompiler.Compile(blueprint!, folders), session.Directory);
+        session.SetState(ForgeState.Ready);
+        session.SetStatus(ForgeSessionStatus.Ready);
+        session.Save(Now);
+        var destination = Path.Combine(_workspace, "teams", "pdf");
+        ForgePromoter.Promote(
+            session, destination, schedule: null, settingsPath: null, copySettings: false, ForgePromotePlatform.Linux, Now);
+
+        // Since: the team holds a dangling link where the session's file would land, the session a dangling link too.
+        var held = ForgeFolders.SessionFolder(session, folders[0]);
+        Directory.CreateDirectory(held);
+        File.WriteAllText(Path.Combine(held, "kept.pdf"), "session's");
+        var teamLink = Path.Combine(destination, "inpdf", "kept.pdf");
+        Directory.CreateDirectory(Path.GetDirectoryName(teamLink)!);
+        try
+        {
+            File.CreateSymbolicLink(Path.Combine(held, "gone.pdf"), Path.Combine(_workspace, "nowhere.pdf"));
+            File.CreateSymbolicLink(teamLink, Path.Combine(_workspace, "elsewhere.pdf"));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            Assert.Skip("symbolic links cannot be created here");
+        }
+
+        session.Document.PromotedTo = destination;
+        Assert.True(ForgePromoter.Promote(
+            session, destination, schedule: null, settingsPath: null, copySettings: false, ForgePromotePlatform.Linux, Now).Updated);
+
+        Assert.Equal(Path.Combine(_workspace, "elsewhere.pdf"), new FileInfo(teamLink).LinkTarget);
+        Assert.Equal("session's", File.ReadAllText(Path.Combine(held, "kept.pdf")));
+        Assert.Equal(Path.Combine(_workspace, "nowhere.pdf"), new FileInfo(Path.Combine(destination, "inpdf", "gone.pdf")).LinkTarget);
+        Assert.Null(new FileInfo(Path.Combine(held, "gone.pdf")).LinkTarget);
+    }
+
     [Fact]
     [Trait("BR", "CH-199")]
     public void The_trial_carries_the_hosts_working_directory_when_it_still_mounts_it()

@@ -588,7 +588,8 @@ public sealed partial class FileSystemService
     }
 
     /// <summary>
-    /// <see cref="BuildEntry"/>, or null when the entry vanished since it was listed.
+    /// <see cref="BuildEntry"/>, or null when the entry vanished since it was listed or its metadata may not be read:
+    /// that entry is skipped, never the end of the enumeration (#533).
     /// </summary>
     internal static VirtualFileEntry? TryBuildEntry(string physicalPath, string virtualPath)
     {
@@ -596,7 +597,7 @@ public sealed partial class FileSystemService
         {
             return BuildEntry(physicalPath, virtualPath);
         }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException)
         {
             return null;
         }

@@ -294,6 +294,28 @@ public sealed class ForgeFilesTests : IDisposable
     }
 
     /// <summary>
+    /// #533 point 1: the folder name a session takes after its team never lands on a dangling link: the name is taken,
+    /// as <c>File.Exists</c> said it was on Unix.
+    /// </summary>
+    [Fact]
+    public void ShouldNotNameASessionFolderAfterADanglingLink()
+    {
+        var files = Files();
+        var session = ForgeSession.Create(_mounted, "demo", files: files);
+        var root = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(session.Directory))!;
+        try
+        {
+            File.CreateSymbolicLink(Path.Combine(root, "team"), Path.Combine(_mounted, "gone"));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            Assert.Skip("symbolic links cannot be created here");
+        }
+
+        Assert.Equal("team-2", session.FolderNameAfter("team"));
+    }
+
+    /// <summary>
     /// #533 point 2: a move without overwrite refuses a destination created after it looked, as
     /// <c>File.Move</c> did - the file there is never replaced.
     /// </summary>
@@ -352,6 +374,47 @@ public sealed class ForgeFilesTests : IDisposable
         Assert.True(files.Exists(loop));
         Assert.False(files.FileExists(loop));
         Assert.False(files.DirectoryExists(loop));
+
+        // A loop on the way - a folder of the path, not its last component - is absent, as Path.Exists answers.
+        string[] behindTheLoop = [Path.Combine(loop, "child"), Path.Combine(loop, "child", "grandchild.txt")];
+        foreach (var path in behindTheLoop)
+        {
+            Assert.False(files.Exists(path));
+            Assert.False(files.FileExists(path));
+            Assert.False(files.DirectoryExists(path));
+        }
+    }
+
+    /// <summary>
+    /// #533 point 4: a path that is no path - blank, with a NUL - maps to nothing instead of throwing, so a folder read
+    /// from a hand-edited record (<c>installed.json</c>) claims nothing.
+    /// </summary>
+    [Fact]
+    public void ShouldMapAMalformedPathToNothing_AndLetARecordedOneClaimNothing()
+    {
+        var files = Files();
+        string[] malformed = ["", "   ", "\t", Path.Combine(_mounted, "a\0b")];
+        foreach (var path in malformed)
+        {
+            Assert.Null(files.TryVirtual(path));
+            Assert.False(files.Exists(path));
+        }
+
+        var team = Directory.CreateDirectory(Path.Combine(_mounted, "team")).FullName;
+        foreach (var recorded in new[] { "   ", "a\0b", Path.Combine(_mounted, "loop", "team") })
+        {
+            files.WriteAllText(
+                Path.Combine(team, ForgePromoter.ScheduleDirectoryName, ForgeScheduleInstallation.FileName),
+                System.Text.Json.JsonSerializer.Serialize(new ForgeScheduleInstallation
+                {
+                    Family = ForgeScheduler.SpellFamily(ForgePromotePlatform.Linux),
+                    Names = ["orkeon-team"],
+                    Path = recorded,
+                }));
+
+            // Recorded for a folder that cannot be the team's: the registration is this folder's own.
+            Assert.NotNull(ForgeScheduler.StillInstalled(team, ForgePromotePlatform.Linux, files));
+        }
     }
 
     /// <summary>A trailing separator is dropped: the folder, not something under it, is addressed.</summary>
@@ -363,6 +426,55 @@ public sealed class ForgeFilesTests : IDisposable
 
         Assert.Equal("/workspace/team", files.TryVirtual(folder + Path.DirectorySeparatorChar));
         Assert.True(files.DirectoryExists(folder + Path.DirectorySeparatorChar));
+    }
+
+    /// <summary>
+    /// #533 point 3: a walk goes on past an entry that vanished between the listing and its metadata, and past one it
+    /// may not read - one failing entry is skipped, never the end of the walk, so a survey is never cut short.
+    /// </summary>
+    [Fact]
+    public void ShouldWalkPastAVanishedEntryAndAnUnreadableOne()
+    {
+        var registry = new FileSystemRegistry(
+        [
+            new FileSystemMount(_mounted, "/workspace", FileAccessRights.ReadWrite, visibility: MountVisibility.Internal),
+        ]);
+        _registries.Add(registry);
+        var recording = new RecordingFileSystemService(new FileSystemService(
+            registry, new ForgeHostPathValidator(), NullLogger<FileSystemService>.Instance, scope: null, internalAccess: true));
+        var files = new ForgeFiles(recording);
+        var folder = Directory.CreateDirectory(Path.Combine(_mounted, "bound")).FullName;
+        var names = Enumerable.Range(0, 40).Select(static i => $"file-{i:D2}.txt").ToArray();
+        foreach (var name in names)
+            File.WriteAllText(Path.Combine(folder, name), name);
+        var hasLink = true;
+        try
+        {
+            File.CreateSymbolicLink(Path.Combine(folder, "unreadable.lnk"), Path.Combine(folder, names[0]));
+            recording.UnreadableEntry = "/workspace/bound/unreadable.lnk";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            hasLink = false;
+        }
+
+        // The first entry read, every other file but one survivor vanishes: the listing read them already.
+        using var walk = files.Walk(folder).GetEnumerator();
+        Assert.True(walk.MoveNext());
+        var first = Path.GetFileName(walk.Current.Path);
+        var survivor = names.First(n => n != first);
+        foreach (var name in names.Where(n => n != first && n != survivor))
+            File.Delete(Path.Combine(folder, name));
+        var rest = new List<string>();
+        while (walk.MoveNext())
+            rest.Add(Path.GetFileName(walk.Current.Path));
+
+        Assert.Equal([survivor], rest);
+
+        var (_, existing) = ForgeFolders.Survey(folder, files);
+        Assert.Equal(new[] { first, survivor }.Order(StringComparer.Ordinal), existing.Order(StringComparer.Ordinal));
+        if (hasLink)
+            Assert.True(File.Exists(Path.Combine(folder, "unreadable.lnk")) || new FileInfo(Path.Combine(folder, "unreadable.lnk")).LinkTarget is not null);
     }
 
     /// <summary>A link out of every mount of a file system a host gave is refused, never reported absent.</summary>
