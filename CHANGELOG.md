@@ -46,6 +46,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is refused. `--reference` reads the built-in catalogue only (documented). The library's messages no longer name
   the CLI (`UnknownUseCase.Message`, the reference-only refusal, the missing model; `orkeon usecases` adds its own
   hint), and an export streams each data file again (#536)
+- `UseCaseExporter.Export` decides and copies from the catalogue's own sheet: an id the catalogue does not know is
+  refused (`USECASES-UNKNOWN-ID`) before anything is created, a record that differs from `catalog.Get(id)` (a
+  `with` that made a reference-only case importable) and a relative destination throw `ArgumentException`. A
+  failed export takes its half team back whatever the error's type; the XML doc says what a host file system must
+  grant for that promise (#531)
 
 ## [1.5.0] - 2026-12-01
 

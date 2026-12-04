@@ -34,7 +34,8 @@ public sealed record UseCaseExport
 }
 
 /// <summary>
-/// An export the gallery's rules refuse before a byte is written (#526): a reference-only use case
+/// An export the gallery's rules refuse before a byte is written (#526): an id the catalogue does not know
+/// (<see cref="UseCaseErrorCodes.UnknownId"/>), a reference-only use case
 /// (<see cref="UseCaseErrorCodes.NotImportable"/>), or a destination that is a file or a folder holding something
 /// (<see cref="UseCaseErrorCodes.DestinationNotEmpty"/>). The message is the sentence said to the user.
 /// </summary>
@@ -142,10 +143,15 @@ public static class UseCaseExporter
 
     /// <summary>
     /// Writes <paramref name="useCase"/> into <paramref name="destination"/> — absolute, and a folder that does not
-    /// exist yet or is empty: a reference-only use case, a file or a folder that holds something is refused with a
-    /// <see cref="UseCaseExportRefusedException"/> before a byte is written. A write the disk refuses halfway takes
-    /// back what this export wrote: no half team is left to be imported.
+    /// exist yet or is empty. The record is <paramref name="catalog"/>'s own sheet, as <see cref="UseCaseCatalog.Get"/>
+    /// returns it: the export decides and copies from that sheet, never from a record the caller changed. Refused with a
+    /// <see cref="UseCaseExportRefusedException"/> before a byte is written: an id the catalogue does not know
+    /// (<see cref="UseCaseErrorCodes.UnknownId"/>), a reference-only use case, a file or a folder that holds something.
+    /// Whatever stops the export halfway, it takes back what it wrote, then lets the error through: no half team is
+    /// left to be imported.
     /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="destination"/> is relative, or <paramref name="useCase"/>
+    /// differs from the catalogue's own sheet of its id.</exception>
     public static UseCaseExport Export(UseCaseCatalog catalog, UseCase useCase, string destination, string language) =>
         Export(catalog, useCase, destination, language, ForgeFiles.Default);
 
@@ -153,6 +159,11 @@ public static class UseCaseExporter
     /// <see cref="Export(UseCaseCatalog, UseCase, string, string)"/> through <paramref name="fileSystem"/>: the host's
     /// own roots, <paramref name="destination"/> a host path it maps. A destination outside every mount it gives is
     /// refused with a <see cref="FileAccessDeniedException"/>, nothing written.
+    /// <para>
+    /// The promises hold only as far as <paramref name="fileSystem"/> lets them. It must grant, on the destination, Read
+    /// (and list every entry: a scope that hides unreadable entries makes a folder that holds something look empty),
+    /// Write and Create to export, and Delete to take a failed export back — without Delete, a half team stays behind.
+    /// </para>
     /// </summary>
     public static UseCaseExport Export(
         UseCaseCatalog catalog, UseCase useCase, string destination, string language, IFileSystemService fileSystem)
@@ -167,21 +178,41 @@ public static class UseCaseExporter
         ArgumentNullException.ThrowIfNull(useCase);
         ArgumentException.ThrowIfNullOrWhiteSpace(destination);
         ArgumentException.ThrowIfNullOrWhiteSpace(language);
+        if (!Path.IsPathFullyQualified(destination))
+            throw new ArgumentException($"'{destination}' is relative: an export needs an absolute destination.", nameof(destination));
 
-        EnsureExportable(useCase);
+        var sheet = OwnSheet(catalog, useCase);
+        EnsureExportable(sheet);
         if (DestinationRefusal(forgeFiles, destination) is { } refusal)
             throw new UseCaseExportRefusedException(UseCaseErrorCodes.DestinationNotEmpty, refusal);
 
         var existed = forgeFiles.DirectoryExists(destination);
         try
         {
-            return Write(forgeFiles, catalog, useCase, destination, language);
+            return Write(forgeFiles, catalog, sheet, destination, language);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or FileAccessDeniedException)
+        catch
         {
+            // Any failure, whatever its type - a host file system may throw its own: no half team stays.
             TakeBack(forgeFiles, destination, existed);
             throw;
         }
+    }
+
+    /// <summary>
+    /// The catalogue's own sheet of <paramref name="useCase"/>'s id: an unknown id is refused, and a record that differs
+    /// from the sheet — a <c>with</c> that made it importable, changed its format or its mounts — is a caller's error.
+    /// </summary>
+    private static UseCase OwnSheet(UseCaseCatalog catalog, UseCase useCase)
+    {
+        if (!catalog.TryGet(useCase.Id, out var sheet))
+            throw new UseCaseExportRefusedException(UnknownUseCase.Code, UnknownUseCase.Message(useCase.Id));
+
+        return sheet.Equals(useCase)
+            ? sheet
+            : throw new ArgumentException(
+                $"The use case '{useCase.Id}' differs from the catalogue's own sheet: export the record the catalogue gives (UseCaseCatalog.Get).",
+                nameof(useCase));
     }
 
     private static UseCaseExport Write(ForgeFiles forgeFiles, UseCaseCatalog catalog, UseCase useCase, string destination, string language)
@@ -283,6 +314,8 @@ public static class UseCaseExporter
     /// Undoes a failed export: the folder it created goes, and a folder that was there — empty,
     /// by the caller's check — is emptied again. Best effort: the first error is the one reported.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification =
+        "Best effort under the export's own failure, which is rethrown: an error of the take-back must not replace it.")]
     private static void TakeBack(ForgeFiles files, string destination, bool existed)
     {
         try
@@ -301,7 +334,7 @@ public static class UseCaseExporter
             foreach (var file in files.EnumerateFiles(destination))
                 files.DeleteFile(file);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FileAccessDeniedException)
+        catch (Exception)
         {
             // The export's own failure is what the user needs to read, not this one.
         }
