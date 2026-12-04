@@ -1,5 +1,43 @@
 #nullable enable
+Orkeon.Constants.Protocol.ForgeErrorCodes
 Orkeon.Constants.Protocol.ForgeEventKinds
+const Orkeon.Constants.Protocol.ForgeErrorCodes.BlueprintInvalid = "FORGE-BLUEPRINT-INVALID" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.BriefIncomplete = "FORGE-BRIEF-INCOMPLETE" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.BudgetExhausted = "FORGE-BUDGET-EXHAUSTED" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.DecisionModeDerived = "FORGE-DECISION-MODE-DERIVED" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.DecisionPassSkipped = "FORGE-DECISION-PASS-SKIPPED" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.DecisionUnavailable = "FORGE-DECISION-UNAVAILABLE" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.EngineCrashed = "FORGE-ENGINE-CRASHED" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.EngineIncomplete = "FORGE-ENGINE-INCOMPLETE" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.EngineInvalidTransition = "FORGE-ENGINE-INVALID-TRANSITION" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.FoldersInvalid = "FORGE-FOLDERS-INVALID" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.InvalidState = "FORGE-INVALID-STATE" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.LauncherTooLong = "FORGE-LAUNCHER-TOO-LONG" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.LlmUnavailable = "FORGE-LLM-UNAVAILABLE" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.MountAmbiguous = "FORGE-MOUNT-AMBIGUOUS" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.PathOutside = "FORGE-PATH-OUTSIDE" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.PromoteFailed = "FORGE-PROMOTE-FAILED" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.RenameFailed = "FORGE-RENAME-FAILED" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.RenameSidecarUnreadable = "FORGE-RENAME-SIDECAR-UNREADABLE" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.RenameTaken = "FORGE-RENAME-TAKEN" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.RephraseEmpty = "FORGE-REPHRASE-EMPTY" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.RephraseFailed = "FORGE-REPHRASE-FAILED" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.ScheduleFilesKept = "FORGE-SCHEDULE-FILES-KEPT" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.ScheduleNameTaken = "FORGE-SCHEDULE-NAME-TAKEN" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.ScheduleNone = "FORGE-SCHEDULE-NONE" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.ScheduleNotOwned = "FORGE-SCHEDULE-NOT-OWNED" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.ScheduleOtherSystem = "FORGE-SCHEDULE-OTHER-SYSTEM" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.ScheduleRefused = "FORGE-SCHEDULE-REFUSED" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.ScheduleStillInstalled = "FORGE-SCHEDULE-STILL-INSTALLED" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.SessionCorrupt = "FORGE-SESSION-CORRUPT" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.SessionNotRenamed = "FORGE-SESSION-NOT-RENAMED" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.SettingsRefused = "FORGE-SETTINGS-REFUSED" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.StageFailed = "FORGE-STAGE-FAILED" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.SystemOneFailed = "FORGE-SYSTEMONE-FAILED" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.SystemOneSkipped = "FORGE-SYSTEMONE-SKIPPED" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.TeamUnreadable = "FORGE-TEAM-UNREADABLE" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.ToolUnknown = "FORGE-TOOL-UNKNOWN" -> string!
+const Orkeon.Constants.Protocol.ForgeErrorCodes.ValidationFailed = "FORGE-VALIDATION-FAILED" -> string!
 const Orkeon.Constants.Protocol.ForgeEventKinds.AssistantMessage = "assistant.message" -> string!
 const Orkeon.Constants.Protocol.ForgeEventKinds.BlueprintEdited = "blueprint.edited" -> string!
 const Orkeon.Constants.Protocol.ForgeEventKinds.BlueprintReady = "blueprint.ready" -> string!

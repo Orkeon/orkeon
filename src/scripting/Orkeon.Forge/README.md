@@ -63,7 +63,7 @@ and the forge's own, which the request's `AddForgeServices` registers. The suppo
 (the provider modules, the RAG services, the embedding fingerprint, the reserved-root and mount-selection
 guards). The guide lists every service.
 `MyUserChannel` answers the questions the forge asks the person (the brief, the blueprint, the folders);
-without a channel a design cycle stops with a failed `ForgeOutcome`.
+without a channel a design cycle is refused (exit code 1) before anything is written.
 
 ## What stays in the tool
 

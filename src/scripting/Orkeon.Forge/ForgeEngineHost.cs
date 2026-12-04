@@ -45,6 +45,10 @@ public sealed record ForgeEngineHostRequest
 }
 
 /// <summary>An engine host built for one forge operation, disposed by the forge when the operation ends.</summary>
+/// <remarks>
+/// <see cref="IDisposable.Dispose"/> must be idempotent (#532): the forge may dispose a host twice, releasing it before
+/// it deletes a session refused on it, then again as it leaves the operation.
+/// </remarks>
 [Experimental(ForgeDiagnostics.Experimental)]
 public interface IForgeEngineHost : IDisposable
 {

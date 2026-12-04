@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using Orkeon.Constants.Protocol;
 using Orkeon.Forge;
 
 namespace Orkeon.Scripting.Cli.Commands.Forge;
@@ -40,7 +41,7 @@ internal sealed class JsonLinesUserChannel : IForgeUserChannel
                 if (root.ValueKind == JsonValueKind.Object
                     && root.TryGetProperty("kind", out var kind)
                     && kind.ValueKind == JsonValueKind.String
-                    && string.Equals(kind.GetString(), "user.message", StringComparison.Ordinal)
+                    && string.Equals(kind.GetString(), ForgeEventKinds.UserMessage, StringComparison.Ordinal)
                     && root.TryGetProperty("text", out var text)
                     && text.ValueKind == JsonValueKind.String)
                 {
@@ -78,7 +79,7 @@ internal sealed class JsonLinesUserChannel : IForgeUserChannel
                 if (root.ValueKind == JsonValueKind.Object
                     && root.TryGetProperty("kind", out var kind)
                     && kind.ValueKind == JsonValueKind.String
-                    && string.Equals(kind.GetString(), "decision.made", StringComparison.Ordinal)
+                    && string.Equals(kind.GetString(), ForgeEventKinds.DecisionMade, StringComparison.Ordinal)
                     && root.TryGetProperty("value", out var value)
                     && value.ValueKind == JsonValueKind.String
                     && value.GetString() is { } decision
@@ -116,7 +117,7 @@ internal sealed class JsonLinesUserChannel : IForgeUserChannel
                 if (root.ValueKind == JsonValueKind.Object
                     && root.TryGetProperty("kind", out var kind)
                     && kind.ValueKind == JsonValueKind.String
-                    && string.Equals(kind.GetString(), "blueprint.edited", StringComparison.Ordinal)
+                    && string.Equals(kind.GetString(), ForgeEventKinds.BlueprintEdited, StringComparison.Ordinal)
                     && root.TryGetProperty("blueprint", out var blueprint)
                     && blueprint.ValueKind == JsonValueKind.Object)
                 {
@@ -152,7 +153,7 @@ internal sealed class JsonLinesUserChannel : IForgeUserChannel
                 if (root.ValueKind == JsonValueKind.Object
                     && root.TryGetProperty("kind", out var kind)
                     && kind.ValueKind == JsonValueKind.String
-                    && string.Equals(kind.GetString(), "folders.confirmed", StringComparison.Ordinal)
+                    && string.Equals(kind.GetString(), ForgeEventKinds.FoldersConfirmed, StringComparison.Ordinal)
                     && root.TryGetProperty("folders", out var folders)
                     && folders.ValueKind == JsonValueKind.Array)
                 {
@@ -188,7 +189,7 @@ internal sealed class JsonLinesUserChannel : IForgeUserChannel
                 if (root.ValueKind == JsonValueKind.Object
                     && root.TryGetProperty("kind", out var kind)
                     && kind.ValueKind == JsonValueKind.String
-                    && string.Equals(kind.GetString(), "folders.filled", StringComparison.Ordinal))
+                    && string.Equals(kind.GetString(), ForgeEventKinds.FoldersFilled, StringComparison.Ordinal))
                 {
                     return true;
                 }

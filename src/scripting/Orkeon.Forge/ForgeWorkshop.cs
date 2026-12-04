@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Orkeon.Constants.Protocol;
 using Orkeon.Domain.FileSystem;
 
 namespace Orkeon.Forge;
@@ -31,6 +32,11 @@ public sealed record ForgeWorkshopOptions
     /// destination, a read folder) are host paths, resolved through it; a path outside every mount it gives is refused.
     /// Null: the machine's roots, with every right.
     /// </summary>
+    /// <remarks>
+    /// The forge waits on this service's tasks synchronously (#532): an implementation never resumes on a captured
+    /// synchronization context (it awaits with <c>ConfigureAwait(false)</c>), or a host calls the workshop off its UI
+    /// thread, else the operation deadlocks.
+    /// </remarks>
     public IFileSystemService? FileSystem { get; init; }
 }
 
@@ -95,7 +101,9 @@ public sealed record ForgeOperatingSystem
 /// Every verb reports through a <see cref="ForgeConversation"/> and ends with an outcome; none throws for a refusal or
 /// a failure it can describe, and a cancelled verb ends with <see cref="ForgeOutcome.ExitCancelled"/>. The two reads,
 /// <see cref="ListSessions"/> and <see cref="ReadSession"/>, are not verbs: a workspace outside the host's file system
-/// makes them throw <see cref="FileAccessDeniedException"/>. Paths are absolute.
+/// makes them throw <see cref="FileAccessDeniedException"/>. Paths are absolute; a session slug is a name under
+/// <see cref="SessionsDirectory"/>, and one that is rooted, holds a separator or is <c>.</c> or <c>..</c> names no
+/// session (#532). Each call numbers its own events: <c>seq</c> starts at 1 on every verb call.
 /// </remarks>
 [Experimental(ForgeDiagnostics.Experimental)]
 public sealed partial class ForgeWorkshop
@@ -127,7 +135,8 @@ public sealed partial class ForgeWorkshop
 
     /// <summary>
     /// The session <paramref name="slug"/> names, read as it stands: where it is, its brief, its transcript, its draft
-    /// crew, its budget and its verdict. Null when the workshop holds none by that name.
+    /// crew, its budget and its verdict. Null when the workshop holds none by that name, or when
+    /// <paramref name="slug"/> is not a slug (rooted, a separator, <c>.</c> or <c>..</c>).
     /// </summary>
     /// <param name="slug">The session's slug.</param>
     public ForgeSessionSnapshot? ReadSession(string slug)
@@ -190,10 +199,14 @@ public sealed partial class ForgeWorkshop
     /// <summary>
     /// An operation at the library's boundary: what it did not foresee becomes <see cref="ForgeOutcome.ExitFailed"/> with
     /// its sentence, said as a notice too, never an exception the host has to catch. A path the host's file system
-    /// refuses is a refusal (<see cref="ForgeOutcome.ExitRefused"/>); a cancellation is <see cref="ForgeOutcome.ExitCancelled"/>.
+    /// refuses is a refusal (<see cref="ForgeOutcome.ExitRefused"/>, <c>FORGE-PATH-OUTSIDE</c>) said on the operation's
+    /// own <paramref name="events"/>: an <c>error</c>, then <c>session.finished</c> when <paramref name="closesStream"/>
+    /// (a verb whose stream always ends with it), so a client is never left waiting for a close (#532). A cancellation
+    /// is <see cref="ForgeOutcome.ExitCancelled"/>.
     /// </summary>
     private static async Task<ForgeOutcome> GuardedAsync(
-        ForgeConversation io, Func<Task<ForgeOutcome>> operation, CancellationToken cancellationToken)
+        ForgeConversation io, ForgeEventWriter events, bool closesStream, Func<Task<ForgeOutcome>> operation,
+        CancellationToken cancellationToken)
     {
         try
         {
@@ -208,6 +221,10 @@ public sealed partial class ForgeWorkshop
         }
         catch (FileAccessDeniedException ex)
         {
+            if (closesStream)
+                return RefuseOnStream(io, events, ForgeErrorCodes.PathOutside, ex.Message);
+
+            events.Error(ForgeErrorCodes.PathOutside, ex.Message, recoverable: false, terminal: true);
             io.Notices?.Notice(ex.Message);
             return Outcome(ForgeOutcome.ExitRefused, ex.Message);
         }
@@ -220,6 +237,36 @@ public sealed partial class ForgeWorkshop
         }
 #pragma warning restore CA1031
     }
+
+    /// <summary>
+    /// Ends an operation on a refusal, exit 1 (#532): the one way a refused path or a refused session closes. A client
+    /// reading the stream gets the <c>error</c> (<paramref name="code"/>, terminal) then <c>session.finished</c> — on the
+    /// status <paramref name="session"/> keeps, <c>failed</c> when none is left (never opened, or deleted with the
+    /// refusal); a person reading a terminal gets the one notice. <paramref name="events"/> is the operation's own
+    /// writer, so <c>seq</c> runs on from what it already emitted.
+    /// </summary>
+    private static ForgeOutcome RefuseOnStream(
+        ForgeConversation io, ForgeEventWriter events, string code, string message, ForgeSession? session = null,
+        bool recoverable = false)
+    {
+        if (io.IsTerminal)
+        {
+            io.Notices?.Notice(message);
+        }
+        else
+        {
+            events.Error(code, message, recoverable, terminal: true);
+            events.SessionFinished(session is null ? "failed" : StatusWord(session), ForgeOutcome.ExitRefused);
+        }
+
+        return Outcome(ForgeOutcome.ExitRefused, message, session);
+    }
+
+    /// <summary>The refusal of a workspace the host's file system does not map; null when it is mapped.</summary>
+    private string? OutsideWorkspace() =>
+        _files.TryVirtual(_workspace) is null
+            ? $"the workspace lies outside the folders the forge's host gave it: '{_workspace}'."
+            : null;
 
     private ForgeEventWriter NewEvents(ForgeConversation io) => new(io.Events, _clock);
 

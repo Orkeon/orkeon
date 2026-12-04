@@ -300,7 +300,8 @@ public void ShouldTransitionFromIdleToBusy_WhenStartingTask()
 
 Test doubles are **hand-written**, by design: a plain class named after the interface it
 replaces, prefixed `Mock`, `Fake` or `Stub` (`MockTaskRepository` implements
-`ITaskRepository`), placed in a `Doubles/` (or `Fakes/`) folder of the consuming test
+`ITaskRepository`) — or `Recording` for one whose job is to record the calls it receives,
+often handing them on to a real implementation (`RecordingFileSystemService`) —, placed in a `Doubles/` (or `Fakes/`) folder of the consuming test
 project, exposing plain fields or properties to configure answers and inspect calls.
 `tests/core/Orkeon.Infrastructure.Tests/Doubles/MockTaskRepository.cs` is the reference.
 

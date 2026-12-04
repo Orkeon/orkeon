@@ -12,7 +12,8 @@ namespace Orkeon.Forge;
 /// </summary>
 /// <remarks>
 /// Called from the forge's own thread, one event at a time and in <c>seq</c> order; an implementation
-/// returns quickly and does not throw for an event it does not handle.
+/// returns quickly and does not throw for an event it does not handle. <c>seq</c> is numbered per verb
+/// call: it starts at 1 on every call of a <see cref="ForgeWorkshop"/> verb, even on the same sink (#532).
 /// </remarks>
 [Experimental(ForgeDiagnostics.Experimental)]
 public interface IForgeEventSink

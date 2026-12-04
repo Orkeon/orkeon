@@ -95,7 +95,7 @@ internal sealed class ForgeRunObserver : ICrewExecutionHook, ILlmCallObserver
             _lastAttemptMissingDeliverable[snapshot.TaskId] = snapshot.Success && snapshot.DeliverableMissing;
         }
 
-        _events?.Emit("task.completed", new
+        _events?.Emit(ForgeEventKinds.TaskCompleted, new
         {
             taskId = snapshot.TaskId,
             agentRole = snapshot.AgentRole,
@@ -279,7 +279,7 @@ internal sealed class TestStage : IForgeStageRunner
 
         if (!host.Enabled)
         {
-            events.Emit("warning", new
+            events.Emit(ForgeEventKinds.Warning, new
             {
                 code = ForgeCrewDecision.PassSkippedWarning,
                 message = $"The crew is 'optional' and {host.OffReason}: its trial runs without System One only.",
@@ -303,7 +303,7 @@ internal sealed class TestStage : IForgeStageRunner
         var cause = plan.Shown is { } off ? ForgeCrewDecision.CauseName(off) : null;
         _observer.SetCircuit(circuit, cause);
 
-        events.Emit("run.started", new
+        events.Emit(ForgeEventKinds.RunStarted, new
         {
             run = runNumber,
             target = ForgeYamlRenderer.CrewDirectoryName,
@@ -409,7 +409,7 @@ internal sealed class TestStage : IForgeStageRunner
         passes.All(p => figure(p.Run) is null) ? null : passes.Sum(p => figure(p.Run) ?? 0);
 
     private void EmitRunFinished(ForgeEventWriter events, int runNumber, RunFinish finish, string? circuit, string? cause) =>
-        events.Emit("run.finished", new
+        events.Emit(ForgeEventKinds.RunFinished, new
         {
             run = runNumber,
             success = finish.Success,
@@ -622,7 +622,7 @@ internal sealed class DiagnoseStage : IForgeStageRunner
 
     internal static void EmitVerdictReady(ForgeEventWriter events, ForgeVerdict verdict, ForgeTestRun? run)
     {
-        events.Emit("verdict.ready", new
+        events.Emit(ForgeEventKinds.VerdictReady, new
         {
             score = verdict.Score,
             passing = verdict.Passing,
@@ -788,7 +788,7 @@ internal sealed class VerdictStage : IForgeStageRunner
         // still want to amend an agent before adopting, and "accept" costs one click.
         while (true)
         {
-            events.Emit("decision.needed", new { options = DecisionOptions });
+            events.Emit(ForgeEventKinds.DecisionNeeded, new { options = DecisionOptions });
             var decision = await _channel.ReadDecisionAsync(DecisionOptions, cancellationToken)
                 .ConfigureAwait(false)
                 ?? throw new OperationCanceledException("The user channel closed at the arbitration.");
@@ -864,7 +864,7 @@ internal sealed class VerdictStage : IForgeStageRunner
         session.SaveArtifact(ForgeSession.BlueprintFileName, blueprint);
         // The engine registers the loop-back's iteration right after this stage returns:
         // the announcement carries the number the re-render will actually run as.
-        events.Emit("blueprint.ready", new { blueprint, iteration = session.Document.Iteration + 1 });
+        events.Emit(ForgeEventKinds.BlueprintReady, new { blueprint, iteration = session.Document.Iteration + 1 });
         return true;
     }
 

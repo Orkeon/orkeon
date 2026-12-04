@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Orkeon.Application.Crew.Execution;
+using Orkeon.Constants.Protocol;
 using Orkeon.Domain.Tools;
 using Orkeon.Domain.FileSystem;
 
@@ -35,6 +36,14 @@ public sealed partial class ForgeWorkshop
         // A workspace or a read folder the host's file system does not map: refused before any session is opened.
         if (OutsideOfCycle(request) is { } outside)
             return await RefuseOutsideAsync(conversation, outside).ConfigureAwait(false);
+
+        // A cycle that is not an adoption talks with the person: without their channel it is refused before anything is
+        // written (#532), not found missing once a session is opened and a host built.
+        if (!request.Adopt && conversation.User is null)
+        {
+            return await RefuseAsync(
+                conversation, "a design cycle needs the person's channel (ForgeConversation.User).").ConfigureAwait(false);
+        }
 
         // Inside the guard: adoption writes the history and the session file, and a disk that refuses either must
         // come back as an exit code with a closed event stream — not as an exception that leaves a client waiting
@@ -78,8 +87,8 @@ public sealed partial class ForgeWorkshop
     /// <summary>The refusal of a cycle whose workspace or read folder lies outside the host's file system; null when both are mapped.</summary>
     private string? OutsideOfCycle(ForgeComposeRequest request)
     {
-        if (_files.TryVirtual(_workspace) is null)
-            return $"the workspace lies outside the folders the forge's host gave it: '{_workspace}'.";
+        if (OutsideWorkspace() is { } outside)
+            return outside;
         if (request.ReadDirectory is { } read && _files.TryVirtual(read) is null)
             return $"--read names a folder outside the folders the forge's host gave it: '{read}'.";
         return null;
@@ -89,16 +98,8 @@ public sealed partial class ForgeWorkshop
     /// A cycle refused for a folder outside the host's file system (<c>FORGE-PATH-OUTSIDE</c>), exit 1: no session exists,
     /// so the stream carries the error and closes on «failed», as an unknown reference does; a terminal gets the notice.
     /// </summary>
-    private async Task<ForgeOutcome> RefuseOutsideAsync(ForgeConversation io, string error)
-    {
-        if (io.IsTerminal)
-            return await RefuseAsync(io, error).ConfigureAwait(false);
-
-        var events = NewEvents(io);
-        events.Error(ForgeErrorCodes.PathOutside, error, recoverable: false, terminal: true);
-        events.SessionFinished("failed", ForgeOutcome.ExitRefused);
-        return Outcome(ForgeOutcome.ExitRefused, error);
-    }
+    private Task<ForgeOutcome> RefuseOutsideAsync(ForgeConversation io, string error) =>
+        Task.FromResult(RefuseOnStream(io, NewEvents(io), ForgeErrorCodes.PathOutside, error));
 
     private static async Task<ForgeOutcome> RefuseAsync(ForgeConversation io, string message, ForgeSession? session = null)
     {
@@ -169,7 +170,12 @@ public sealed partial class ForgeWorkshop
         }
         catch (ForgeEngineHostRefusedException ex) when (ex.Reported)
         {
-            return Outcome(ForgeOutcome.ExitRefused, ex.Message, session);
+            // The host said why itself: the stream only closes (#532), and a new session that never started goes.
+            if (!resumed)
+                session.DeleteQuietly();
+            if (!io.IsTerminal)
+                events.SessionFinished(resumed ? StatusWord(session) : "failed", ForgeOutcome.ExitRefused);
+            return Outcome(ForgeOutcome.ExitRefused, ex.Message, resumed ? session : null);
         }
         catch (ForgeEngineHostRefusedException ex)
         {
@@ -192,8 +198,12 @@ public sealed partial class ForgeWorkshop
         // assistant babble its own prompts back at the user.
         if (!host.HasLanguageModel)
         {
-            return await RefuseAsync(io, "no LLM is configured (FORGE-LLM-UNAVAILABLE) — run `orkeon init`, or pass --settings.", session)
-                .ConfigureAwait(false);
+            // The session is kept, new or resumed: it resumes once a model is configured. The stream says so and
+            // closes on the status it keeps (#532).
+            return RefuseOnStream(
+                io, events, ForgeErrorCodes.LlmUnavailable,
+                $"no LLM is configured ({ForgeErrorCodes.LlmUnavailable}) — run `orkeon init`, or pass --settings.",
+                session, recoverable: true);
         }
 
         // The forge's own System One circuit (#435), resolved once for this operation and never stored: NoDecision
@@ -230,7 +240,8 @@ public sealed partial class ForgeWorkshop
             scopeServices: assistantScope.ServiceProvider);
 
         observer.Attach(events, withCalls: !io.IsTerminal);
-        var channel = io.User ?? throw new ArgumentException("A design cycle needs the person's channel (ForgeConversation.User).", nameof(io));
+        // Checked at the top of ComposeAsync (#532).
+        var channel = io.User!;
 
         // The dry-pause edit (v3 W-10): amending the proposed agents while the engine is off is a resume that carries
         // the blueprint over the channel, validated in full, then a deterministic re-render.
@@ -301,7 +312,8 @@ public sealed partial class ForgeWorkshop
             events.ErrorWithCause(ForgeCrewDecision.UnavailableCode, message, recoverable: false, terminal: true, cause, hostCircuit.Detail);
         events.SessionFinished(resumed ? StatusWord(session) : "failed", ForgeOutcome.ExitRefused);
         await NoticeAsync(io, $"{message} ({ForgeCrewDecision.UnavailableCode})").ConfigureAwait(false);
-        return Outcome(ForgeOutcome.ExitRefused, message, session);
+        // A new session is deleted by the caller: the outcome names none (#532).
+        return Outcome(ForgeOutcome.ExitRefused, message, resumed ? session : null);
     }
 
     private static void AnnounceWarnings(ForgeEventWriter events, ForgeSession session, IEnumerable<string> mountWarnings)
@@ -360,16 +372,8 @@ public sealed partial class ForgeWorkshop
     /// An unknown reference: the catalogue's own typed error, <c>USECASES-UNKNOWN-ID</c>. No session exists, so the
     /// stream carries the error and closes on «failed», like a reopen that could produce none; a terminal gets the notice.
     /// </summary>
-    private async Task<ForgeOutcome> RefuseReferenceAsync(ForgeConversation io, string error)
-    {
-        if (io.IsTerminal)
-            return await RefuseAsync(io, error).ConfigureAwait(false);
-
-        var events = NewEvents(io);
-        events.Error(UseCases.UnknownUseCase.Code, error, recoverable: false, terminal: true);
-        events.SessionFinished("failed", ForgeOutcome.ExitRefused);
-        return Outcome(ForgeOutcome.ExitRefused, error);
-    }
+    private Task<ForgeOutcome> RefuseReferenceAsync(ForgeConversation io, string error) =>
+        Task.FromResult(RefuseOnStream(io, NewEvents(io), UseCases.UnknownUseCase.Code, error));
 
     /// <summary>
     /// The reference a resumed session composes with: the one it recorded (D-01). A use case this build no longer
@@ -551,7 +555,7 @@ public sealed partial class ForgeWorkshop
         }
 
         session.SaveArtifact(ForgeSession.BlueprintFileName, edited);
-        events.Emit("blueprint.ready", new { blueprint = edited, iteration = session.Document.Iteration });
+        events.Emit(ForgeEventKinds.BlueprintReady, new { blueprint = edited, iteration = session.Document.Iteration });
         var now = _clock.GetUtcNow();
         session.AppendHistory(ForgeState.Test, ForgeTrigger.BlueprintEdited, ForgeState.Render, now);
         session.SetState(ForgeState.Render);

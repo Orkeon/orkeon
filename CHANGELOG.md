@@ -51,6 +51,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `with` that made a reference-only case importable) and a relative destination throw `ArgumentException`. A
   failed export takes its half team back whatever the error's type; the XML doc says what a host file system must
   grant for that promise (#531)
+### Fixed — `ForgeWorkshop`'s public contract (#532)
+
+- A session slug that is rooted, holds a separator, or is `.` or `..` names no session: `ReadSession` returns null,
+  `ComposeAsync` (`orkeon forge resume ../x`) and `PromoteAsync` refuse it, exit 1.
+- `ComposeAsync` without `ForgeConversation.User` (not adopting) is refused, exit 1, before anything is written;
+  it was exit 2 with a session left behind.
+- Every refusal of a verb whose stream ends with `session.finished` now ends with it: a workspace outside the
+  host's mounts on reopen, promote and rename (`FORGE-PATH-OUTSIDE`, checked as compose checks it), an access the
+  mounts deny on the way, `FORGE-LLM-UNAVAILABLE` (the session is kept, resumable), and a settings refusal the host
+  already reported (the new session is deleted). A refused new session is no longer named by the outcome.
+- `RephraseAsync` no longer throws: a failing model call or engine host is exit 2 with `FORGE-REPHRASE-FAILED`, a
+  cancellation exit 130.
+- `Orkeon.Constants.Protocol.ForgeErrorCodes`: the forge's error and warning codes as constants. Documented:
+  `seq` is numbered per verb call, `IForgeEngineHost.Dispose` must be idempotent, a host's `IFileSystemService`
+  must not resume on a captured synchronization context.
+
+### Fixed — `ForgeEventKinds.Inbound` lists `folders.filled` (#530)
+
+- `ForgeEventKinds.Inbound` now holds `folders.filled`, which the forge reads on stdin at the fill step: a client
+  that builds what it writes from `Inbound` no longer blocks the cycle there. Its doc says it goes both ways.
+- The forge emits, and the CLI's channel and renderer compare, through the `ForgeEventKinds` constants; a test
+  fails when the emitted kinds, the read kinds and the constants disagree.
+
+### Changed — clean-ups after the move to `Orkeon.Forge` (#537)
+
+- `orkeon forge rephrase` keeps no code of its own around the library: its test-only entry points and its
+  catch-all are gone, the library answering every failure with an outcome (#532). No behaviour change.
+- The test-double naming rule (`CONTRIBUTING.md`) admits `Recording*`, a double that records the calls it receives.
 
 ## [1.5.0] - 2026-12-01
 

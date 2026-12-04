@@ -1,17 +1,6 @@
-using Orkeon.Constants.Configuration;
-using Orkeon.Constants.FileSystem;
 using System.Globalization;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using Orkeon.Application.Crew.Execution;
-using Orkeon.Application.Interfaces.Ports;
-using Orkeon.Domain.FileSystem;
-using Orkeon.Domain.Tools;
-using Orkeon.Hosting;
-
 using Orkeon.Forge;
-using Orkeon.Forge.UseCases;
+using Orkeon.Hosting;
 
 namespace Orkeon.Scripting.Cli.Commands.Forge;
 

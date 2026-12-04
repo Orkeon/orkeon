@@ -326,11 +326,22 @@ internal sealed class ForgeSession
         }
     }
 
-    /// <summary>Loads a session by slug under <paramref name="workspaceDirectory"/>.</summary>
+    /// <summary>
+    /// Loads a session by slug under <paramref name="workspaceDirectory"/>. A slug that is not one
+    /// (<see cref="IsSlug"/>) is refused like an unknown one, before any path is built from it (#532).
+    /// </summary>
     public static bool TryLoadBySlug(
         string workspaceDirectory, string slug, out ForgeSession? session, out string? error, ForgeFiles? files = null)
     {
         files ??= ForgeFiles.Default;
+        if (!IsSlug(slug))
+        {
+            session = null;
+            error = $"'{slug}' is not a forge session slug: a slug names a folder directly under {RootFor(workspaceDirectory)}"
+                + " (see `orkeon forge list`).";
+            return false;
+        }
+
         var directory = Path.Combine(RootFor(workspaceDirectory), slug);
         if (files.DirectoryExists(directory))
             return TryLoad(directory, out session, out error, files);
@@ -339,6 +350,20 @@ internal sealed class ForgeSession
         error = $"No forge session named '{slug}' under {RootFor(workspaceDirectory)}.";
         return false;
     }
+
+    /// <summary>
+    /// Whether <paramref name="slug"/> can name a session (#532): not blank, not rooted (a drive-relative <c>C:x</c>
+    /// included), no separator of either platform nor any character a file name cannot hold, not <c>.</c> nor
+    /// <c>..</c> - so its folder is a direct child of the sessions folder. A slug comes from the caller (a command
+    /// line, a host's request): one that would reach outside the sessions folder is never turned into a path.
+    /// </summary>
+    internal static bool IsSlug(string slug) =>
+        !string.IsNullOrWhiteSpace(slug)
+        && slug is not ("." or "..")
+        && !slug.Contains('/', StringComparison.Ordinal)
+        && !slug.Contains('\\', StringComparison.Ordinal)
+        && slug.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
+        && !Path.IsPathRooted(slug);
 
     /// <summary>
     /// The session of <paramref name="workspaceDirectory"/> whose id is <paramref name="id"/>, or

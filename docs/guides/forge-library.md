@@ -58,7 +58,10 @@ The verbs do not throw for what they can describe; they end with an outcome:
   `FORGE-MOUNT-AMBIGUOUS` warnings before the refusal), a path the host's file system does not map. A path outside
   the mounts is refused before anything is written: `ComposeAsync` emits `FORGE-PATH-OUTSIDE` and closes the stream
   with `session.finished` (`failed`) before any session is opened; `PromoteAsync` emits `FORGE-PROMOTE-FAILED` then
-  `session.finished`, the session left Ready; `ReopenAsync` and `ScheduleAsync` emit `FORGE-TEAM-UNREADABLE`.
+  `session.finished`, the session left Ready; `ReopenAsync` and `ScheduleAsync` emit `FORGE-TEAM-UNREADABLE`. A
+  workspace outside the mounts, or an access the mounts deny on the way, is `FORGE-PATH-OUTSIDE` for every verb,
+  followed by `session.finished` (`failed`) for the verbs whose stream ends with it. A session slug that is rooted,
+  holds a separator, or is `.` or `..` names no session.
 - Anything unforeseen is `ExitFailed` (2), with its sentence as `Message` and as a notice.
 - A cancelled token, or a user channel that closes mid-question, is `ExitCancelled` (130); a cycle's session is
   saved and resumable.
@@ -79,8 +82,8 @@ through `IForgeEngineHostFactory`:
 - `IsScriptToolchainAvailable()` and `LauncherSettingsPath` say whether the scripts can be bundled and
   where the launcher settings live.
 - A host that cannot serve a request throws `ForgeEngineHostRefusedException`; the forge turns it into a
-  refused `ForgeOutcome` (exit code 1). With `Reported` set, the host has already told the user and the forge adds
-  nothing.
+  refused `ForgeOutcome` (exit code 1). With `Reported` set, the host has already told the user: the forge emits no
+  `error`, only the closing `session.finished`.
 
 ### What `Services` must hold
 
@@ -111,8 +114,8 @@ A `ForgeConversation` is everything the forge talks back through, all optional b
   stream today reads the sink's output tomorrow, with the same protocol (see
   [the run event bus](../architecture/run-event-bus.md)).
 - `User` (`IForgeUserChannel`): the questions the forge asks (the message, the blueprint, the folders it
-  proposes, the decision between options). A design cycle needs one: without it, `ComposeAsync` ends with a
-  failed `ForgeOutcome`. Adopting a resumed session's crew (`Adopt`) asks nothing.
+  proposes, the decision between options). A design cycle needs one: without it, `ComposeAsync` is refused
+  (exit code 1) before anything is written. Adopting a resumed session's crew (`Adopt`) asks nothing.
 - `Notices` (`IForgeNotices`) and `Terminal` (a `TextWriter`): warnings and human-readable lines.
 
 The tool keeps the terminal renderer and the stdin/stdout channels.
