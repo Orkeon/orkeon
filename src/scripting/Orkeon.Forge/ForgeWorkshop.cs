@@ -5,7 +5,7 @@ using Orkeon.Domain.FileSystem;
 namespace Orkeon.Forge;
 
 /// <summary>What a <see cref="ForgeWorkshop"/> runs on (#526).</summary>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record ForgeWorkshopOptions
 {
     /// <summary>
@@ -59,7 +59,7 @@ public sealed record ForgeWorkshopOptions
 /// The operating system a team is scheduled on (#526): its family, how its commands run, and where a systemd user
 /// unit goes. A server host supplies its own commands, or refuses scheduling in them.
 /// </summary>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record ForgeOperatingSystem
 {
     /// <summary>The operating-system family.</summary>
@@ -121,10 +121,12 @@ public sealed record ForgeOperatingSystem
 /// dot or a space or reaches outside that folder names no session (#532). On a stream (no
 /// <see cref="ForgeConversation.Terminal"/>) every refusal of a verb that opens a session - compose, reopen, promote -
 /// is an <c>error</c> carrying a <see cref="Orkeon.Constants.Protocol.ForgeErrorCodes"/> code, then
-/// <c>session.finished</c>; on a terminal it is one notice. Each call numbers its own events, on one writer: <c>seq</c>
+/// <c>session.finished</c>; schedule and rename end with the <c>error</c> alone. On a terminal a refusal raised
+/// before the engine runs is one notice; the ones the engine or a team verb raises once under way stay events,
+/// which the terminal renders. Each call numbers its own events, on one writer: <c>seq</c>
 /// starts at 1 on every verb call and runs on to its end.
 /// </remarks>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed partial class ForgeWorkshop
 {
     private readonly ForgeWorkshopOptions _options;

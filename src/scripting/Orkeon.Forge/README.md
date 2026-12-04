@@ -14,20 +14,24 @@ starting the `orkeon` tool.
 
 - `ForgeWorkshop`: the forge's verbs (`ComposeAsync`, `PromoteAsync`, `RenameAsync`, `ReopenAsync`,
   `ScheduleAsync`, `RephraseAsync`, `ListSessions`, `ReadSession`), each answering a typed outcome
-  (`ForgeOutcome`, `ForgeSessionSummary`, `ForgeSessionSnapshot`) instead of an exit code printed. The async
-  verbs take an optional `CancellationToken`; a refusal is exit 1, a failure 2, a cancellation 130.
+  (`ForgeOutcome`, `ForgeSessionSummary`, `ForgeSessionSnapshot`, `ForgeRephraseOutcome`) instead of an exit code
+  printed. The async verbs take an optional `CancellationToken` and throw nothing they can describe: a refusal is
+  exit 1 and a failure 2, each with its code (`Orkeon.Constants.Protocol.ForgeErrorCodes`); a cancellation is 130.
 - `IForgeEngineHostFactory` / `IForgeEngineHost`: the seam through which the host supplies the engine's
   services (LLM providers, secrets, RAG, logging).
 - `ForgeConversation`: where the forge talks back: an `IForgeEventSink` (events are
-  `Orkeon.Application.Runs.RunEvent` records; `JsonLinesForgeEventSink` writes the `orkeon forge --events jsonl`
-  stream byte for byte), an `IForgeUserChannel` for the questions it asks, `IForgeNotices`, a terminal writer.
+  `Orkeon.Application.Runs.RunEvent` records; `JsonLinesForgeEventSink` is the sink `orkeon forge --events jsonl`
+  writes its stream with), an `IForgeUserChannel` for the person's side, `IForgeNotices`, a terminal writer.
 - `ForgeOperatingSystem` / `IForgeOsCommands`: the scheduling of a promoted team on the machine (`schtasks` on
   Windows, a systemd user timer on Linux, the user's `crontab` elsewhere, macOS included). A server host supplies
   its own commands, or refuses.
-- `Orkeon.Forge.UseCases`: `UseCaseCatalog`, `UseCaseSearchEngine` (its model is a `Func<IEmbeddingProvider>`
-  the host supplies), `UseCaseExporter` (it refuses a reference-only use case and a destination that holds something, with a
-  `UseCaseExportRefusedException`) and friends.
-- The event vocabulary is `Orkeon.Constants.Protocol.ForgeEventKinds`: stable, not experimental.
+- `Orkeon.Forge.UseCases`: `UseCaseCatalog` (immutable, in the manifest's order; `ForgeWorkshopOptions.UseCases`
+  hands the workshop a catalogue of your own), `UseCaseSearchEngine` (its model is a required
+  `Func<IEmbeddingProvider>` the host supplies, and the engine owns and disposes what it returns), `UseCaseExporter`
+  (it refuses an unknown id, a reference-only use case and a destination that holds something, with a
+  `UseCaseExportRefusedException`, and takes back a failed export) and friends.
+- The event vocabulary is `Orkeon.Constants.Protocol.ForgeEventKinds` and the codes
+  `Orkeon.Constants.Protocol.ForgeErrorCodes`: stable, not experimental.
 
 ## A host running the forge
 
@@ -62,28 +66,32 @@ and the forge's own, which the request's `AddForgeServices` registers. The suppo
 `orkeon` tool's own factory, `CliForgeEngineHostFactory`, does from the settings file; mirror what it adds too
 (the provider modules, the RAG services, the embedding fingerprint, the reserved-root and mount-selection
 guards). The guide lists every service.
-`MyUserChannel` answers the questions the forge asks the person (the brief, the blueprint, the folders);
-without a channel a design cycle is refused (exit code 1) before anything is written.
+`MyUserChannel` carries the person's whole side: the interview's messages, the decisions, an amended blueprint,
+the confirmed folders and the fill step; without a channel a design cycle is refused (`FORGE-REQUEST-INVALID`,
+exit code 1) before anything is written. `MyEngineHostFactory`'s hosts must tolerate a second `Dispose`.
 
 ## What stays in the tool
 
 Argument parsing, the terminal renderer, the stdin/stdout user channels and the factory that reads the
-settings file stay in the `orkeon` dotnet tool (`Orkeon.Scripting.Cli`). The behaviour of `orkeon forge`
-and `orkeon usecases` is unchanged.
+settings file stay in the `orkeon` dotnet tool (`Orkeon.Scripting.Cli`): `orkeon forge` and `orkeon usecases` are
+this library behind a command line. What changed in their behaviour since the move is in the CHANGELOG.
 
 ## File access
 
 Every file the library reads or writes goes through an `IFileSystemService`: set
 `ForgeWorkshopOptions.FileSystem` to map the host's own roots. The paths the workshop is handed are host paths
-resolved through it, and a path outside its mounts is refused: a verb ends with exit 1 (`FORGE-PATH-OUTSIDE` for
-a cycle), `ListSessions` and `ReadSession` throw `FileAccessDeniedException`. The paths the forge reports
-(events, session documents) stay the host's physical paths.
+resolved through it, and a path outside its mounts is refused: a verb ends with exit 1 (`FORGE-PATH-OUTSIDE` on the
+event stream for a cycle without a `Terminal`; with one, a notice and no event), `ListSessions` and `ReadSession`
+throw `FileAccessDeniedException`. The paths the forge reports (events, session documents) stay the host's physical
+paths.
 
 Build that service for the forge, not the one your agents get: the agent-facing `PathValidator` refuses writing
 a script, and a promotion writes the team's launchers (`run.sh`, `run.cmd`). Mount the host's own roots with
-`Read | Write | Create | Delete` and use a validator that allows script extensions. Left null, the workshop uses
-the machine's roots with every right, and mounts a root it has not seen yet (a UNC share, a drive mapped later)
-at its first use. A directory move (rename, promotion) is one atomic rename on the disk, made after the service
-has checked the rights.
+`Read | Write | Create | Delete` and use a validator that allows script extensions. It must be disk-backed: a
+directory move (rename, promotion), a move that refuses an existing destination and the launchers' executable bit
+are made on the physical paths it resolved and checked. The forge waits on its tasks synchronously, so it must not
+resume on a captured synchronization context (or run the forge off a UI thread). Left null, the workshop uses its
+own file system over the machine's roots with every right (`/` on Unix; on Windows each root mounted at its first
+use, no drive probed), whose mounts form one trust domain: a link from one root into another is followed.
 
 Depends on `Orkeon`, `Orkeon.Scripting` and `Orkeon.Tools`. Guide: `docs/guides/forge-library.md`.

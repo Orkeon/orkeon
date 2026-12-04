@@ -122,7 +122,7 @@ internal sealed record ForgeSessionDocument
 }
 
 /// <summary>One turn of the persisted conversation.</summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record ForgeTranscriptTurn
 {
     /// <summary>UTC instant, ISO-8601.</summary>

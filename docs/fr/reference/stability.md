@@ -79,7 +79,8 @@ signature ne porte aucun type de ce genre reste sous l'engagement ci-dessus.
   à part, indépendamment des versions des paquets.
 - **Le protocole d'événements de l'atelier** (`orkeon forge --events jsonl`), que lit Studio, est
   versionné de la même façon : ses genres d'événements et leurs charges utiles, les constantes de
-  `Orkeon.Constants.Protocol.ForgeEventKinds`, ne sont pas expérimentaux. La bibliothèque `Orkeon.Forge` qui
+  `Orkeon.Constants.Protocol.ForgeEventKinds`, et les codes que portent ses événements `error` et `warning`,
+  les constantes de `Orkeon.Constants.Protocol.ForgeErrorCodes`, ne sont pas expérimentaux. La bibliothèque `Orkeon.Forge` qui
   les publie l'est (`ORKEXP011`) ; son `JsonLinesForgeEventSink` écrit le même flux.
 
 ## Dépréciation

@@ -10,6 +10,8 @@
       href: getting-started/run-your-first-example.md
     - name: Forge a team from a need
       href: getting-started/forge-a-team-from-a-need.md
+    - name: The forge as a library
+      href: guides/forge-library.md
     - name: Overview
       href: getting-started/overview.md
     - name: Bootstrap and execution
@@ -32,8 +34,6 @@
       href: guides/drive.md
     - name: The browser tool
       href: guides/browser.md
-    - name: The forge as a library
-      href: guides/forge-library.md
     - name: Orkeon in a container, the browser on the desktop
       href: guides/tool-bridge.md
     - name: orkeon drive commands

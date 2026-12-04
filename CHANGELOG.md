@@ -16,18 +16,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ForgeOperatingSystem` / `IForgeOsCommands`, and `Orkeon.Forge.UseCases` (the gallery, its search taking the
   local model as a `Func<IEmbeddingProvider>`). See [the guide](docs/guides/forge-library.md).
 - `Orkeon.Constants.Protocol.ForgeEventKinds`: the forge's event vocabulary as constants.
-- Behaviour of `orkeon forge` and `orkeon usecases` is unchanged, including the `--events jsonl` stream, byte
-  for byte. The tool keeps argument parsing, the terminal renderer, the stdin/stdout user channels and the
-  engine host built from the settings file.
+- `orkeon forge` and `orkeon usecases` are the library behind a command line: verbs, options, exit codes and the
+  terminal's sentences stay; the tool keeps argument parsing, the terminal renderer, the stdin/stdout user channels
+  and the engine host built from the settings file. What their behaviour changed is listed under "Changed —
+  `orkeon forge` and `orkeon usecases`" below.
 - Every file the library reads or writes goes through an `IFileSystemService`: `ForgeWorkshopOptions.FileSystem`
   maps the host's own roots (null: the machine's), and a path outside its mounts is refused;
   `UseCaseExporter.Export` takes one too. The paths in the event stream and the session documents stay physical.
   A path outside the host's mounts is a refusal (exit 1) on every verb: a cycle emits the new error code
   `FORGE-PATH-OUTSIDE` before any session is opened, a promotion `FORGE-PROMOTE-FAILED`; `ListSessions` and
   `ReadSession` throw `FileAccessDeniedException`. A directory move (a rename, a promotion) is one atomic rename on
-  the disk, after the file system has checked the rights.
+  the disk, after the file system has checked the rights; that file system must be disk-backed (#533, below).
 - Every `ForgeWorkshop` verb takes an optional `CancellationToken`; a cancelled verb ends with
-  `ForgeOutcome.ExitCancelled` (130). A refusal of the engine host (`ForgeEngineHostRefusedException`) is
+  `ForgeOutcome.ExitCancelled` (130), `RephraseAsync` with a `ForgeRephraseOutcome` whose `ExitCode` is 130. A refusal of the engine host (`ForgeEngineHostRefusedException`) is
   `ExitRefused`, its `MountWarnings` said before it.
 - The gallery's export rules are enforced by the library: `UseCaseExporter.Export` throws
   `UseCaseExportRefusedException` (`Code`: `USECASES-NOT-IMPORTABLE`, `USECASES-DESTINATION-NOT-EMPTY`) for a
@@ -41,36 +42,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`FileSystemService`) gives the copy the source's Unix mode when it copies through streams (two mounts, or
   internal ones), on a new file and on an overwritten one, as `File.Copy` does: a promoted team's `appsettings.json`
   keeps the `0600` of the file it was copied from, and a crew file its executable bit (#528)
-- With no `ForgeWorkshopOptions.FileSystem`, the forge maps a host path by its real location: a workspace, read
-  folder, team folder or export behind a junction or link to another drive (each drive is its own mount on Windows),
-  a UNC share or a mounted volume is reached through the mount that holds it, as 1.5.0's System.IO followed the
-  link. A deletion or a move still acts on a link itself, never on its target. A file system a host gave is
-  unchanged (#529)
+- New `FileSystemRegistry.MountsShareOneTrustDomain` (default `false`): the mounts of a registry that sets it form
+  one trust domain, and a link or a junction from one of them into another is followed, the mount it lands in
+  judging the access too (its rights must grant the right asked, its reserved folder and visibility apply); a target
+  under no mount is still refused. New `FileSystemRegistry.FindUnmountedRealPath`: the real location of a virtual
+  path no mount holds, nothing checked. With no `ForgeWorkshopOptions.FileSystem`, the forge's own file system over
+  the machine sets the flag, so a workspace, read folder, team folder or export behind a junction or link to another
+  drive or a share is reached as 1.5.0's System.IO followed it; a root it has not mounted yet is mounted at first
+  use. A file system a host gave keeps refusing links between its mounts unless its registry sets the flag (#529)
 - A cycle ended by an access the host's file system refuses says it on the stream: an `error`
   (`FORGE-PATH-OUTSIDE`) then `session.finished` «failed», exit 1, no longer stderr alone (#529)
 - `ForgeEventKinds.Inbound` now holds `folders.filled`, which the forge reads on stdin at the fill step: a client
   that builds what it writes from `Inbound` no longer blocks the cycle there. Its doc says it goes both ways. The
   forge emits, and the CLI's channel and renderer compare, through the `ForgeEventKinds` constants; a test fails
   when the emitted kinds, the read kinds and the constants disagree (#530)
-- `UseCaseExporter.Export` decides and copies from the catalogue's own sheet: an id the catalogue does not know is
-  refused (`USECASES-UNKNOWN-ID`) before anything is created, a record that differs from `catalog.Get(id)` (a
-  `with` that made a reference-only case importable) and a relative destination throw `ArgumentException`. A
-  failed export takes its half team back whatever the error's type; the XML doc says what a host file system must
-  grant for that promise (#531)
-- `ForgeWorkshop`'s public contract: a session slug that is rooted, holds a separator, or is `.` or `..` names no
-  session: `ReadSession` returns null, `ComposeAsync` (`orkeon forge resume ../x`) and `PromoteAsync` refuse it,
-  exit 1 (#532)
-- `ComposeAsync` without `ForgeConversation.User` (not adopting) is refused, exit 1, before anything is written;
-  it was exit 2 with a session left behind (#532)
-- Every refusal of a verb whose stream ends with `session.finished` now ends with it: a workspace outside the
-  host's mounts on reopen, promote and rename (`FORGE-PATH-OUTSIDE`, checked as compose checks it), an access the
-  mounts deny on the way, `FORGE-LLM-UNAVAILABLE` (the session is kept, resumable), and a settings refusal the host
-  already reported (the new session is deleted). A refused new session is no longer named by the outcome (#532)
+- `UseCaseExporter.Export` reads only the use case's id and decides and copies from the catalogue's own sheet of
+  that id: an id the catalogue does not know is refused (`UseCaseExportRefusedException`, `USECASES-UNKNOWN-ID`)
+  before anything is created, a record changed with `with` (a reference-only case made importable) is judged by the
+  catalogue's sheet, and a relative destination throws `ArgumentException`. A failed export takes its half team back
+  whatever the error's type; the XML doc says what a host file system must grant for that promise (#531)
+- `ForgeWorkshop`'s public contract: a session slug that is blank, rooted, holds `/`, `\`, `:` or a character a
+  file name cannot hold, is `.` or `..`, ends with a dot or a space, or reaches outside the sessions folder names
+  no session: `ReadSession` returns null, `ComposeAsync` (`orkeon forge resume ../x`) and `PromoteAsync` refuse it
+  with the new code `FORGE-SESSION-UNKNOWN`, exit 1. 1.5.0 joined such a slug to the sessions folder (#532)
+- `ComposeAsync` without `ForgeConversation.User` (not adopting) is refused with the new code
+  `FORGE-REQUEST-INVALID`, exit 1, before anything is written; it was exit 2 with a session left behind. The same
+  code refuses an unknown format or crew decision mode, a read folder that is no directory, a resume that would
+  change the session's format or decision mode, an adoption without its session and a blank need to rephrase (#532)
+- On a stream (a `ForgeConversation` without `Terminal`) every refusal of compose, promote and reopen is an `error`
+  (its code, `terminal: true`) then `session.finished`, on the status the session keeps or `failed`; schedule and
+  rename, which open no session, end with the `error` alone. With a `Terminal` a refusal raised before the engine
+  runs is one notice and no event. A workspace outside the host's mounts is now checked on reopen, promote and
+  rename as compose checks it (`FORGE-PATH-OUTSIDE`). A new session refused once opened (settings, no language
+  model, a `required` crew without a decision circuit, an access the mounts deny before `session.started`) is
+  deleted, a resumed one keeps its status; a refused new session is no longer named by the outcome. An unforeseen
+  exception of promote, reopen, schedule or rename is exit 2 with `FORGE-ENGINE-CRASHED` on the stream (#532)
+- `seq` runs on within a verb call: one writer per call, where 1.5.0 started a settings refusal after mount warnings
+  at `seq` 1 again with a second writer. `seq` still starts at 1 on each call (#532)
 - `RephraseAsync` no longer throws: a failing model call or engine host is exit 2 with `FORGE-REPHRASE-FAILED`, a
-  cancellation exit 130 (#532)
-- `Orkeon.Constants.Protocol.ForgeErrorCodes`: the forge's error and warning codes as constants. Documented:
-  `seq` is numbered per verb call, `IForgeEngineHost.Dispose` must be idempotent, a host's `IFileSystemService`
-  must not resume on a captured synchronization context (#532)
+  cancellation exit 130 with a null `ErrorCode` (#532)
+- `Orkeon.Constants.Protocol.ForgeErrorCodes` (public, not experimental): the forge's error and warning codes as
+  constants. Documented: `IForgeEngineHost.Dispose` must be idempotent (the forge may release a host twice), a
+  host's `IFileSystemService` must not resume on a captured synchronization context (#532)
 - The forge's file access behaves as the System.IO code it replaced: a dangling link or a loop of links counts as
   present (`File.Exists` on Unix), so a session name never takes it, a promotion never moves a file over it, and a
   dangling link in a session folder moves as a link instead of aborting the promotion (#533)
@@ -96,7 +109,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   once that search ends (a search started after it throws `ObjectDisposedException`). The engine owns what its
   `Func<IEmbeddingProvider>` returns, as its XML doc now says: a host handing in a container singleton wraps it.
   `UseCaseCatalog`, its sheets and `UseCaseSearchPolicy.Modes` are immutable; a manifest naming an id twice, or a
-  sheet without `importable`, is refused. `--reference` reads the built-in catalogue only (documented). The
+  sheet without `importable`, is refused. New `ForgeWorkshopOptions.UseCases`: the catalogue a composition's
+  `Reference` is an id of (null: the built-in one, which `orkeon forge --reference` always reads). The
   library's messages no longer name the CLI (`UnknownUseCase.Message`, the reference-only refusal, the missing
   model; `orkeon usecases` adds its own hint), and an export streams each data file again (#536)
 
@@ -104,8 +118,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `orkeon forge rephrase` keeps no code of its own around the library: its test-only entry points and its
   catch-all are gone, the library answering every failure with an outcome. No behaviour change (#537)
-- The test-double naming rule (`CONTRIBUTING.md`) admits `Recording*`, a double that records the calls it receives,
-  and `Scripted*`, one that replays a scripted sequence of answers (#537)
+- `[Experimental("ORKEXP011")]` carries a help link (`ForgeDiagnostics.ExperimentalUrl`), as `ORKEXP001`–`ORKEXP010`
+  do; the documentation of the library follows its code (#535)
+
+### Changed — `orkeon forge` and `orkeon usecases` (#532, #536)
+
+- With `--events jsonl`, a refusal of a cycle, a resume, a promotion or a reopen that 1.5.0 wrote on stderr alone is
+  now on the stream, as an `error` then `session.finished`, with nothing on stderr: an unknown `--format` or
+  `--crew-decision`, a `--read` that is no directory, a resume that would change the format or the decision mode
+  (`FORGE-REQUEST-INVALID`); an unknown or malformed slug (`FORGE-SESSION-UNKNOWN`), an unreadable session
+  (`FORGE-SESSION-CORRUPT`); a resume of a failed session, an `--edit` of a session not paused before its trial, a
+  promotion of a session that is not ready (`FORGE-INVALID-STATE`); a script session resumed without esbuild
+  (`FORGE-ESBUILD-MISSING`); no LLM (`FORGE-LLM-UNAVAILABLE`); a settings file whose mounts cannot be placed
+  (`FORGE-SETTINGS-REFUSED`). In the terminal each is the same `orkeon forge: <sentence>` line on stderr
+- A new session refused for a missing LLM, or because the settings cannot place its mounts, is deleted: 1.5.0 left
+  its folder behind, listed and resumable
+- `resume ../x` and other slugs that are not a folder name directly under `.orkeon/forge/` are refused
+  (`FORGE-SESSION-UNKNOWN`, exit 1)
+- A crash outside the engine now also closes the stream: `FORGE-ENGINE-CRASHED` then `session.finished` for a
+  cycle, a promotion and a reopen, the `error` alone for `schedule`, `unschedule` and `rename`; still exit 2 with its
+  sentence on stderr
+- `forge rephrase --events jsonl`: a model call that fails is an `error` line `FORGE-REPHRASE-FAILED` on stdout,
+  exit 2, with nothing on stderr
+- `--reference` with an unknown id: the `error` (or the terminal's line) carries the catalogue's sentence, and a
+  second stderr line, in both modes, says `` `orkeon usecases list` shows every id. ``. `orkeon usecases show` and
+  `export` add that hint to the same sentence; a reference-only export adds `Read it with: orkeon usecases show <id>
+  --crew`
 
 ### Changed — packages that use another's internals pin it to the exact version (#534)
 

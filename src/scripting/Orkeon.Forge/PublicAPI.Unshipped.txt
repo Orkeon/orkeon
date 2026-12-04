@@ -616,6 +616,7 @@ Orkeon.Forge.ForgeDiagnostics
 [ORKEXP011]static Orkeon.Forge.UseCases.UseCaseSearchPolicy.Default.get -> Orkeon.Forge.UseCases.UseCaseSearchPolicy!
 [ORKEXP011]static Orkeon.Forge.UseCases.UseCaseSearchPolicy.Everywhere(Orkeon.Forge.UseCases.UseCaseSearchMode mode) -> Orkeon.Forge.UseCases.UseCaseSearchPolicy!
 const Orkeon.Forge.ForgeDiagnostics.Experimental = "ORKEXP011" -> string!
+const Orkeon.Forge.ForgeDiagnostics.ExperimentalUrl = "https://github.com/Orkeon/orkeon/blob/main/docs/reference/experimental-apis.md" -> string!
 [ORKEXP011]Orkeon.Forge.UseCases.UseCaseExportRefusedException
 [ORKEXP011]Orkeon.Forge.UseCases.UseCaseExportRefusedException.Code.get -> string!
 [ORKEXP011]Orkeon.Forge.UseCases.UseCaseExportRefusedException.UseCaseExportRefusedException() -> void

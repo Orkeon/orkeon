@@ -8,7 +8,7 @@ using Orkeon.Forge;
 namespace Orkeon.Forge.UseCases;
 
 /// <summary>What one export wrote: the answer <see cref="UseCaseExporter.Export(UseCaseCatalog, UseCase, string, string)"/> gives its host.</summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record UseCaseExport
 {
     /// <summary>The use case written.</summary>
@@ -39,7 +39,7 @@ public sealed record UseCaseExport
 /// (<see cref="UseCaseErrorCodes.NotImportable"/>), or a destination that is a file or a folder holding something
 /// (<see cref="UseCaseErrorCodes.DestinationNotEmpty"/>). The message is the sentence said to the user.
 /// </summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed class UseCaseExportRefusedException : InvalidOperationException
 {
     /// <summary>
@@ -94,7 +94,7 @@ public sealed class UseCaseExportRefusedException : InvalidOperationException
 /// Only the manifest's mounts are recorded — an input folder the manifest does not declare is
 /// not invented here.
 /// </summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public static class UseCaseExporter
 {
     /// <summary>The team folder's sub-folder holding the crew — the layout <c>forge promote</c> writes.</summary>

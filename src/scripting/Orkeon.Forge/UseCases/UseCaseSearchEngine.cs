@@ -6,7 +6,7 @@ using Orkeon.Rag.Retrieval;
 namespace Orkeon.Forge.UseCases;
 
 /// <summary>How a search ranks the catalogue.</summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public enum UseCaseSearchMode
 {
     /// <summary>By the terms the query shares with each sheet, in any of the five languages.</summary>
@@ -17,7 +17,7 @@ public enum UseCaseSearchMode
 }
 
 /// <summary>Why a use case is in an answer.</summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public enum UseCaseMatchReason
 {
     /// <summary>It shares terms with the query.</summary>
@@ -35,7 +35,7 @@ public enum UseCaseMatchReason
 /// set (<c>examples/usecases.golden.yaml</c>) measured a gain — the local model reads English, and
 /// its vector for a query in another language is closer to noise than to meaning.
 /// </summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed class UseCaseSearchPolicy
 {
     /// <summary>
@@ -77,7 +77,7 @@ public sealed class UseCaseSearchPolicy
 }
 
 /// <summary>One search.</summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record UseCaseQuery
 {
     /// <summary>The need, in plain words.</summary>
@@ -91,7 +91,7 @@ public sealed record UseCaseQuery
 }
 
 /// <summary>One use case of an answer.</summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record UseCaseMatch
 {
     /// <summary>1 for the best.</summary>
@@ -120,7 +120,7 @@ public sealed record UseCaseMatch
 }
 
 /// <summary>The answer to one search.</summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record UseCaseAnswer
 {
     /// <summary>The query as asked.</summary>
@@ -159,7 +159,7 @@ public sealed record UseCaseAnswer
 /// <see cref="Dispose"/> throws <see cref="ObjectDisposedException"/>.
 /// </para>
 /// </summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed class UseCaseSearchEngine : IDisposable
 {
     /// <summary>The default length of an answer.</summary>

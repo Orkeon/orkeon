@@ -303,7 +303,7 @@ Orkeon.sln
 │   ├── generators/                 # Orkeon.Generators (générateurs de source)
 │   ├── constants/                  # Satellites de constantes PARTAGÉES, zéro dépendance d'exécution (ADR-009)
 │   ├── analyzers/                  # Orkeon.Compliance.Vfs (analyseur Roslyn)
-│   ├── packaging/                  # Projets d'empaquetage NuGet (Orkeon, Orkeon.Tools, 7 enveloppes optionnelles et Orkeon.Templates)
+│   ├── packaging/                  # Projets d'empaquetage NuGet (Orkeon, Orkeon.Tools, 8 enveloppes optionnelles et Orkeon.Templates)
 │   └── apps/
 │       └── Orkeon.ConsoleApp/      # REPL interactif (`orkeon-repl`)
 ├── tests/                          # 37 projets (miroirs de src + e2e, shared)

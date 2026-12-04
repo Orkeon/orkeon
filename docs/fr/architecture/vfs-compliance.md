@@ -128,6 +128,26 @@ chaque opération déclare le droit qu'elle exige et le registre refuse l'appel 
 (ou la redéfinition du sous-arbre) ne l'accorde pas. `MountVisibility` vaut `AgentFacing` (le
 défaut, listé par `GetAvailableMounts` et dans le prompt des agents) ou `Internal` (ci-dessous).
 
+Un lien symbolique ou une jonction se juge à l'endroit où il mène. Par défaut, un lien qui
+quitte le mount par lequel on l'atteint est refusé, même quand un autre mount tient sa cible. Un
+registre dont un seul propriétaire tient tous les mounts pose
+`FileSystemRegistry.MountsShareOneTrustDomain` : un lien de l'un de ses mounts vers un autre est
+alors suivi, et le mount où il aboutit juge aussi l'accès (ses droits sur cet endroit doivent
+accorder le droit demandé ; son dossier réservé et sa visibilité s'appliquent), si bien qu'un lien
+n'atteint jamais plus que ce que les deux mounts permettent. Une cible sous aucun mount est
+refusée dans les deux cas. Le système de fichiers propre à l'atelier sur les lecteurs de l'hôte
+le pose ; un registre dont les mounts sont confiés à des agents ne le pose jamais.
+`FileSystemRegistry.FindUnmountedRealPath` donne l'emplacement réel d'un chemin virtuel quand
+aucun mount ne le tient : ce qu'un hôte qui monte à la demande monte ensuite. Il ne vérifie aucun
+droit.
+
+Quand `CopyAsync` copie par flux (entre deux mounts, ou avec un mount interne), la copie garde
+les bits de permission Unix de la source (lecture, écriture et exécution pour le propriétaire, le
+groupe et les autres), jamais ses bits set-user-id, set-group-id ou sticky, sur un fichier neuf
+comme sur un fichier écrasé, comme le fait `File.Copy`. Un système de fichiers ou un propriétaire
+cible qui refuse le changement de mode (un volume FAT, exFAT ou CIFS, un fichier d'un autre
+utilisateur) laisse au fichier le mode qu'il a, et la copie va à son terme.
+
 ## Répertoire de travail et chemins relatifs
 
 Le registre tient un **répertoire de travail** (`FileSystemRegistry.WorkingDirectory`, exposé par

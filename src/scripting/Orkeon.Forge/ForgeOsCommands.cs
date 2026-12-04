@@ -12,7 +12,7 @@ namespace Orkeon.Forge;
 /// <param name="ExitCode">The exit code; -1 when it never started or was stopped on its timeout.</param>
 /// <param name="StandardOutput">What it wrote on stdout.</param>
 /// <param name="StandardError">What it wrote on stderr — or why it never started.</param>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record ForgeOsCommandResult(bool Started, int ExitCode, string StandardOutput, string StandardError)
 {
     /// <summary>A command whose binary could not be started.</summary>
@@ -41,7 +41,7 @@ public sealed record ForgeOsCommandResult(bool Started, int ExitCode, string Sta
 /// <c>crontab -</c>, the text to write on its stdin. The tests put a hand-written double here;
 /// nothing under test ever runs <c>schtasks</c>, <c>systemctl</c> or <c>crontab</c>.
 /// </summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public interface IForgeOsCommands
 {
     /// <summary>Runs <paramref name="fileName"/> with <paramref name="arguments"/>, feeding <paramref name="standardInput"/> when given.</summary>

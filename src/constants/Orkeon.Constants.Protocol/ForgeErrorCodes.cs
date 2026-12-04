@@ -76,8 +76,9 @@ public static class ForgeErrorCodes
     public const string SessionNotRenamed = "FORGE-SESSION-NOT-RENAMED";
 
     /// <summary>
-    /// <c>forge reopen</c> found no crew it can read back into a plan under the team folder; the schedule verbs say it
-    /// too of a folder that is not there, or holds no launcher.
+    /// <c>forge reopen</c> found no crew it can read back into a plan under the team folder; the schedule verbs and
+    /// <c>forge rename</c> say it too of a folder outside the forge's file system or not there, and the schedule verbs
+    /// of one that holds no launcher, <c>forge rename</c> of one that holds no team.
     /// </summary>
     public const string TeamUnreadable = "FORGE-TEAM-UNREADABLE";
 

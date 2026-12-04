@@ -6,7 +6,7 @@ namespace Orkeon.Forge;
 /// The sentences the forge says to the person outside its event stream (#526): a refusal before any session exists,
 /// a fallback it took, a warning a person must read. The <c>orkeon</c> tool writes them on stderr.
 /// </summary>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public interface IForgeNotices
 {
     /// <summary>Receives one sentence.</summary>
@@ -15,7 +15,7 @@ public interface IForgeNotices
 }
 
 /// <summary>What one forge operation talks through (#526).</summary>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record ForgeConversation
 {
     /// <summary>
@@ -48,7 +48,7 @@ public sealed record ForgeConversation
 }
 
 /// <summary>A design cycle to run (#526): a new session from a need, or a session resumed.</summary>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record ForgeComposeRequest
 {
     /// <summary>The need a new session starts from; null lets the interview ask for it.</summary>
@@ -106,7 +106,7 @@ public sealed record ForgeComposeRequest
 }
 
 /// <summary>A ready session to ship as a team folder (#526).</summary>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record ForgePromoteRequest
 {
     /// <summary>The session.</summary>
@@ -126,7 +126,7 @@ public sealed record ForgePromoteRequest
 }
 
 /// <summary>What the schedule operation does to a team folder.</summary>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public enum ForgeScheduleAction
 {
     /// <summary>Registers what the folder's <c>schedule/</c> describes.</summary>
@@ -140,7 +140,7 @@ public enum ForgeScheduleAction
 }
 
 /// <summary>How a forge operation ended (#526).</summary>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record ForgeOutcome
 {
     /// <summary>Success.</summary>
@@ -172,7 +172,7 @@ public sealed record ForgeOutcome
 }
 
 /// <summary>What a rephrase answered (#526).</summary>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record ForgeRephraseOutcome
 {
     /// <summary>
@@ -199,7 +199,7 @@ public sealed record ForgeRephraseOutcome
 }
 
 /// <summary>A session as the workshop lists it (#526).</summary>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record ForgeSessionSummary
 {
     /// <summary>The session's slug, its name in the workshop.</summary>
