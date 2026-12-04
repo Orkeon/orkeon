@@ -613,7 +613,20 @@ internal static class ForgeCommand
         }
         else
         {
-            outcome = await workshop.ComposeAsync(ComposeRequestOf(options), conversation).ConfigureAwait(false);
+            // `--read` is made absolute here, outside the library's guard: a path the system cannot spell (an embedded
+            // NUL) is the unexpected error it was in 1.5.0, exit 2, never an unhandled exception (#533).
+            ForgeComposeRequest request;
+            try
+            {
+                request = ComposeRequestOf(options);
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                await console.ErrorOutput.WriteLineAsync($"orkeon forge: {ex.Message}").ConfigureAwait(false);
+                return ForgeOutcome.ExitFailed;
+            }
+
+            outcome = await workshop.ComposeAsync(request, conversation).ConfigureAwait(false);
         }
 
         return outcome.ExitCode;

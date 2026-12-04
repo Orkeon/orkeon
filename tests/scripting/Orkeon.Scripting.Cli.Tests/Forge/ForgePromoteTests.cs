@@ -355,6 +355,43 @@ public sealed class ForgePromoteTests : IDisposable
             File.ReadAllText(Path.Combine(second, ForgePromoter.PosixLauncherName)), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// #528: the settings copy usually holds API keys, so it keeps the owner-only mode of the file it was copied from
+    /// - on a first promote and on a re-adoption over a copy left world-readable - and a crew file keeps its
+    /// executable bit, as 1.5.0's <c>File.Copy</c> did.
+    /// </summary>
+    [Fact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public void The_settings_copy_and_the_crew_files_keep_their_Unix_mode()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file modes only.");
+        const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        const UnixFileMode WorldReadable = OwnerOnly | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
+        const UnixFileMode Executable = WorldReadable | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+        Directory.CreateDirectory(_workspace);
+        var settings = Path.Combine(_workspace, "appsettings.json");
+        File.WriteAllText(settings, """{ "Llm": { "ApiKey": "secret" } }""");
+        File.SetUnixFileMode(settings, OwnerOnly);
+        var session = ReadySession();
+        var tool = Path.Combine(session.Directory, ForgeYamlRenderer.CrewDirectoryName, "tool.sh");
+        File.WriteAllText(tool, "#!/bin/sh\n");
+        File.SetUnixFileMode(tool, Executable);
+
+        ForgePromoter.Promote(session, Destination, schedule: null, settings, copySettings: true,
+            ForgePromotePlatform.Linux, Now);
+        var copy = Path.Combine(Destination, ForgePromoter.SettingsFileName);
+        Assert.Equal(OwnerOnly, File.GetUnixFileMode(copy));
+        Assert.Equal(Executable, File.GetUnixFileMode(Path.Combine(Destination, ForgeYamlRenderer.CrewDirectoryName, "tool.sh")));
+
+        // A copy left world-readable (by hand, or by a build before #528) takes the source's mode again on re-adoption.
+        File.SetUnixFileMode(copy, WorldReadable);
+        session.Document.PromotedTo = Destination;
+        var again = ForgePromoter.Promote(session, Destination, schedule: null, settings, copySettings: true,
+            ForgePromotePlatform.Linux, Now);
+        Assert.True(again.Updated);
+        Assert.Equal(OwnerOnly, File.GetUnixFileMode(copy));
+    }
+
     [Fact]
     public void A_non_empty_destination_and_a_missing_crew_are_refused_cleanly()
     {

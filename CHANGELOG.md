@@ -35,50 +35,77 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `UseCaseExporter.EnsureExportable` runs the first check alone. `orkeon usecases` delegates to it, its output
   unchanged.
 
-### Fixed — the use-case gallery's public API
+### Fixed — follow-ups to the move to `Orkeon.Forge`
 
-- `UseCaseSearchEngine`: a search cancelled while the sheets embed keeps the model it loaded instead of leaking
-  it and loading another; a provider's own timeout marks the model unavailable and releases it; the query is
-  embedded under the engine's gate, and `Dispose` during a search releases the model once that search ends (a
-  search started after it throws `ObjectDisposedException`). The engine owns what its `Func<IEmbeddingProvider>`
-  returns, as its XML doc now says: a host handing in a container singleton wraps it. `UseCaseCatalog`, its sheets
-  and `UseCaseSearchPolicy.Modes` are immutable; a manifest naming an id twice, or a sheet without `importable`,
-  is refused. `--reference` reads the built-in catalogue only (documented). The library's messages no longer name
-  the CLI (`UnknownUseCase.Message`, the reference-only refusal, the missing model; `orkeon usecases` adds its own
-  hint), and an export streams each data file again (#536)
+- `forge promote --copy-settings` keeps the settings file's owner-only mode: `IFileSystemService.CopyAsync`
+  (`FileSystemService`) gives the copy the source's Unix mode when it copies through streams (two mounts, or
+  internal ones), on a new file and on an overwritten one, as `File.Copy` does: a promoted team's `appsettings.json`
+  keeps the `0600` of the file it was copied from, and a crew file its executable bit (#528)
+- With no `ForgeWorkshopOptions.FileSystem`, the forge maps a host path by its real location: a workspace, read
+  folder, team folder or export behind a junction or link to another drive (each drive is its own mount on Windows),
+  a UNC share or a mounted volume is reached through the mount that holds it, as 1.5.0's System.IO followed the
+  link. A deletion or a move still acts on a link itself, never on its target. A file system a host gave is
+  unchanged (#529)
+- A cycle ended by an access the host's file system refuses says it on the stream: an `error`
+  (`FORGE-PATH-OUTSIDE`) then `session.finished` «failed», exit 1, no longer stderr alone (#529)
+- `ForgeEventKinds.Inbound` now holds `folders.filled`, which the forge reads on stdin at the fill step: a client
+  that builds what it writes from `Inbound` no longer blocks the cycle there. Its doc says it goes both ways. The
+  forge emits, and the CLI's channel and renderer compare, through the `ForgeEventKinds` constants; a test fails
+  when the emitted kinds, the read kinds and the constants disagree (#530)
 - `UseCaseExporter.Export` decides and copies from the catalogue's own sheet: an id the catalogue does not know is
   refused (`USECASES-UNKNOWN-ID`) before anything is created, a record that differs from `catalog.Get(id)` (a
   `with` that made a reference-only case importable) and a relative destination throw `ArgumentException`. A
   failed export takes its half team back whatever the error's type; the XML doc says what a host file system must
   grant for that promise (#531)
-### Fixed — `ForgeWorkshop`'s public contract (#532)
-
-- A session slug that is rooted, holds a separator, or is `.` or `..` names no session: `ReadSession` returns null,
-  `ComposeAsync` (`orkeon forge resume ../x`) and `PromoteAsync` refuse it, exit 1.
+- `ForgeWorkshop`'s public contract: a session slug that is rooted, holds a separator, or is `.` or `..` names no
+  session: `ReadSession` returns null, `ComposeAsync` (`orkeon forge resume ../x`) and `PromoteAsync` refuse it,
+  exit 1 (#532)
 - `ComposeAsync` without `ForgeConversation.User` (not adopting) is refused, exit 1, before anything is written;
-  it was exit 2 with a session left behind.
+  it was exit 2 with a session left behind (#532)
 - Every refusal of a verb whose stream ends with `session.finished` now ends with it: a workspace outside the
   host's mounts on reopen, promote and rename (`FORGE-PATH-OUTSIDE`, checked as compose checks it), an access the
   mounts deny on the way, `FORGE-LLM-UNAVAILABLE` (the session is kept, resumable), and a settings refusal the host
-  already reported (the new session is deleted). A refused new session is no longer named by the outcome.
+  already reported (the new session is deleted). A refused new session is no longer named by the outcome (#532)
 - `RephraseAsync` no longer throws: a failing model call or engine host is exit 2 with `FORGE-REPHRASE-FAILED`, a
-  cancellation exit 130.
+  cancellation exit 130 (#532)
 - `Orkeon.Constants.Protocol.ForgeErrorCodes`: the forge's error and warning codes as constants. Documented:
   `seq` is numbered per verb call, `IForgeEngineHost.Dispose` must be idempotent, a host's `IFileSystemService`
-  must not resume on a captured synchronization context.
+  must not resume on a captured synchronization context (#532)
+- The forge's file access behaves as the System.IO code it replaced: a dangling link or a loop of links counts as
+  present (`File.Exists` on Unix), so a session name never takes it, a promotion never moves a file over it, and a
+  dangling link in a session folder moves as a link instead of aborting the promotion (#533)
+- A file move without overwrite refuses a destination created meanwhile, never replaces it (#533)
+- `IFileSystemService.EnumerateFilesAsync` (`FileSystemService`) skips an entry gone since it was listed instead of
+  ending there: a folder survey is no longer truncated (#533)
+- Asking whether a blank, NUL-bearing or over-long path exists answers false instead of throwing; the forge accepts
+  Windows paths up to 32,767 characters (#533)
+- A denial message keeps its `/` when a mount is a file-system root, and a mount added after the service was built
+  is redacted too (`FileSystemService`) (#533)
+- On Windows the forge no longer probes every drive at its first file access: each root is mounted when first used
+  (#533)
+- `forge --read` with a path the system cannot spell is exit 2 again, not an unhandled exception; systemd units are
+  installed byte for byte again; a settings refusal (`RunnerSettingsException`) anywhere in a cycle or an adoption
+  is exit 1 again (#533)
+- Still different from 1.5.0: a cancelled reopen, schedule or rename ends with 130 ("interrupted.") where 1.5.0 gave
+  2 (only through the library: the CLI passes no token). A folder rename, a move without overwrite and the
+  executable bit are made on the physical paths the service resolved, so `ForgeWorkshopOptions.FileSystem` must be
+  disk-backed (#533)
+- The use-case gallery's public API: `UseCaseSearchEngine`, a search cancelled while the sheets embed keeps the
+  model it loaded instead of leaking it and loading another; a provider's own timeout marks the model unavailable
+  and releases it; the query is embedded under the engine's gate, and `Dispose` during a search releases the model
+  once that search ends (a search started after it throws `ObjectDisposedException`). The engine owns what its
+  `Func<IEmbeddingProvider>` returns, as its XML doc now says: a host handing in a container singleton wraps it.
+  `UseCaseCatalog`, its sheets and `UseCaseSearchPolicy.Modes` are immutable; a manifest naming an id twice, or a
+  sheet without `importable`, is refused. `--reference` reads the built-in catalogue only (documented). The
+  library's messages no longer name the CLI (`UnknownUseCase.Message`, the reference-only refusal, the missing
+  model; `orkeon usecases` adds its own hint), and an export streams each data file again (#536)
 
-### Fixed — `ForgeEventKinds.Inbound` lists `folders.filled` (#530)
-
-- `ForgeEventKinds.Inbound` now holds `folders.filled`, which the forge reads on stdin at the fill step: a client
-  that builds what it writes from `Inbound` no longer blocks the cycle there. Its doc says it goes both ways.
-- The forge emits, and the CLI's channel and renderer compare, through the `ForgeEventKinds` constants; a test
-  fails when the emitted kinds, the read kinds and the constants disagree.
-
-### Changed — clean-ups after the move to `Orkeon.Forge` (#537)
+### Changed — clean-ups after the move to `Orkeon.Forge`
 
 - `orkeon forge rephrase` keeps no code of its own around the library: its test-only entry points and its
-  catch-all are gone, the library answering every failure with an outcome (#532). No behaviour change.
-- The test-double naming rule (`CONTRIBUTING.md`) admits `Recording*`, a double that records the calls it receives.
+  catch-all are gone, the library answering every failure with an outcome. No behaviour change (#537)
+- The test-double naming rule (`CONTRIBUTING.md`) admits `Recording*`, a double that records the calls it receives
+  (#537)
 
 ## [1.5.0] - 2026-12-01
 

@@ -63,14 +63,20 @@ public sealed partial class ForgeWorkshop
         catch (FileAccessDeniedException ex)
         {
             // A path the host's file system refuses on the way: a refusal, exit 1, never a crash.
-            conversation.Notices?.Notice(ex.Message);
-            return Outcome(ForgeOutcome.ExitRefused, ex.Message);
+            return RefuseDenied(conversation, ex.Message);
         }
         catch (ForgeEngineHostRefusedException ex)
         {
             // A setting the engine host refuses is a refusal like the others, exit 1 (GAP-35). The cycle answers the
             // refusal of its own host where it builds it (#475), with the error event and the session it knows; this
             // is the net under it: the sentence, exit 1.
+            conversation.Notices?.Notice(ex.Message);
+            return Outcome(ForgeOutcome.ExitRefused, ex.Message);
+        }
+        catch (Orkeon.Hosting.RunnerSettingsException ex)
+        {
+            // A settings refusal later than the host's build (a profile read from the built host) is a refusal too,
+            // exit 1, as 1.5.0's net caught it anywhere in the cycle or the adoption (GAP-35, #533).
             conversation.Notices?.Notice(ex.Message);
             return Outcome(ForgeOutcome.ExitRefused, ex.Message);
         }
@@ -100,6 +106,25 @@ public sealed partial class ForgeWorkshop
     /// </summary>
     private Task<ForgeOutcome> RefuseOutsideAsync(ForgeConversation io, string error) =>
         Task.FromResult(RefuseOnStream(io, NewEvents(io), ForgeErrorCodes.PathOutside, error));
+
+    /// <summary>
+    /// An access the host's file system refused during the cycle (#529), exit 1: the notice, and on a stream the error
+    /// and «failed», so a client learns why the cycle ended (<c>FORGE-PATH-OUTSIDE</c>, as before any session).
+    /// </summary>
+    // INTEGRATION (#529 point 3): a local stand-in, to fold into the workshop's "refusal -> error + session.finished"
+    // helper of #532 once both land.
+    private ForgeOutcome RefuseDenied(ForgeConversation io, string message)
+    {
+        io.Notices?.Notice(message);
+        if (!io.IsTerminal)
+        {
+            var events = NewEvents(io);
+            events.Error(ForgeErrorCodes.PathOutside, message, recoverable: false, terminal: true);
+            events.SessionFinished("failed", ForgeOutcome.ExitRefused);
+        }
+
+        return Outcome(ForgeOutcome.ExitRefused, message);
+    }
 
     private static async Task<ForgeOutcome> RefuseAsync(ForgeConversation io, string message, ForgeSession? session = null)
     {

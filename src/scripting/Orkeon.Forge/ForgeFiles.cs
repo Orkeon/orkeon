@@ -12,7 +12,9 @@ namespace Orkeon.Forge;
 /// (<see cref="ForgeWorkshopOptions.FileSystem"/>). The forge's physical paths stay its identities - they are written
 /// into the event stream, the session documents, the mount plans and the scheduler's units - so every method takes a
 /// physical path and maps it to its virtual path itself; a path outside every mount the host gave is refused with a
-/// <see cref="FileAccessDeniedException"/>.
+/// <see cref="FileAccessDeniedException"/>. The service must be disk-backed (<see cref="ForgeWorkshopOptions.FileSystem"/>):
+/// <see cref="MoveDirectory"/>, a <see cref="MoveFile"/> without overwrite and <see cref="MakeExecutable"/> act on the
+/// physical paths it resolves and validates, since it offers none of the three (#533).
 /// </summary>
 /// <remarks>
 /// The facade is synchronous on purpose: the forge's session model (load, mutate, save) is synchronous end to end, so
@@ -57,30 +59,19 @@ internal sealed class ForgeFiles
 
     /// <summary>
     /// A file system over the machine's roots, for a host that maps none of its own: on Unix <c>/</c> at
-    /// <c>/host</c>, on Windows each ready drive <c>X:\</c> at <c>/host/x</c>, all with every right. A root it did not mount - a UNC
-    /// share, a drive mapped later - is mounted at its first use (<see cref="TryVirtual"/>). It is the host's
-    /// own file system, never an agent's: the mounts are the boundary, and <see cref="ForgeHostPathValidator"/> refuses
-    /// only a malformed path.
+    /// <c>/host</c>, with every right. On Windows no drive is probed up front - a disconnected network drive can block
+    /// for seconds (#533) -: each root - a drive <c>X:\</c> at <c>/host/x</c>, a UNC share - is mounted with every
+    /// right at its first use (<see cref="TryVirtual"/>), as a root mounted later is on Unix. It is the host's own file
+    /// system, never an agent's: the mounts are the boundary, and <see cref="ForgeHostPathValidator"/> refuses only a
+    /// malformed path.
     /// </summary>
     // EXCEPTION-BOOTSTRAP: provisions the mounts the forge's file system is made of, before any of it exists.
     public static ForgeFiles ForHost()
     {
         const FileAccessRights All = FileAccessRights.Read | FileAccessRights.Write | FileAccessRights.Create | FileAccessRights.Delete;
         var mounts = new List<FileSystemMount>();
-        if (OperatingSystem.IsWindows())
-        {
-            foreach (var drive in DriveInfo.GetDrives())
-            {
-                if (!drive.IsReady || drive.Name.Length < 2 || !char.IsAsciiLetter(drive.Name[0]))
-                    continue;
-                var letter = char.ToLowerInvariant(drive.Name[0]);
-                mounts.Add(new FileSystemMount(drive.Name, $"/host/{letter}", All, visibility: MountVisibility.Internal));
-            }
-        }
-        else
-        {
+        if (!OperatingSystem.IsWindows())
             mounts.Add(new FileSystemMount("/", "/host", All, visibility: MountVisibility.Internal));
-        }
 
 #pragma warning disable CA2000 // the registry lives as long as the file system that holds it: the process, for the default
         return new ForgeFiles(new FileSystemRegistry(mounts));
@@ -94,13 +85,46 @@ internal sealed class ForgeFiles
     [SuppressVfsCompliance("OUT-OF-SCOPE: normalises a host path as a string before it is mapped through the forge's IFileSystemService; it opens nothing.")]
     public static string FullPath(string path) => Path.GetFullPath(path);
 
-    /// <summary>The virtual path of <paramref name="path"/>, or null when it lies outside every mount.</summary>
-    public string? TryVirtual(string path)
+    /// <summary>
+    /// The virtual path of <paramref name="path"/>, or null when it lies outside every mount. A host-roots facade maps
+    /// a path by its real location (#529): the links and junctions on the way to it are followed first, so a folder
+    /// behind a junction to another drive is reached through that drive's mount, never refused as a link out of the
+    /// mount it is spelled under. The last component is followed only when it is a link the mount it is spelled under
+    /// would refuse; otherwise it is the entry itself, so a link there is read, moved and deleted as a link.
+    /// </summary>
+    public string? TryVirtual(string path) => TryMap(path, followLastLink: true);
+
+    /// <summary>
+    /// <see cref="TryVirtual(string)"/>; with <paramref name="followLastLink"/> false a link in the last component is
+    /// never followed, so a deletion or a move acts on the link and never on what it leads to.
+    /// </summary>
+    private string? TryMap(string path, bool followLastLink)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var full = FullPath(path);
-        return Service.ToVirtualPath(full) ?? Grow(full);
+        if (_growable is null)
+            return Service.ToVirtualPath(full);
+
+        // The parent's real location, the last component as written: a link there stays the entry addressed.
+        var parent = Path.GetDirectoryName(full);
+        var located = parent is null ? full : Path.Combine(PhysicalRealPath.Resolve(parent) ?? parent, Path.GetFileName(full));
+        var mapped = Service.ToVirtualPath(located) ?? Grow(located);
+        if (!followLastLink || mapped is null
+            || PhysicalRealPath.Resolve(full) is not { } real || SamePath(real, located)
+            || Service.ResolveAndValidate(mapped, FileAccessRights.None).IsAllowed)
+        {
+            return mapped;
+        }
+
+        // The last component is a link into another mount (the registry refuses it under its own): its target.
+        return Service.ToVirtualPath(real) ?? Grow(real) ?? mapped;
     }
+
+    private static bool SamePath(string left, string right) =>
+        string.Equals(
+            Path.TrimEndingDirectorySeparator(left),
+            Path.TrimEndingDirectorySeparator(right),
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     /// <summary>
     /// A host-roots facade mounts the root of <paramref name="fullPath"/> - with every right, under a fresh
@@ -145,19 +169,27 @@ internal sealed class ForgeFiles
     }
 
     /// <summary>The virtual path of <paramref name="path"/>; refused when it lies outside every mount.</summary>
-    public string Virtual(string path) =>
-        TryVirtual(path) ?? throw new FileAccessDeniedException(
+    public string Virtual(string path) => Map(path, followLastLink: true);
+
+    /// <summary>The virtual path of the entry at <paramref name="path"/>, a link in its last component never followed.</summary>
+    private string EntryVirtual(string path) => Map(path, followLastLink: false);
+
+    private string Map(string path, bool followLastLink) =>
+        TryMap(path, followLastLink) ?? throw new FileAccessDeniedException(
             $"'{path}' lies outside every folder the host's file system maps.",
             path);
 
-    /// <summary>Whether a file, a directory or a link stands at <paramref name="path"/>.</summary>
-    public bool Exists(string path) => KindOf(path) is not null;
+    /// <summary>
+    /// Whether a file, a directory or a link stands at <paramref name="path"/> - a dangling link or a loop of links
+    /// included, as <see cref="System.IO.File.Exists(string)"/> answers on Unix (#533). A malformed path is absent.
+    /// </summary>
+    public bool Exists(string path) => Inspect(path).Present;
 
-    /// <summary>Whether a file stands at <paramref name="path"/> (a link is followed).</summary>
-    public bool FileExists(string path) => KindOf(path) == VirtualEntryKind.File;
+    /// <summary>Whether a file stands at <paramref name="path"/> (a link is followed). A malformed path is absent.</summary>
+    public bool FileExists(string path) => Inspect(path).Kind == VirtualEntryKind.File;
 
-    /// <summary>Whether a directory stands at <paramref name="path"/> (a link is followed).</summary>
-    public bool DirectoryExists(string path) => KindOf(path) == VirtualEntryKind.Directory;
+    /// <summary>Whether a directory stands at <paramref name="path"/> (a link is followed). A malformed path is absent.</summary>
+    public bool DirectoryExists(string path) => Inspect(path).Kind == VirtualEntryKind.Directory;
 
     /// <summary>The metadata of the entry at <paramref name="path"/>; null when there is none.</summary>
     public VirtualFileEntry? TryGetEntry(string path) => Wait(Service.TryGetEntryAsync(Virtual(path), CancellationToken.None));
@@ -209,29 +241,47 @@ internal sealed class ForgeFiles
     public void DeleteFile(string path)
     {
         if (FileExists(path))
-            Wait(Service.DeleteAsync(Virtual(path), recursive: false, CancellationToken.None));
+            Wait(Service.DeleteAsync(EntryVirtual(path), recursive: false, CancellationToken.None));
     }
 
     /// <summary>Deletes the directory at <paramref name="path"/>; nothing when there is none (a file there is left alone).</summary>
     public void DeleteDirectory(string path, bool recursive = true)
     {
         if (DirectoryExists(path))
-            Wait(Service.DeleteAsync(Virtual(path), recursive, CancellationToken.None));
+            Wait(Service.DeleteAsync(EntryVirtual(path), recursive, CancellationToken.None));
     }
 
     /// <summary>
-    /// Moves the file at <paramref name="source"/> to <paramref name="destination"/>. Without
-    /// <paramref name="overwrite"/> an existing destination is refused with an <see cref="IOException"/>, like
-    /// <see cref="System.IO.File"/>'s move.
+    /// Moves the file - or the link, dangling or not, which moves as a link - at <paramref name="source"/> to
+    /// <paramref name="destination"/>. Without <paramref name="overwrite"/> an existing destination is refused with an
+    /// <see cref="IOException"/>, like <see cref="System.IO.File"/>'s move, and the refusal holds against an entry
+    /// created there meanwhile: the service's move overwrites, so this one is made on the physical paths the service
+    /// resolved and validated, as <see cref="MoveDirectory"/> is (#533).
     /// </summary>
     public void MoveFile(string source, string destination, bool overwrite = false)
     {
-        if (!FileExists(source))
+        var (present, kind, isLink) = Inspect(source);
+        if (!present || (kind == VirtualEntryKind.Directory && !isLink))
             throw new FileNotFoundException($"Could not find file '{source}'.", source);
-        if (!overwrite && Exists(destination))
+        if (overwrite)
+        {
+            Wait(Service.MoveAsync(EntryVirtual(source), EntryVirtual(destination), CancellationToken.None));
+            return;
+        }
+
+        if (Exists(destination))
             throw new IOException($"Cannot move '{source}': '{destination}' already exists.");
-        Wait(Service.MoveAsync(Virtual(source), Virtual(destination), CancellationToken.None));
+        if (Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(FullPath(destination))) is { } parent)
+            CreateDirectory(parent);
+
+        var from = Resolve(source, FileAccessRights.Read | FileAccessRights.Write);
+        var to = Resolve(destination, FileAccessRights.Write | FileAccessRights.Create);
+        RenameFile(from, to);
     }
+
+    [SuppressVfsCompliance("OUT-OF-SCOPE: moves a file between two physical paths the forge's IFileSystemService resolved and validated (Read and Write on the source, Write and Create on the destination); the service's move always overwrites.")]
+    private static void RenameFile(string physicalSource, string physicalDestination) =>
+        File.Move(physicalSource, physicalDestination, overwrite: false);
 
     /// <summary>
     /// Moves the directory at <paramref name="source"/> to <paramref name="destination"/>, which must not exist yet: one
@@ -257,7 +307,7 @@ internal sealed class ForgeFiles
     /// <summary>The physical path the service resolves <paramref name="path"/> to for <paramref name="right"/>; refused when denied.</summary>
     private string Resolve(string path, FileAccessRights right)
     {
-        var virtualPath = Virtual(path);
+        var virtualPath = EntryVirtual(path);
         var resolved = Service.ResolveAndValidate(virtualPath, right);
         if (!resolved.IsAllowed)
             throw new FileAccessDeniedException(resolved.DenialReason ?? $"'{path}' may not be accessed.", virtualPath, right);
@@ -352,16 +402,34 @@ internal sealed class ForgeFiles
                 var relative = entry.VirtualPath.Length > root.Length ? entry.VirtualPath[(root.Length + 1)..] : string.Empty;
                 if (relative.Length == 0)
                     continue;
-                var kind = entry.Kind == VirtualEntryKind.SymLink ? Follow(entry.VirtualPath) : entry.Kind;
-                var bytes = kind == VirtualEntryKind.File && entry.Kind == VirtualEntryKind.SymLink
-                    ? TryGetEntry(Path.Combine(path, relative))?.SizeBytes ?? 0
-                    : entry.SizeBytes;
-                yield return (Path.Combine(path, relative.Replace('/', Path.DirectorySeparatorChar)), kind, bytes);
+                var physical = Path.Combine(path, relative.Replace('/', Path.DirectorySeparatorChar));
+                if (Describe(entry, physical) is { } described)
+                    yield return (physical, described.Kind, described.Bytes);
             }
         }
         finally
         {
             enumerator.DisposeAsync().AsTask().ConfigureAwait(false).GetAwaiter().GetResult();
+        }
+    }
+
+    /// <summary>
+    /// The kind and size of a walked entry, a link followed; null when it vanished or may not be read since it was
+    /// listed - it is skipped, never the end of the walk (#533).
+    /// </summary>
+    private (VirtualEntryKind? Kind, long Bytes)? Describe(VirtualFileEntry entry, string physical)
+    {
+        if (entry.Kind != VirtualEntryKind.SymLink)
+            return (entry.Kind, entry.SizeBytes);
+
+        try
+        {
+            var kind = Follow(entry.VirtualPath);
+            return (kind, kind == VirtualEntryKind.File ? TryGetEntry(physical)?.SizeBytes ?? 0 : 0);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FileAccessDeniedException)
+        {
+            return null;
         }
     }
 
@@ -392,19 +460,44 @@ internal sealed class ForgeFiles
     }
 
     /// <summary>
-    /// The kind of the entry at <paramref name="path"/>, a link resolved; null when there is none. A path the service
-    /// may not read is refused, never reported absent: an absence would let a move overwrite it.
+    /// What stands at <paramref name="path"/>: whether anything does - a dangling link or a loop of links included -,
+    /// its kind with a link resolved (null when there is nothing, or a link that leads nowhere), and whether it is a
+    /// link. A path the service may not read is refused, never reported absent: an absence would let a move overwrite
+    /// it. A malformed path - blank, with a NUL, longer than the forge's host accepts - is absent, as System.IO answers
+    /// (#533).
     /// </summary>
-    private VirtualEntryKind? KindOf(string path)
+    private (bool Present, VirtualEntryKind? Kind, bool IsLink) Inspect(string path)
     {
+        if (string.IsNullOrWhiteSpace(path) || path.Contains('\0', StringComparison.Ordinal)
+            || path.Length > ForgeHostPathValidator.MaxPathLength)
+        {
+            return (false, null, false);
+        }
+
         var entry = TryGetEntry(path);
         if (entry is null)
         {
+            if (IsLinkLoop(path))
+                return (true, null, true);
             Resolve(path, FileAccessRights.Read);
-            return null;
+            return (false, null, false);
         }
 
-        return entry.Kind == VirtualEntryKind.SymLink ? Follow(entry.VirtualPath) : entry.Kind;
+        return entry.Kind == VirtualEntryKind.SymLink
+            ? (true, Follow(entry.VirtualPath), true)
+            : (true, entry.Kind, false);
+    }
+
+    /// <summary>
+    /// Whether the last component of <paramref name="path"/> is a link that never ends (a loop, or a chain past the
+    /// kernel's bound) under a folder that resolves: the service refuses it, and System.IO sees the link itself.
+    /// </summary>
+    private static bool IsLinkLoop(string path)
+    {
+        var full = FullPath(path);
+        return Path.GetDirectoryName(full) is { } parent
+            && PhysicalRealPath.Resolve(parent) is not null
+            && PhysicalRealPath.Resolve(full) is null;
     }
 
     /// <summary>What a link at <paramref name="virtualPath"/> leads to, a few hops deep; null for a dangling one.</summary>
@@ -452,14 +545,17 @@ internal sealed class ForgeFiles
 
 /// <summary>
 /// The path validator of the forge's own file system over the host's roots (<see cref="ForgeFiles.ForHost"/>): it
-/// refuses an empty path or one over 4096 characters and allows the rest. The agent-facing validator refuses writing a
+/// refuses an empty path or one longer than the system opens (<see cref="MaxPathLength"/>) and allows the rest. The agent-facing validator refuses writing a
 /// shell script and anything outside a workspace root; the forge writes launchers into team folders anywhere on the
 /// machine, and this file system is the host's, not an agent's - the mounts are the boundary.
 /// </summary>
 internal sealed class ForgeHostPathValidator : IPathValidator
 {
-    /// <summary>The longest path accepted, as the agent-facing validator's ceiling.</summary>
-    public const int MaxPathLength = 4096;
+    /// <summary>
+    /// The longest path accepted: Windows' long-path ceiling (32,767 characters), which System.IO accepts there, and
+    /// elsewhere the 4096 bytes of Linux's <c>PATH_MAX</c> (#533).
+    /// </summary>
+    public static int MaxPathLength => OperatingSystem.IsWindows() ? 32_767 : 4096;
 
     /// <inheritdoc />
     public PathValidationResult ValidatePath(string requestedPath, string? workspaceRoot = null)

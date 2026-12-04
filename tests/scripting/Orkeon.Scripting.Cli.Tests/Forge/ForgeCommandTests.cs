@@ -343,6 +343,17 @@ public sealed class ForgeCommandTests : IDisposable
         Assert.Empty(ForgeSession.List(_workspace));
     }
 
+    /// <summary>#533: a <c>--read</c> path the system cannot spell is the unexpected error it was in 1.5.0, exit 2.</summary>
+    [Fact]
+    public async Task A_read_path_the_system_cannot_spell_is_exit_2_not_a_crash()
+    {
+        using var console = new TestConsole();
+
+        Assert.Equal(2, await ForgeCommand.DispatchAsync(console, ["une veille", "--read", "docs\0x"], _workspace));
+        Assert.Contains("orkeon forge:", console.Stderr, StringComparison.Ordinal);
+        Assert.Empty(ForgeSession.List(_workspace));
+    }
+
     /// <summary>
     /// <c>promote</c> mounts nothing, so a read folder there would be ignored — and this
     /// parser never ignores an option silently.

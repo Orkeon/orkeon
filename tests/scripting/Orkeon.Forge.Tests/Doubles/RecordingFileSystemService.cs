@@ -46,8 +46,14 @@ internal sealed class RecordingFileSystemService(IFileSystemService inner) : IFi
 
     public Task<bool> ExistsAsync(string virtualPath, CancellationToken ct) => Record(virtualPath, inner.ExistsAsync(virtualPath, ct));
 
-    public Task CreateDirectoryAsync(string virtualPath, CancellationToken ct) =>
-        Record(virtualPath, inner.CreateDirectoryAsync(virtualPath, ct));
+    /// <summary>Runs before each directory creation is handed on, with its virtual path: a test's way to race the forge.</summary>
+    public Action<string>? BeforeCreateDirectory;
+
+    public Task CreateDirectoryAsync(string virtualPath, CancellationToken ct)
+    {
+        BeforeCreateDirectory?.Invoke(virtualPath);
+        return Record(virtualPath, inner.CreateDirectoryAsync(virtualPath, ct));
+    }
 
     public Task<bool> DeleteAsync(string virtualPath, bool recursive, CancellationToken ct) =>
         Record(virtualPath, inner.DeleteAsync(virtualPath, recursive, ct));
