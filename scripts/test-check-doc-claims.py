@@ -265,5 +265,126 @@ class TagOrderTests(unittest.TestCase):
         self.assertEqual([], gate.ERRORS)
 
 
+class ExactFriendRangeTests(unittest.TestCase):
+    """The closure gate makes a package that uses internals of another (InternalsVisibleTo) depend
+    on it at the exact version: a minimum range lets a consumer pair versions and meet a missing
+    internal at run time (#534)."""
+
+    closure = gate.load_closure_module()
+    OWNER = {
+        "Orkeon.Infrastructure": {"Orkeon"},
+        "Orkeon.Domain": {"Orkeon"},
+        "Orkeon.Hosting": {"Orkeon.Scripting"},
+        "Orkeon.Forge": {"Orkeon.Forge"},
+    }
+
+    def setUp(self) -> None:
+        self.root = Path(tempfile.mkdtemp(prefix="closure-friends-"))
+        self.addCleanup(shutil.rmtree, self.root, True)
+
+    def project(self, rel: str, text: str) -> Path:
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def friends_of(self, path: Path) -> tuple[list[str], list[str]]:
+        return self.closure.internals_visible_to(path, path.read_text(encoding="utf-8"), self.root)
+
+    def pairs(self, friends: dict[str, list[str]], owner=None):
+        return self.closure.cross_package_friends(owner or self.OWNER, friends)
+
+    def test_a_friend_without_an_exact_range_is_refused(self) -> None:
+        pairs = self.pairs({"Orkeon.Infrastructure": ["Orkeon.Forge"]})
+        errors = self.closure.exact_reference_errors(pairs, {"Orkeon.Forge": {"Orkeon": False}})
+        self.assertEqual(1, len(errors))
+        self.assertIn("Orkeon.Forge uses internals of Orkeon.Infrastructure", errors[0])
+        self.assertIn("minimum range", errors[0])
+
+    def test_a_friend_with_an_exact_range_passes(self) -> None:
+        pairs = self.pairs({"Orkeon.Infrastructure": ["Orkeon.Forge"]})
+        self.assertEqual([], self.closure.exact_reference_errors(pairs, {"Orkeon.Forge": {"Orkeon": True}}))
+
+    def test_a_friend_package_with_no_reference_to_pin_is_refused(self) -> None:
+        pairs = self.pairs({"Orkeon.Hosting": ["Orkeon.Forge"]})
+        errors = self.closure.exact_reference_errors(pairs, {"Orkeon.Forge": {"Orkeon": True}})
+        self.assertEqual(1, len(errors))
+        self.assertIn("no direct dependency on Orkeon.Scripting", errors[0])
+
+    def test_a_same_package_test_or_executable_friend_makes_no_pair(self) -> None:
+        friends = {"Orkeon.Domain": ["Orkeon.Infrastructure", "Orkeon.Domain.Tests", "orkeon-host"]}
+        self.assertEqual([], self.pairs(friends))
+
+    def test_an_assembly_shipped_in_two_packages_is_checked_against_each(self) -> None:
+        owner = dict(self.OWNER, **{"Orkeon.Domain": {"Orkeon", "Orkeon.Other"}})
+        pairs = self.pairs({"Orkeon.Domain": ["Orkeon.Forge"]}, owner)
+        self.assertEqual({"Orkeon", "Orkeon.Other"}, {p.granting_package for p in pairs})
+        errors = self.closure.exact_reference_errors(pairs, {"Orkeon.Forge": {"Orkeon": True}})
+        self.assertEqual(1, len(errors))
+        self.assertIn("Orkeon.Other", errors[0])
+
+    def test_a_packed_minimum_range_is_refused(self) -> None:
+        pairs = self.pairs({"Orkeon.Infrastructure": ["Orkeon.Forge"]})
+        versions = {"Orkeon": "2.0.0", "Orkeon.Forge": "2.0.0"}
+        errors = self.closure.exact_range_errors(pairs, {"Orkeon.Forge": {"Orkeon": "2.0.0"}}, versions)
+        self.assertEqual(1, len(errors))
+        self.assertIn("not the exact range '[2.0.0]'", errors[0])
+        self.assertEqual([], self.closure.exact_range_errors(
+            pairs, {"Orkeon.Forge": {"Orkeon": "[2.0.0]"}}, versions))
+
+    def test_both_item_forms_and_directory_build_files_are_read(self) -> None:
+        self.project("Directory.Build.props",
+                     "<Project><ItemGroup><InternalsVisibleTo Include='$(AssemblyName).Tests' />"
+                     "</ItemGroup></Project>")
+        path = self.project("src/Lib/Lib.csproj", (
+            "<Project>\n"
+            "  <!-- <InternalsVisibleTo Include=\"Commented.Out\" /> -->\n"
+            "  <PropertyGroup><AssemblyName>lib-x</AssemblyName></PropertyGroup>\n"
+            "  <ItemGroup>\n"
+            "    <InternalsVisibleTo Include='Single.Quoted' />\n"
+            "    <AssemblyAttribute Include=\"System.Runtime.CompilerServices.InternalsVisibleToAttribute\">\n"
+            "      <_Parameter1>Attribute.Friend, PublicKey=00</_Parameter1>\n"
+            "    </AssemblyAttribute>\n"
+            "  </ItemGroup>\n"
+            "</Project>\n"))
+        (path.parent / "AssemblyInfo.cs").write_text(
+            '[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Source.Friend")]\n', encoding="utf-8")
+        friends, errors = self.friends_of(path)
+        self.assertEqual([], errors)
+        self.assertEqual({"lib-x.Tests", "Single.Quoted", "Attribute.Friend", "Source.Friend"}, set(friends))
+
+    def test_an_unresolvable_friend_is_an_error_not_a_skip(self) -> None:
+        path = self.project("src/Lib/Lib.csproj",
+                            "<Project><ItemGroup><InternalsVisibleTo Include=\"$(FriendOfNoOne)\" />"
+                            "</ItemGroup></Project>")
+        (path.parent / "AssemblyInfo.cs").write_text(
+            "[assembly: InternalsVisibleTo(FriendConstant)]\n", encoding="utf-8")
+        friends, errors = self.friends_of(path)
+        self.assertEqual([], friends)
+        self.assertEqual(2, len(errors))
+        self.assertIn("'$(FriendOfNoOne)' cannot be resolved", errors[0])
+        self.assertIn("is not a string literal", errors[1])
+
+    def test_exact_and_private_assets_are_read_from_child_elements(self) -> None:
+        self.project("src/Dep/Dep.csproj", "<Project><PropertyGroup><PackageId>Dep</PackageId>"
+                                            "</PropertyGroup></Project>")
+        self.project("src/Inner/Inner.csproj", "<Project />")
+        path = self.project("src/Pkg/Pkg.csproj", (
+            "<Project><ItemGroup>\n"
+            "  <ProjectReference Include=\"..\\Dep\\Dep.csproj\"><OrkeonExactVersion>true</OrkeonExactVersion>"
+            "</ProjectReference>\n"
+            "  <ProjectReference Include=\"..\\Inner\\Inner.csproj\"><PrivateAssets>all</PrivateAssets>"
+            "</ProjectReference>\n"
+            "</ItemGroup></Project>\n"))
+        texts = {p.resolve(): p.read_text(encoding="utf-8") for p in self.root.rglob("*.csproj")}
+        self.assertEqual({"Dep": True}, self.closure.exact_dependencies(path, texts))
+        self.assertEqual([(self.root / "src/Inner/Inner.csproj").resolve()],
+                         self.closure.embedded_projects(path))
+
+    def test_the_repository_pins_every_friend_package(self) -> None:
+        self.assertEqual([], [e for e in self.closure.source_errors(list(self.closure.LINEUP))
+                              if "#534" in e])
+
+
 if __name__ == "__main__":
     unittest.main()

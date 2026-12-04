@@ -28,6 +28,14 @@ plus a source-only mode that proves as much of them as csproj files can, early:
    lineup, and the umbrella externals match their embedded projects. Only the
    "what actually landed in lib/" comparison needs a real nupkg and stays tag-only.
 
+4. EXACT RANGES BETWEEN FRIENDS (#534) — a package whose assemblies use internals of
+   an assembly shipped in another package (InternalsVisibleTo) depends on that package
+   at the exact version, `[x]`, never at the minimum NuGet writes by default: a consumer
+   pairing other versions would get TypeLoadException or MissingMethodException at run
+   time. The source mode requires the ProjectReference to the granting package to carry
+   OrkeonExactVersion="true" (src/Directory.Build.targets packs it as `[x]`); the
+   artifacts mode reads the packed range. A friend that cannot be resolved is an error.
+
 Usage:
     # on a tag, after `dotnet pack` (publish.yml) — the full check
     python3 scripts/check-package-closure.py --artifacts artifacts \
@@ -269,12 +277,13 @@ def csproj_refs(path: Path, kind: str) -> list[str]:
 
 
 def embedded_projects(packaging_csproj: Path) -> list[Path]:
-    text = packaging_csproj.read_text()
-    out = []
-    for m in re.finditer(r'<ProjectReference Include="([^"]+)"([^>]*)/?>', text):
-        if 'PrivateAssets="all"' in m.group(2):
-            out.append((packaging_csproj.parent / m.group(1).replace("\\", "/")).resolve())
-    return out
+    """The projects `packaging_csproj` embeds: its ProjectReferences with PrivateAssets `all`,
+    given as an attribute or as a child element."""
+    return [
+        (packaging_csproj.parent / ref.include.replace("\\", "/")).resolve()
+        for ref in reference_items(packaging_csproj)
+        if ref.kind == "Project" and is_embedded(ref)
+    ]
 
 
 def project_references(text: str) -> list[tuple[str, str]]:
@@ -416,6 +425,279 @@ def package_id(path: Path, text: str) -> str:
     return ids[-1].strip() if ids else path.stem
 
 
+# --- friends across packages: exact ranges (#534) ----------------------------------------
+
+def without_comments(text: str) -> str:
+    return re.sub(r"<!--.*?-->", "", text, flags=re.S)
+
+
+_PROPERTY = re.compile(r"<([A-Za-z_][\w.-]*)(?:\s[^>]*)?>([^<]*)</\1>")
+_REFERENCE = re.compile(r"\$\(([^)]*)\)")
+
+
+def directory_build_files(project: Path, root: Path) -> list[Path]:
+    """The Directory.Build.props/.targets files above `project`, up to `root`, outermost first.
+    All of them, imported or not: a friend declared in any of them counts (fail closed)."""
+    out: list[Path] = []
+    folder = project.parent.resolve()
+    root = root.resolve()
+    while True:
+        for name in ("Directory.Build.targets", "Directory.Build.props"):
+            if (folder / name).is_file():
+                out.append(folder / name)
+        if folder == root or root not in folder.parents:
+            break
+        folder = folder.parent
+    return list(reversed(out))
+
+
+def project_properties(project: Path, texts: list[str]) -> dict[str, str]:
+    """The literal properties `texts` define (Directory.Build files first, the project last, the
+    later definition winning) plus the ones MSBuild derives from the file name. Conditions are
+    ignored: good enough to resolve an assembly name or a friend, and what cannot be resolved is
+    reported, never skipped."""
+    props = {"msbuildprojectname": project.stem}
+    for text in texts:
+        for name, value in _PROPERTY.findall(without_comments(text)):
+            if not name.startswith("_") and value.strip():
+                props[name.lower()] = value.strip()
+    props.setdefault("assemblyname", "$(MSBuildProjectName)")
+    props.setdefault("rootnamespace", "$(MSBuildProjectName)")
+    return props
+
+
+def expand(value: str, props: dict[str, str]) -> str | None:
+    """`value` with its `$(Name)` references resolved, or None when one cannot be."""
+    def sub(m: re.Match[str]) -> str:
+        return props.get(m.group(1).strip().lower(), m.group(0))
+    for _ in range(10):
+        if "$(" not in value:
+            return value
+        expanded = _REFERENCE.sub(sub, value)
+        if expanded == value:
+            return None
+        value = expanded
+    return None
+
+
+def assembly_name(path: Path, text: str, root: Path = REPO) -> str:
+    """The name the compiler gives the assembly, which is what InternalsVisibleTo names."""
+    own = msbuild_property(without_comments(text), "AssemblyName")
+    if own is None:
+        return path.stem
+    texts = [f.read_text(encoding="utf-8") for f in directory_build_files(path, root)] + [text]
+    return expand(own, project_properties(path, texts)) or path.stem
+
+
+_IVT_ATTRIBUTE_TYPES = {
+    "internalsvisibleto",
+    "internalsvisibletoattribute",
+    "system.runtime.compilerservices.internalsvisibleto",
+    "system.runtime.compilerservices.internalsvisibletoattribute",
+}
+_IVT_SOURCE = re.compile(
+    r"\[\s*assembly\s*:\s*(?:global::)?(?:System\.Runtime\.CompilerServices\.)?"
+    r"InternalsVisibleTo(?:Attribute)?\s*\(([^)]*)\)")
+
+
+def friend_name(raw: str) -> str:
+    """An InternalsVisibleTo argument without its `, PublicKey=...` part."""
+    return raw.split(",", 1)[0].strip()
+
+
+def declared_friends(text: str) -> list[str]:
+    """The raw InternalsVisibleTo friends an MSBuild file declares: `<InternalsVisibleTo
+    Include=...>` items (either quote style, `;`-separated) and `<AssemblyAttribute
+    Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">` items, their
+    `_Parameter1` a child element or an attribute. Raises ET.ParseError on unreadable XML."""
+    raw: list[str] = []
+    for el in ET.fromstring(text).iter():
+        tag = strip_ns(el.tag)
+        include = el.attrib.get("Include", "").strip()
+        if tag == "InternalsVisibleTo" and include:
+            raw += [n for n in (n.strip() for n in include.split(";")) if n]
+        elif tag == "AssemblyAttribute" and include.lower() in _IVT_ATTRIBUTE_TYPES:
+            params = [c.text or "" for c in el if strip_ns(c.tag) == "_Parameter1"]
+            raw.append((params[0] if params else el.attrib.get("_Parameter1", "")).strip())
+    return raw
+
+
+def internals_visible_to(project: Path, text: str, root: Path = REPO) -> tuple[list[str], list[str]]:
+    """The friend assemblies `project` declares, and the declarations that cannot be resolved.
+
+    Read from the project, every Directory.Build.props/.targets above it (declared_friends) and the
+    `[assembly: InternalsVisibleTo("...")]` attributes of its C# sources. A `$(...)` that does not
+    resolve to a literal, an empty friend, or a source attribute whose argument is not a string
+    literal is an error, never a skip: an unknown friend may be another package's."""
+    files = directory_build_files(project, root) + [project]
+    texts = [f.read_text(encoding="utf-8") for f in files[:-1]] + [text]
+    props = project_properties(project, texts)
+    props["assemblyname"] = assembly_name(project, text, root)
+    friends: list[str] = []
+    errors: list[str] = []
+    for origin, source_text in zip(files, texts):
+        try:
+            raw = declared_friends(source_text)
+        except ET.ParseError as e:
+            errors.append(f"{origin}: not readable as XML ({e}), so its friends cannot be checked (#534)")
+            continue
+        for name in raw:
+            resolved = expand(name, props)
+            if resolved is None or not friend_name(resolved):
+                errors.append(f"{origin}: InternalsVisibleTo {name!r} cannot be resolved to an assembly "
+                              f"name, so whether it crosses a package cannot be checked (#534)")
+            else:
+                friends.append(friend_name(resolved))
+    for source in sorted(project.parent.rglob("*.cs")):
+        if any(part in ("obj", "bin", "obj-linux") for part in source.relative_to(project.parent).parts):
+            continue
+        for argument in _IVT_SOURCE.findall(source.read_text(encoding="utf-8", errors="replace")):
+            m = re.fullmatch(r'\s*@?"([^"]*)"\s*', argument)
+            if m is None or not friend_name(m.group(1)):
+                errors.append(f"{source}: [assembly: InternalsVisibleTo({argument.strip()})] is not a "
+                              f"string literal, so whether it crosses a package cannot be checked (#534)")
+            else:
+                friends.append(friend_name(m.group(1)))
+    return friends, errors
+
+
+def shipping_packages(texts: dict[Path, str], root: Path = REPO) -> dict[str, set[str]]:
+    """The library packages each src assembly ships in, by assembly name: every lineup wrapper that
+    embeds it, and its own PackageId when it is packed straight from its csproj. A tool package
+    (PackAsTool) is left out: it carries its whole publish output at one version, so nothing in it
+    can meet another version of itself; so is an assembly no package ships (tests, executables)."""
+    owner: dict[str, set[str]] = {}
+    wrappers = {csproj.resolve() for csproj in PACKAGING.values()}
+    for pkg_id, csproj in PACKAGING.items():
+        for embedded in embedded_projects(csproj):
+            text = texts.get(embedded)
+            if text is not None:
+                owner.setdefault(assembly_name(embedded, text, root), set()).add(pkg_id)
+    for path, text in texts.items():
+        if path in wrappers or not is_packable(text):
+            continue
+        if (msbuild_property(text, "PackAsTool") or "false").lower() == "true":
+            continue
+        owner.setdefault(assembly_name(path, text, root), set()).add(package_id(path, text))
+    return owner
+
+
+class FriendPair(NamedTuple):
+    """`friend`, shipped in `friend_package`, uses internals of `granting`, shipped in
+    `granting_package`: the first package depends on the second at the exact version."""
+    friend_package: str
+    granting_package: str
+    granting: str
+    friend: str
+
+
+def cross_package_friends(owner: dict[str, set[str]], friends: dict[str, list[str]]) -> list[FriendPair]:
+    """Every pair of packages an InternalsVisibleTo crosses. An assembly shipped in two packages is
+    checked against each; a friend no library package ships (a test project, an executable, a tool
+    package) and a friend in the same package make no pair."""
+    pairs: set[FriendPair] = set()
+    for granting, names in friends.items():
+        for granting_package in owner.get(granting, set()):
+            for friend in set(names):
+                for friend_package in owner.get(friend, set()):
+                    if friend_package != granting_package:
+                        pairs.add(FriendPair(friend_package, granting_package, granting, friend))
+    return sorted(pairs)
+
+
+def reference_package(project: Path, ref: Reference, texts: dict[Path, str]) -> str | None:
+    """The lineup package a nuspec-dependency ProjectReference of `project` stands for."""
+    target = (project.parent / ref.include.replace("\\", "/")).resolve()
+    by_path = {csproj.resolve(): pkg_id for pkg_id, csproj in PACKAGING.items()}
+    if target in by_path:
+        return by_path[target]
+    wrapped = wrapped_lineup_id(target)
+    if wrapped is not None:
+        return wrapped
+    text = texts.get(target)
+    if text is not None and is_packable(text):
+        return package_id(target, text)
+    return None
+
+
+def exact_dependencies(project: Path, texts: dict[Path, str]) -> dict[str, bool]:
+    """The lineup packages `project` takes a nuspec dependency on, each with whether its
+    reference is marked OrkeonExactVersion="true" (an attribute or a child element)."""
+    out: dict[str, bool] = {}
+    for ref in reference_items(project):
+        if ref.kind != "Project" or is_embedded(ref):
+            continue
+        if ref.metadata.get("referenceoutputassembly", "").lower() == "false":
+            continue
+        dep = reference_package(project, ref, texts)
+        if dep is not None:
+            exact = ref.metadata.get("orkeonexactversion", "").strip().lower() == "true"
+            out[dep] = out.get(dep, False) or exact
+    return out
+
+
+def exact_reference_errors(pairs: list[FriendPair], dependencies: dict[str, dict[str, bool]]) -> list[str]:
+    """Source side: the package that uses internals of another references it with
+    OrkeonExactVersion="true", which src/Directory.Build.targets packs as `[x]`."""
+    errors = []
+    for pair in pairs:
+        deps = dependencies.get(pair.friend_package, {})
+        uses = (f"{pair.friend_package}: {pair.friend} uses internals of {pair.granting} "
+                f"(InternalsVisibleTo), which ships in {pair.granting_package}")
+        if pair.granting_package not in deps:
+            errors.append(
+                f"{uses}, but {pair.friend_package} takes no direct dependency on "
+                f"{pair.granting_package} to pin: add a ProjectReference to it with "
+                f"OrkeonExactVersion=\"true\", or drop the InternalsVisibleTo (#534)")
+        elif not deps[pair.granting_package]:
+            errors.append(
+                f"{uses}, but its reference to {pair.granting_package} is a minimum range: mark it "
+                f"OrkeonExactVersion=\"true\" so the nuspec pins [version] - a consumer pairing other "
+                f"versions would hit a missing internal at run time (#534)")
+    return errors
+
+
+def nuspec_ranges(root: ET.Element) -> dict[str, str]:
+    """The version range of each nuspec dependency, by id."""
+    return {el.attrib["id"]: el.attrib.get("version", "")
+            for el in root.iter() if strip_ns(el.tag) == "dependency" and "id" in el.attrib}
+
+
+def nuspec_version(root: ET.Element) -> str:
+    el = root.find(".//{*}metadata/{*}version")
+    return (el.text or "").strip() if el is not None else ""
+
+
+def exact_range_errors(pairs: list[FriendPair], ranges: dict[str, dict[str, str]],
+                       versions: dict[str, str]) -> list[str]:
+    """Artifacts side: the packed nuspec of the friend's package depends on the granting package
+    at `[x]`, x the version that package was packed at (its own version when it is not there:
+    the lineup ships in lockstep). `ranges` and `versions` are by package id."""
+    errors = []
+    for friend_package, granting_package in sorted({(p.friend_package, p.granting_package) for p in pairs}):
+        if friend_package not in ranges:
+            continue
+        expected = f"[{versions.get(granting_package) or versions.get(friend_package, '')}]"
+        actual = ranges[friend_package].get(granting_package)
+        if actual != expected:
+            errors.append(
+                f"{friend_package}: uses internals of {granting_package}, but its nuspec depends on it "
+                f"at {actual!r}, not the exact range {expected!r} (#534)")
+    return errors
+
+
+def friend_pairs(texts: dict[Path, str], root: Path = REPO) -> tuple[list[FriendPair], list[str]]:
+    """The cross-package friend pairs of the projects of `texts` (resolved path -> text), and the
+    friend declarations that cannot be read."""
+    errors: list[str] = []
+    friends: dict[str, list[str]] = {}
+    for path, text in texts.items():
+        found, unresolved = internals_visible_to(path, text, root)
+        friends.setdefault(assembly_name(path, text, root), []).extend(found)
+        errors += unresolved
+    return cross_package_friends(shipping_packages(texts, root), friends), errors
+
+
 def source_errors(lineup: list[str]) -> list[str]:
     """Every closure guarantee the csproj files alone can prove. No pack, no build."""
     errors: list[str] = []
@@ -532,6 +814,14 @@ def source_errors(lineup: list[str]) -> list[str]:
             continue  # a tool package carries its whole publish output; no nuspec deps
         errors.extend(build_asset_reference_errors(pkg_id, project))
 
+    # 7. A package whose assemblies use internals of another package's (InternalsVisibleTo)
+    #    depends on that package at the exact version (#534).
+    pairs, unreadable = friend_pairs(text_of)
+    errors += unreadable
+    dependencies = {pkg_id: exact_dependencies(project, text_of)
+                    for pkg_id, project in packable.items() if pkg_id in lineup}
+    errors += exact_reference_errors(pairs, dependencies)
+
     return errors
 
 
@@ -625,6 +915,16 @@ def main() -> int:
                 f"{pkg_id}: external dependencies of embedded assemblies missing from the "
                 f"nuspec (runtime FileNotFoundException for consumers): {sorted(undeclared)}"
             )
+
+    # 3. A package that uses internals of another depends on it at [its version] (#534)
+    texts = {f.resolve(): f.read_text(encoding="utf-8") for f in src_projects()}
+    pairs, _ = friend_pairs(texts)  # unreadable friends are already reported by source_errors
+    nuspecs = {pkg_id: nuspec_of(path) for pkg_id, path in nupkgs.items()}
+    errors += exact_range_errors(
+        pairs,
+        {pkg_id: nuspec_ranges(root) for pkg_id, root in nuspecs.items()},
+        {pkg_id: nuspec_version(root) for pkg_id, root in nuspecs.items()},
+    )
 
     if errors:
         for e in errors:

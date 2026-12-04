@@ -61,11 +61,23 @@ runtimes, a pre-release upstream).
   Because `PrivateAssets="all"` also stops the embedded projects' external
   `PackageReference`s from flowing into the nuspec, the **union of those references is
   re-declared by hand** in the packaging csproj.
+- **A package that uses another package's internals depends on it at the exact version.**
+  Where an assembly embedded in one package reaches internals of an assembly shipped in another
+  (`InternalsVisibleTo`), the nuspec range is `[x]`, not NuGet's default minimum `x`: a newer
+  package beside an older one would fail at run time (`TypeLoadException`,
+  `MissingMethodException`), not at build time. The wrapper marks the reference
+  `OrkeonExactVersion="true"` and `src/Directory.Build.targets` packs it as `[x]`. Today
+  `Orkeon.Tools` pins `Orkeon`, `Orkeon.Scripting` pins `Orkeon` and `Orkeon.Tools`, and
+  `Orkeon.Forge` pins `Orkeon` and `Orkeon.Scripting`; a consumer upgrades those packages
+  together. The lineup ships in lockstep at one version, so the pin never asks for two.
 - `scripts/check-package-closure.py` (run by `publish.yml` right after the pack, on the tag
   and on the dev channel) fails the workflow if (1) a lineup package declares an `Orkeon.*`
   dependency outside the lineup — the NU1101 class of incident — (2) an umbrella's
-  hand-declared externals drift from what its embedded projects actually require, or (3) an
-  assembly an embedded one reaches transitively ships nowhere in the lineup. Its source half
+  hand-declared externals drift from what its embedded projects actually require, (3) an
+  assembly an embedded one reaches transitively ships nowhere in the lineup, or (4) a package
+  that uses another package's internals depends on it at a range other than `[x]` (in the
+  sources: a reference not marked `OrkeonExactVersion="true"`, or a friend whose name cannot be
+  resolved). Its source half
   (no nupkg needed) also runs on every pull request through `scripts/check-doc-claims.py`,
   which additionally fails when a packable project is neither in the lineup nor
   GitHub-Packages-only, or when one of the hand-written copies of the lineup drifts.

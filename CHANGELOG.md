@@ -107,6 +107,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The test-double naming rule (`CONTRIBUTING.md`) admits `Recording*`, a double that records the calls it receives,
   and `Scripted*`, one that replays a scripted sequence of answers (#537)
 
+### Changed — packages that use another's internals pin it to the exact version (#534)
+
+- Behaviour change of the dependency graph: `Orkeon.Tools` now depends on `Orkeon` at `[x]`, `Orkeon.Scripting` on
+  `Orkeon` and `Orkeon.Tools` at `[x]`, and `Orkeon.Forge` on `Orkeon` and `Orkeon.Scripting` at `[x]` (the exact
+  version), instead of a minimum. Each of them uses internals of the packages it pins, and a newer package beside an
+  older one failed at run time (`TypeLoadException`, `MissingMethodException`). Consumers must upgrade these packages
+  together, all at the same version: a project that references `Orkeon` at one version and `Orkeon.Tools`,
+  `Orkeon.Scripting` or `Orkeon.Forge` at another now gets a restore error (NU1608 / NU1107) instead of a run-time
+  failure. `scripts/check-package-closure.py` refuses a cross-package `InternalsVisibleTo` whose dependency is not
+  exact (#534)
+
 ## [1.5.0] - 2026-12-01
 
 A minor release: it adds public members (`PublicAPI.Shipped.txt` grows), so it is not a patch. It also carries

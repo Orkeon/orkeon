@@ -63,12 +63,24 @@ un amont en pré-release).
   leurs DLL+XML dans `lib/`. Comme `PrivateAssets="all"` empêche aussi les `PackageReference`
   externes des projets embarqués de remonter dans le nuspec, l'**union de ces références est
   re-déclarée à la main** dans le csproj d'empaquetage.
+- **Un paquet qui utilise les internes d'un autre paquet en dépend à la version exacte.**
+  Quand une assembly embarquée dans un paquet atteint les internes d'une assembly livrée dans un
+  autre (`InternalsVisibleTo`), la plage du nuspec est `[x]`, pas le minimum `x` que NuGet écrit
+  par défaut : un paquet plus récent à côté d'un plus ancien échouerait à l'exécution
+  (`TypeLoadException`, `MissingMethodException`), pas à la compilation. Le wrapper marque la
+  référence `OrkeonExactVersion="true"` et `src/Directory.Build.targets` la packe en `[x]`.
+  Aujourd'hui `Orkeon.Tools` épingle `Orkeon`, `Orkeon.Scripting` épingle `Orkeon` et
+  `Orkeon.Tools`, et `Orkeon.Forge` épingle `Orkeon` et `Orkeon.Scripting` ; un consommateur met
+  ces paquets à jour ensemble. Le lineup sort à une seule version, l'épinglage n'en demande
+  donc jamais deux.
 - `scripts/check-package-closure.py` (lancé par `publish.yml` juste après le pack, sur le
   tag comme sur le canal dev) fait échouer le workflow si (1) un paquet du lineup déclare une
   dépendance `Orkeon.*` hors du lineup — la classe d'incident NU1101 —, (2) les externes
-  re-déclarés d'une ombrelle dérivent de ce que ses projets embarqués exigent réellement, ou
+  re-déclarés d'une ombrelle dérivent de ce que ses projets embarqués exigent réellement,
   (3) une assembly atteinte transitivement par une assembly embarquée n'est livrée nulle part
-  dans le lineup. Sa moitié « source » (sans nupkg) tourne aussi sur chaque pull request via
+  dans le lineup, ou (4) un paquet qui utilise les internes d'un autre en dépend avec une plage
+  autre que `[x]` (dans les sources : une référence non marquée `OrkeonExactVersion="true"`, ou
+  un ami dont le nom ne se résout pas). Sa moitié « source » (sans nupkg) tourne aussi sur chaque pull request via
   `scripts/check-doc-claims.py`, qui échoue en plus quand un projet packable n'est ni dans le
   lineup ni réservé à GitHub Packages, ou quand l'une des copies manuscrites du lineup
   diverge.
