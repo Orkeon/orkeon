@@ -18,9 +18,25 @@ internal static class ForgeRephraseVerb
         ArgumentNullException.ThrowIfNull(options);
 
         // The library answers every failure with an outcome (#532): a failing model call is exit 2 with its sentence.
-        var events = options.Events ? new JsonLinesForgeEventSink(console.Output) : null;
-        var outcome = await workshop.RephraseAsync(options.Need!, events).ConfigureAwait(false);
-        return await WriteAsync(console, options, outcome).ConfigureAwait(false);
+        // What the verb does around it - the event sink, the answer written out - can still throw (a closed pipe): the
+        // verb's own boundary turns that into exit 2 with its sentence on stderr, never an exception out of the CLI.
+        try
+        {
+            var events = options.Events ? new JsonLinesForgeEventSink(console.Output) : null;
+            var outcome = await workshop.RephraseAsync(options.Need!, events).ConfigureAwait(false);
+            return await WriteAsync(console, options, outcome).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return ForgeOutcome.ExitCancelled;
+        }
+#pragma warning disable CA1031 // the verb's boundary: anything unexpected becomes exit 2 with its sentence, like `orkeon run`
+        catch (Exception ex)
+        {
+            await console.ErrorOutput.WriteLineAsync($"orkeon forge: {ex.Message}").ConfigureAwait(false);
+            return ForgeOutcome.ExitFailed;
+        }
+#pragma warning restore CA1031
     }
 
     private static async Task<int> WriteAsync(IRunnerConsole console, ForgeCommandOptions options, ForgeRephraseOutcome outcome)

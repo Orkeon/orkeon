@@ -45,15 +45,17 @@ public sealed class ForgeWorkshopContractTests : IDisposable
             Directory.Delete(_root, recursive: true);
     }
 
-    private ForgeWorkshop Workshop(IForgeEngineHostFactory hosts, string? workspace = null) => new(new ForgeWorkshopOptions
+    private ForgeWorkshop Workshop(IForgeEngineHostFactory hosts, string? workspace = null, IFileSystemService? files = null) => new(new ForgeWorkshopOptions
     {
         Workspace = workspace ?? _workspace,
         EngineHosts = hosts,
         Clock = new FakeTimeProvider(),
-        FileSystem = _fileSystem,
+        FileSystem = files ?? _fileSystem,
     });
 
     private static string? Code(RunEvent e) => e.Payload?["code"]?.GetValue<string>();
+
+    private static string? Status(RunEvent e) => e.Payload?["status"]?.GetValue<string>();
 
     private StubForgeEngineHostFactory HostsWithAModel() => new()
     {
@@ -147,7 +149,7 @@ public sealed class ForgeWorkshopContractTests : IDisposable
     }
 
     [Fact]
-    public async Task ShouldKeepTheNewSessionResumable_AndCloseTheStream_WhenTheHostHasNoLanguageModel()
+    public async Task ShouldDeleteTheNewSession_AndCloseTheStreamOnFailed_WhenTheHostHasNoLanguageModel()
     {
         var hosts = HostsWithAModel();
         hosts.LanguageModel = false;
@@ -158,14 +160,273 @@ public sealed class ForgeWorkshopContractTests : IDisposable
             new ForgeConversation { Events = events, User = new StubForgeUserChannel() },
             TestContext.Current.CancellationToken);
 
+        // #532 point 8: a new session refused there never started; it goes, as the mount guard's does.
         Assert.Equal(ForgeOutcome.ExitRefused, outcome.ExitCode);
+        Assert.Null(outcome.Session);
+        Assert.Equal([ForgeEventKinds.Error, ForgeEventKinds.SessionFinished], events.Events.Select(e => e.Kind).ToArray());
+        Assert.Equal(ForgeErrorCodes.LlmUnavailable, Code(events.Events[0]));
+        Assert.Equal("failed", Status(events.Events[1]));
+        Assert.Empty(Directory.EnumerateDirectories(ForgeSession.RootFor(_workspace)));
+        Assert.True(Assert.Single(hosts.Built).Disposed);
+    }
+
+    [Fact]
+    public async Task ShouldKeepTheResumedSession_AndCloseTheStreamOnItsStatus_WhenTheHostHasNoLanguageModel()
+    {
+        var session = ForgeSession.Create(_workspace, "un besoin", now: FixedNow, files: new ForgeFiles(_fileSystem));
+        var hosts = HostsWithAModel();
+        hosts.LanguageModel = false;
+        var events = new FakeForgeEventSink();
+
+        var outcome = await Workshop(hosts).ComposeAsync(
+            new ForgeComposeRequest { ResumeSlug = session.Slug },
+            new ForgeConversation { Events = events, User = new StubForgeUserChannel() },
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(ForgeOutcome.ExitRefused, outcome.ExitCode);
+        Assert.Equal(session.Slug, outcome.Session?.Slug);
         Assert.Equal([ForgeEventKinds.Error, ForgeEventKinds.SessionFinished], events.Events.Select(e => e.Kind).ToArray());
         Assert.Equal(ForgeErrorCodes.LlmUnavailable, Code(events.Events[0]));
         Assert.True(events.Events[0].Payload!["recoverable"]!.GetValue<bool>());
-        Assert.Equal("paused", events.Events[1].Payload!["status"]!.GetValue<string>());
-        var kept = Assert.Single(ForgeSession.List(_workspace, new ForgeFiles(_fileSystem)));
-        Assert.Equal(kept.Document.Slug, outcome.Session?.Slug);
-        Assert.True(Assert.Single(hosts.Built).Disposed);
+        Assert.Equal("paused", Status(events.Events[1]));
+        Assert.True(Directory.Exists(session.Directory));
+    }
+
+    public static TheoryData<string> NotSlugs =>
+    [
+        ".. ",
+        "...",
+        "a/..",
+        "/tmp",
+        "C:x",
+        "a\0b",
+        " ",
+        "",
+        "equipe.",
+    ];
+
+    [Theory]
+    [MemberData(nameof(NotSlugs))]
+    public async Task ShouldRefuseASlugThatNamesNoSessionFolder_OnEveryEntryPoint_AndCloseTheStream(string slug)
+    {
+        var hosts = HostsWithAModel();
+        var workshop = Workshop(hosts);
+        var destination = Path.Combine(_root, "team");
+        var resumeEvents = new FakeForgeEventSink();
+        var adoptEvents = new FakeForgeEventSink();
+        var promoteEvents = new FakeForgeEventSink();
+
+        Assert.False(ForgeSession.IsSlug(slug));
+        Assert.Null(workshop.ReadSession(slug));
+        var resumed = await workshop.ComposeAsync(
+            new ForgeComposeRequest { ResumeSlug = slug },
+            new ForgeConversation { Events = resumeEvents, User = new StubForgeUserChannel() }, TestContext.Current.CancellationToken);
+        var adopted = await workshop.ComposeAsync(
+            new ForgeComposeRequest { ResumeSlug = slug, Adopt = true },
+            new ForgeConversation { Events = adoptEvents }, TestContext.Current.CancellationToken);
+        var promoted = await workshop.PromoteAsync(
+            new ForgePromoteRequest { Slug = slug, Destination = destination },
+            new ForgeConversation { Events = promoteEvents }, TestContext.Current.CancellationToken);
+
+        foreach (var (outcome, events) in new[] { (resumed, resumeEvents), (adopted, adoptEvents), (promoted, promoteEvents) })
+        {
+            Assert.Equal(ForgeOutcome.ExitRefused, outcome.ExitCode);
+            Assert.Null(outcome.Session);
+            Assert.Equal([ForgeEventKinds.Error, ForgeEventKinds.SessionFinished], events.Events.Select(e => e.Kind).ToArray());
+            Assert.Equal(ForgeErrorCodes.SessionUnknown, Code(events.Events[0]));
+            Assert.Equal("failed", Status(events.Events[1]));
+        }
+
+        Assert.Equal(0, hosts.CreateCalls);
+        Assert.False(Directory.Exists(destination));
+        Assert.False(Directory.Exists(ForgeSession.RootFor(_workspace)));
+    }
+
+    [Fact]
+    public void ShouldKeepASlugsFolder_ADirectChildOfTheSessionsFolder()
+    {
+        var root = ForgeSession.RootFor(_workspace);
+
+        Assert.True(ForgeSession.IsDirectChild(root, "equipe"));
+        Assert.False(ForgeSession.IsDirectChild(root, ".."));
+        Assert.False(ForgeSession.IsDirectChild(root, "a/.."));
+        Assert.False(ForgeSession.IsDirectChild(root, "a/b"));
+        Assert.False(ForgeSession.IsDirectChild(root, _outside));
+    }
+
+    [Fact]
+    public async Task ShouldRefuseEveryInvalidRequest_WithAnErrorAndAClose_BeforeAnythingIsWritten()
+    {
+        var hosts = HostsWithAModel();
+        var workshop = Workshop(hosts);
+        var requests = new[]
+        {
+            new ForgeComposeRequest { Need = "un besoin", Format = "pdf" },
+            new ForgeComposeRequest { Need = "un besoin", CrewDecision = "sometimes" },
+            new ForgeComposeRequest { Need = "un besoin", ReadDirectory = Path.Combine(_workspace, "absent") },
+            new ForgeComposeRequest { Adopt = true },
+        };
+
+        foreach (var request in requests)
+        {
+            var events = new FakeForgeEventSink();
+            var outcome = await workshop.ComposeAsync(
+                request, new ForgeConversation { Events = events, User = new StubForgeUserChannel() }, TestContext.Current.CancellationToken);
+
+            Assert.Equal(ForgeOutcome.ExitRefused, outcome.ExitCode);
+            Assert.Equal([ForgeEventKinds.Error, ForgeEventKinds.SessionFinished], events.Events.Select(e => e.Kind).ToArray());
+            Assert.Equal(ForgeErrorCodes.RequestInvalid, Code(events.Events[0]));
+            Assert.Equal("failed", Status(events.Events[1]));
+        }
+
+        Assert.Equal(0, hosts.CreateCalls);
+        Assert.False(Directory.Exists(ForgeSession.RootFor(_workspace)));
+    }
+
+    [Fact]
+    public async Task ShouldRefuseAPromotionOfASessionNotReady_WithAnErrorAndACloseOnItsStatus()
+    {
+        var session = ForgeSession.Create(_workspace, "pas prete", now: FixedNow, files: new ForgeFiles(_fileSystem));
+        var events = new FakeForgeEventSink();
+
+        var outcome = await Workshop(new StubForgeEngineHostFactory()).PromoteAsync(
+            new ForgePromoteRequest { Slug = session.Slug, Destination = Path.Combine(_root, "team") },
+            new ForgeConversation { Events = events }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(ForgeOutcome.ExitRefused, outcome.ExitCode);
+        Assert.Equal([ForgeEventKinds.Error, ForgeEventKinds.SessionFinished], events.Events.Select(e => e.Kind).ToArray());
+        Assert.Equal(ForgeErrorCodes.InvalidState, Code(events.Events[0]));
+        Assert.Equal("paused", Status(events.Events[1]));
+    }
+
+    /// <summary>#532 point 3: a path refused on the way of a new cycle - here its output folder - closes the stream
+    /// on the one writer, and the session that never started is gone.</summary>
+    [Fact]
+    public async Task ShouldDeleteTheNewSession_AndCloseTheStream_WhenAPathIsRefusedOnTheWay()
+    {
+        var files = new StubFileSystemService(_fileSystem) { Refuses = path => path.EndsWith("/" + TestStage.OutputDirectoryName, StringComparison.Ordinal) };
+        var hosts = HostsWithAModel();
+        var events = new FakeForgeEventSink();
+
+        var outcome = await Workshop(hosts, files: files).ComposeAsync(
+            new ForgeComposeRequest { Need = "un besoin" },
+            new ForgeConversation { Events = events, User = new StubForgeUserChannel() },
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(ForgeOutcome.ExitRefused, outcome.ExitCode);
+        Assert.NotEmpty(files.Refused);
+        Assert.Null(outcome.Session);
+        Assert.Equal([ForgeEventKinds.Error, ForgeEventKinds.SessionFinished], events.Events.Select(e => e.Kind).ToArray());
+        Assert.Equal([1, 2], events.Events.Select(e => e.Seq).ToArray());
+        Assert.Equal(ForgeErrorCodes.PathOutside, Code(events.Events[0]));
+        Assert.Equal("failed", Status(events.Events[1]));
+        Assert.Empty(Directory.EnumerateDirectories(ForgeSession.RootFor(_workspace)));
+    }
+
+    [Fact]
+    public async Task ShouldKeepTheResumedSession_AndCloseOnItsStatus_WhenAPathIsRefusedOnTheWay()
+    {
+        var session = ForgeSession.Create(_workspace, "un besoin", now: FixedNow, files: new ForgeFiles(_fileSystem));
+        var files = new StubFileSystemService(_fileSystem) { Refuses = path => path.EndsWith("/" + TestStage.OutputDirectoryName, StringComparison.Ordinal) };
+        var events = new FakeForgeEventSink();
+
+        var outcome = await Workshop(HostsWithAModel(), files: files).ComposeAsync(
+            new ForgeComposeRequest { ResumeSlug = session.Slug },
+            new ForgeConversation { Events = events, User = new StubForgeUserChannel() },
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(ForgeOutcome.ExitRefused, outcome.ExitCode);
+        Assert.Equal(session.Slug, outcome.Session?.Slug);
+        Assert.Equal([ForgeEventKinds.Error, ForgeEventKinds.SessionFinished], events.Events.Select(e => e.Kind).ToArray());
+        Assert.Equal(ForgeErrorCodes.PathOutside, Code(events.Events[0]));
+        Assert.Equal("paused", Status(events.Events[1]));
+        Assert.True(File.Exists(Path.Combine(session.Directory, ForgeSession.SessionFileName)));
+    }
+
+    /// <summary>#532 point 3: a cycle cancelled after session.started closes its stream on the status the session
+    /// keeps, exit 130, numbered on from what the call already emitted.</summary>
+    [Fact]
+    public async Task ShouldCloseTheStreamOnTheSessionsStatus_WhenACycleIsInterruptedAfterItStarted()
+    {
+        var session = ForgeSession.Create(_workspace, "un besoin", now: FixedNow, files: new ForgeFiles(_fileSystem));
+        session.SetState(ForgeState.Test);
+        session.Save(FixedNow);
+        var events = new FakeForgeEventSink();
+
+        // The person's channel closes while the amended blueprint is awaited: an interruption.
+        var outcome = await Workshop(HostsWithAModel()).ComposeAsync(
+            new ForgeComposeRequest { ResumeSlug = session.Slug, Edit = true },
+            new ForgeConversation { Events = events, User = new StubForgeUserChannel() },
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(ForgeOutcome.ExitCancelled, outcome.ExitCode);
+        Assert.Equal([ForgeEventKinds.SessionStarted, ForgeEventKinds.SessionFinished], events.Events.Select(e => e.Kind).ToArray());
+        Assert.Equal([1, 2], events.Events.Select(e => e.Seq).ToArray());
+        Assert.Equal("paused", Status(events.Events[1]));
+        Assert.Equal(ForgeOutcome.ExitCancelled, events.Events[1].Payload!["exitCode"]!.GetValue<int>());
+    }
+
+    /// <summary>#532 point 4: a path refused in the middle of a reopen, a promotion or a schedule check closes the
+    /// operation's stream with its error, never a notice alone.</summary>
+    [Fact]
+    public async Task ShouldCloseTheStreamWithAnError_WhenAPathIsRefusedInTheMiddleOfAnOfflineOperation()
+    {
+        var team = Directory.CreateDirectory(Path.Combine(_workspace, "team")).FullName;
+        var ready = ForgeSession.Create(_workspace, "prete", now: FixedNow, files: new ForgeFiles(_fileSystem));
+        ready.SetStatus(ForgeSessionStatus.Ready);
+        ready.SetState(ForgeState.Ready);
+        ready.Save(FixedNow);
+        var teamVirtual = _fileSystem.ToVirtualPath(team)!;
+        var sessionVirtual = _fileSystem.ToVirtualPath(ready.Directory)!;
+        var files = new StubFileSystemService(_fileSystem)
+        {
+            Refuses = path => path.StartsWith(teamVirtual + "/", StringComparison.Ordinal)
+                || path.StartsWith(sessionVirtual + "/", StringComparison.Ordinal),
+        };
+        var workshop = Workshop(new StubForgeEngineHostFactory(), files: files);
+        var reopenEvents = new FakeForgeEventSink();
+        var promoteEvents = new FakeForgeEventSink();
+        var scheduleEvents = new FakeForgeEventSink();
+
+        var reopened = await workshop.ReopenAsync(team, new ForgeConversation { Events = reopenEvents }, TestContext.Current.CancellationToken);
+        var promoted = await workshop.PromoteAsync(
+            new ForgePromoteRequest { Slug = ready.Slug, Destination = Path.Combine(_root, "shipped") },
+            new ForgeConversation { Events = promoteEvents }, TestContext.Current.CancellationToken);
+        // The schedule verbs read a folder's records tolerantly: the refusal they meet is the team folder's own.
+        var scheduleFiles = new StubFileSystemService(_fileSystem) { Refuses = path => path == teamVirtual };
+        var scheduled = await Workshop(new StubForgeEngineHostFactory(), files: scheduleFiles).ScheduleAsync(
+            team, ForgeScheduleAction.Check, new ForgeConversation { Events = scheduleEvents }, TestContext.Current.CancellationToken);
+
+        Assert.NotEmpty(files.Refused);
+        foreach (var (outcome, events) in new[] { (reopened, reopenEvents), (promoted, promoteEvents) })
+        {
+            Assert.Equal(ForgeOutcome.ExitRefused, outcome.ExitCode);
+            Assert.Equal([ForgeEventKinds.Error, ForgeEventKinds.SessionFinished], events.Events.Select(e => e.Kind).ToArray());
+            Assert.Equal(ForgeErrorCodes.PathOutside, Code(events.Events[0]));
+            Assert.Equal("failed", Status(events.Events[1]));
+        }
+
+        // A schedule's stream has no session: it ends with its one terminal error.
+        Assert.Equal(ForgeOutcome.ExitRefused, scheduled.ExitCode);
+        var error = Assert.Single(scheduleEvents.Events);
+        Assert.Equal(ForgeErrorCodes.PathOutside, Code(error));
+        Assert.True(error.Payload!["terminal"]!.GetValue<bool>());
+        Assert.False(Directory.Exists(Path.Combine(_root, "shipped")));
+    }
+
+    [Fact]
+    public async Task ShouldRefuseABlankNeedToRephrase_WithAnOutcome()
+    {
+        var hosts = HostsWithAModel();
+        var events = new FakeForgeEventSink();
+
+        var outcome = await Workshop(hosts).RephraseAsync("  ", events, TestContext.Current.CancellationToken);
+
+        Assert.Equal(ForgeOutcome.ExitRefused, outcome.ExitCode);
+        Assert.Equal(ForgeErrorCodes.RequestInvalid, outcome.ErrorCode);
+        Assert.Null(outcome.Text);
+        Assert.Equal(ForgeErrorCodes.RequestInvalid, Code(Assert.Single(events.Events)));
+        Assert.Equal(0, hosts.CreateCalls);
     }
 
     [Fact]

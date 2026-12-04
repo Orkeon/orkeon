@@ -126,9 +126,8 @@ public sealed class ForgeCommandTests : IDisposable
         Assert.Contains("FORGE-LLM-UNAVAILABLE", console.Stderr, StringComparison.Ordinal);
         Assert.Contains("orkeon init", console.Stderr, StringComparison.Ordinal);
 
-        // The session was created before the refusal — resumable once the LLM exists.
-        var session = Assert.Single(ForgeSession.List(_workspace));
-        Assert.Equal("un-besoin-concret", session.Slug);
+        // #532 point 8: the new session never started, and is not left behind; a resume keeps its own.
+        Assert.Empty(ForgeSession.List(_workspace));
     }
 
     /// <summary>A settings file the engine host refuses: it names a provider no module of the tool ships.</summary>

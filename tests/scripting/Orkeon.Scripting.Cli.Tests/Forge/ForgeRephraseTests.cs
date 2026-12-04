@@ -302,6 +302,20 @@ public sealed class ForgeRephraseTests
         Assert.Empty(stream.Stderr);
     }
 
+    /// <summary>#532 point 8: what the verb writes around the library can fail; it is exit 2 with its sentence, never
+    /// an exception out of the verb.</summary>
+    [Fact]
+    public async Task A_console_that_refuses_the_answer_is_exit_two_with_its_sentence()
+    {
+        using var console = new StubRunnerConsole();
+
+        var exitCode = await ForgeRephraseVerb.RunAsync(
+            console, Workshop(new StubForgeEngineHostFactory { Provider = new CountingLlm("Un brief clair.") }), Rephrase("un besoin"));
+
+        Assert.Equal(2, exitCode);
+        Assert.Equal("orkeon forge: the output pipe is closed.", console.Stderr.Trim());
+    }
+
     /// <summary>The verb as the command runs it, on a workshop whose engine host holds <paramref name="provider"/>.</summary>
     private static Task<int> RunAsync(TestConsole console, ForgeCommandOptions options, ILlmProvider? provider) =>
         ForgeRephraseVerb.RunAsync(console, Workshop(new StubForgeEngineHostFactory { Provider = provider }), options);

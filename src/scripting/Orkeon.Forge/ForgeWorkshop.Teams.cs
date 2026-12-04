@@ -286,15 +286,17 @@ public sealed partial class ForgeWorkshop
         if (OutsideWorkspace() is { } outsideWorkspace)
             return RefuseOnStream(io, events, ForgeErrorCodes.PathOutside, outsideWorkspace);
 
-        if (!ForgeSession.TryLoadBySlug(_workspace, request.Slug, out var loaded, out var loadError, _files))
-            return await RefuseAsync(io, loadError!).ConfigureAwait(false);
+        // A slug that names no session, or a session not ready, closes the stream as every refusal does (#532).
+        if (!ForgeSession.TryLoadBySlug(_workspace, request.Slug, out var loaded, out var loadError, out var loadCode, _files))
+            return RefuseOnStream(io, events, loadCode!, loadError!);
 
         var session = loaded!;
         if (session.Status != ForgeSessionStatus.Ready)
         {
-            return await RefuseAsync(io,
-                $"session '{request.Slug}' is {session.Document.Status} — only a ready session can be promoted.", session)
-                .ConfigureAwait(false);
+            return RefuseOnStream(
+                io, events, ForgeErrorCodes.InvalidState,
+                $"session '{request.Slug}' is {session.Document.Status} — only a ready session can be promoted.", session,
+                recoverable: true);
         }
 
         events.SessionStarted(session, resumed: true);
@@ -355,11 +357,8 @@ public sealed partial class ForgeWorkshop
 
         // A re-adoption that drops the schedule touches no OS: the registration this folder installed keeps running
         // the team, and saying so is the promotion's whole part.
-        if (request.Schedule is null
-            && ForgeScheduler.StillInstalled(result.Destination, _options.OperatingSystem?.Host?.Adapter.Family ?? platform, _files) is { } stillInstalled)
-        {
+        if (request.Schedule is null && StillInstalled(result.Destination, platform) is { } stillInstalled)
             events.Warning(ForgeErrorCodes.ScheduleStillInstalled, stillInstalled);
-        }
 
         // A run.cmd that launches nothing — the command is longer than cmd holds — is said, and the promotion stands.
         // As a notice too when a host reads the stream: a person reads the notices.
@@ -378,6 +377,23 @@ public sealed partial class ForgeWorkshop
         return Outcome(ForgeOutcome.ExitSuccess, session: session, stop: "ready");
     }
 
+    /// <summary>
+    /// The warning that a written promotion's folder is still scheduled, null when it is not. Read once the promotion
+    /// is written: a record the disk will not let it read is no reason to report the promotion refused (#532), so it is
+    /// taken as no warning.
+    /// </summary>
+    private string? StillInstalled(string destination, ForgePromotePlatform platform)
+    {
+        try
+        {
+            return ForgeScheduler.StillInstalled(destination, _options.OperatingSystem?.Host?.Adapter.Family ?? platform, _files);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FileAccessDeniedException)
+        {
+            return null;
+        }
+    }
+
     private ForgeScheduleHost ScheduleHost() =>
         (_options.OperatingSystem ?? ForgeOperatingSystem.Current()).ToHost() with { Files = _files };
 
@@ -386,18 +402,24 @@ public sealed partial class ForgeWorkshop
     /// comes in, what comes out and in which shape, every rule the person stated — in the person's own language, adding
     /// nothing. No session is opened, nothing is written. With <paramref name="events"/> the call's <c>llm.call.*</c>,
     /// <c>cost.updated</c> and the answer's <c>need.rephrased</c> are streamed, a refusal or a failure as an <c>error</c>.
-    /// Like the verbs, it never throws for what it can describe (#532): a refusal is <see cref="ForgeOutcome.ExitRefused"/>,
-    /// a model call or an engine host that fails <see cref="ForgeOutcome.ExitFailed"/> (<c>FORGE-REPHRASE-FAILED</c>), a
-    /// cancellation <see cref="ForgeOutcome.ExitCancelled"/>.
+    /// Like the verbs, it never throws for what it can describe (#532): a refusal is <see cref="ForgeOutcome.ExitRefused"/>
+    /// (a blank need, <c>FORGE-REQUEST-INVALID</c>, included), a model call or an engine host that fails
+    /// <see cref="ForgeOutcome.ExitFailed"/> (<c>FORGE-REPHRASE-FAILED</c>), a cancellation
+    /// <see cref="ForgeOutcome.ExitCancelled"/>.
     /// </summary>
     /// <param name="need">The need as the person typed it.</param>
     /// <param name="events">Where the events go; null streams none.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     public async Task<ForgeRephraseOutcome> RephraseAsync(string need, IForgeEventSink? events, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(need);
-
         var writer = events is null ? null : new ForgeEventWriter(events, _clock);
+        if (string.IsNullOrWhiteSpace(need))
+        {
+            const string Blank = "there is no need to rephrase: the request is blank.";
+            writer?.Error(ForgeErrorCodes.RequestInvalid, Blank, recoverable: false, terminal: true);
+            return new ForgeRephraseOutcome { ExitCode = ForgeOutcome.ExitRefused, ErrorCode = ForgeErrorCodes.RequestInvalid, Message = Blank };
+        }
+
         try
         {
             cancellationToken.ThrowIfCancellationRequested();

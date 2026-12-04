@@ -1,4 +1,5 @@
 using Orkeon.Constants.FileSystem;
+using Orkeon.Constants.Protocol;
 using Orkeon.Domain.FileSystem;
 using System.Globalization;
 using System.Text;
@@ -328,42 +329,92 @@ internal sealed class ForgeSession
 
     /// <summary>
     /// Loads a session by slug under <paramref name="workspaceDirectory"/>. A slug that is not one
-    /// (<see cref="IsSlug"/>) is refused like an unknown one, before any path is built from it (#532).
+    /// (<see cref="IsSlug"/>), or whose folder would not be a direct child of the sessions folder
+    /// (<see cref="IsDirectChild"/>), is refused like an unknown one, before any file is read from it (#532).
     /// </summary>
     public static bool TryLoadBySlug(
-        string workspaceDirectory, string slug, out ForgeSession? session, out string? error, ForgeFiles? files = null)
+        string workspaceDirectory, string slug, out ForgeSession? session, out string? error, ForgeFiles? files = null) =>
+        TryLoadBySlug(workspaceDirectory, slug, out session, out error, out _, files);
+
+    /// <summary>
+    /// <see cref="TryLoadBySlug(string, string, out ForgeSession?, out string?, ForgeFiles?)"/> with the protocol's code
+    /// of its refusal: <c>FORGE-SESSION-UNKNOWN</c> for a slug that names no session, <c>FORGE-SESSION-CORRUPT</c> for a
+    /// session folder whose <c>session.json</c> is missing or unreadable.
+    /// </summary>
+    internal static bool TryLoadBySlug(
+        string workspaceDirectory, string slug, out ForgeSession? session, out string? error, out string? errorCode,
+        ForgeFiles? files)
     {
         files ??= ForgeFiles.Default;
-        if (!IsSlug(slug))
+        session = null;
+        var root = RootFor(workspaceDirectory);
+        if (!IsSlug(slug) || !IsDirectChild(root, slug))
         {
-            session = null;
-            error = $"'{slug}' is not a forge session slug: a slug names a folder directly under {RootFor(workspaceDirectory)}"
+            error = $"'{slug}' is not a forge session slug: a slug names a folder directly under {root}"
                 + " (see `orkeon forge list`).";
+            errorCode = ForgeErrorCodes.SessionUnknown;
             return false;
         }
 
-        var directory = Path.Combine(RootFor(workspaceDirectory), slug);
-        if (files.DirectoryExists(directory))
-            return TryLoad(directory, out session, out error, files);
+        var directory = Path.Combine(root, slug);
+        if (!files.DirectoryExists(directory))
+        {
+            error = $"No forge session named '{slug}' under {root}.";
+            errorCode = ForgeErrorCodes.SessionUnknown;
+            return false;
+        }
 
-        session = null;
-        error = $"No forge session named '{slug}' under {RootFor(workspaceDirectory)}.";
+        if (TryLoad(directory, out session, out error, files))
+        {
+            errorCode = null;
+            return true;
+        }
+
+        errorCode = ForgeErrorCodes.SessionCorrupt;
         return false;
     }
 
     /// <summary>
     /// Whether <paramref name="slug"/> can name a session (#532): not blank, not rooted (a drive-relative <c>C:x</c>
-    /// included), no separator of either platform nor any character a file name cannot hold, not <c>.</c> nor
-    /// <c>..</c> - so its folder is a direct child of the sessions folder. A slug comes from the caller (a command
-    /// line, a host's request): one that would reach outside the sessions folder is never turned into a path.
+    /// included, on every platform: no colon), no separator of either platform nor any character a file name cannot
+    /// hold, not <c>.</c> nor <c>..</c>, and not ending with a dot or a space, which Windows trims (<c>".. "</c> and
+    /// <c>"..."</c> would name the parent or the folder itself there) - so its folder is a direct child of the sessions
+    /// folder. A slug comes from the caller (a command line, a host's request): one that would reach outside the
+    /// sessions folder is never turned into a path.
     /// </summary>
-    internal static bool IsSlug(string slug) =>
+    internal static bool IsSlug(string? slug) =>
         !string.IsNullOrWhiteSpace(slug)
         && slug is not ("." or "..")
+        && !slug.EndsWith('.')
+        && !slug.EndsWith(' ')
         && !slug.Contains('/', StringComparison.Ordinal)
         && !slug.Contains('\\', StringComparison.Ordinal)
+        && !slug.Contains(':', StringComparison.Ordinal)
         && slug.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
         && !Path.IsPathRooted(slug);
+
+    /// <summary>
+    /// The containment check under <see cref="IsSlug"/> (#532): the full path of <paramref name="slug"/> under
+    /// <paramref name="root"/> has the full path of <paramref name="root"/> as its parent and <paramref name="slug"/> as
+    /// its name, compared as the platform's file system compares names. A path the platform cannot spell is no child.
+    /// </summary>
+    internal static bool IsDirectChild(string root, string slug)
+    {
+        try
+        {
+            var parent = Path.TrimEndingDirectorySeparator(ForgeFiles.FullPath(root));
+            var full = ForgeFiles.FullPath(Path.Combine(parent, slug));
+            var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+            return string.Equals(Path.GetDirectoryName(full), parent, comparison)
+                && string.Equals(Path.GetFileName(full), slug, StringComparison.Ordinal);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>
     /// The session of <paramref name="workspaceDirectory"/> whose id is <paramref name="id"/>, or

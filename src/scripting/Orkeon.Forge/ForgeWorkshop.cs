@@ -117,8 +117,12 @@ public sealed record ForgeOperatingSystem
 /// a failure it can describe, and a cancelled verb ends with <see cref="ForgeOutcome.ExitCancelled"/>. The two reads,
 /// <see cref="ListSessions"/> and <see cref="ReadSession"/>, are not verbs: a workspace outside the host's file system
 /// makes them throw <see cref="FileAccessDeniedException"/>. Paths are absolute; a session slug is a name under
-/// <see cref="SessionsDirectory"/>, and one that is rooted, holds a separator or is <c>.</c> or <c>..</c> names no
-/// session (#532). Each call numbers its own events: <c>seq</c> starts at 1 on every verb call.
+/// <see cref="SessionsDirectory"/>, and one that is rooted, holds a separator, is <c>.</c> or <c>..</c>, ends with a
+/// dot or a space or reaches outside that folder names no session (#532). On a stream (no
+/// <see cref="ForgeConversation.Terminal"/>) every refusal of a verb that opens a session - compose, reopen, promote -
+/// is an <c>error</c> carrying a <see cref="Orkeon.Constants.Protocol.ForgeErrorCodes"/> code, then
+/// <c>session.finished</c>; on a terminal it is one notice. Each call numbers its own events, on one writer: <c>seq</c>
+/// starts at 1 on every verb call and runs on to its end.
 /// </remarks>
 [Experimental(ForgeDiagnostics.Experimental)]
 public sealed partial class ForgeWorkshop
@@ -153,12 +157,12 @@ public sealed partial class ForgeWorkshop
     /// <summary>
     /// The session <paramref name="slug"/> names, read as it stands: where it is, its brief, its transcript, its draft
     /// crew, its budget and its verdict. Null when the workshop holds none by that name, or when
-    /// <paramref name="slug"/> is not a slug (rooted, a separator, <c>.</c> or <c>..</c>).
+    /// <paramref name="slug"/> is not a slug (null or blank, rooted, a separator, <c>.</c> or <c>..</c>, ending with a
+    /// dot or a space, or reaching outside <see cref="SessionsDirectory"/>).
     /// </summary>
     /// <param name="slug">The session's slug.</param>
     public ForgeSessionSnapshot? ReadSession(string slug)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(slug);
         return ForgeSession.TryLoadBySlug(_workspace, slug, out var session, out _, _files)
             ? ForgeSessionSnapshot.Of(session!)
             : null;
@@ -239,6 +243,14 @@ public sealed partial class ForgeWorkshop
         }
         catch (FileAccessDeniedException ex)
         {
+            // A refusal found once the stream is closed (the operation's session.finished written) is said as a
+            // notice: a stream is closed once (#532).
+            if (events.IsFinished)
+            {
+                io.Notices?.Notice(ex.Message);
+                return Outcome(ForgeOutcome.ExitRefused, ex.Message);
+            }
+
             if (closesStream)
                 return RefuseOnStream(io, events, ForgeErrorCodes.PathOutside, ex.Message);
 
@@ -249,8 +261,17 @@ public sealed partial class ForgeWorkshop
 #pragma warning disable CA1031 // the library's boundary: anything unexpected becomes exit 2, like `orkeon run`
         catch (Exception ex)
         {
+            // Said as a notice, as ever, and on a stream as an error (FORGE-ENGINE-CRASHED) that closes it, so a client
+            // is not left waiting either (#532).
             var message = Explain(ex);
             io.Notices?.Notice(message);
+            if (!io.IsTerminal && !events.IsFinished)
+            {
+                events.Error(ForgeErrorCodes.EngineCrashed, message, recoverable: false, terminal: true);
+                if (closesStream)
+                    events.SessionFinished("failed", ForgeOutcome.ExitFailed);
+            }
+
             return Outcome(ForgeOutcome.ExitFailed, message);
         }
 #pragma warning restore CA1031
