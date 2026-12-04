@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Orkeon.Constants.FileSystem;
+using Orkeon.Constants.Protocol;
 using Orkeon.Domain.FileSystem;
 
 namespace Orkeon.Forge;

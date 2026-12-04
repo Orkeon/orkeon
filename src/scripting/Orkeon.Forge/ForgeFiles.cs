@@ -15,9 +15,11 @@ namespace Orkeon.Forge;
 /// <see cref="FileAccessDeniedException"/>.
 /// </summary>
 /// <remarks>
-/// The facade is synchronous on purpose: the forge's session model (load, mutate, save) is synchronous end to end, the
-/// service underneath does plain file I/O that completes without yielding to anything, and no caller runs under a
-/// synchronization context, so waiting on the task cannot deadlock.
+/// The facade is synchronous on purpose: the forge's session model (load, mutate, save) is synchronous end to end, so
+/// it blocks on the service's tasks. That is safe with the bundled <c>FileSystemService</c>, which does plain file I/O
+/// and awaits with <c>ConfigureAwait(false)</c> throughout. A host's own service must do the same (#532): one that
+/// resumes on a captured synchronization context deadlocks when a forge operation is awaited from that context's
+/// thread (a WPF or WinForms UI thread); such a host runs the operation off it (<c>Task.Run</c>).
 /// </remarks>
 internal sealed class ForgeFiles
 {

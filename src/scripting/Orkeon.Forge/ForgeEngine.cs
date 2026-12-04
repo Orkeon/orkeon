@@ -1,3 +1,4 @@
+using Orkeon.Constants.Protocol;
 using Orkeon.Domain.Common.StateMachine;
 
 namespace Orkeon.Forge;
@@ -81,19 +82,19 @@ internal sealed record ForgeEngineResult(ForgeEngineOutcome Outcome, int ExitCod
 internal sealed class ForgeEngine
 {
     /// <summary>A stage has no runner in this build — an engine invariant, not a user error.</summary>
-    public const string CodeEngineIncomplete = "FORGE-ENGINE-INCOMPLETE";
+    public const string CodeEngineIncomplete = ForgeErrorCodes.EngineIncomplete;
 
     /// <summary>A runner returned a trigger the machine refuses from the current stage.</summary>
-    public const string CodeInvalidTransition = "FORGE-ENGINE-INVALID-TRANSITION";
+    public const string CodeInvalidTransition = ForgeErrorCodes.EngineInvalidTransition;
 
     /// <summary>A stage reported an unrecoverable error of its own.</summary>
-    public const string CodeStageFailed = "FORGE-STAGE-FAILED";
+    public const string CodeStageFailed = ForgeErrorCodes.StageFailed;
 
     /// <summary>A budget dimension ran out (SPEC §4.2): hard stop, session resumable.</summary>
-    public const string CodeBudgetExhausted = "FORGE-BUDGET-EXHAUSTED";
+    public const string CodeBudgetExhausted = ForgeErrorCodes.BudgetExhausted;
 
     /// <summary>A stage threw something nobody expected — reported, never swallowed.</summary>
-    public const string CodeEngineCrashed = "FORGE-ENGINE-CRASHED";
+    public const string CodeEngineCrashed = ForgeErrorCodes.EngineCrashed;
 
     private readonly ForgeSession _session;
     private readonly ForgeEventWriter _events;

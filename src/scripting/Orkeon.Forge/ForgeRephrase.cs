@@ -1,3 +1,4 @@
+using Orkeon.Constants.Protocol;
 using Orkeon.Hosting.Runs;
 using Orkeon.Application.Interfaces.Ports;
 using Orkeon.Domain.SharedKernel;
@@ -23,10 +24,10 @@ internal static class ForgeRephrase
     public const string EventKind = "need.rephrased";
 
     /// <summary>The code of a model that answered nothing usable.</summary>
-    public const string EmptyCode = "FORGE-REPHRASE-EMPTY";
+    public const string EmptyCode = ForgeErrorCodes.RephraseEmpty;
 
     /// <summary>The code of a host with no LLM to ask.</summary>
-    public const string LlmUnavailableCode = "FORGE-LLM-UNAVAILABLE";
+    public const string LlmUnavailableCode = ForgeErrorCodes.LlmUnavailable;
 
     /// <summary>The code of a settings file the host refuses at its start (#473): the one a cycle answers with (#475).</summary>
     public const string SettingsRefusedCode = ForgeErrorCodes.SettingsRefused;

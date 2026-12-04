@@ -27,12 +27,18 @@ public sealed partial class ForgeWorkshop
 
         // Under the guard: the rebuild writes a session, and a disk that refuses must come back as an exit code with a
         // closed event stream.
-        return GuardedAsync(conversation, () => ReopenCoreAsync(teamDirectory, conversation, cancellationToken), cancellationToken);
+        var events = NewEvents(conversation);
+        return GuardedAsync(
+            conversation, events, closesStream: true,
+            () => ReopenCoreAsync(teamDirectory, conversation, events, cancellationToken), cancellationToken);
     }
 
-    private async Task<ForgeOutcome> ReopenCoreAsync(string teamDirectory, ForgeConversation io, CancellationToken cancellationToken)
+    private async Task<ForgeOutcome> ReopenCoreAsync(
+        string teamDirectory, ForgeConversation io, ForgeEventWriter events, CancellationToken cancellationToken)
     {
-        var events = NewEvents(io);
+        // The workspace holds the session a reopen finds or rebuilds: checked as a cycle checks it (#532).
+        if (OutsideWorkspace() is { } outside)
+            return RefuseOnStream(io, events, ForgeErrorCodes.PathOutside, outside);
         if (_files.TryVirtual(teamDirectory) is null)
             return await RefuseReopenAsync(io, events, OutsideTheFileSystem("reopen", teamDirectory)).ConfigureAwait(false);
         if (!_files.DirectoryExists(teamDirectory))
@@ -158,13 +164,15 @@ public sealed partial class ForgeWorkshop
 
         // Under the guard: the operation writes forge.json and schedule/, and a disk that refuses must come back as an
         // exit code, never as an exception.
-        return GuardedAsync(conversation, () => Task.FromResult(Schedule(teamDirectory, action, conversation)), cancellationToken);
+        var events = NewEvents(conversation);
+        return GuardedAsync(
+            conversation, events, closesStream: false,
+            () => Task.FromResult(Schedule(teamDirectory, action, events)), cancellationToken);
     }
 
-    private ForgeOutcome Schedule(string teamDirectory, ForgeScheduleAction action, ForgeConversation io)
+    private ForgeOutcome Schedule(string teamDirectory, ForgeScheduleAction action, ForgeEventWriter events)
     {
         var verb = action == ForgeScheduleAction.Remove ? "unschedule" : "schedule";
-        var events = NewEvents(io);
         if (_files.TryVirtual(teamDirectory) is null)
         {
             var outside = OutsideTheFileSystem(verb, teamDirectory);
@@ -219,12 +227,22 @@ public sealed partial class ForgeWorkshop
 
         // Under the guard: the rename undoes what it did itself when a step fails, and anything it did not foresee must
         // still come back as an exit code.
-        return GuardedAsync(conversation, () => Task.FromResult(Rename(teamDirectory, name, conversation)), cancellationToken);
+        var events = NewEvents(conversation);
+        return GuardedAsync(
+            conversation, events, closesStream: false,
+            () => Task.FromResult(Rename(teamDirectory, name, events)), cancellationToken);
     }
 
-    private ForgeOutcome Rename(string teamDirectory, string name, ForgeConversation io)
+    private ForgeOutcome Rename(string teamDirectory, string name, ForgeEventWriter events)
     {
-        var events = NewEvents(io);
+        // The workspace holds the session the rename moves with its team: checked as a cycle checks it (#532), and
+        // refused the way the rename refuses, one error.
+        if (OutsideWorkspace() is { } outside)
+        {
+            events.Error(ForgeErrorCodes.PathOutside, outside, recoverable: false, terminal: true);
+            return Outcome(ForgeOutcome.ExitRefused, outside);
+        }
+
         var outcome = ForgeTeamRenamer.Rename(_workspace, teamDirectory, name, ScheduleHost());
         if (outcome.Failure is { } failure)
         {
@@ -257,11 +275,17 @@ public sealed partial class ForgeWorkshop
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(conversation);
-        return GuardedAsync(conversation, () => PromoteCoreAsync(request, conversation, cancellationToken), cancellationToken);
+        var events = NewEvents(conversation);
+        return GuardedAsync(
+            conversation, events, closesStream: true, () => PromoteCoreAsync(request, conversation, events), cancellationToken);
     }
 
-    private async Task<ForgeOutcome> PromoteCoreAsync(ForgePromoteRequest request, ForgeConversation io, CancellationToken cancellationToken)
+    private async Task<ForgeOutcome> PromoteCoreAsync(ForgePromoteRequest request, ForgeConversation io, ForgeEventWriter events)
     {
+        // The workspace holds the session: checked as a cycle checks it (#532), before the session is read.
+        if (OutsideWorkspace() is { } outsideWorkspace)
+            return RefuseOnStream(io, events, ForgeErrorCodes.PathOutside, outsideWorkspace);
+
         if (!ForgeSession.TryLoadBySlug(_workspace, request.Slug, out var loaded, out var loadError, _files))
             return await RefuseAsync(io, loadError!).ConfigureAwait(false);
 
@@ -273,7 +297,6 @@ public sealed partial class ForgeWorkshop
                 .ConfigureAwait(false);
         }
 
-        var events = NewEvents(io);
         events.SessionStarted(session, resumed: true);
 
         // A destination the host's file system does not map is refused before anything is written, and closes the
@@ -361,7 +384,10 @@ public sealed partial class ForgeWorkshop
     /// Rewrites a need as a clear brief (<c>orkeon forge rephrase</c>): one call to the host's default model — what
     /// comes in, what comes out and in which shape, every rule the person stated — in the person's own language, adding
     /// nothing. No session is opened, nothing is written. With <paramref name="events"/> the call's <c>llm.call.*</c>,
-    /// <c>cost.updated</c> and the answer's <c>need.rephrased</c> are streamed, a refusal as an <c>error</c>.
+    /// <c>cost.updated</c> and the answer's <c>need.rephrased</c> are streamed, a refusal or a failure as an <c>error</c>.
+    /// Like the verbs, it never throws for what it can describe (#532): a refusal is <see cref="ForgeOutcome.ExitRefused"/>,
+    /// a model call or an engine host that fails <see cref="ForgeOutcome.ExitFailed"/> (<c>FORGE-REPHRASE-FAILED</c>), a
+    /// cancellation <see cref="ForgeOutcome.ExitCancelled"/>.
     /// </summary>
     /// <param name="need">The need as the person typed it.</param>
     /// <param name="events">Where the events go; null streams none.</param>
@@ -371,6 +397,27 @@ public sealed partial class ForgeWorkshop
         ArgumentException.ThrowIfNullOrWhiteSpace(need);
 
         var writer = events is null ? null : new ForgeEventWriter(events, _clock);
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return await RephraseOnHostAsync(need, writer, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return new ForgeRephraseOutcome { ExitCode = ForgeOutcome.ExitCancelled, Message = "interrupted." };
+        }
+#pragma warning disable CA1031 // the library's boundary: a provider or a host that fails is exit 2 with its sentence (#473)
+        catch (Exception ex)
+        {
+            var message = Explain(ex);
+            writer?.Error(ForgeErrorCodes.RephraseFailed, message, recoverable: false, terminal: true);
+            return new ForgeRephraseOutcome { ExitCode = ForgeOutcome.ExitFailed, ErrorCode = ForgeErrorCodes.RephraseFailed, Message = message };
+        }
+#pragma warning restore CA1031
+    }
+
+    private async Task<ForgeRephraseOutcome> RephraseOnHostAsync(string need, ForgeEventWriter? writer, CancellationToken cancellationToken)
+    {
         IForgeEngineHost host;
         try
         {

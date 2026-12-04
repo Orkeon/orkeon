@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Orkeon.Application.Crew.Execution;
 using Orkeon.Application.Decision;
 using Orkeon.Application.Decision.DTOs;
+using Orkeon.Constants.Protocol;
 using Orkeon.Infrastructure.Decision.SystemOne;
 using Orkeon.Application.Interfaces.Ports;
 using Orkeon.Domain.Task.ValueObjects;
@@ -21,10 +22,10 @@ namespace Orkeon.Forge;
 internal sealed class ForgeSystemOne
 {
     /// <summary>The warning a failed call emits; the stage carries on as if the circuit were off for that call.</summary>
-    public const string FailedWarning = "FORGE-SYSTEMONE-FAILED";
+    public const string FailedWarning = ForgeErrorCodes.SystemOneFailed;
 
     /// <summary>The warning of an advice call not made because the session's budget (tokens, wall time) is spent.</summary>
-    public const string SkippedWarning = "FORGE-SYSTEMONE-SKIPPED";
+    public const string SkippedWarning = ForgeErrorCodes.SystemOneSkipped;
 
     /// <summary>The event kind of one answered call.</summary>
     public const string AnsweredKind = "systemone.answered";

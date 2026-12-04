@@ -1,3 +1,4 @@
+using Orkeon.Constants.Protocol;
 using Orkeon.Scripting.Cli.Commands.Forge;
 using Orkeon.Forge;
 
@@ -95,6 +96,21 @@ public sealed class ForgeCommandTests : IDisposable
 
         Assert.Equal(1, exitCode);
         Assert.Contains("ghost", console.Stderr, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Resuming_a_slug_that_climbs_out_of_the_sessions_folder_is_refused_and_exits_one()
+    {
+        // #532: a session planted next to the workspace's own, which `../` would otherwise reach.
+        var planted = ForgeSession.Create(Path.Combine(_workspace, "elsewhere"), "planted", now: DateTimeOffset.UnixEpoch);
+        var climbing = Path.GetRelativePath(ForgeSession.RootFor(_workspace), planted.Directory);
+        using var console = new TestConsole();
+
+        var exitCode = await ForgeCommand.DispatchAsync(console, ["resume", climbing], _workspace);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("is not a forge session slug", console.Stderr, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(Path.Combine(planted.Directory, "output")));
     }
 
     [Fact]

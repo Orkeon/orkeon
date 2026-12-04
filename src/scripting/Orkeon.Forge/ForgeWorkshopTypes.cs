@@ -18,12 +18,16 @@ public interface IForgeNotices
 [Experimental(ForgeDiagnostics.Experimental)]
 public sealed record ForgeConversation
 {
-    /// <summary>Where the operation's events go.</summary>
+    /// <summary>
+    /// Where the operation's events go. <c>seq</c> is numbered per verb call, from 1: a host that keeps one sink across
+    /// calls sees it start again, as the <c>orkeon</c> tool does with one process per verb (#532).
+    /// </summary>
     public required IForgeEventSink Events { get; init; }
 
     /// <summary>
     /// The person's side of a design cycle: messages, arbitrations, amended blueprints, folders. Required by
-    /// <see cref="ForgeWorkshop.ComposeAsync"/>; the other operations ask nothing.
+    /// <see cref="ForgeWorkshop.ComposeAsync"/> unless it adopts: without it the cycle is refused
+    /// (<see cref="ForgeOutcome.ExitRefused"/>) before anything is written (#532). The other operations ask nothing.
     /// </summary>
     public IForgeUserChannel? User { get; init; }
 
@@ -164,16 +168,24 @@ public sealed record ForgeOutcome
 [Experimental(ForgeDiagnostics.Experimental)]
 public sealed record ForgeRephraseOutcome
 {
-    /// <summary>The exit code the <c>orkeon</c> tool ends with (<see cref="ForgeOutcome.ExitSuccess"/>, <see cref="ForgeOutcome.ExitRefused"/>).</summary>
+    /// <summary>
+    /// The exit code the <c>orkeon</c> tool ends with: <see cref="ForgeOutcome.ExitSuccess"/>,
+    /// <see cref="ForgeOutcome.ExitRefused"/>, <see cref="ForgeOutcome.ExitFailed"/> (the model call or the engine host
+    /// failed) or <see cref="ForgeOutcome.ExitCancelled"/>.
+    /// </summary>
     public required int ExitCode { get; init; }
 
     /// <summary>The rewritten request; null when refused.</summary>
     public string? Text { get; init; }
 
-    /// <summary>The refusal's code: <c>FORGE-LLM-UNAVAILABLE</c>, <c>FORGE-REPHRASE-EMPTY</c> or <c>FORGE-SETTINGS-REFUSED</c>.</summary>
+    /// <summary>
+    /// The refusal's or the failure's code (<see cref="Orkeon.Constants.Protocol.ForgeErrorCodes"/>):
+    /// <c>FORGE-LLM-UNAVAILABLE</c>, <c>FORGE-REPHRASE-EMPTY</c>, <c>FORGE-SETTINGS-REFUSED</c> or
+    /// <c>FORGE-REPHRASE-FAILED</c>; null on success and on a cancellation.
+    /// </summary>
     public string? ErrorCode { get; init; }
 
-    /// <summary>The refusal's sentence.</summary>
+    /// <summary>The refusal's or the failure's sentence; null on success.</summary>
     public string? Message { get; init; }
 }
 

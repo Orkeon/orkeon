@@ -35,6 +35,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `UseCaseExporter.EnsureExportable` runs the first check alone. `orkeon usecases` delegates to it, its output
   unchanged.
 
+### Fixed — `ForgeWorkshop`'s public contract (#532)
+
+- A session slug that is rooted, holds a separator, or is `.` or `..` names no session: `ReadSession` returns null,
+  `ComposeAsync` (`orkeon forge resume ../x`) and `PromoteAsync` refuse it, exit 1.
+- `ComposeAsync` without `ForgeConversation.User` (not adopting) is refused, exit 1, before anything is written;
+  it was exit 2 with a session left behind.
+- Every refusal of a verb whose stream ends with `session.finished` now ends with it: a workspace outside the
+  host's mounts on reopen, promote and rename (`FORGE-PATH-OUTSIDE`, checked as compose checks it), an access the
+  mounts deny on the way, `FORGE-LLM-UNAVAILABLE` (the session is kept, resumable), and a settings refusal the host
+  already reported (the new session is deleted). A refused new session is no longer named by the outcome.
+- `RephraseAsync` no longer throws: a failing model call or engine host is exit 2 with `FORGE-REPHRASE-FAILED`, a
+  cancellation exit 130.
+- `Orkeon.Constants.Protocol.ForgeErrorCodes`: the forge's error and warning codes as constants. Documented:
+  `seq` is numbered per verb call, `IForgeEngineHost.Dispose` must be idempotent, a host's `IFileSystemService`
+  must not resume on a captured synchronization context.
+
 ## [1.5.0] - 2026-12-01
 
 A minor release: it adds public members (`PublicAPI.Shipped.txt` grows), so it is not a patch. It also carries

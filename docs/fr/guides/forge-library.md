@@ -61,7 +61,10 @@ Les verbes ne lèvent pas d'exception pour ce qu'ils savent décrire ; ils se te
   pas. Un chemin hors des montages est refusé avant toute écriture : `ComposeAsync` émet `FORGE-PATH-OUTSIDE` et
   ferme le flux par `session.finished` (`failed`) avant d'ouvrir la moindre session ; `PromoteAsync` émet
   `FORGE-PROMOTE-FAILED` puis `session.finished`, la session restant Ready ; `ReopenAsync` et `ScheduleAsync`
-  émettent `FORGE-TEAM-UNREADABLE`.
+  émettent `FORGE-TEAM-UNREADABLE`. Un espace de travail hors des montages, ou un accès que les montages refusent en
+  chemin, donne `FORGE-PATH-OUTSIDE` pour tous les verbes, suivi de `session.finished` (`failed`) pour les verbes
+  dont le flux se termine par lui. Un slug de session absolu, qui contient un séparateur, ou qui vaut `.` ou `..`
+  ne désigne aucune session.
 - Tout imprévu est `ExitFailed` (2), avec sa phrase dans `Message` et en avis.
 - Un jeton annulé, ou un canal utilisateur qui se ferme au milieu d'une question, donne `ExitCancelled` (130) ; la
   session d'un cycle est sauvegardée et reprenable.
@@ -83,7 +86,7 @@ l'hôte qui le fait, par `IForgeEngineHostFactory` :
   où vivent les réglages du lanceur.
 - Un hôte qui ne peut pas servir une requête lève `ForgeEngineHostRefusedException` ; l'atelier la
   transforme en `ForgeOutcome` refusé (code de sortie 1). Avec `Reported` à vrai, l'hôte a déjà prévenu
-  l'utilisateur et l'atelier n'ajoute rien.
+  l'utilisateur : l'atelier n'émet aucune `error`, seulement le `session.finished` de clôture.
 
 ### Ce que `Services` doit contenir
 
@@ -117,8 +120,8 @@ Une `ForgeConversation` est tout ce par quoi l'atelier répond, le tout optionne
   ce flux aujourd'hui lit demain la sortie du sink, avec le même protocole (voir
   [le bus d'événements de run](../architecture/run-event-bus.md)).
 - `User` (`IForgeUserChannel`) : les questions que pose l'atelier (le message, le blueprint, les dossiers
-  proposés, la décision entre options). Un cycle de conception en exige un : sans lui, `ComposeAsync` se termine
-  par un `ForgeOutcome` en échec. Adopter l'équipe d'une session reprise (`Adopt`) ne demande rien.
+  proposés, la décision entre options). Un cycle de conception en exige un : sans lui, `ComposeAsync` est refusé
+  (code de sortie 1) avant que rien ne soit écrit. Adopter l'équipe d'une session reprise (`Adopt`) ne demande rien.
 - `Notices` (`IForgeNotices`) et `Terminal` (un `TextWriter`) : avertissements et lignes lisibles.
 
 Le tool garde le rendu terminal et les canaux stdin/stdout.

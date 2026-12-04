@@ -57,11 +57,16 @@ public sealed class ForgeWorkshopTests : IDisposable
         var events = new FakeForgeEventSink();
 
         var outcome = await Workshop(hosts).ComposeAsync(
-            new ForgeComposeRequest { Need = "un besoin" }, new ForgeConversation { Events = events }, TestContext.Current.CancellationToken);
+            new ForgeComposeRequest { Need = "un besoin" }, new ForgeConversation { Events = events, User = new StubForgeUserChannel() },
+            TestContext.Current.CancellationToken);
 
         Assert.Equal(ForgeOutcome.ExitRefused, outcome.ExitCode);
         Assert.Equal(1, hosts.CreateCalls);
         Assert.DoesNotContain(events.Events, e => e.Kind == "error");
+        // #532 point 8: the stream still closes, and the new session that never started is gone.
+        Assert.Equal("session.finished", Assert.Single(events.Events).Kind);
+        Assert.Null(outcome.Session);
+        Assert.Empty(Directory.EnumerateDirectories(ForgeSession.RootFor(_root)));
     }
 
     [Fact]
@@ -71,7 +76,8 @@ public sealed class ForgeWorkshopTests : IDisposable
         var events = new FakeForgeEventSink();
 
         var outcome = await Workshop(hosts).ComposeAsync(
-            new ForgeComposeRequest { Need = "un besoin" }, new ForgeConversation { Events = events }, TestContext.Current.CancellationToken);
+            new ForgeComposeRequest { Need = "un besoin" }, new ForgeConversation { Events = events, User = new StubForgeUserChannel() },
+            TestContext.Current.CancellationToken);
 
         Assert.Equal(ForgeOutcome.ExitRefused, outcome.ExitCode);
         var error = Assert.Single(events.Events, e => e.Kind == "error");
@@ -89,7 +95,8 @@ public sealed class ForgeWorkshopTests : IDisposable
         var events = new FakeForgeEventSink();
 
         var outcome = await Workshop(hosts).ComposeAsync(
-            new ForgeComposeRequest { Need = "un besoin" }, new ForgeConversation { Events = events }, TestContext.Current.CancellationToken);
+            new ForgeComposeRequest { Need = "un besoin" }, new ForgeConversation { Events = events, User = new StubForgeUserChannel() },
+            TestContext.Current.CancellationToken);
 
         Assert.Equal(ForgeOutcome.ExitRefused, outcome.ExitCode);
         Assert.Equal(["warning", "warning", "error", "session.finished"], events.Events.Select(e => e.Kind).ToArray());
@@ -100,21 +107,25 @@ public sealed class ForgeWorkshopTests : IDisposable
     }
 
     [Fact]
-    public async Task ShouldEndWithExitFailed_WhenACycleHasNoUserChannel()
+    public async Task ShouldRefuseBeforeAnythingIsWritten_WhenACycleHasNoUserChannel()
     {
         var hosts = new StubForgeEngineHostFactory
         {
             BuildsHost = true,
             HostServices = services => services.AddSingleton<IFileSystemService>(_fileSystem),
         };
+        var events = new FakeForgeEventSink();
 
         var outcome = await Workshop(hosts).ComposeAsync(
-            new ForgeComposeRequest { Need = "un besoin" }, new ForgeConversation { Events = new FakeForgeEventSink() },
+            new ForgeComposeRequest { Need = "un besoin" }, new ForgeConversation { Events = events },
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(ForgeOutcome.ExitFailed, outcome.ExitCode);
+        // #532 point 2: exit 1, no host built, no session folder left.
+        Assert.Equal(ForgeOutcome.ExitRefused, outcome.ExitCode);
         Assert.Contains("ForgeConversation.User", outcome.Message, StringComparison.Ordinal);
-        Assert.True(Assert.Single(hosts.Built).Disposed);
+        Assert.Equal(0, hosts.CreateCalls);
+        Assert.Empty(events.Events);
+        Assert.False(Directory.Exists(ForgeSession.RootFor(_root)));
     }
 
     [Fact]
