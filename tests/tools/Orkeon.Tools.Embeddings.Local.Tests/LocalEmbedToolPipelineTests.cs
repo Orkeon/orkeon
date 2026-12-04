@@ -13,7 +13,7 @@ public sealed class LocalEmbedToolPipelineTests
     /// <summary>
     /// Deterministic stub: returns a distinct vector per input and records the inputs it saw.
     /// </summary>
-    private sealed class RecordingProvider : IEmbeddingProvider
+    private sealed class MockProvider : IEmbeddingProvider
     {
         public int Dimensions { get; init; } = 384;
         public IReadOnlyList<string>? LastTexts { get; private set; }
@@ -55,13 +55,13 @@ public sealed class LocalEmbedToolPipelineTests
     public void Constructor_NullOptions_Throws()
     {
         Assert.Throws<ArgumentNullException>(
-            () => new LocalEmbedTool(new RecordingProvider(), null!));
+            () => new LocalEmbedTool(new MockProvider(), null!));
     }
 
     [Fact]
     public void Name_And_Description_AreStable()
     {
-        using var tool = new LocalEmbedTool(new RecordingProvider(), new LocalEmbeddingOptions());
+        using var tool = new LocalEmbedTool(new MockProvider(), new LocalEmbeddingOptions());
 
         Assert.Equal("local_embed_text", tool.Name);
         Assert.Contains("BGE-micro-v2", tool.Description);
@@ -70,7 +70,7 @@ public sealed class LocalEmbedToolPipelineTests
     [Fact]
     public void ExecuteTyped_NullRequest_Throws()
     {
-        using var tool = new LocalEmbedTool(new RecordingProvider(), new LocalEmbeddingOptions());
+        using var tool = new LocalEmbedTool(new MockProvider(), new LocalEmbeddingOptions());
 
         var method = typeof(LocalEmbedTool).GetMethod(
             "ExecuteTypedAsync",
@@ -86,7 +86,7 @@ public sealed class LocalEmbedToolPipelineTests
     [Fact]
     public async Task ExecuteTyped_NullInputs_ReturnsEmpty_WithoutCallingProvider()
     {
-        var provider = new RecordingProvider { Dimensions = 384 };
+        var provider = new MockProvider { Dimensions = 384 };
         using var tool = new LocalEmbedTool(provider, new LocalEmbeddingOptions());
 
         var response = await InvokeTypedAsync(tool, new LocalEmbedRequest { Inputs = null! });
@@ -101,7 +101,7 @@ public sealed class LocalEmbedToolPipelineTests
     [Fact]
     public async Task ExecuteTyped_EmptyInputs_ReturnsEmpty_WithoutCallingProvider()
     {
-        var provider = new RecordingProvider();
+        var provider = new MockProvider();
         using var tool = new LocalEmbedTool(provider, new LocalEmbeddingOptions());
 
         var response = await InvokeTypedAsync(tool, new LocalEmbedRequest { Inputs = [] });
@@ -114,7 +114,7 @@ public sealed class LocalEmbedToolPipelineTests
     public async Task ExecuteTyped_TruncationCapDisabled_CountsZero()
     {
         // MaxTextChars null → CountTruncated must short-circuit to 0 regardless of length.
-        var provider = new RecordingProvider();
+        var provider = new MockProvider();
         using var tool = new LocalEmbedTool(provider, new LocalEmbeddingOptions { MaxTextChars = null });
 
         var response = await InvokeTypedAsync(tool, new LocalEmbedRequest
@@ -129,7 +129,7 @@ public sealed class LocalEmbedToolPipelineTests
     [Fact]
     public async Task ExecuteTyped_TruncationCapNonPositive_CountsZero()
     {
-        var provider = new RecordingProvider();
+        var provider = new MockProvider();
         using var tool = new LocalEmbedTool(provider, new LocalEmbeddingOptions { MaxTextChars = 0 });
 
         var response = await InvokeTypedAsync(tool, new LocalEmbedRequest
@@ -144,7 +144,7 @@ public sealed class LocalEmbedToolPipelineTests
     public async Task ExecuteTyped_NullEntryInInputs_NotCountedAsTruncated()
     {
         // A null element must not throw and must not be counted as truncated.
-        var provider = new RecordingProvider();
+        var provider = new MockProvider();
         using var tool = new LocalEmbedTool(provider, new LocalEmbeddingOptions { MaxTextChars = 10 });
 
         var response = await InvokeTypedAsync(tool, new LocalEmbedRequest
@@ -159,7 +159,7 @@ public sealed class LocalEmbedToolPipelineTests
     public async Task ExecuteTyped_ReturnsDefensiveCopies()
     {
         // The tool must materialise float[] copies, not alias the provider's buffer.
-        var provider = new RecordingProvider();
+        var provider = new MockProvider();
         using var tool = new LocalEmbedTool(provider, new LocalEmbeddingOptions());
 
         var response = await InvokeTypedAsync(tool, new LocalEmbedRequest { Inputs = ["a", "b"] });
@@ -183,7 +183,7 @@ public sealed class LocalEmbedToolPipelineTests
     [Fact]
     public async Task ExecuteTyped_ForwardsCancellationToken_ToProvider()
     {
-        using var tool = new LocalEmbedTool(new RecordingProvider(), new LocalEmbeddingOptions());
+        using var tool = new LocalEmbedTool(new MockProvider(), new LocalEmbeddingOptions());
         using var cts = new CancellationTokenSource();
         await cts.CancelAsync();
 
@@ -200,7 +200,7 @@ public sealed class LocalEmbedToolPipelineTests
     [Fact]
     public void Schema_IsGenerated_FromRequestAndResponse()
     {
-        using var tool = new LocalEmbedTool(new RecordingProvider(), new LocalEmbeddingOptions());
+        using var tool = new LocalEmbedTool(new MockProvider(), new LocalEmbeddingOptions());
 
         var schema = tool.Schema;
 

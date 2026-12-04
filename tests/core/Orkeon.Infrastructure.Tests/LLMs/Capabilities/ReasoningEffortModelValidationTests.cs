@@ -36,7 +36,7 @@ public class ReasoningEffortModelValidationTests
         using var handler = TestHttpMessageHandler.CreateWithResponse(HttpStatusCode.OK, OkBody);
         var http = new TestHttpClientFactory();
         http.RegisterClient(nameof(OpenAILlmProvider), new HttpClient(handler));
-        using var loggers = new RecordingLoggerFactory();
+        using var loggers = new MockLoggerFactory();
         var factory = new LlmProviderFactory(
             http, loggers, LlmProviderFactory.MountlessFileSystem(), new LlmProviderFactoryOptions { Capabilities = registry });
 
@@ -252,7 +252,7 @@ public class ReasoningEffortModelValidationTests
         using var handler = TestHttpMessageHandler.CreateWithResponse(HttpStatusCode.OK, OkBody);
         var http = new TestHttpClientFactory();
         http.RegisterClient(nameof(OpenAILlmProvider), new HttpClient(handler));
-        using var loggers = new RecordingLoggerFactory();
+        using var loggers = new MockLoggerFactory();
         var factory = new LlmProviderFactory(http, loggers, LlmProviderFactory.MountlessFileSystem());
         var provider = ((LlmProviderAdapter)factory.Create("openai", Config("acme-reasoner-9", "high"))).UnderlyingProvider;
         LlmMessage[] hi = [new LlmMessage { Role = "user", Content = "hi" }];

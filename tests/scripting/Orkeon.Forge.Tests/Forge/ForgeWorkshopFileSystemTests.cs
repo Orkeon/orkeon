@@ -56,7 +56,7 @@ public sealed class ForgeWorkshopFileSystemTests : IDisposable
         var files = new ForgeFiles(_fileSystem);
         var first = ForgeSession.Create(_mounted, "Veille fournisseurs", now: FixedNow, files: files);
         var second = ForgeSession.Create(_mounted, "Rapport mensuel", now: FixedNow.AddMinutes(1), files: files);
-        var recording = new RecordingFileSystemService(_fileSystem);
+        var recording = new MockFileSystemService(_fileSystem);
         var workshop = new ForgeWorkshop(new ForgeWorkshopOptions
         {
             Workspace = _mounted,

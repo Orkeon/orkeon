@@ -139,7 +139,7 @@ public sealed class DiscordFilesTests
     public async Task ShouldRefuseEachFile_WhenTheConversationIsNoChannel()
     {
         await using var client = new DiscordSocketClient();
-        var responder = new DiscordResponder(client, new RecordingLogger());
+        var responder = new DiscordResponder(client, new FakeLogger());
         var message = new InboundMessage { Channel = "discord", ConversationId = "no id", SenderId = "1", Text = "", ReceivedAt = DateTimeOffset.UnixEpoch };
 
         var results = await responder.SendFilesAsync(message, [File("a"), File("b")], Ct);

@@ -67,7 +67,7 @@ public sealed class AgentUsageMeteringTests
     public async System.Threading.Tasks.Task A_tool_turn_and_the_retry_of_an_empty_answer_are_each_counted_once()
     {
         var tool = new SpyTool("worker", result: "did work");
-        var provider = new ScriptedFullLlmProvider();
+        var provider = new FakeFullLlmProvider();
         provider.EnqueueOpenAiToolCall("call-1", "worker", "{\"input\":\"x\"}");
         provider.Enqueue(Counted(new LlmResponse { Content = "" }));
         provider.Enqueue(Counted(new LlmResponse { Content = "the retried answer" }));
@@ -92,7 +92,7 @@ public sealed class AgentUsageMeteringTests
     public async System.Threading.Tasks.Task The_synthesis_asked_for_once_the_iterations_ran_out_is_counted()
     {
         var tool = new SpyTool("worker");
-        var provider = new ScriptedFullLlmProvider();
+        var provider = new FakeFullLlmProvider();
         provider.EnqueueOpenAiToolCall("call-1", "worker", "{\"input\":\"x\"}");
         provider.Enqueue(Counted(new LlmResponse { Content = "synthesized from what was gathered" }));
         var sink = new MockLlmUsageSink();
@@ -115,7 +115,7 @@ public sealed class AgentUsageMeteringTests
     [Fact]
     public async System.Threading.Tasks.Task The_text_loop_without_a_chat_client_is_counted_for_its_agent()
     {
-        var provider = new ScriptedFullLlmProvider();
+        var provider = new FakeFullLlmProvider();
         provider.Enqueue(Counted(new LlmResponse { Content = "legacy answer" }));
         var sink = new MockLlmUsageSink();
         var orchestrator = new ExecutionOrchestrator(
@@ -136,14 +136,14 @@ public sealed class AgentUsageMeteringTests
     {
         var tool = new SpyTool("worker");
         var agent = BuildAgent(5, tool);
-        var provider = new ScriptedFullLlmProvider();
+        var provider = new FakeFullLlmProvider();
         provider.EnqueueOpenAiToolCall("call-1", "worker", "{\"input\":\"x\"}");
         provider.Enqueue(Counted(new LlmResponse { Content = "native answer" }));
         var sink = new MockLlmUsageSink();
         var logger = new SpyExecutionLogger();
         var loop = new NativeToolCallingAgentLoop(
             logger, MeteredLlmProvider.Wrap(provider, sink), new FakeToolCallingStrategy(new OpenAiShapedToolCallParser()),
-            [tool], new LlmCallGate(logger, new ScriptedBasicLlmProvider()), ToolInvocationPipeline.Unguarded);
+            [tool], new LlmCallGate(logger, new FakeBasicLlmProvider()), ToolInvocationPipeline.Unguarded);
 
         var result = await loop.ExecuteAsync(
             new ExecutionInvocationContext(agent, BuildTask(), "system", "user", Context: null, ToolsUsed: [], Stopwatch: System.Diagnostics.Stopwatch.StartNew()),
@@ -157,10 +157,10 @@ public sealed class AgentUsageMeteringTests
     [Fact]
     public async System.Threading.Tasks.Task The_single_shot_correction_round_is_counted_for_the_agent()
     {
-        var provider = new ScriptedFullLlmProvider();
+        var provider = new FakeFullLlmProvider();
         provider.Enqueue(Counted(new LlmResponse { Content = "{\"fixed\": true}" }));
         var sink = new MockLlmUsageSink();
-        var pipeline = new ScriptedValidationPipeline(false, true);
+        var pipeline = new FakeValidationPipeline(false, true);
         var coordinator = new OutputValidationCoordinator(
             new SpyExecutionLogger(), pipeline, parserFactory: null,
             new LlmProviderAdapter(MeteredLlmProvider.Wrap(provider, sink)), chatLoop: null);
@@ -181,7 +181,7 @@ public sealed class AgentUsageMeteringTests
     }
 
     /// <summary>Answers the validation verdicts it was given, in order.</summary>
-    private sealed class ScriptedValidationPipeline(params bool[] valid) : IOutputValidationPipeline
+    private sealed class FakeValidationPipeline(params bool[] valid) : IOutputValidationPipeline
     {
         private int _next;
 

@@ -14,7 +14,7 @@ public sealed class ConsoleShimTests
 {
     private sealed record LogRecord(LogLevel Level, string Message);
 
-    private sealed class RecordingLogger : ILogger
+    private sealed class FakeLogger : ILogger
     {
         public List<LogRecord> Records { get; } = new();
         public IDisposable BeginScope<TState>(TState state) where TState : notnull => Null.Instance;
@@ -32,7 +32,7 @@ public sealed class ConsoleShimTests
     public void ApplyForLoad_routes_console_log_to_supplied_logger()
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
         ConsoleShimBinding.ApplyForLoad(engine, logger);
 
         engine.Evaluate("console.log('hello from load')");
@@ -45,7 +45,7 @@ public sealed class ConsoleShimTests
     public void ApplyForInvocation_routes_console_info_warn_error_debug_to_ctx_log()
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
         ConsoleShimBinding.ApplyForInvocation(engine, new JsLogShim(logger));
 
         engine.Evaluate("""
@@ -65,7 +65,7 @@ public sealed class ConsoleShimTests
     public void Console_log_accepts_object_data_argument()
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
         ConsoleShimBinding.ApplyForInvocation(engine, new JsLogShim(logger));
 
         engine.Evaluate("console.info('event', { kind: 'click', count: 3 })");

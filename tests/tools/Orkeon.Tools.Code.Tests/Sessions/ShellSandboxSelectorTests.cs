@@ -17,7 +17,7 @@ public sealed class ShellSandboxSelectorTests
     private readonly SeatbeltShellSandbox _seatbelt = new(() => ShellSandboxAvailability.Available);
     private readonly AppContainerShellSandbox _appContainer = new(() => ShellSandboxAvailability.Available);
     private readonly FakeContainerDetector _containers = new();
-    private readonly RecordingLogger _logger = new();
+    private readonly FakeLogger _logger = new();
 
     private ShellSandboxSelector Selector(ShellPlatform platform)
         => new(_unconfined, _bubblewrap, _seatbelt, _containers, platform, _logger, _appContainer);

@@ -195,7 +195,7 @@ public class StagedRagPipelineTests
     {
         var store = await SeedRankedStoreAsync();
         using var chat = new FakeChatClient();
-        var reranker = new RecordingReranker();
+        var reranker = new MockReranker();
         var rerankers = new RerankerFactory();
         rerankers.Register("recording", () => reranker);
 
@@ -267,7 +267,7 @@ public class StagedRagPipelineTests
         var store = await SeedRankedStoreAsync();
         using var chat = new FakeChatClient();
         var rerankers = new RerankerFactory();
-        rerankers.Register("recording", () => new RecordingReranker());
+        rerankers.Register("recording", () => new MockReranker());
 
         var pipeline = new StagedRagPipeline(
             store,

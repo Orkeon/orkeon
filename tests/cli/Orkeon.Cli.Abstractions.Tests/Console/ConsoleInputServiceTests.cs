@@ -7,14 +7,14 @@ public sealed class ConsoleInputServiceTests
     private static readonly string[] ChoicesAC = ["a", "c"];
     private static readonly string[] ChoicesBC = ["b", "c"];
 
-    private static ConsoleInputService Service(ScriptedConsoleAdapter adapter) => new(adapter);
+    private static ConsoleInputService Service(FakeConsoleAdapter adapter) => new(adapter);
 
     // ─── GetMenuChoice ───
 
     [Fact]
     public void GetMenuChoice_valid_first_attempt_returns_choice()
     {
-        var console = new ScriptedConsoleAdapter().QueueLine("2");
+        var console = new FakeConsoleAdapter().QueueLine("2");
 
         var result = Service(console).GetMenuChoice(1, 3);
 
@@ -24,8 +24,8 @@ public sealed class ConsoleInputServiceTests
     [Fact]
     public void GetMenuChoice_accepts_min_and_max_bounds()
     {
-        var consoleMin = new ScriptedConsoleAdapter().QueueLine("1");
-        var consoleMax = new ScriptedConsoleAdapter().QueueLine("5");
+        var consoleMin = new FakeConsoleAdapter().QueueLine("1");
+        var consoleMax = new FakeConsoleAdapter().QueueLine("5");
 
         Assert.Equal(1, Service(consoleMin).GetMenuChoice(1, 5));
         Assert.Equal(5, Service(consoleMax).GetMenuChoice(1, 5));
@@ -34,7 +34,7 @@ public sealed class ConsoleInputServiceTests
     [Fact]
     public void GetMenuChoice_reprompts_on_non_numeric_then_returns_valid()
     {
-        var console = new ScriptedConsoleAdapter().QueueLines("abc", "3");
+        var console = new FakeConsoleAdapter().QueueLines("abc", "3");
 
         var result = Service(console).GetMenuChoice(1, 5);
 
@@ -46,7 +46,7 @@ public sealed class ConsoleInputServiceTests
     [Fact]
     public void GetMenuChoice_reprompts_on_out_of_range_below_and_above()
     {
-        var console = new ScriptedConsoleAdapter().QueueLines("0", "9", "4");
+        var console = new FakeConsoleAdapter().QueueLines("0", "9", "4");
 
         var result = Service(console).GetMenuChoice(1, 5);
 
@@ -56,7 +56,7 @@ public sealed class ConsoleInputServiceTests
     [Fact]
     public void GetMenuChoice_reprompts_on_null_line()
     {
-        var console = new ScriptedConsoleAdapter().QueueLines(null, "2");
+        var console = new FakeConsoleAdapter().QueueLines(null, "2");
 
         var result = Service(console).GetMenuChoice(1, 5);
 
@@ -68,7 +68,7 @@ public sealed class ConsoleInputServiceTests
     [Fact]
     public void GetRequiredString_returns_trimmed_value()
     {
-        var console = new ScriptedConsoleAdapter().QueueLine("  hello  ");
+        var console = new FakeConsoleAdapter().QueueLine("  hello  ");
 
         var result = Service(console).GetRequiredString("Name: ");
 
@@ -79,7 +79,7 @@ public sealed class ConsoleInputServiceTests
     [Fact]
     public void GetRequiredString_reprompts_on_empty_and_whitespace()
     {
-        var console = new ScriptedConsoleAdapter().QueueLines("", "   ", "value");
+        var console = new FakeConsoleAdapter().QueueLines("", "   ", "value");
 
         var result = Service(console).GetRequiredString("Field: ");
 
@@ -90,7 +90,7 @@ public sealed class ConsoleInputServiceTests
     [Fact]
     public void GetRequiredString_reprompts_on_null()
     {
-        var console = new ScriptedConsoleAdapter().QueueLines(null, "ok");
+        var console = new FakeConsoleAdapter().QueueLines(null, "ok");
 
         var result = Service(console).GetRequiredString("Field: ");
 
@@ -102,7 +102,7 @@ public sealed class ConsoleInputServiceTests
     [Fact]
     public void GetOptionalString_returns_trimmed_value()
     {
-        var console = new ScriptedConsoleAdapter().QueueLine("  data ");
+        var console = new FakeConsoleAdapter().QueueLine("  data ");
 
         var result = Service(console).GetOptionalString("Opt: ");
 
@@ -112,7 +112,7 @@ public sealed class ConsoleInputServiceTests
     [Fact]
     public void GetOptionalString_returns_null_on_empty()
     {
-        var console = new ScriptedConsoleAdapter().QueueLine("   ");
+        var console = new FakeConsoleAdapter().QueueLine("   ");
 
         var result = Service(console).GetOptionalString("Opt: ");
 
@@ -122,7 +122,7 @@ public sealed class ConsoleInputServiceTests
     [Fact]
     public void GetOptionalString_returns_null_on_null_line()
     {
-        var console = new ScriptedConsoleAdapter().QueueLine(null);
+        var console = new FakeConsoleAdapter().QueueLine(null);
 
         var result = Service(console).GetOptionalString("Opt: ");
 
@@ -134,7 +134,7 @@ public sealed class ConsoleInputServiceTests
     [Fact]
     public void GetYesNo_returns_true_on_Y()
     {
-        var console = new ScriptedConsoleAdapter().QueueKey(ConsoleKey.Y);
+        var console = new FakeConsoleAdapter().QueueKey(ConsoleKey.Y);
 
         var result = Service(console).GetYesNo("Continue?");
 
@@ -146,7 +146,7 @@ public sealed class ConsoleInputServiceTests
     [Fact]
     public void GetYesNo_returns_false_on_N()
     {
-        var console = new ScriptedConsoleAdapter().QueueKey(ConsoleKey.N);
+        var console = new FakeConsoleAdapter().QueueKey(ConsoleKey.N);
 
         var result = Service(console).GetYesNo("Continue?");
 
@@ -157,7 +157,7 @@ public sealed class ConsoleInputServiceTests
     [Fact]
     public void GetYesNo_ignores_unrelated_keys_until_valid()
     {
-        var console = new ScriptedConsoleAdapter()
+        var console = new FakeConsoleAdapter()
             .QueueKey(ConsoleKey.A)
             .QueueKey(ConsoleKey.Spacebar)
             .QueueKey(ConsoleKey.Y);
@@ -174,7 +174,7 @@ public sealed class ConsoleInputServiceTests
     [Fact]
     public void GetMultipleChoices_empty_input_returns_empty_list()
     {
-        var console = new ScriptedConsoleAdapter().QueueLine("");
+        var console = new FakeConsoleAdapter().QueueLine("");
         var options = new List<string> { "a", "b", "c" };
 
         var result = Service(console).GetMultipleChoices("Pick:", options);
@@ -187,7 +187,7 @@ public sealed class ConsoleInputServiceTests
     [Fact]
     public void GetMultipleChoices_null_input_returns_empty_list()
     {
-        var console = new ScriptedConsoleAdapter().QueueLine(null);
+        var console = new FakeConsoleAdapter().QueueLine(null);
         var options = new List<string> { "a", "b" };
 
         var result = Service(console).GetMultipleChoices("Pick:", options);
@@ -198,7 +198,7 @@ public sealed class ConsoleInputServiceTests
     [Fact]
     public void GetMultipleChoices_parses_comma_separated_indices()
     {
-        var console = new ScriptedConsoleAdapter().QueueLine("1,3");
+        var console = new FakeConsoleAdapter().QueueLine("1,3");
         var options = new List<string> { "a", "b", "c" };
 
         var result = Service(console).GetMultipleChoices("Pick:", options);
@@ -209,7 +209,7 @@ public sealed class ConsoleInputServiceTests
     [Fact]
     public void GetMultipleChoices_ignores_out_of_range_and_non_numeric()
     {
-        var console = new ScriptedConsoleAdapter().QueueLine("0, 2, 99, foo, 3");
+        var console = new FakeConsoleAdapter().QueueLine("0, 2, 99, foo, 3");
         var options = new List<string> { "a", "b", "c" };
 
         var result = Service(console).GetMultipleChoices("Pick:", options);
@@ -222,7 +222,7 @@ public sealed class ConsoleInputServiceTests
     [Fact]
     public void WaitForKey_default_message_reads_key_with_intercept()
     {
-        var console = new ScriptedConsoleAdapter().QueueKey(ConsoleKey.Enter);
+        var console = new FakeConsoleAdapter().QueueKey(ConsoleKey.Enter);
 
         Service(console).WaitForKey();
 
@@ -234,7 +234,7 @@ public sealed class ConsoleInputServiceTests
     [Fact]
     public void WaitForKey_custom_message_is_written()
     {
-        var console = new ScriptedConsoleAdapter().QueueKey(ConsoleKey.Spacebar);
+        var console = new FakeConsoleAdapter().QueueKey(ConsoleKey.Spacebar);
 
         Service(console).WaitForKey("Done, hit a key");
 

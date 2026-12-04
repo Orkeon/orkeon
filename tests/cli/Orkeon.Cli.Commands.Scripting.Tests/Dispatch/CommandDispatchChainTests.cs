@@ -49,7 +49,7 @@ public sealed class CommandDispatchChainTests : IDisposable
     {
         var service = NewService();
         var cmd = Load(service);
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
 
         await cmd.ExecuteAsync(Ctx("chain-async hello", "hello", console), CancellationToken.None);
         await WaitUntil(() => console.Output.Contains("chained:", StringComparison.Ordinal));
@@ -71,7 +71,7 @@ public sealed class CommandDispatchChainTests : IDisposable
     {
         var service = NewService();
         var cmd = Load(service);
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
 
         await cmd.ExecuteAsync(Ctx("chain-async hello", "hello", console), CancellationToken.None);
 

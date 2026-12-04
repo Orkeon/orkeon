@@ -19,9 +19,9 @@ public sealed class OutputValidationCoordinatorTests
     [Fact]
     public async System.Threading.Tasks.Task The_single_shot_correction_of_an_agent_without_an_llm_config_names_no_model()
     {
-        var provider = new ScriptedBasicLlmProvider { FallbackResponse = "{\"fixed\": true}" };
+        var provider = new FakeBasicLlmProvider { FallbackResponse = "{\"fixed\": true}" };
         var coordinator = new OutputValidationCoordinator(
-            new SpyExecutionLogger(), new ScriptedValidationPipeline(false, true), parserFactory: null,
+            new SpyExecutionLogger(), new FakeValidationPipeline(false, true), parserFactory: null,
             provider, chatLoop: null);
         var agent = new AgentBuilder().Role("Writer").Goal("Write JSON").Build();
         var task = DomainTask.Create(TaskDescription.From("Write JSON"), ExpectedOutput.From("A JSON object"));
@@ -58,7 +58,7 @@ public sealed class OutputValidationCoordinatorTests
     }
 
     /// <summary>Answers the validation verdicts it was given, in order.</summary>
-    private sealed class ScriptedValidationPipeline(params bool[] valid) : IOutputValidationPipeline
+    private sealed class FakeValidationPipeline(params bool[] valid) : IOutputValidationPipeline
     {
         private int _next;
 

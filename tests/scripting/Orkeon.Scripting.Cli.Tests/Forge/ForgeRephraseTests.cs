@@ -16,22 +16,6 @@ namespace Orkeon.Scripting.Cli.Tests.Forge;
 [Collection(CliCollection.Name)]
 public sealed class ForgeRephraseTests
 {
-    private sealed class ScriptedLlm(string answer) : ILlmProvider
-    {
-        public string Name => "scripted";
-
-        public LlmMessage[]? Prompt { get; private set; }
-
-        public Task<LlmResponse> GenerateAsync(string prompt, LlmConfig? config = null, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new LlmResponse { Content = answer });
-
-        public Task<LlmResponse> ChatAsync(LlmMessage[] messages, LlmConfig? config = null, CancellationToken cancellationToken = default)
-        {
-            Prompt = messages;
-            return Task.FromResult(new LlmResponse { Content = answer });
-        }
-    }
-
     [Fact]
     public void The_verb_takes_the_request_after_it_and_events_and_settings_only()
     {
@@ -59,7 +43,7 @@ public sealed class ForgeRephraseTests
     [Fact]
     public async Task The_model_is_asked_once_with_the_request_and_its_answer_comes_back_cleaned()
     {
-        var llm = new ScriptedLlm("```text\n« L'équipe reçoit deux dossiers de PDF et envoie les mails. »\n```");
+        var llm = new FakeRephraseLlmProvider("```text\n« L'équipe reçoit deux dossiers de PDF et envoie les mails. »\n```");
 
         var rewritten = await ForgeRephrase.RewriteAsync(llm, "  deux dossiers de pdf, envoyer des mails  ", TestContext.Current.CancellationToken);
 
@@ -73,7 +57,7 @@ public sealed class ForgeRephraseTests
     [Fact]
     public async Task An_empty_answer_is_null_and_the_cleaning_leaves_an_ordinary_answer_alone()
     {
-        Assert.Null(await ForgeRephrase.RewriteAsync(new ScriptedLlm("   "), "x", TestContext.Current.CancellationToken));
+        Assert.Null(await ForgeRephrase.RewriteAsync(new FakeRephraseLlmProvider("   "), "x", TestContext.Current.CancellationToken));
         Assert.Null(ForgeRephrase.Clean("```\n```"));
         Assert.Equal("Une phrase \"citée\" au milieu.", ForgeRephrase.Clean("Une phrase \"citée\" au milieu.\n"));
         Assert.Equal("Tout entre guillemets.", ForgeRephrase.Clean("\"Tout entre guillemets.\""));
@@ -226,7 +210,7 @@ public sealed class ForgeRephraseTests
     {
         using var console = new TestConsole();
 
-        var exitCode = await RunAsync(console, Rephrase("un besoin", "--events", "jsonl"), new ScriptedLlm(answer));
+        var exitCode = await RunAsync(console, Rephrase("un besoin", "--events", "jsonl"), new FakeRephraseLlmProvider(answer));
 
         Assert.Equal(1, exitCode);
         var lines = console.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries);
@@ -247,7 +231,7 @@ public sealed class ForgeRephraseTests
     {
         using var console = new TestConsole();
 
-        var exitCode = await RunAsync(console, Rephrase("un besoin"), new ScriptedLlm("   "));
+        var exitCode = await RunAsync(console, Rephrase("un besoin"), new FakeRephraseLlmProvider("   "));
 
         Assert.Equal(1, exitCode);
         Assert.Equal("orkeon forge: the model gave no rewritten request.", console.Stderr.Trim());
@@ -274,11 +258,11 @@ public sealed class ForgeRephraseTests
     public async Task A_usable_answer_is_written_and_the_verb_exits_zero()
     {
         using var terminal = new TestConsole();
-        Assert.Equal(0, await RunAsync(terminal, Rephrase("un besoin"), new ScriptedLlm("Le besoin, clair.")));
+        Assert.Equal(0, await RunAsync(terminal, Rephrase("un besoin"), new FakeRephraseLlmProvider("Le besoin, clair.")));
         Assert.Equal("Le besoin, clair.", terminal.Stdout.Trim());
 
         using var stream = new TestConsole();
-        Assert.Equal(0, await RunAsync(stream, Rephrase("un besoin", "--events", "jsonl"), new ScriptedLlm("Le besoin, clair.")));
+        Assert.Equal(0, await RunAsync(stream, Rephrase("un besoin", "--events", "jsonl"), new FakeRephraseLlmProvider("Le besoin, clair.")));
         var rephrased = JsonElement.Parse(Assert.Single(stream.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries),
             l => l.Contains(ForgeEventKinds.NeedRephrased, StringComparison.Ordinal)));
         Assert.Equal("Le besoin, clair.", rephrased.GetProperty("text").GetString());

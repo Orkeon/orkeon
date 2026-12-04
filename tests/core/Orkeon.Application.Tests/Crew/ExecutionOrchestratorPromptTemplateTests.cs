@@ -44,10 +44,10 @@ public sealed class ExecutionOrchestratorPromptTemplateTests
         return builder.Build();
     }
 
-    private static async System.Threading.Tasks.Task<(ScriptedBasicLlmProvider Llm, DomainTask Task, SimpleExecutionContext Context)> RunAsync(
+    private static async System.Threading.Tasks.Task<(FakeBasicLlmProvider Llm, DomainTask Task, SimpleExecutionContext Context)> RunAsync(
         string? template, params string[] answers)
     {
-        var llm = new ScriptedBasicLlmProvider();
+        var llm = new FakeBasicLlmProvider();
         foreach (var answer in answers)
             llm.Enqueue(answer);
         var orchestrator = new ExecutionOrchestrator(NullLogger<ExecutionOrchestrator>.Instance, llm);
@@ -68,7 +68,7 @@ public sealed class ExecutionOrchestratorPromptTemplateTests
     {
         var task = Task();
         var plan = ExecutionPlan.Create([new PlannedTask(task.Id, "1. Read the policy.")]);
-        var llm = new ScriptedBasicLlmProvider();
+        var llm = new FakeBasicLlmProvider();
         var orchestrator = new ExecutionOrchestrator(NullLogger<ExecutionOrchestrator>.Instance, llm);
 
         using (CrewPlanScope.Begin(plan))

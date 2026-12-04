@@ -80,7 +80,7 @@ public sealed class AIAgentAnswersTests
     [Fact]
     public async Task The_MAF_agent_answers_the_task_of_the_Orkeon_agent_it_backs_counted_once_as_its_work()
     {
-        var scripted = new ScriptedAIAgent();
+        var scripted = new FakeAIAgent();
         var sink = new MockLlmUsageSink();
         var @default = Default();
         await using var container = Host(sink, services => services.AddOrkeonLlmProvider(_ => @default));
@@ -147,7 +147,7 @@ public sealed class AIAgentAnswersTests
     {
         // The agent's temperature and the task's response format reach the bridge through the agent
         // loop, and stop there: each is said once, never dropped in silence (decision 7).
-        var scripted = new ScriptedAIAgent { Respond = _ => """{"risk": "a flaky runner"}""" };
+        var scripted = new FakeAIAgent { Respond = _ => """{"risk": "a flaky runner"}""" };
         var logger = new StructuredLogger<AIAgentLlmProvider>();
         await using var container = Host(new MockLlmUsageSink(), services => services.AddOrkeonLlmProvider(_ => Default()));
         var reviewer = new AgentBuilder().Role("Reviewer").Goal("Find the biggest risk of a change")
@@ -170,9 +170,9 @@ public sealed class AIAgentAnswersTests
     public void Build_refuses_an_Orkeon_tool_or_delegation_on_an_agent_the_MAF_agent_answers_for()
     {
         var withTool = new AgentBuilder().Role("Reviewer").Goal("Review")
-            .WithAgentFrameworkAgent(new ScriptedAIAgent()).WithTool(new StubBaseTool("t"));
+            .WithAgentFrameworkAgent(new FakeAIAgent()).WithTool(new StubBaseTool("t"));
         var delegating = new AgentBuilder().Role("Reviewer").Goal("Review")
-            .WithAgentFrameworkAgent(new ScriptedAIAgent()).AllowDelegation();
+            .WithAgentFrameworkAgent(new FakeAIAgent()).AllowDelegation();
 
         AssertNamesTheRemedies(Assert.Throws<BuilderValidationException>(withTool.Build).Message, "(t)");
         AssertNamesTheRemedies(Assert.Throws<BuilderValidationException>(delegating.Build).Message, "delegate_work_to_coworker");
@@ -181,7 +181,7 @@ public sealed class AIAgentAnswersTests
     [Fact]
     public void AddTool_refuses_an_Orkeon_tool_on_such_an_agent()
     {
-        var reviewer = new AgentBuilder().Role("Reviewer").Goal("Review").WithAgentFrameworkAgent(new ScriptedAIAgent()).Build();
+        var reviewer = new AgentBuilder().Role("Reviewer").Goal("Review").WithAgentFrameworkAgent(new FakeAIAgent()).Build();
 
         AssertNamesTheRemedies(Assert.Throws<InvalidOperationException>(() => reviewer.AddTool(new StubBaseTool("t"))).Message, "(t)");
     }
@@ -189,7 +189,7 @@ public sealed class AIAgentAnswersTests
     [Fact]
     public async Task A_task_carrying_a_tool_fails_before_the_MAF_agent_runs()
     {
-        var scripted = new ScriptedAIAgent();
+        var scripted = new FakeAIAgent();
         var sink = new MockLlmUsageSink();
         await using var container = Host(sink, services => services.AddOrkeonLlmProvider(_ => Default()));
         var reviewer = new AgentBuilder().Role("Reviewer").Goal("Review").WithAgentFrameworkAgent(scripted).Build();
@@ -205,7 +205,7 @@ public sealed class AIAgentAnswersTests
     [Fact]
     public async Task A_task_asking_for_human_input_fails_too_on_a_host_that_registers_the_tool()
     {
-        var scripted = new ScriptedAIAgent();
+        var scripted = new FakeAIAgent();
         await using var container = Host(new MockLlmUsageSink(), services =>
         {
             services.AddOrkeonLlmProvider(_ => Default());
@@ -223,7 +223,7 @@ public sealed class AIAgentAnswersTests
     [Fact]
     public async Task A_MAF_agent_registered_as_a_host_profile_refuses_the_tools_of_a_task_that_falls_on_it()
     {
-        var scripted = new ScriptedAIAgent();
+        var scripted = new FakeAIAgent();
         await using var container = Host(new MockLlmUsageSink(), services =>
         {
             services.AddOrkeonLlmProvider(_ => Default());
@@ -244,7 +244,7 @@ public sealed class AIAgentAnswersTests
     {
         // A YAML agent allows delegation unless it says otherwise: on a profile a MAF agent answers
         // for, its delegation tools are refused like any other, and the message says how to drop them.
-        var scripted = new ScriptedAIAgent();
+        var scripted = new FakeAIAgent();
         await using var container = Host(new MockLlmUsageSink(), services =>
         {
             services.AddOrkeonLlmProvider(_ => Default());
@@ -264,7 +264,7 @@ public sealed class AIAgentAnswersTests
     [Fact]
     public async Task A_MAF_agent_registered_as_the_hosts_default_refuses_them_too()
     {
-        var scripted = new ScriptedAIAgent();
+        var scripted = new FakeAIAgent();
         await using var container = Host(new MockLlmUsageSink(), services =>
             services.AddOrkeonLlmProvider(_ => new AIAgentLlmProvider(scripted)));
         var worker = new AgentBuilder().Role("Worker").Goal("Work").WithTool(new StubBaseTool("t")).Build();
@@ -279,7 +279,7 @@ public sealed class AIAgentAnswersTests
     [Fact]
     public async Task A_MAF_agent_without_any_tool_on_the_hosts_default_answers()
     {
-        var scripted = new ScriptedAIAgent();
+        var scripted = new FakeAIAgent();
         await using var container = Host(new MockLlmUsageSink(), services =>
             services.AddOrkeonLlmProvider(_ => new AIAgentLlmProvider(scripted)));
         var worker = new AgentBuilder().Role("Worker").Goal("Work").Build();

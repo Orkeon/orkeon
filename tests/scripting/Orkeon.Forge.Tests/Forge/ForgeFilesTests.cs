@@ -327,7 +327,7 @@ public sealed class ForgeFilesTests : IDisposable
             new FileSystemMount(_mounted, "/workspace", FileAccessRights.ReadWrite, visibility: MountVisibility.Internal),
         ]);
         _registries.Add(registry);
-        var recording = new RecordingFileSystemService(new FileSystemService(
+        var recording = new MockFileSystemService(new FileSystemService(
             registry, new ForgeHostPathValidator(), NullLogger<FileSystemService>.Instance, scope: null, internalAccess: true));
         var files = new ForgeFiles(recording);
         var source = Path.Combine(_mounted, "result.txt");
@@ -440,7 +440,7 @@ public sealed class ForgeFilesTests : IDisposable
             new FileSystemMount(_mounted, "/workspace", FileAccessRights.ReadWrite, visibility: MountVisibility.Internal),
         ]);
         _registries.Add(registry);
-        var recording = new RecordingFileSystemService(new FileSystemService(
+        var recording = new MockFileSystemService(new FileSystemService(
             registry, new ForgeHostPathValidator(), NullLogger<FileSystemService>.Instance, scope: null, internalAccess: true));
         var files = new ForgeFiles(recording);
         var folder = Directory.CreateDirectory(Path.Combine(_mounted, "bound")).FullName;

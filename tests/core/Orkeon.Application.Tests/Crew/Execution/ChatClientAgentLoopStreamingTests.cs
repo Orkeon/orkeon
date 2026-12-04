@@ -97,7 +97,7 @@ public class ChatClientAgentLoopStreamingTests
         }
     }
 
-    private sealed class RecordingSink : ILlmDeltaSink
+    private sealed class MockSink : ILlmDeltaSink
     {
         public List<string> Calls { get; } = [];
 
@@ -110,13 +110,13 @@ public class ChatClientAgentLoopStreamingTests
     private sealed class TurnOpeningSink : ILlmDeltaSink
     {
         public List<string?> Labels { get; } = [];
-        public List<RecordingSink> Turns { get; } = [];
+        public List<MockSink> Turns { get; } = [];
         public List<string> DirectCalls { get; } = [];
 
         public ILlmDeltaSink BeginTurn(string? label)
         {
             Labels.Add(label);
-            var turn = new RecordingSink();
+            var turn = new MockSink();
             Turns.Add(turn);
             return turn;
         }
@@ -132,7 +132,7 @@ public class ChatClientAgentLoopStreamingTests
     private static ChatClientAgentLoop BuildLoop(IChatClient client, ILlmDeltaSink? sink)
     {
         var logger = new SpyExecutionLogger();
-        var gate = new LlmCallGate(logger, new ScriptedBasicLlmProvider());
+        var gate = new LlmCallGate(logger, new FakeBasicLlmProvider());
         var composer = new ChatOptionsComposer(logger, [], new FakeFileSystemService(), ToolInvocationPipeline.Unguarded);
         return new ChatClientAgentLoop(logger, client, gate, composer, new ChatToolDispatcher(logger, ToolInvocationPipeline.Unguarded),
             new ChatClientAgentLoop.ChatClientAgentLoopOptions(DeltaSink: sink));
@@ -148,7 +148,7 @@ public class ChatClientAgentLoopStreamingTests
     {
         using var client = new StreamingChatClient();
         client.Enqueue(new ChatResponseUpdate(ChatRole.Assistant, "Hel"), new ChatResponseUpdate(ChatRole.Assistant, "lo."));
-        var sink = new RecordingSink();
+        var sink = new MockSink();
 
         var result = await RunAsync(BuildLoop(client, sink));
 
@@ -169,7 +169,7 @@ public class ChatClientAgentLoopStreamingTests
             : new ChatResponseUpdate(ChatRole.Assistant, "Hello."));
         using var images = RunImages.Begin([new Orkeon.Application.Interfaces.Services.CrewInputImage { Path = "/inbox/photo.png" }]);
 
-        await RunAsync(BuildLoop(client, new RecordingSink()));
+        await RunAsync(BuildLoop(client, new MockSink()));
 
         Assert.Equal(told, RunImages.Unseen.Count == 1);
     }
@@ -228,7 +228,7 @@ public class ChatClientAgentLoopStreamingTests
         using var client = new StreamingChatClient();
         client.Enqueue(new ChatResponseUpdate(ChatRole.Assistant, [new FunctionCallContent("c1", "missing_tool")]));
         client.Enqueue(new ChatResponseUpdate(ChatRole.Assistant, "Done."));
-        var sink = new RecordingSink();
+        var sink = new MockSink();
 
         var result = await RunAsync(BuildLoop(client, sink));
 
@@ -272,7 +272,7 @@ public class ChatClientAgentLoopStreamingTests
         const string reason = "Z.AI did not answer within Llm:TimeoutSeconds = 30 s: the HTTP timeout elapsed";
         using var client = new StreamingChatClient { FailureAfterUpdates = () => new HttpRequestException(reason) };
         client.Enqueue(new ChatResponseUpdate(ChatRole.Assistant, "Hel"));
-        var sink = new RecordingSink();
+        var sink = new MockSink();
 
         var result = await RunAsync(BuildLoop(client, sink));
 

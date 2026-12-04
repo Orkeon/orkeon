@@ -34,7 +34,7 @@ public sealed class JsCrewRunTests
         => new JsEngineFactory(loggerFactory: loggerFactory).Create();
 
     /// <summary>The run unwound on its own: the host never abandoned it at the grace (<c>JsCrew</c> event 4 is the abandon path's only log).</summary>
-    private static void AssertNotAbandoned(RecordingLoggerFactory factory)
+    private static void AssertNotAbandoned(MockLoggerFactory factory)
         => Assert.DoesNotContain(factory.Logger.Entries, e => e.Message.Contains("run abandoned by its host", StringComparison.Ordinal));
 
     private static T Eval<T>(Engine engine, string js) => (T)engine.Evaluate(js).ToObject()!;
@@ -49,7 +49,7 @@ public sealed class JsCrewRunTests
     [Fact]
     public async Task Cancelled_run_releases_the_instance_semaphore_for_the_next_run()
     {
-        using var factory = new RecordingLoggerFactory();
+        using var factory = new MockLoggerFactory();
         var engine = NewEngine(factory);
         using var cts = InstallCancel(engine);
         engine.SetValue("quick", false);
@@ -84,7 +84,7 @@ public sealed class JsCrewRunTests
     [Fact]
     public async Task Cancelled_run_whose_body_ignores_the_signal_returns_within_the_grace()
     {
-        using var factory = new RecordingLoggerFactory();
+        using var factory = new MockLoggerFactory();
         var engine = NewEngine(factory);
         InstallSleep(engine);
         using var cts = InstallCancel(engine);
@@ -122,7 +122,7 @@ public sealed class JsCrewRunTests
     [Fact]
     public async Task Cancelled_run_cancels_the_runAgent_it_opened_and_releases_its_semaphore()
     {
-        using var factory = new RecordingLoggerFactory();
+        using var factory = new MockLoggerFactory();
         var engine = NewEngine(factory);
         InstallSleep(engine);
         using var cts = InstallCancel(engine);
@@ -165,7 +165,7 @@ public sealed class JsCrewRunTests
     [Fact]
     public async Task Cancelled_run_cancels_the_sub_crew_run_it_opened_and_releases_its_semaphore()
     {
-        using var factory = new RecordingLoggerFactory();
+        using var factory = new MockLoggerFactory();
         var engine = NewEngine(factory);
         InstallSleep(engine);
         using var cts = InstallCancel(engine);
@@ -315,7 +315,7 @@ public sealed class JsCrewRunTests
     [Fact]
     public async Task Cancelled_run_runs_its_finally_blocks_and_onCrewError()
     {
-        using var factory = new RecordingLoggerFactory();
+        using var factory = new MockLoggerFactory();
         var engine = NewEngine(factory);
         var log = InstallLog(engine);
         using var cts = InstallCancel(engine);
@@ -345,7 +345,7 @@ public sealed class JsCrewRunTests
     [Fact]
     public async Task Cancellation_bypasses_onError()
     {
-        using var factory = new RecordingLoggerFactory();
+        using var factory = new MockLoggerFactory();
         var engine = NewEngine(factory);
         using var cts = InstallCancel(engine);
         engine.SetValue("__onError", 0);
@@ -406,7 +406,7 @@ public sealed class JsCrewRunTests
     [Fact]
     public async Task Original_body_error_is_thrown_when_onCrewError_itself_throws()
     {
-        using var factory = new RecordingLoggerFactory();
+        using var factory = new MockLoggerFactory();
         var engine = NewEngine(factory);
         var crew = Eval<JsCrew>(engine, """
             const a = agentBuilder().name("A").role("R").goal("G")

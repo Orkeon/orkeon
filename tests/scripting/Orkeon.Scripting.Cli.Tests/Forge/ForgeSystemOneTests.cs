@@ -35,7 +35,7 @@ public sealed class ForgeSystemOneTests : IDisposable
     private sealed class Cycle
     {
         public required ForgeSession Session { get; init; }
-        public required ScriptedAssistant Assistant { get; init; }
+        public required FakeAssistant Assistant { get; init; }
         public required StringWriter Output { get; init; }
         public required ForgeEngineResult Result { get; init; }
 
@@ -82,8 +82,8 @@ public sealed class ForgeSystemOneTests : IDisposable
         ForgeSession? session = null)
     {
         session ??= ForgeSession.Create(Path.Combine(_workspace, name), "veille", budget: budget, crewDecision: crewDecision);
-        var assistant = new ScriptedAssistant().SubmitsBrief(ForgeDocuments.ValidBrief).SubmitsBlueprint(blueprint);
-        var channel = auto ? new ScriptedUserChannel() : new ScriptedUserChannel().Decides("accept");
+        var assistant = new FakeAssistant().SubmitsBrief(ForgeDocuments.ValidBrief).SubmitsBlueprint(blueprint);
+        var channel = auto ? new FakeUserChannel() : new FakeUserChannel().Decides("accept");
         var output = new StringWriter();
         var events = new ForgeEventWriter(output, new FakeOrkeonClock()) { SystemOne = systemOne };
         var engine = new ForgeEngine(
@@ -933,7 +933,7 @@ public sealed class ForgeSystemOneTests : IDisposable
     [Fact]
     public async Task The_judge_names_no_profile()
     {
-        var provider = new ScriptedLlmProvider().Answers("not json").Answers("not json");
+        var provider = new FakeLlmProvider().Answers("not json").Answers("not json");
         Assert.True(ForgeBrief.TryParse(ForgeDocuments.ValidBrief, out var brief, out _));
 
         await new LlmForgeJudge(provider).JudgeAsync(brief!, "output", [], TestContext.Current.CancellationToken);

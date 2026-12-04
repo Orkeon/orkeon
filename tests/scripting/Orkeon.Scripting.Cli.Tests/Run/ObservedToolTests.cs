@@ -9,9 +9,9 @@ using Orkeon.Scripting.Cli.Events;
 namespace Orkeon.Scripting.Cli.Tests.Run;
 
 /// <summary>A tool that answers however the test asks it to.</summary>
-internal sealed class ScriptedTool : IBaseTool
+internal sealed class FakeTool : IBaseTool
 {
-    public ScriptedTool(string name) => Name = name;
+    public FakeTool(string name) => Name = name;
 
     public string Name { get; }
     public string Description => "scripted";
@@ -48,7 +48,7 @@ public class ObservedToolTests
     private static (ObservedTool Tool, StringWriter Output) Observe(string name = "file_read")
     {
         var output = new StringWriter();
-        return (new ObservedTool(new ScriptedTool(name), new OrkeonEventWriter(output)), output);
+        return (new ObservedTool(new FakeTool(name), new OrkeonEventWriter(output)), output);
     }
 
     private static IReadOnlyList<JsonElement> Emitted(StringWriter output) =>
@@ -96,7 +96,7 @@ public class ObservedToolTests
     {
         // Otherwise a watcher shows a step running forever, which is the worst of both: the
         // run is over and the screen says it is not.
-        var inner = new ScriptedTool("file_read") { Throws = new InvalidOperationException("boom") };
+        var inner = new FakeTool("file_read") { Throws = new InvalidOperationException("boom") };
         var output = new StringWriter();
         using var tool = new ObservedTool(inner, new OrkeonEventWriter(output));
 
@@ -112,7 +112,7 @@ public class ObservedToolTests
     [Fact]
     public async Task A_failed_call_is_reported_as_failed_without_throwing()
     {
-        var inner = new ScriptedTool("file_read") { Succeeds = false };
+        var inner = new FakeTool("file_read") { Succeeds = false };
         var output = new StringWriter();
         using var tool = new ObservedTool(inner, new OrkeonEventWriter(output));
 

@@ -256,7 +256,7 @@ public sealed class SessionFacadeTests
                     Dispatch = dispatch,
                 });
             var (registry, _) = await loader.LoadAndRegisterAsync(Ct);
-            var output = new ScriptedTestConsole();
+            var output = new FakeTestConsole();
 
             await registry.ScriptCommands.Single(c => c.Name == "resume").ExecuteAsync(
                 new CommandContext { RawInput = "/resume " + path, Args = [path], Console = output, Scope = services }, Ct);

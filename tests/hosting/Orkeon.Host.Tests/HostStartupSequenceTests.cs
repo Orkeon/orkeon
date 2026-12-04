@@ -25,7 +25,7 @@ public sealed class HostStartupSequenceTests : IDisposable
 {
     private readonly string _scratch = Path.Combine(Path.GetTempPath(), $"orkeon-host-startup-{Guid.NewGuid():N}");
     private readonly string _originalWorkingDirectory = Directory.GetCurrentDirectory();
-    private readonly RecordingFailureSink _failures = new();
+    private readonly MockFailureSink _failures = new();
 
     public HostStartupSequenceTests()
     {

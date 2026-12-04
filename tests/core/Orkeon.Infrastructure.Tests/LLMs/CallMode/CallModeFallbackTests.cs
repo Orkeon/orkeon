@@ -114,7 +114,7 @@ public sealed class CallModeFallbackTests
     {
         var inner = Inner("vendor-x");
         inner.RefuseStreamingWith(HttpStatusCode.NotFound);
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
         var provider = Decorate(inner, logger: logger);
         using var run = LlmCallModeScope.Open();
 

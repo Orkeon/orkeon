@@ -27,14 +27,14 @@ public sealed class ExecutionOrchestratorEffortTests : IDisposable
 {
     private static readonly LlmThinkingConfig ProfileThinking = new() { Effort = "low" };
 
-    private readonly ScriptedFullLlmProvider _default = new();
-    private readonly ScriptedFullLlmProvider _small = new() { BaseConfig = LlmConfig.OnProfile() with { Thinking = ProfileThinking } };
-    private readonly ScriptedFullLlmProvider _large = new() { BaseConfig = LlmConfig.OnProfile() with { Thinking = ProfileThinking } };
+    private readonly FakeFullLlmProvider _default = new();
+    private readonly FakeFullLlmProvider _small = new() { BaseConfig = LlmConfig.OnProfile() with { Thinking = ProfileThinking } };
+    private readonly FakeFullLlmProvider _large = new() { BaseConfig = LlmConfig.OnProfile() with { Thinking = ProfileThinking } };
     private readonly LlmProviderToChatClientAdapter _defaultClient;
     private readonly LlmProviderToChatClientAdapter _smallClient;
     private readonly LlmProviderToChatClientAdapter _largeClient;
 #pragma warning disable ORKEXP005 // The reasoning capabilities are experimental; a model that does not think is refused (#439).
-    private readonly ScriptedFullLlmProvider _flat = new() { Reasoning = new LlmReasoningCapabilities("flat-1", true, ThinkingSupport.None, []) };
+    private readonly FakeFullLlmProvider _flat = new() { Reasoning = new LlmReasoningCapabilities("flat-1", true, ThinkingSupport.None, []) };
 #pragma warning restore ORKEXP005
     private readonly LlmProviderToChatClientAdapter _flatClient;
     private readonly FakeDecisionModel _model = new();
@@ -102,7 +102,7 @@ public sealed class ExecutionOrchestratorEffortTests : IDisposable
         _small.EnqueueText(string.Empty);
     }
 
-    private static string? SentEffort(ScriptedFullLlmProvider provider) => Assert.Single(provider.ReceivedConfigs)?.Thinking?.Effort;
+    private static string? SentEffort(FakeFullLlmProvider provider) => Assert.Single(provider.ReceivedConfigs)?.Thinking?.Effort;
 
     [Fact]
     [Trait("BR", "CH-439")]

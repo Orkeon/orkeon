@@ -112,8 +112,8 @@ public sealed partial class ForgeEventKindsTieTests : IDisposable
 
         // A whole cycle, interview to verdict.
         var session = ForgeSession.Create(_workspace, "veille");
-        var assistant = new ScriptedAssistant().SubmitsBrief(ForgeDocuments.ValidBrief).SubmitsBlueprint(ForgeDocuments.ValidBlueprint);
-        var channel = new ScriptedUserChannel().Decides("accept");
+        var assistant = new FakeAssistant().SubmitsBrief(ForgeDocuments.ValidBrief).SubmitsBlueprint(ForgeDocuments.ValidBlueprint);
+        var channel = new FakeUserChannel().Decides("accept");
         var cycleOutput = new StringWriter();
         var engine = new ForgeEngine(
             session,

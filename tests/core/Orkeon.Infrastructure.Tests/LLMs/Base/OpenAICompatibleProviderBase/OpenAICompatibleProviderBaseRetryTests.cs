@@ -349,7 +349,7 @@ public class OpenAICompatibleProviderBaseRetryTests
             };
         });
         var config = LlmConfig.Create(TestModelName, TestApiKey) with { MaxRetries = 2 };
-        var observer = new RecordingLlmRetryObserver();
+        var observer = new MockLlmRetryObserver();
         using var provider = new DelayRecordingProvider(config, factory, Policy.NoOpAsync<HttpResponseMessage>());
         provider.RetryObserver = observer;
 

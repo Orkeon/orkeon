@@ -29,7 +29,7 @@ public sealed class TeamsFilesTests : IAsyncDisposable
     private static readonly DateTimeOffset s_before = new(2027, 2, 28, 23, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset s_after = new(2027, 3, 1, 0, 0, 0, TimeSpan.Zero);
 
-    private readonly RecordingLoggerProvider _logs = new();
+    private readonly MockLoggerProvider _logs = new();
     private readonly ConcurrentQueue<InboundMessage> _received = new();
     private readonly ConcurrentQueue<CommandInvocation> _commands = new();
     private readonly CancellationTokenSource _stop = new();

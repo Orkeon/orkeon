@@ -47,9 +47,9 @@ public sealed class HelpCommandTests
     {
         var (cmd, console, sp) = Build();
         var specific = new TestCommandRegistry(
-            new RecordingCommand("agent list", description: "List agents"),
-            new RecordingCommand("agent create", description: "Create agent"),
-            new RecordingCommand("crew list", description: "List crews"));
+            new MockCommand("agent list", description: "List agents"),
+            new MockCommand("agent create", description: "Create agent"),
+            new MockCommand("crew list", description: "List crews"));
         using var _ = RunnerContext.Push(specific);
 
         await cmd.ExecuteAsync(MakeCtx(console, sp), CancellationToken.None);
@@ -67,8 +67,8 @@ public sealed class HelpCommandTests
     {
         var (cmd, console, sp) = Build();
         var specific = new TestCommandRegistry(
-            new RecordingCommand("demo", description: "Run quick demo"),
-            new RecordingCommand("qa", description: "Enter Q&A mode"));
+            new MockCommand("demo", description: "Run quick demo"),
+            new MockCommand("qa", description: "Enter Q&A mode"));
         using var _ = RunnerContext.Push(specific);
 
         await cmd.ExecuteAsync(MakeCtx(console, sp), CancellationToken.None);
@@ -83,7 +83,7 @@ public sealed class HelpCommandTests
     public async Task Help_appends_fallback_in_default_action_block_when_present()
     {
         var (cmd, console, sp) = Build();
-        var fallback = new RecordingCommand("ask", description: "Ask the crew a question");
+        var fallback = new MockCommand("ask", description: "Ask the crew a question");
         var specific = TestCommandRegistry.WithFallback(fallback);
         using var _ = RunnerContext.Push(specific);
 
@@ -99,7 +99,7 @@ public sealed class HelpCommandTests
     public async Task Help_omits_default_action_when_no_fallback()
     {
         var (cmd, console, sp) = Build();
-        var specific = new TestCommandRegistry(new RecordingCommand("foo"));
+        var specific = new TestCommandRegistry(new MockCommand("foo"));
         using var _ = RunnerContext.Push(specific);
 
         await cmd.ExecuteAsync(MakeCtx(console, sp), CancellationToken.None);
@@ -113,7 +113,7 @@ public sealed class HelpCommandTests
     {
         var (cmd, console, sp) = Build();
         var specific = new TestCommandRegistry(
-            new RecordingCommand("foo", aliases: FooAliases, description: "Foo it"));
+            new MockCommand("foo", aliases: FooAliases, description: "Foo it"));
         using var _ = RunnerContext.Push(specific);
 
         await cmd.ExecuteAsync(MakeCtx(console, sp), CancellationToken.None);
@@ -179,7 +179,7 @@ public sealed class HelpCommandTests
         var (cmd, console, sp) = Build();
         var specific = new TestCommandRegistry(
             new StubGroupedCommand("rag ingest", "knowledge", "Ingest"),
-            new RecordingCommand("rag query", description: "Query"));
+            new MockCommand("rag query", description: "Query"));
         using var _ = RunnerContext.Push(specific);
 
         await cmd.ExecuteAsync(MakeCtx(console, sp), CancellationToken.None);

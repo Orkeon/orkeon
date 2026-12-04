@@ -31,7 +31,7 @@ public sealed class ToolCallDeltaDlpWiringTests
         var services = new ServiceCollection();
         services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
         services.AddLogging();
-        services.AddSingleton<IBasicLlmProvider>(new ScriptedBasicLlmProvider());
+        services.AddSingleton<IBasicLlmProvider>(new FakeBasicLlmProvider());
         services.AddSingleton<IFileSystemService>(new FakeFileSystemService());
         services.AddOrkeonApplication();
         return services;

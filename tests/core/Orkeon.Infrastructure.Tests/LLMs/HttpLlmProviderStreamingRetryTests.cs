@@ -134,7 +134,7 @@ public sealed class HttpLlmProviderStreamingRetryTests
         });
         using var client = new HttpClient(handler);
         using var provider = new ProbeProvider(maxRetries: 2);
-        var observer = new RecordingRetryObserver();
+        var observer = new MockRetryObserver();
         provider.RetryObserver = observer;
 
         using var response = await provider.SendStreaming(client, Endpoint, "{}", CancellationToken.None);
@@ -159,7 +159,7 @@ public sealed class HttpLlmProviderStreamingRetryTests
         handler.SetResponseFactory(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("data: ok") });
         using var client = new HttpClient(handler);
         using var provider = new ProbeProvider(maxRetries: 2);
-        var observer = new RecordingRetryObserver();
+        var observer = new MockRetryObserver();
         provider.RetryObserver = observer;
 
         using var response = await provider.SendStreaming(client, Endpoint, "{}", CancellationToken.None);
@@ -197,7 +197,7 @@ public sealed class HttpLlmProviderStreamingRetryTests
         handler.SetResponseFactory(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("data: ok") });
         using var client = new HttpClient(handler);
         using var provider = new ProbeProvider(maxRetries: 2);
-        var observer = new RecordingRetryObserver();
+        var observer = new MockRetryObserver();
         provider.RetryObserver = observer;
 
         using var response = await provider.SendStreaming(client, Endpoint, "{}", CancellationToken.None);
@@ -215,7 +215,7 @@ public sealed class HttpLlmProviderStreamingRetryTests
         handler.SetResponseFactory(_ => throw new HttpRequestException("connection refused", new SocketException(111)));
         using var client = new HttpClient(handler);
         using var provider = new ProbeProvider(maxRetries: 0);
-        var observer = new RecordingRetryObserver();
+        var observer = new MockRetryObserver();
         provider.RetryObserver = observer;
 
         await Assert.ThrowsAsync<HttpRequestException>(
@@ -234,7 +234,7 @@ public sealed class HttpLlmProviderStreamingRetryTests
         handler.SetResponseFactory(_ => new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("bad key") });
         using var client = new HttpClient(handler);
         using var provider = new ProbeProvider(maxRetries: 2);
-        var observer = new RecordingRetryObserver();
+        var observer = new MockRetryObserver();
         provider.RetryObserver = observer;
 
         using var response = await provider.SendStreaming(client, Endpoint, "{}", CancellationToken.None);
@@ -253,7 +253,7 @@ public sealed class HttpLlmProviderStreamingRetryTests
         handler.SetResponseFactory(_ => throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout"));
         using var client = new HttpClient(handler);
         using var provider = new ProbeProvider(maxRetries: 0);
-        var observer = new RecordingRetryObserver();
+        var observer = new MockRetryObserver();
         provider.RetryObserver = observer;
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
@@ -277,7 +277,7 @@ public sealed class HttpLlmProviderStreamingRetryTests
         });
         using var client = new HttpClient(handler);
         using var provider = new ProbeProvider(maxRetries: 2);
-        var observer = new RecordingRetryObserver();
+        var observer = new MockRetryObserver();
         provider.RetryObserver = observer;
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
@@ -302,7 +302,7 @@ public sealed class HttpLlmProviderStreamingRetryTests
         });
         using var client = new HttpClient(handler);
         using var provider = new ProbeProvider(maxRetries: 2);
-        var observer = new RecordingRetryObserver();
+        var observer = new MockRetryObserver();
         provider.RetryObserver = observer;
 
         using var response = await provider.SendStreaming(client, Endpoint, "{}", CancellationToken.None);
@@ -325,7 +325,7 @@ public sealed class HttpLlmProviderStreamingRetryTests
                 throw new HttpRequestException("hiccup", new SocketException(11));
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("ok") };
         });
-        var observer = new RecordingRetryObserver();
+        var observer = new MockRetryObserver();
         provider.RetryObserver = observer;
         using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint) { Content = new StringContent("{}") };
 
@@ -341,7 +341,7 @@ public sealed class HttpLlmProviderStreamingRetryTests
 
     // ── doubles ──────────────────────────────────────────────────────────────
 
-    private sealed class RecordingRetryObserver : ILlmRetryObserver
+    private sealed class MockRetryObserver : ILlmRetryObserver
     {
         public List<LlmRetryEvent> Retries { get; } = [];
         public List<LlmCallSettlement> Settlements { get; } = [];

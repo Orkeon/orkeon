@@ -112,7 +112,7 @@ public sealed class CorrectiveRagMechanismSlowTests
                 c => c.SourceId.Contains(TrulyRelevantSource, StringComparison.Ordinal));
 
             // ── corrective graph over the SAME store/embeddings ──────────────
-            using var scriptedChat = new ScriptedCorrectiveChatClient();
+            using var scriptedChat = new FakeCorrectiveChatClient();
             var corrective = new CorrectiveRagPipeline(
                 provider.GetRequiredService<IDocumentStore>(),
                 provider.GetRequiredService<IEmbeddingProvider>(),
@@ -159,7 +159,7 @@ public sealed class CorrectiveRagMechanismSlowTests
     /// generation falls through to a fixed grounded sentence because the
     /// assertions bear on citations, not prose.
     /// </summary>
-    private sealed class ScriptedCorrectiveChatClient : IChatClient
+    private sealed class FakeCorrectiveChatClient : IChatClient
     {
         public Task<ChatResponse> GetResponseAsync(
             IEnumerable<ChatMessage> messages,

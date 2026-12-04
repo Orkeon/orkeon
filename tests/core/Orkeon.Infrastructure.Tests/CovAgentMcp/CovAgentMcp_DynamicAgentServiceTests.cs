@@ -19,8 +19,8 @@ public sealed class CovAgentMcp_DynamicAgentServiceTests
 
     private sealed class TypedLogger<T> : ILogger<T>
     {
-        private readonly RecordingLogger _inner;
-        public TypedLogger(RecordingLogger inner) => _inner = inner;
+        private readonly FakeLogger _inner;
+        public TypedLogger(FakeLogger inner) => _inner = inner;
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => _inner.BeginScope(state);
         public bool IsEnabled(LogLevel logLevel) => _inner.IsEnabled(logLevel);
         public void Log<TState>(LogLevel l, EventId e, TState s, Exception? ex, Func<TState, Exception?, string> f)
@@ -49,7 +49,7 @@ public sealed class CovAgentMcp_DynamicAgentServiceTests
     [Fact]
     public async Task SpawnAgentAsync_WhenFactoryThrows_LogsErrorAndRethrows()
     {
-        using var loggerFactory = new RecordingLoggerFactory();
+        using var loggerFactory = new MockLoggerFactory();
         var service = new DynamicAgentService(
             new ThrowingFactory(),
             new TypedLogger<DynamicAgentService>(loggerFactory.Logger));
@@ -67,7 +67,7 @@ public sealed class CovAgentMcp_DynamicAgentServiceTests
     [Fact]
     public async Task SpawnAgentAsync_WithExistingAgents_LogsDebugCount()
     {
-        using var loggerFactory = new RecordingLoggerFactory();
+        using var loggerFactory = new MockLoggerFactory();
         var service = new DynamicAgentService(
             new StubFactory(),
             new TypedLogger<DynamicAgentService>(loggerFactory.Logger));
@@ -85,7 +85,7 @@ public sealed class CovAgentMcp_DynamicAgentServiceTests
     [Fact]
     public async Task TerminateAgentAsync_NonExistent_LogsWarning()
     {
-        using var loggerFactory = new RecordingLoggerFactory();
+        using var loggerFactory = new MockLoggerFactory();
         var service = new DynamicAgentService(
             new StubFactory(),
             new TypedLogger<DynamicAgentService>(loggerFactory.Logger));
@@ -101,7 +101,7 @@ public sealed class CovAgentMcp_DynamicAgentServiceTests
     [Fact]
     public async Task TerminateAgentAsync_Existing_LogsInformation()
     {
-        using var loggerFactory = new RecordingLoggerFactory();
+        using var loggerFactory = new MockLoggerFactory();
         var service = new DynamicAgentService(
             new StubFactory(),
             new TypedLogger<DynamicAgentService>(loggerFactory.Logger));
@@ -146,7 +146,7 @@ public sealed class CovAgentMcp_DynamicAgentServiceTests
     [Fact]
     public async Task AllowsDynamicAgentsAsync_WithLogger_LogsDebug()
     {
-        using var loggerFactory = new RecordingLoggerFactory();
+        using var loggerFactory = new MockLoggerFactory();
         var service = new DynamicAgentService(
             new StubFactory(),
             new TypedLogger<DynamicAgentService>(loggerFactory.Logger));
@@ -161,7 +161,7 @@ public sealed class CovAgentMcp_DynamicAgentServiceTests
     [Fact]
     public async Task GetMaxConcurrentDynamicAgentsAsync_WithLogger_LogsDebug()
     {
-        using var loggerFactory = new RecordingLoggerFactory();
+        using var loggerFactory = new MockLoggerFactory();
         var service = new DynamicAgentService(
             new StubFactory(),
             new TypedLogger<DynamicAgentService>(loggerFactory.Logger));

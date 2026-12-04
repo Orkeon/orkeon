@@ -22,7 +22,7 @@ public sealed class AgentSkillsResolverTests
 
     private readonly FakeFileSystemService _files = new FakeFileSystemService().AddMount("/workspace");
     private readonly FakeDecisionModel _model = new();
-    private readonly RecordingLogger _logger = new();
+    private readonly FakeLogger _logger = new();
 
     private AgentSkillsResolver Resolver(DecisionCircuit? circuit = null, bool withModel = true, AgentSkillsOptions? options = null)
     {

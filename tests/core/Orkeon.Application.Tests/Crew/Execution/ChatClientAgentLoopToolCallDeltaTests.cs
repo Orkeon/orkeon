@@ -23,7 +23,7 @@ namespace Orkeon.Application.Tests.Crew.Execution;
 /// </summary>
 public sealed class ChatClientAgentLoopToolCallDeltaTests
 {
-    private sealed class RecordingSink : ILlmDeltaSink
+    private sealed class MockSink : ILlmDeltaSink
     {
         public List<string> Calls { get; } = [];
 
@@ -55,7 +55,7 @@ public sealed class ChatClientAgentLoopToolCallDeltaTests
     private static ChatClientAgentLoop BuildLoop(IChatClient client, ILlmDeltaSink? sink, ToolCallDeltaDlp? dlp = null)
     {
         var logger = new SpyExecutionLogger();
-        var gate = new LlmCallGate(logger, new ScriptedBasicLlmProvider());
+        var gate = new LlmCallGate(logger, new FakeBasicLlmProvider());
         var composer = new ChatOptionsComposer(logger, [], new FakeFileSystemService(), ToolInvocationPipeline.Unguarded);
         return new ChatClientAgentLoop(
             logger, client, gate, composer, new ChatToolDispatcher(logger, ToolInvocationPipeline.Unguarded),
@@ -76,7 +76,7 @@ public sealed class ChatClientAgentLoopToolCallDeltaTests
     public async System.Threading.Tasks.Task ShouldHandEachFragmentToTheSinkAsItArrives_WhenNoInterceptorIsConfigured()
     {
         using var client = SecretSplitAcrossTwoDeltas();
-        var sink = new RecordingSink();
+        var sink = new MockSink();
 
         var result = await RunAsync(BuildLoop(client, sink));
 
@@ -127,7 +127,7 @@ public sealed class ChatClientAgentLoopToolCallDeltaTests
     public async System.Threading.Tasks.Task ShouldRedactASecretSplitBetweenTwoDeltas_WhenAnInterceptorIsConfigured()
     {
         using var client = SecretSplitAcrossTwoDeltas();
-        var sink = new RecordingSink();
+        var sink = new MockSink();
         var interceptor = new FakeDlpInterceptor();
 
         await RunAsync(BuildLoop(client, sink, Dlp(interceptor)));
@@ -145,7 +145,7 @@ public sealed class ChatClientAgentLoopToolCallDeltaTests
     {
         using var client = new FakeStreamingChatClient();
         client.Enqueue(Fragment(1, "call_x", "tool_x", "{\"a\":1}"), Fragment(0, "call_y", "tool_y", "{}"), new ChatResponseUpdate(ChatRole.Assistant, "ok"));
-        var sink = new RecordingSink();
+        var sink = new MockSink();
 
         await RunAsync(BuildLoop(client, sink, Dlp(new FakeDlpInterceptor())));
 
@@ -159,7 +159,7 @@ public sealed class ChatClientAgentLoopToolCallDeltaTests
     {
         using var client = SecretSplitAcrossTwoDeltas();
         client.FailureAfterUpdates = () => new HttpRequestException("cut");
-        var sink = new RecordingSink();
+        var sink = new MockSink();
 
         var result = await RunAsync(BuildLoop(client, sink, Dlp(new FakeDlpInterceptor())));
 
@@ -172,7 +172,7 @@ public sealed class ChatClientAgentLoopToolCallDeltaTests
     public async System.Threading.Tasks.Task ShouldHoldTheFragmentsLikeTheText_WhileTheOutputPhaseIsGuarded()
     {
         using var client = SecretSplitAcrossTwoDeltas();
-        var sink = new RecordingSink();
+        var sink = new MockSink();
 
         using (OutputHold.Begin(out var hold))
         {
@@ -192,7 +192,7 @@ public sealed class ChatClientAgentLoopToolCallDeltaTests
     public async System.Threading.Tasks.Task ShouldNeverLetTheFragmentsOut_WhenTheGuardianBlocksTheOutput()
     {
         using var client = SecretSplitAcrossTwoDeltas();
-        var sink = new RecordingSink();
+        var sink = new MockSink();
         var channel = Channel.CreateUnbounded<CrewExecutionEvent>();
 
         using (CrewStreamScope.Begin(channel.Writer))

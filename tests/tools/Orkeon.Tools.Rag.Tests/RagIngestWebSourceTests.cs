@@ -23,7 +23,7 @@ public sealed class RagIngestWebSourceTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     /// <summary>The real ingestion pipeline, with the web loader replaced by a recording double.</summary>
-    private static DefaultIngestionPipeline Pipeline(RecordingWebLoader web)
+    private static DefaultIngestionPipeline Pipeline(MockWebLoader web)
     {
         var options = new RagIngestionOptions();
         var manifests = new FakeFileSystemService().AddMount(
@@ -54,7 +54,7 @@ public sealed class RagIngestWebSourceTests
     [Fact]
     public async Task An_address_with_a_query_string_reaches_the_web_loader_without_the_file_system()
     {
-        var web = new RecordingWebLoader();
+        var web = new MockWebLoader();
         var fileSystem = new ThrowingFileSystemService();
         var tool = new RagIngestTool(Pipeline(web), fileSystem);
 
@@ -68,7 +68,7 @@ public sealed class RagIngestWebSourceTests
     [Fact]
     public async Task An_address_with_a_star_is_an_address_too()
     {
-        var web = new RecordingWebLoader();
+        var web = new MockWebLoader();
         var fileSystem = new ThrowingFileSystemService();
         var tool = new RagIngestTool(Pipeline(web), fileSystem);
 

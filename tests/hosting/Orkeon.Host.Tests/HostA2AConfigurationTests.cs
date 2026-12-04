@@ -14,7 +14,7 @@ namespace Orkeon.Host.Tests;
 /// it at start: the exposed crews resolved against the declared ones, the listener checked, a
 /// listener beyond the loopback refused without a credential to check, the server started at its
 /// place in the start order and stopped at its place in the stop order. No socket is opened:
-/// <see cref="RecordingA2AServer"/> stands in for the server.
+/// <see cref="MockA2AServer"/> stands in for the server.
 /// </summary>
 public sealed class HostA2AConfigurationTests
 {
@@ -90,8 +90,8 @@ public sealed class HostA2AConfigurationTests
     [Fact]
     public async Task A_listener_beyond_the_loopback_starts_once_a_credential_is_declared()
     {
-        await using var apiKey = new RecordingA2AServer();
-        await using var mutualTls = new RecordingA2AServer();
+        await using var apiKey = new MockA2AServer();
+        await using var mutualTls = new MockA2AServer();
 
         await Service(Exposing("http://+"), apiKey, new A2ASecurityOptions { AllowedAuthSchemes = { "ApiKey" } }).StartAsync(Ct);
         await Service(Exposing("http://+"), mutualTls, new A2ASecurityOptions { RequireMutualTls = true }).StartAsync(Ct);
@@ -106,7 +106,7 @@ public sealed class HostA2AConfigurationTests
         // Bearer without a validator, mutual TLS without a trust anchor: the server refuses to
         // start with InvalidOperationException, which the daemon reports as what it is — exit 78,
         // not a crash the supervisor restarts in a loop.
-        await using var server = new RecordingA2AServer
+        await using var server = new MockA2AServer
         {
             StartFailure = new InvalidOperationException("A2A:Security:AllowedAuthSchemes declares 'Bearer' but no token validator is registered"),
         };
@@ -125,7 +125,7 @@ public sealed class HostA2AConfigurationTests
         // nobody reserved for it (ERROR_ACCESS_DENIED, 5). That HttpListenerException left the host
         // as a crash the SCM restarted twice in silence; it is a configuration to fix, and the
         // refusal says how — the exact prefix, and the command an administrator runs once.
-        await using var server = new RecordingA2AServer
+        await using var server = new MockA2AServer
         {
             StartFailure = new System.Net.HttpListenerException(5, "Access is denied."),
         };
@@ -143,7 +143,7 @@ public sealed class HostA2AConfigurationTests
     {
         // Any other refusal of the listener — a port another process holds, a port under 1024
         // without the privilege — is the configuration too, named, with what to change.
-        await using var server = new RecordingA2AServer
+        await using var server = new MockA2AServer
         {
             StartFailure = new System.Net.HttpListenerException(183, "Cannot create a file when that file already exists."),
         };
@@ -159,12 +159,12 @@ public sealed class HostA2AConfigurationTests
     [Fact]
     public async Task The_server_it_started_stops_with_the_host_and_a_disabled_section_touches_nothing()
     {
-        await using var served = new RecordingA2AServer();
+        await using var served = new MockA2AServer();
         var service = Service(Exposing("http://localhost"), served);
         await service.StartAsync(Ct);
         await service.StopAsync(Ct);
 
-        await using var idle = new RecordingA2AServer();
+        await using var idle = new MockA2AServer();
         var disabled = Service(new HostA2AOptions { Enabled = false, Crews = ["nowhere"] }, idle);
         await disabled.StartAsync(Ct);
         await disabled.StopAsync(Ct);

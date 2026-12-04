@@ -10,7 +10,7 @@ public sealed record TestEvent(string Data) : DomainEvent;
 
 public sealed record AnotherTestEvent(int Value) : DomainEvent;
 
-public sealed class RecordingHandler : IDomainEventHandler<TestEvent>
+public sealed class MockHandler : IDomainEventHandler<TestEvent>
 {
     public List<TestEvent> HandledEvents { get; } = [];
 
@@ -41,7 +41,7 @@ public class DomainEventDispatcherTests
     public async Task DispatchAsync_ShouldInvokeRegisteredHandler()
     {
         // Arrange
-        var handler = new RecordingHandler();
+        var handler = new MockHandler();
         var services = new ServiceCollection();
         services.AddSingleton<IDomainEventHandler<TestEvent>>(handler);
         var sp = services.BuildServiceProvider();
@@ -76,7 +76,7 @@ public class DomainEventDispatcherTests
     public async Task DispatchManyAsync_ShouldDispatchMultipleEventsInOrder()
     {
         // Arrange
-        var handler = new RecordingHandler();
+        var handler = new MockHandler();
         var services = new ServiceCollection();
         services.AddSingleton<IDomainEventHandler<TestEvent>>(handler);
         var sp = services.BuildServiceProvider();
@@ -103,7 +103,7 @@ public class DomainEventDispatcherTests
     public async Task DispatchAsync_ShouldInvokeMultipleHandlersForSameEvent()
     {
         // Arrange
-        var handler1 = new RecordingHandler();
+        var handler1 = new MockHandler();
         var handler2 = new SecondRecordingHandler();
         var services = new ServiceCollection();
         services.AddSingleton<IDomainEventHandler<TestEvent>>(handler1);

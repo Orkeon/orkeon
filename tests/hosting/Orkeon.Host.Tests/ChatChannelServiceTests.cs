@@ -29,9 +29,9 @@ public sealed class ChatChannelServiceTests
         Build(discord, new TeamsChannelOptions(), crews);
 
     private static ChatChannelService Build(DiscordChannelOptions discord, TeamsChannelOptions teams, params HostedCrewOptions[] crews) =>
-        Build(discord, teams, new ScriptedRunner(), crews);
+        Build(discord, teams, new FakeRunner(), crews);
 
-    private static ChatChannelService Build(DiscordChannelOptions discord, TeamsChannelOptions teams, ScriptedRunner runner, params HostedCrewOptions[] crews)
+    private static ChatChannelService Build(DiscordChannelOptions discord, TeamsChannelOptions teams, FakeRunner runner, params HostedCrewOptions[] crews)
     {
         var registry = new CrewHostRegistry(Options.Create(new OrkeonHostOptions { Crews = crews }));
         return new ChatChannelService(
@@ -242,7 +242,7 @@ public sealed class ChatChannelServiceTests
         var ct = TestContext.Current.CancellationToken;
         using var microsoft = new FakeBotConnector();
         await using var discordChannel = new FakeChatChannel();
-        var runner = new ScriptedRunner();
+        var runner = new FakeRunner();
         var discord = Enabled();
         var billing = new HostedCrewOptions { Name = "billing", Path = "/crews/billing" };
         Environment.SetEnvironmentVariable(discord.TokenEnvironmentVariable, "a-token");
@@ -298,7 +298,7 @@ public sealed class ChatChannelServiceTests
         var registry = new CrewHostRegistry(Options.Create(new OrkeonHostOptions { Crews = [Crew()] }));
         var router = new ThreadIsRunRouter("support");
         var gateway = new ChatGateway(
-            new ScriptedRunner(), router, new AllowListChatAuthorizer(["trusted"]), registry,
+            new FakeRunner(), router, new AllowListChatAuthorizer(["trusted"]), registry,
             NullLogger<ChatGateway>.Instance);
 
         return (gateway, new AllowListChatAuthorizer(["trusted"]), registry, router);

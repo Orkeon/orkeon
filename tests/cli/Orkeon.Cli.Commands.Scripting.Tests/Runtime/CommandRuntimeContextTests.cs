@@ -9,10 +9,10 @@ namespace Orkeon.Cli.Commands.Scripting.Tests.Runtime;
 
 public sealed class CommandRuntimeContextTests
 {
-    private static (Engine engine, ScriptedTestConsole console, CommandRuntimeContext ctx) Build(CancellationToken ct = default)
+    private static (Engine engine, FakeTestConsole console, CommandRuntimeContext ctx) Build(CancellationToken ct = default)
     {
         var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var ctx = new CommandRuntimeContext(
             engine, console,
             new CommandMeta("deploy", "deploy prod"),
@@ -31,7 +31,7 @@ public sealed class CommandRuntimeContextTests
     {
         // Arrange
         using var engine = BuildEngine(new Orkeon.Scripting.JsEngineFactory().Create);
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var ctx = new CommandRuntimeContext(engine, console, new CommandMeta("deploy", "deploy prod"), TestContext.Current.CancellationToken, NullLogger.Instance, ScriptServiceLocator.Empty);
         var clock = engine.Constraints.Find<Orkeon.Scripting.Runtime.PausableTimeConstraint>()!;
 
@@ -63,7 +63,7 @@ public sealed class CommandRuntimeContextTests
     {
         // Arrange
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var console = new ScriptedBlockConsole();
+        var console = new FakeBlockConsole();
         var ctx = new CommandRuntimeContext(engine, console, new CommandMeta("deploy", "deploy prod"), TestContext.Current.CancellationToken, NullLogger.Instance, ScriptServiceLocator.Empty);
 
         // Act

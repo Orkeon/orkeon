@@ -55,7 +55,7 @@ public sealed class ForgeWorkshopTests : IDisposable
     {
         var hosts = new StubForgeEngineHostFactory { Refusal = new ForgeEngineHostRefusedException("reported") { Reported = true } };
         var events = new FakeForgeEventSink();
-        var notices = new RecordingForgeNotices();
+        var notices = new MockForgeNotices();
 
         var outcome = await Workshop(hosts).ComposeAsync(
             new ForgeComposeRequest { Need = "un besoin" },
@@ -80,7 +80,7 @@ public sealed class ForgeWorkshopTests : IDisposable
     {
         var hosts = new StubForgeEngineHostFactory { Refusal = new ForgeEngineHostRefusedException("reported") { Reported = true } };
         var events = new FakeForgeEventSink();
-        var notices = new RecordingForgeNotices();
+        var notices = new MockForgeNotices();
         using var terminal = new StringWriter();
 
         var outcome = await Workshop(hosts).ComposeAsync(

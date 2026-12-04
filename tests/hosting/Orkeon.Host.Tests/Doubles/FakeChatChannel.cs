@@ -9,7 +9,7 @@ internal sealed class FakeChatChannel : IChatChannel, IAsyncDisposable
 
     public string Name => "discord";
 
-    public RecordingResponder Recorded { get; } = new();
+    public MockResponder Recorded { get; } = new();
 
     public IChatResponder Responder => Recorded;
 

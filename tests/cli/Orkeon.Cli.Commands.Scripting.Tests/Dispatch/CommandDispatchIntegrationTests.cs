@@ -51,7 +51,7 @@ public sealed class CommandDispatchIntegrationTests : IDisposable
         RegisterEchoAgent(service); // onCommand uppercases the payload
 
         var registry = LoadFixture("ask.cmd.ts", service);
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var runner = NewRunner(registry, console);
 
         console.EnqueueLine("ask hello");
@@ -71,7 +71,7 @@ public sealed class CommandDispatchIntegrationTests : IDisposable
 
         var registry = LoadFixture("askbg.cmd.ts", service);
         var askbg = registry.ScriptCommands.Single(c => c.Name == "askbg");
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
 
         // 1st invocation: dispatch detaches; the prompt returns immediately.
         await askbg.ExecuteAsync(Ctx("askbg hello", "hello", console), CancellationToken.None);
@@ -102,7 +102,7 @@ public sealed class CommandDispatchIntegrationTests : IDisposable
     {
         var registry = LoadFixture("raw-input.cmd.ts", NewDispatchService());
         var deploy = registry.ScriptCommands.Single(c => c.Name == "deploy");
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
 
         var result = await deploy.ExecuteAsync(Ctx("/deploy prod", "prod", console), CancellationToken.None);
 
@@ -121,7 +121,7 @@ public sealed class CommandDispatchIntegrationTests : IDisposable
 
         var registry = LoadFixture("askbg-raw.cmd.ts", service);
         var cmd = registry.ScriptCommands.Single(c => c.Name == "askbg-raw");
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
 
         await cmd.ExecuteAsync(Ctx("/askbg-raw hello", "hello", console), CancellationToken.None);
 
@@ -142,7 +142,7 @@ public sealed class CommandDispatchIntegrationTests : IDisposable
 
         var registry = LoadFixture("askbg-async.cmd.ts", service, w => w.AddOptional("slow", _ => new SlowService()));
         var cmd = registry.ScriptCommands.Single(c => c.Name == "askbg-async");
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
 
         await cmd.ExecuteAsync(Ctx("askbg-async hello", "hello", console), CancellationToken.None);
 
@@ -163,7 +163,7 @@ public sealed class CommandDispatchIntegrationTests : IDisposable
 
         var registry = LoadFixture("askbg-held.cmd.ts", service, w => w.AddOptional("held", _ => held));
         var cmd = registry.ScriptCommands.Single(c => c.Name == "askbg-held");
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         await cmd.ExecuteAsync(Ctx("askbg-held hello", "hello", console), CancellationToken.None);
 
         // completed() runs and holds: the instance is done, the drain is not.
@@ -191,7 +191,7 @@ public sealed class CommandDispatchIntegrationTests : IDisposable
 
         var registry = LoadFixture("askbg-throws.cmd.ts", service);
         var cmd = registry.ScriptCommands.Single(c => c.Name == "askbg-throws");
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         await cmd.ExecuteAsync(Ctx("askbg-throws hello", "hello", console), CancellationToken.None);
 
         await settled.Task.WaitAsync(HangGuard, TestContext.Current.CancellationToken);
@@ -219,7 +219,7 @@ public sealed class CommandDispatchIntegrationTests : IDisposable
 
         var registry = LoadFixture("askbg.cmd.ts", service);
         var askbg = registry.ScriptCommands.Single(c => c.Name == "askbg");
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
 
         // 1st: acquires the lone slot and stays in flight.
         await askbg.ExecuteAsync(Ctx("askbg a", "a", console), CancellationToken.None);
@@ -271,7 +271,7 @@ public sealed class CommandDispatchIntegrationTests : IDisposable
     {
         var service = NewDispatchService();
         var (askq, echo) = LoadQueueingCommand(service);
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
 
         await askq.ExecuteAsync(Ctx("askq a", "a", console), CancellationToken.None);
         var running = Assert.Single(InState(service, CommandInstanceState.Running));
@@ -311,7 +311,7 @@ public sealed class CommandDispatchIntegrationTests : IDisposable
     {
         var service = NewDispatchService();
         var (askq, echo) = LoadQueueingCommand(service);
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
 
         await askq.ExecuteAsync(Ctx("askq a", "a", console), CancellationToken.None);
         var second = await askq.ExecuteAsync(Ctx("askq b", "b", console), CancellationToken.None);
@@ -338,7 +338,7 @@ public sealed class CommandDispatchIntegrationTests : IDisposable
     {
         var service = NewDispatchService();
         var (askq, echo) = LoadQueueingCommand(service);
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
 
         await askq.ExecuteAsync(Ctx("askq a", "a", console), CancellationToken.None);
         await askq.ExecuteAsync(Ctx("askq b", "b", console), CancellationToken.None);
@@ -364,14 +364,14 @@ public sealed class CommandDispatchIntegrationTests : IDisposable
     {
         var service = NewDispatchService();
         var (askq, echo) = LoadQueueingCommand(service);
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         await askq.ExecuteAsync(Ctx("askq a", "a", console), CancellationToken.None);
         await askq.ExecuteAsync(Ctx("askq b", "b", console), CancellationToken.None);
         var ps = Orkeon.Cli.Commands.Scripting.Dispatch.Commands.DispatchBuiltinCommands.Create(service).Single(c => c.Name == "ps");
 
         await ps.ExecuteAsync(new CommandContext { RawInput = "ps", Args = [], Console = console, Scope = EmptyProvider.Instance }, CancellationToken.None);
         var all = console.Output;
-        var onlyQueued = new ScriptedTestConsole();
+        var onlyQueued = new FakeTestConsole();
         await ps.ExecuteAsync(Ctx("ps --state=queued", "--state=queued", onlyQueued), CancellationToken.None);
 
         Assert.Contains("running", all, StringComparison.Ordinal);
@@ -399,7 +399,7 @@ public sealed class CommandDispatchIntegrationTests : IDisposable
         }));
 
         var registry = LoadFixture("askbg.cmd.ts", service);
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
 
         await registry.ScriptCommands.Single(c => c.Name == "askbg")
             .ExecuteAsync(Ctx("askbg a", "a", console), CancellationToken.None);
@@ -441,7 +441,7 @@ public sealed class CommandDispatchIntegrationTests : IDisposable
 
         var registry = LoadFixture("ask.cmd.ts", service);
         var ask = registry.ScriptCommands.Single(c => c.Name == "ask");
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
 
         await ask.ExecuteAsync(Ctx("ask hello", "hello", console), CancellationToken.None);
 
@@ -518,7 +518,7 @@ public sealed class CommandDispatchIntegrationTests : IDisposable
         }
     }
 
-    private static TestRunner NewRunner(ScriptCommandRegistry registry, ScriptedTestConsole console)
+    private static TestRunner NewRunner(ScriptCommandRegistry registry, FakeTestConsole console)
     {
         var defaults = new DefaultCommandRegistry(new HelpCommand(), new ExitCommand(), new ClearCommand());
         var services = new ServiceCollection().AddSingleton(defaults).BuildServiceProvider();

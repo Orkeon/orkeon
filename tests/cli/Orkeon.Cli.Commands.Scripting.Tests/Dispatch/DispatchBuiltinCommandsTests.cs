@@ -14,7 +14,7 @@ namespace Orkeon.Cli.Commands.Scripting.Tests.Dispatch;
 /// </summary>
 public sealed class DispatchBuiltinCommandsTests
 {
-    private readonly ScriptedTestConsole _console = new();
+    private readonly FakeTestConsole _console = new();
     private readonly CommandInstanceRegistry _registry = new();
 
     private Task<CommandResult> Run(IInteractiveCommand command, params string[] args)

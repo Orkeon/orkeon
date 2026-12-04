@@ -264,7 +264,7 @@ public sealed class ToolBridgeFileTests : IDisposable
     public async Task ShouldLogAWarning_WhenTheBridgeReturnsAPathNoArgumentNamed()
     {
         // Arrange
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
         var remote = new FakeFileBridgeTool("firefox", _bridgeFiles.Service) { AlsoWritesTo = "/output/other.png" };
         var (server, link, bridged) = await BridgeAsync(remote, operatorLogger: logger);
         await using var _ = server;

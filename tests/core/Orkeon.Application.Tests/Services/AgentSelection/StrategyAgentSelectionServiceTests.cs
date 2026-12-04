@@ -15,7 +15,7 @@ namespace Orkeon.Application.Tests.Services.AgentSelection;
 public class StrategyAgentSelectionServiceTests
 {
     /// <summary>Scripted strategy recording what the service hands it.</summary>
-    private sealed class ScriptedSelectionStrategy : IAgentSelectionStrategy
+    private sealed class FakeSelectionStrategy : IAgentSelectionStrategy
     {
         public DomainAgent? Result { get; set; }
         public ICrewTask? ReceivedTask { get; private set; }
@@ -50,7 +50,7 @@ public class StrategyAgentSelectionServiceTests
     [Fact]
     public async System.Threading.Tasks.Task SelectBestAgent_GuardsItsArguments()
     {
-        var service = new StrategyAgentSelectionService(new ScriptedSelectionStrategy());
+        var service = new StrategyAgentSelectionService(new FakeSelectionStrategy());
 
         await Assert.ThrowsAsync<ArgumentNullException>(() =>
             service.SelectBestAgentAsync(null!, BuildTask(), embedder: null!, TestContext.Current.CancellationToken));
@@ -61,7 +61,7 @@ public class StrategyAgentSelectionServiceTests
     [Fact]
     public async System.Threading.Tasks.Task SelectBestAgent_Fails_WhenThePoolIsEmpty()
     {
-        var strategy = new ScriptedSelectionStrategy();
+        var strategy = new FakeSelectionStrategy();
         var service = new StrategyAgentSelectionService(strategy);
 
         var result = await service.SelectBestAgentAsync(
@@ -75,7 +75,7 @@ public class StrategyAgentSelectionServiceTests
     [Fact]
     public async System.Threading.Tasks.Task SelectBestAgent_Fails_WhenTheStrategyFindsNoMatch()
     {
-        var strategy = new ScriptedSelectionStrategy { Result = null };
+        var strategy = new FakeSelectionStrategy { Result = null };
         var service = new StrategyAgentSelectionService(strategy);
 
         var result = await service.SelectBestAgentAsync(
@@ -90,7 +90,7 @@ public class StrategyAgentSelectionServiceTests
     {
         var winner = BuildAgent("Researcher", "Find data");
         var other = BuildAgent();
-        var strategy = new ScriptedSelectionStrategy { Result = winner };
+        var strategy = new FakeSelectionStrategy { Result = winner };
         var service = new StrategyAgentSelectionService(strategy);
         var task = BuildTask();
 
@@ -107,7 +107,7 @@ public class StrategyAgentSelectionServiceTests
     [Fact]
     public async System.Threading.Tasks.Task GetAgentCapability_ProjectsRoleAndGoal()
     {
-        var service = new StrategyAgentSelectionService(new ScriptedSelectionStrategy());
+        var service = new StrategyAgentSelectionService(new FakeSelectionStrategy());
         var agent = BuildAgent("Writer", "Write prose");
 
         var capability = await service.GetAgentCapabilityAsync(
@@ -124,7 +124,7 @@ public class StrategyAgentSelectionServiceTests
     [Fact]
     public async System.Threading.Tasks.Task GetTaskRequirement_ProjectsDescriptionAndExpectedOutput()
     {
-        var service = new StrategyAgentSelectionService(new ScriptedSelectionStrategy());
+        var service = new StrategyAgentSelectionService(new FakeSelectionStrategy());
         var task = BuildTask();
 
         var requirement = await service.GetTaskRequirementAsync(

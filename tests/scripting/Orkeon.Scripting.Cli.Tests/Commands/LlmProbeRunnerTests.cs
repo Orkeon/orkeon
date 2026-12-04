@@ -47,7 +47,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldPassM1_WhenTheProviderReturnsContent()
     {
-        var runner = new LlmProbeRunner(new ScriptedProvider { Content = "hello there" });
+        var runner = new LlmProbeRunner(new FakeProvider { Content = "hello there" });
 
         var result = await RunAsync(runner, LlmProbeMode.M1);
 
@@ -57,7 +57,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldFailM1_WhenTheProviderReturnsAnErrorResponse()
     {
-        var runner = new LlmProbeRunner(new ScriptedProvider { Error = "401 Unauthorized" });
+        var runner = new LlmProbeRunner(new FakeProvider { Error = "401 Unauthorized" });
 
         var result = await RunAsync(runner, LlmProbeMode.M1);
 
@@ -75,7 +75,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldPassM2_WhenBothShapesHonourTheSystemMessage()
     {
-        var runner = new LlmProbeRunner(new ScriptedProvider().Script(
+        var runner = new LlmProbeRunner(new FakeProvider().Script(
             new LlmResponse { Content = "12. ORKEON_OK" },
             new LlmResponse { Content = "12. ORKEON_OK" }));
 
@@ -93,7 +93,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldFailM2_AndBlameTheFlattening_WhenOnlyTheStructuredShapeIsHonoured()
     {
-        var runner = new LlmProbeRunner(new ScriptedProvider().Script(
+        var runner = new LlmProbeRunner(new FakeProvider().Script(
             new LlmResponse { Content = "12." },
             new LlmResponse { Content = "12. ORKEON_OK" }));
 
@@ -112,7 +112,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldFailM2_AndPointAtTheStructuredPayload_WhenOnlyTheFlattenedShapeIsHonoured()
     {
-        var runner = new LlmProbeRunner(new ScriptedProvider().Script(
+        var runner = new LlmProbeRunner(new FakeProvider().Script(
             new LlmResponse { Content = "12. ORKEON_OK" },
             new LlmResponse { Content = "12." }));
 
@@ -130,7 +130,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldFailM2_AndBlameTheModel_WhenNeitherShapeIsHonoured()
     {
-        var runner = new LlmProbeRunner(new ScriptedProvider().Script(
+        var runner = new LlmProbeRunner(new FakeProvider().Script(
             new LlmResponse { Content = "12." },
             new LlmResponse { Content = "12." }));
 
@@ -144,7 +144,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldFailM2_NamingTheShapeThatErrored()
     {
-        var runner = new LlmProbeRunner(new ScriptedProvider { Error = "429 Too Many Requests" });
+        var runner = new LlmProbeRunner(new FakeProvider { Error = "429 Too Many Requests" });
 
         var result = await RunAsync(runner, LlmProbeMode.M2);
 
@@ -162,7 +162,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldPassM2_WhenTheModelHasNoTools_AndTheReachableShapeIsHonoured()
     {
-        var runner = new LlmProbeRunner(new ScriptedProvider().Script(
+        var runner = new LlmProbeRunner(new FakeProvider().Script(
             new LlmResponse { Content = "12. ORKEON_OK" },
             ErrorResponse("registry.ollama.ai/library/llava:latest does not support tools")));
 
@@ -179,7 +179,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldFailM2_WhenTheModelHasNoTools_AndIgnoresTheOnlyReachableShape()
     {
-        var runner = new LlmProbeRunner(new ScriptedProvider().Script(
+        var runner = new LlmProbeRunner(new FakeProvider().Script(
             new LlmResponse { Content = "12." },
             ErrorResponse("registry.ollama.ai/library/llava:latest does not support tools")));
 
@@ -196,7 +196,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldFailM2_WhenTheStructuredShapeErrorsForAnyOtherReason()
     {
-        var runner = new LlmProbeRunner(new ScriptedProvider().Script(
+        var runner = new LlmProbeRunner(new FakeProvider().Script(
             new LlmResponse { Content = "12. ORKEON_OK" },
             ErrorResponse("500 Internal Server Error")));
 
@@ -214,7 +214,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldSelectTheStructuredPath_ByDeclaringAToolOnTheSecondCall()
     {
-        var provider = new ScriptedProvider().Script(
+        var provider = new FakeProvider().Script(
             new LlmResponse { Content = "12. ORKEON_OK" },
             new LlmResponse { Content = "12. ORKEON_OK" });
         var runner = new LlmProbeRunner(provider);
@@ -237,7 +237,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldRecordAThrownException_AsAFailedModeRatherThanAbortingTheRun()
     {
-        var runner = new LlmProbeRunner(new ScriptedProvider { Throw = new InvalidOperationException("boom") });
+        var runner = new LlmProbeRunner(new FakeProvider { Throw = new InvalidOperationException("boom") });
 
         var results = await runner.RunAsync(
             Config(), [LlmProbeMode.M1, LlmProbeMode.M12], TestContext.Current.CancellationToken);
@@ -258,7 +258,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldFailM3_NamingTheRefusal_WhenTheTokenStreamThrows()
     {
-        var runner = new LlmProbeRunner(new ScriptedProvider
+        var runner = new LlmProbeRunner(new FakeProvider
         {
             StreamThrow = new HttpRequestException(
                 "Kimi API error: BadRequest - invalid temperature: only 1 is allowed for this model",
@@ -289,7 +289,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldFailM3_WithoutBlamingTheProvider_WhenTheRequestNeverReachedIt()
     {
-        var runner = new LlmProbeRunner(new ScriptedProvider
+        var runner = new LlmProbeRunner(new FakeProvider
         {
             StreamThrow = new HttpRequestException(
                 "An error occurred while sending the request.",
@@ -312,7 +312,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldFailM4_NamingTheRefusal_WhenTheCompletedEventCarriesAnError()
     {
-        var runner = new LlmProbeRunner(new ScriptedProvider
+        var runner = new LlmProbeRunner(new FakeProvider
         {
             Error = "Kimi API error: BadRequest - invalid temperature: only 1 is allowed for this model",
         });
@@ -329,7 +329,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldFailM3_WithTheCounters_WhenTheStreamIsMerelyEmpty()
     {
-        var runner = new LlmProbeRunner(new ScriptedProvider { Content = "" });
+        var runner = new LlmProbeRunner(new FakeProvider { Content = "" });
 
         var result = await RunAsync(runner, LlmProbeMode.M3);
 
@@ -348,7 +348,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldFailM4_WhenTheWholeAnswerArrivesInOneEvent()
     {
-        var runner = new LlmProbeRunner(new ScriptedProvider { Content = "one-shot" });
+        var runner = new LlmProbeRunner(new FakeProvider { Content = "one-shot" });
 
         var result = await RunAsync(runner, LlmProbeMode.M4);
 
@@ -359,7 +359,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldPassM4_WhenTheAnswerArrivesInSeveralDeltas()
     {
-        var runner = new LlmProbeRunner(new ScriptedProvider { Content = "one two three", StreamInChunks = true });
+        var runner = new LlmProbeRunner(new FakeProvider { Content = "one two three", StreamInChunks = true });
 
         var result = await RunAsync(runner, LlmProbeMode.M4);
 
@@ -379,7 +379,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldDemandAnAnswerLongEnoughToDiscriminate_OnBothStreamingModes()
     {
-        var provider = new ScriptedProvider { Content = "one two three", StreamInChunks = true };
+        var provider = new FakeProvider { Content = "one two three", StreamInChunks = true };
         var runner = new LlmProbeRunner(provider);
 
         await RunAsync(runner, LlmProbeMode.M3);
@@ -402,7 +402,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldProbeThinking_WithTheEffortTheModelSupports()
     {
-        var provider = new ScriptedProvider
+        var provider = new FakeProvider
         {
             Content = "because of scattering",
             Capabilities = new LlmProviderCapabilities { Thinking = ThinkingSupport.EffortOnly },
@@ -419,7 +419,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldProbeThinking_WithLowEffort_ByDefault()
     {
-        var provider = new ScriptedProvider
+        var provider = new FakeProvider
         {
             Content = "because of scattering",
             Capabilities = new LlmProviderCapabilities { Thinking = ThinkingSupport.EffortOnly },
@@ -443,7 +443,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldSendACachePrefix_LongerThanTheHighestMeasuredVendorThreshold()
     {
-        var provider = new ScriptedProvider().Script(
+        var provider = new FakeProvider().Script(
             new LlmResponse { Content = "one" },
             new LlmResponse { Content = "two" });
         var runner = new LlmProbeRunner(provider);
@@ -472,7 +472,7 @@ public sealed class LlmProbeRunnerTests
 
     private static async Task AssertModeIsSkippedAsync(LlmProbeMode mode)
     {
-        var runner = new LlmProbeRunner(new ScriptedProvider { Content = "irrelevant" });
+        var runner = new LlmProbeRunner(new FakeProvider { Content = "irrelevant" });
 
         var result = await RunAsync(runner, mode);
 
@@ -486,7 +486,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldSkipM5_WhenNoNativeToolCallParserIsSupplied()
     {
-        var runner = new LlmProbeRunner(new ScriptedProvider { Content = "irrelevant" });
+        var runner = new LlmProbeRunner(new FakeProvider { Content = "irrelevant" });
 
         var result = await RunAsync(runner, LlmProbeMode.M5);
 
@@ -499,7 +499,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldFailM8_WhenTheConstrainedAnswerIsNotJson()
     {
-        var runner = new LlmProbeRunner(new ScriptedProvider
+        var runner = new LlmProbeRunner(new FakeProvider
         {
             Content = "Sure! Here is your answer.",
             Capabilities = new LlmProviderCapabilities { ResponseFormat = ResponseFormatSupport.JsonObject },
@@ -511,7 +511,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldPassM8_WhenTheConstrainedAnswerParses()
     {
-        var runner = new LlmProbeRunner(new ScriptedProvider
+        var runner = new LlmProbeRunner(new FakeProvider
         {
             Content = """{"ok":true}""",
             Capabilities = new LlmProviderCapabilities { ResponseFormat = ResponseFormatSupport.JsonObject },
@@ -525,7 +525,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldPassM5_WhenTheToolIsCalledAndItsResultIsUsed()
     {
-        var provider = new ScriptedProvider().Script(
+        var provider = new FakeProvider().Script(
             ToolCallResponse(ProbeTool, """{"city":"Lyon"}"""),
             new LlmResponse { Content = $"The sealed probe code for Lyon is {ProbeCode}." });
         var runner = new LlmProbeRunner(provider, OpenAiParser());
@@ -543,7 +543,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldFailM5_WhenTheResultTurnIgnoresTheToolOutput()
     {
-        var provider = new ScriptedProvider().Script(
+        var provider = new FakeProvider().Script(
             ToolCallResponse(ProbeTool, """{"city":"Lyon"}"""),
             new LlmResponse { Content = "I am not able to determine the code." });
         var runner = new LlmProbeRunner(provider, OpenAiParser());
@@ -557,7 +557,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldFailM5_WhenTheProviderAnswersInProseInsteadOfCallingTheTool()
     {
-        var provider = new ScriptedProvider().Script(new LlmResponse
+        var provider = new FakeProvider().Script(new LlmResponse
         {
             Content = "I would look that up.",
             RawResponseBody = """{"choices":[{"message":{"content":"I would look that up."}}]}""",
@@ -577,7 +577,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldReplayM5_AsACanonicalAssistantTurnFollowedByAToolResult()
     {
-        var provider = new ScriptedProvider().Script(
+        var provider = new FakeProvider().Script(
             ToolCallResponse(ProbeTool, """{"city":"Lyon"}"""),
             new LlmResponse { Content = ProbeCode });
         var runner = new LlmProbeRunner(provider, OpenAiParser());
@@ -605,7 +605,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldReplayM5_WithTheRawToolCallsFragment_WhenTheBodyIsOpenAiShaped()
     {
-        var provider = new ScriptedProvider().Script(
+        var provider = new FakeProvider().Script(
             GeminiShapedToolCallResponse(ProbeTool, """{"city":"Lyon"}"""),
             new LlmResponse { Content = ProbeCode });
         var runner = new LlmProbeRunner(provider, OpenAiParser());
@@ -626,7 +626,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldReplayM5_AsTheCanonicalRebuild_WhenTheBodyIsNotOpenAiShaped()
     {
-        var provider = new ScriptedProvider().Script(
+        var provider = new FakeProvider().Script(
             AnthropicShapedToolCallResponse(ProbeTool, "toolu-1"),
             new LlmResponse { Content = ProbeCode });
         var runner = new LlmProbeRunner(
@@ -648,7 +648,7 @@ public sealed class LlmProbeRunnerTests
     {
         // Plain concatenation: the braces here are the protocol's own syntax, and every form of
         // interpolation escaping around them is a chance to drift from what the parser accepts.
-        var runner = new LlmProbeRunner(new ScriptedProvider
+        var runner = new LlmProbeRunner(new FakeProvider
         {
             Content = "[TOOL_CALL]{tool => \"" + ProbeTool + "\", args => {--city \"Lyon\"}}[/TOOL_CALL]",
         });
@@ -662,7 +662,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldFailM6_WhenTheModelDescribesTheCallInsteadOfEmittingIt()
     {
-        var runner = new LlmProbeRunner(new ScriptedProvider
+        var runner = new LlmProbeRunner(new FakeProvider
         {
             Content = "I would call orkeon_probe_lookup with the city Lyon.",
         });
@@ -694,7 +694,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldSendTheProductionToolProtocol_IncludingTheWorkedExample()
     {
-        var provider = new ScriptedProvider { Content = "no call" };
+        var provider = new FakeProvider { Content = "no call" };
 
         await RunAsync(new LlmProbeRunner(provider), LlmProbeMode.M6);
 
@@ -714,7 +714,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldPassM9_WhenTheModelReadsTheNumberAndTheColour()
     {
-        var runner = new LlmProbeRunner(new ScriptedProvider
+        var runner = new LlmProbeRunner(new FakeProvider
         {
             Content = "73 red",
             Capabilities = new LlmProviderCapabilities { Vision = true },
@@ -733,7 +733,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldPassM9_WhenTheModelReadsTheNumberWithoutNamingTheColour()
     {
-        var runner = new LlmProbeRunner(new ScriptedProvider
+        var runner = new LlmProbeRunner(new FakeProvider
         {
             Content = "The number is 73.",
             Capabilities = new LlmProviderCapabilities { Vision = true },
@@ -754,7 +754,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldFailM9_WhenTheModelNamesTheColourButCannotReadTheNumber()
     {
-        var runner = new LlmProbeRunner(new ScriptedProvider
+        var runner = new LlmProbeRunner(new FakeProvider
         {
             Content = "The background is red.",
             Capabilities = new LlmProviderCapabilities { Vision = true },
@@ -775,7 +775,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldFailM9_WhenTheModelCannotActuallySeeTheImage()
     {
-        var runner = new LlmProbeRunner(new ScriptedProvider
+        var runner = new LlmProbeRunner(new FakeProvider
         {
             Content = "I am a text-only model and cannot view images.",
             Capabilities = new LlmProviderCapabilities { Vision = true },
@@ -794,7 +794,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldAskM9_ForBothTheNumberAndTheColour()
     {
-        var provider = new ScriptedProvider
+        var provider = new FakeProvider
         {
             Content = "73 red",
             Capabilities = new LlmProviderCapabilities { Vision = true },
@@ -818,7 +818,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldSendM9_AsAMultiModalMessageCarryingARealPng()
     {
-        var provider = new ScriptedProvider
+        var provider = new FakeProvider
         {
             Content = "73 red",
             Capabilities = new LlmProviderCapabilities { Vision = true },
@@ -848,7 +848,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldPassM10_WhenTheSecondCallReportsCachedTokens()
     {
-        var provider = new ScriptedProvider().Script(
+        var provider = new FakeProvider().Script(
             new LlmResponse { Content = "one", CacheHitTokens = 0, CacheMissTokens = 2048 },
             new LlmResponse { Content = "two", CacheHitTokens = 2048, CacheMissTokens = 12 });
         var runner = new LlmProbeRunner(provider);
@@ -862,7 +862,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldFailM10_WhenTheProviderReportsABreakdownWithNoHit()
     {
-        var provider = new ScriptedProvider().Script(
+        var provider = new FakeProvider().Script(
             new LlmResponse { Content = "one", CacheHitTokens = 0, CacheMissTokens = 2048 },
             new LlmResponse { Content = "two", CacheHitTokens = 0, CacheMissTokens = 2048 });
         var runner = new LlmProbeRunner(provider);
@@ -877,7 +877,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldSkipM10_WhenTheProviderPublishesNoCacheBreakdown()
     {
-        var runner = new LlmProbeRunner(new ScriptedProvider { Content = "ok" });
+        var runner = new LlmProbeRunner(new FakeProvider { Content = "ok" });
 
         var result = await RunAsync(runner, LlmProbeMode.M10);
 
@@ -891,12 +891,12 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldOptIntoCaching_OnlyWhenTheProviderRequiresAnExplicitBreakpoint()
     {
-        var explicitProvider = new ScriptedProvider
+        var explicitProvider = new FakeProvider
         {
             Content = "ok",
             Capabilities = new LlmProviderCapabilities { ExplicitPromptCaching = true },
         };
-        var implicitProvider = new ScriptedProvider { Content = "ok" };
+        var implicitProvider = new FakeProvider { Content = "ok" };
 
         await RunAsync(new LlmProbeRunner(explicitProvider), LlmProbeMode.M10);
         await RunAsync(new LlmProbeRunner(implicitProvider), LlmProbeMode.M10);
@@ -988,7 +988,7 @@ public sealed class LlmProbeRunnerTests
     /// <summary>A provider whose behaviour the test dictates, so the harness's judgement is what is measured.</summary>
     // ── M15-M17: the reasoning controls and what reached the wire ───────────
 
-    private static ScriptedProvider ThinkingProvider(ThinkingSupport support) => new()
+    private static FakeProvider ThinkingProvider(ThinkingSupport support) => new()
     {
         Content = "0.05",
         Capabilities = new LlmProviderCapabilities { Thinking = support },
@@ -1068,7 +1068,7 @@ public sealed class LlmProbeRunnerTests
     public async Task ShouldReadProviderReport_WhenNoCaptureSeesItsRequests()
     {
         // agent-cli (#487): no HTTP request, so the provider's own report says what the CLI was started with.
-        var provider = new ScriptedProvider
+        var provider = new FakeProvider
         {
             Content = "0.05",
             Capabilities = new LlmProviderCapabilities { Thinking = ThinkingSupport.EffortOnly },
@@ -1278,7 +1278,7 @@ public sealed class LlmProbeRunnerTests
     [Fact]
     public async Task ShouldRefuseAFragment_WhenTheCallThrows_FailM18WhenAllAreRefused_AndClearTheOverride()
     {
-        var provider = new ScriptedProvider
+        var provider = new FakeProvider
         {
             Throw = new HttpRequestException("bad request", null, System.Net.HttpStatusCode.BadRequest),
             Capabilities = new LlmProviderCapabilities { Thinking = ThinkingSupport.None },
@@ -1347,7 +1347,7 @@ public sealed class LlmProbeRunnerTests
     }
 
     /// <summary>
-    /// A scripted response the runner reads as an API error. <see cref="ScriptedProvider.Error"/>
+    /// A scripted response the runner reads as an API error. <see cref="FakeProvider.Error"/>
     /// fails every call; this fails one, which is what the per-shape cases need.
     /// </summary>
     private static LlmResponse ErrorResponse(string error) => new()
@@ -1360,7 +1360,7 @@ public sealed class LlmProbeRunnerTests
             .ToDictionary(),
     };
 
-    private sealed class ScriptedProvider : ILlmProvider, IStreamingLlmProvider
+    private sealed class FakeProvider : ILlmProvider, IStreamingLlmProvider
     {
         private readonly Queue<LlmResponse> _scripted = new();
 
@@ -1395,7 +1395,7 @@ public sealed class LlmProbeRunnerTests
         public List<string> Prompts { get; } = [];
 
         /// <summary>Queues responses to return in order; the default response serves once they run out.</summary>
-        public ScriptedProvider Script(params LlmResponse[] responses)
+        public FakeProvider Script(params LlmResponse[] responses)
         {
             foreach (var response in responses)
                 _scripted.Enqueue(response);

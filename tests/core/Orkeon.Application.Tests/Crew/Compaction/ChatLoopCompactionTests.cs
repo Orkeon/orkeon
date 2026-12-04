@@ -64,7 +64,7 @@ public sealed class ChatLoopCompactionTests
                 SummaryProvider = () => summaryProvider,
             }.For(LlmProfiles.Default, baseConfig: null);
         var loop = new ChatClientAgentLoop(
-            logger, client, new LlmCallGate(logger, new ScriptedBasicLlmProvider()),
+            logger, client, new LlmCallGate(logger, new FakeBasicLlmProvider()),
             new ChatOptionsComposer(logger, [tool], new FakeFileSystemService(), ToolInvocationPipeline.Unguarded),
             new ChatToolDispatcher(logger, ToolInvocationPipeline.Unguarded),
             new ChatClientAgentLoop.ChatClientAgentLoopOptions(Compaction: compaction));
@@ -217,7 +217,7 @@ public sealed class ChatLoopCompactionTests
             },
         };
         var services = new ServiceCollection().AddSingleton<IDecisionModel>(model).BuildServiceProvider();
-        var stage = new ToolResultPruningStage(services, new ToolResultPruningOptions { Enabled = true }, null, null, new RecordingLogger());
+        var stage = new ToolResultPruningStage(services, new ToolResultPruningOptions { Enabled = true }, null, null, new FakeLogger());
 
         // Act
         var run = await RunAsync(6, resultChars: 4_000, MidWindow, stages: [stage], access: ToolAccess.Read);
@@ -356,7 +356,7 @@ public sealed class ChatLoopCompactionTests
     public async System.Threading.Tasks.Task ShouldWriteTheSummaryOverTheNamedProfile_WhenCompactionNamesOne()
     {
         // Arrange: Orkeon:Compaction:Profile names another profile, whose provider answers in 70 tokens.
-        var summariser = new ScriptedFullLlmProvider();
+        var summariser = new FakeFullLlmProvider();
         summariser.Enqueue(new LlmResponse { Content = "The agent read five pages.", TokensUsed = 70 });
         var options = new ContextCompactionOptions { KeepRecentTurns = 2, Profile = "summariser" };
 
@@ -375,7 +375,7 @@ public sealed class ChatLoopCompactionTests
     public async System.Threading.Tasks.Task ShouldBoundTheTranscriptByTheSummaryProfilesWindow_WhenItIsSmallerThanTheAgents()
     {
         // Arrange: the summary profile declares 2,000 tokens, 1,000 of them its output; three turns of 1,000 tokens are summarised.
-        var summariser = new ScriptedFullLlmProvider { BaseConfig = LlmConfig.OnProfile("summariser") with { ContextWindowTokens = 2_000 } };
+        var summariser = new FakeFullLlmProvider { BaseConfig = LlmConfig.OnProfile("summariser") with { ContextWindowTokens = 2_000 } };
         summariser.Enqueue(new LlmResponse { Content = "The agent read three pages.", TokensUsed = 70 });
         var options = new ContextCompactionOptions { KeepRecentTurns = 2, Profile = "summariser" };
 

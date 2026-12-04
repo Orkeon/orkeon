@@ -144,7 +144,7 @@ public sealed class HostApiEventsStreamTests : IDisposable
     public async Task A_client_that_goes_away_ends_its_stream_quietly_at_debug_with_no_error_and_no_500()
     {
         var clock = new ManualTimeProvider();
-        using var logs = new RecordingLoggerProvider();
+        using var logs = new MockLoggerProvider();
         var llm = new HeldLlmProvider("the answer", held: true);
         await using var daemon = await _harness.StartAsync(llm, configure: (root, _) => LongRunTimeout(root), services: s => s.AddSingleton<TimeProvider>(clock), logs: logs);
         using var accepted = await daemon.StartRunAsync();

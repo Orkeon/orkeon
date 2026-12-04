@@ -41,7 +41,7 @@ public sealed class ScriptCommandAsyncCompletedTests : IDisposable
             new CommandInstanceRegistry());
         var cmd = ChainHarness.Load(service, _tempDir, _crewsDir, "async-completed.cmd.ts", "async-completed",
             whitelist => whitelist.AddOptional("session", _ => _session));
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
 
         await cmd.ExecuteAsync(ChainHarness.Ctx("async-completed go", "go", console), CancellationToken.None);
         await ChainHarness.WaitUntil(() => _session.Reads == 1);

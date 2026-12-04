@@ -201,7 +201,7 @@ public class SequentialCrewOrchestratorTests
         var strategyFactory = new TestProcessStrategyFactory();
         var registry = new CrewMemoryProviderRegistry();
         var orchestrator = new SequentialCrewOrchestrator(
-            repository, logger, stateManager, strategyFactory, new ExecutionPlanParser(), new RecordingDomainEventDispatcher(),
+            repository, logger, stateManager, strategyFactory, new ExecutionPlanParser(), new MockDomainEventDispatcher(),
             memoryProviderRegistry: registry);
 
         var crew = DomainCrew.Create(new CrewCreateOptions
@@ -231,7 +231,7 @@ public class SequentialCrewOrchestratorTests
         var registry = new CrewMemoryProviderRegistry();
         var orchestrator = new SequentialCrewOrchestrator(
             repository, new TestLogger(), new TestStateManager(), new TestProcessStrategyFactory(),
-            new ExecutionPlanParser(), new RecordingDomainEventDispatcher(),
+            new ExecutionPlanParser(), new MockDomainEventDispatcher(),
             memoryProviderRegistry: registry);
 
         var crew = DomainCrew.Create(new CrewCreateOptions
@@ -261,7 +261,7 @@ public class SequentialCrewOrchestratorTests
         var strategyFactory = new TestProcessStrategyFactory();
         var registry = new CrewMemoryProviderRegistry();
         var orchestrator = new SequentialCrewOrchestrator(
-            repository, logger, stateManager, strategyFactory, new ExecutionPlanParser(), new RecordingDomainEventDispatcher(),
+            repository, logger, stateManager, strategyFactory, new ExecutionPlanParser(), new MockDomainEventDispatcher(),
             memoryProviderRegistry: registry);
 
         var crew = DomainCrew.Create("Test crew", ProcessType.Sequential);
@@ -283,7 +283,7 @@ public class SequentialCrewOrchestratorTests
         var registry = new CrewMemoryProviderRegistry();
         var orchestrator = new SequentialCrewOrchestrator(
             repository, new TestLogger(), new TestStateManager(), new TestProcessStrategyFactory(),
-            new ExecutionPlanParser(), new RecordingDomainEventDispatcher(),
+            new ExecutionPlanParser(), new MockDomainEventDispatcher(),
             memoryProviderRegistry: registry);
         var crew = DomainCrew.Create(new CrewCreateOptions { Goal = "Test crew", Name = "legal-watch", ProcessType = ProcessType.Sequential });
         crew.AddAgent(AgentId.Create());
@@ -311,7 +311,7 @@ public class SequentialCrewOrchestratorTests
         };
         var orchestrator = new SequentialCrewOrchestrator(
             repository, new TestLogger(), new TestStateManager(), strategyFactory,
-            new ExecutionPlanParser(), new RecordingDomainEventDispatcher(),
+            new ExecutionPlanParser(), new MockDomainEventDispatcher(),
             memoryProviderRegistry: new CrewMemoryProviderRegistry(), memoryCoordinator: memory);
         var crew = DomainCrew.Create(new CrewCreateOptions
         {
@@ -336,7 +336,7 @@ public class SequentialCrewOrchestratorTests
         var memory = new MockMemoryCoordinator { NotReady = new InvalidOperationException("never asked") };
         var orchestrator = new SequentialCrewOrchestrator(
             repository, new TestLogger(), new TestStateManager(), new TestProcessStrategyFactory(),
-            new ExecutionPlanParser(), new RecordingDomainEventDispatcher(),
+            new ExecutionPlanParser(), new MockDomainEventDispatcher(),
             memoryProviderRegistry: new CrewMemoryProviderRegistry(), memoryCoordinator: memory);
         var crew = DomainCrew.Create("Test crew", ProcessType.Sequential);
         crew.AddAgent(AgentId.Create());
@@ -374,7 +374,7 @@ public class SequentialCrewOrchestratorTests
         var repository = new TestCrewRepository();
         var strategies = new TestProcessStrategyFactory();
         var orchestrator = new SequentialCrewOrchestrator(
-            repository, new TestLogger(), new TestStateManager(), strategies, new ExecutionPlanParser(), new RecordingDomainEventDispatcher());
+            repository, new TestLogger(), new TestStateManager(), strategies, new ExecutionPlanParser(), new MockDomainEventDispatcher());
         var crew = DomainCrew.Create("Test crew", ProcessType.Sequential);
         crew.AddAgent(AgentId.Create());
         crew.AddTask(TaskId.Create());
@@ -400,7 +400,7 @@ public class SequentialCrewOrchestratorTests
         var repository = new TestCrewRepository();
         var logger = new TestLogger();
         var orchestrator = new SequentialCrewOrchestrator(
-            repository, logger, new TestStateManager(), new TestProcessStrategyFactory(), new ExecutionPlanParser(), new RecordingDomainEventDispatcher());
+            repository, logger, new TestStateManager(), new TestProcessStrategyFactory(), new ExecutionPlanParser(), new MockDomainEventDispatcher());
         var crew = DomainCrew.Create("Test crew", ProcessType.Sequential);
         crew.AddAgent(AgentId.Create());
         crew.AddTask(TaskId.Create());
@@ -427,7 +427,7 @@ public class SequentialCrewOrchestratorTests
         };
         var orchestrator = new SequentialCrewOrchestrator(
             repository, new TestLogger(), new TestStateManager(), strategies, new ExecutionPlanParser(),
-            new RecordingDomainEventDispatcher(), memoryProviderRegistry: new CrewMemoryProviderRegistry(), memoryCoordinator: memory);
+            new MockDomainEventDispatcher(), memoryProviderRegistry: new CrewMemoryProviderRegistry(), memoryCoordinator: memory);
         var crew = DomainCrew.Create(new CrewCreateOptions
         {
             Goal = "Test crew", Name = "legal-watch", ProcessType = ProcessType.Sequential, MemoryEnabled = true,
@@ -462,7 +462,7 @@ public class SequentialCrewOrchestratorTests
         var stateManager = new TestStateManager();
         var strategyFactory = new TestProcessStrategyFactory();
         var orchestrator = new SequentialCrewOrchestrator(
-            repository, logger, stateManager, strategyFactory, new ExecutionPlanParser(), new RecordingDomainEventDispatcher());
+            repository, logger, stateManager, strategyFactory, new ExecutionPlanParser(), new MockDomainEventDispatcher());
 
         var crew = DomainCrew.Create("Test crew", ProcessType.Sequential);
         crew.AddAgent(AgentId.Create());
@@ -490,7 +490,7 @@ public class SequentialCrewOrchestratorTests
         var stateManager = new TestStateManager();
         var strategyFactory = new TestProcessStrategyFactory();
         var orchestrator = new SequentialCrewOrchestrator(
-            repository, logger, stateManager, strategyFactory, new ExecutionPlanParser(), new RecordingDomainEventDispatcher());
+            repository, logger, stateManager, strategyFactory, new ExecutionPlanParser(), new MockDomainEventDispatcher());
 
         var crewId = CrewId.Create();
         var input = new CrewInput("Test", new Dictionary<string, object>());
@@ -515,7 +515,7 @@ public class SequentialCrewOrchestratorTests
         var stateManager = new TestStateManager();
         var strategyFactory = new TestProcessStrategyFactory();
         var orchestrator = new SequentialCrewOrchestrator(
-            repository, logger, stateManager, strategyFactory, new ExecutionPlanParser(), new RecordingDomainEventDispatcher());
+            repository, logger, stateManager, strategyFactory, new ExecutionPlanParser(), new MockDomainEventDispatcher());
 
         var input = new CrewInput("Test", new Dictionary<string, object>());
 
@@ -689,7 +689,7 @@ public class SequentialCrewOrchestratorTests
         var stateManager = new TestStateManager();
         strategyFactory = new TestProcessStrategyFactory();
         var orchestrator = new SequentialCrewOrchestrator(
-            repository, logger, stateManager, strategyFactory, new ExecutionPlanParser(), new RecordingDomainEventDispatcher());
+            repository, logger, stateManager, strategyFactory, new ExecutionPlanParser(), new MockDomainEventDispatcher());
 
         crew = DomainCrew.Create("Test crew", ProcessType.Sequential);
         crew.AddAgent(AgentId.Create());
@@ -733,7 +733,7 @@ public class SequentialCrewOrchestratorTests
         var strategyFactory = new TestProcessStrategyFactory();
         var callerContext = new Orkeon.Infrastructure.EventHub.DefaultEventHubCallerContext();
         var orchestrator = new SequentialCrewOrchestrator(
-            repository, new TestLogger(), stateManager, strategyFactory, new ExecutionPlanParser(), new RecordingDomainEventDispatcher(),
+            repository, new TestLogger(), stateManager, strategyFactory, new ExecutionPlanParser(), new MockDomainEventDispatcher(),
             hubCallerContext: callerContext);
 
         var crew = DomainCrew.Create("Test crew", ProcessType.Sequential);
@@ -764,7 +764,7 @@ public class SequentialCrewOrchestratorTests
         var strategyFactory = new TestProcessStrategyFactory();
         var callerContext = new Orkeon.Infrastructure.EventHub.DefaultEventHubCallerContext();
         var orchestrator = new SequentialCrewOrchestrator(
-            repository, new TestLogger(), stateManager, strategyFactory, new ExecutionPlanParser(), new RecordingDomainEventDispatcher(),
+            repository, new TestLogger(), stateManager, strategyFactory, new ExecutionPlanParser(), new MockDomainEventDispatcher(),
             hubCallerContext: callerContext);
 
         var crew = DomainCrew.Create("Test crew", ProcessType.Sequential);
@@ -854,7 +854,7 @@ public class SequentialCrewOrchestratorTests
 
         return (
             sink => new SequentialCrewOrchestrator(
-                repository, new TestLogger(), new TestStateManager(), new TestProcessStrategyFactory(), new ExecutionPlanParser(), new RecordingDomainEventDispatcher(),
+                repository, new TestLogger(), new TestStateManager(), new TestProcessStrategyFactory(), new ExecutionPlanParser(), new MockDomainEventDispatcher(),
                 agentRepository: agents, taskRepository: tasks, usageSink: sink),
             repository,
             planningLlm =>
@@ -878,7 +878,7 @@ public class SequentialCrewOrchestratorTests
         var repository = new TestCrewRepository();
         var strategyFactory = new TestProcessStrategyFactory();
         var orchestrator = new SequentialCrewOrchestrator(
-            repository, new TestLogger(), new TestStateManager(), strategyFactory, new ExecutionPlanParser(), new RecordingDomainEventDispatcher());
+            repository, new TestLogger(), new TestStateManager(), strategyFactory, new ExecutionPlanParser(), new MockDomainEventDispatcher());
         var provider = new MockLlmProvider();
         provider.SetGenerateResult(new LlmResponse { Content = "orphan", PromptTokens = 1, CompletionTokens = 1, TokensUsed = 2 });
         var sink = new MockLlmUsageSink();
@@ -899,11 +899,11 @@ public class SequentialCrewOrchestratorTests
     #endregion
     #region Domain events of the run (GAP-06)
 
-    private static (SequentialCrewOrchestrator Orchestrator, TestCrewRepository Repository, TestProcessStrategyFactory Strategies, RecordingDomainEventDispatcher Dispatcher) BuildWithRecordingDispatcher()
+    private static (SequentialCrewOrchestrator Orchestrator, TestCrewRepository Repository, TestProcessStrategyFactory Strategies, MockDomainEventDispatcher Dispatcher) BuildWithRecordingDispatcher()
     {
         var repository = new TestCrewRepository();
         var strategies = new TestProcessStrategyFactory();
-        var dispatcher = new RecordingDomainEventDispatcher();
+        var dispatcher = new MockDomainEventDispatcher();
         var orchestrator = new SequentialCrewOrchestrator(
             repository, new TestLogger(), new TestStateManager(), strategies, new ExecutionPlanParser(), dispatcher);
         return (orchestrator, repository, strategies, dispatcher);
@@ -918,7 +918,7 @@ public class SequentialCrewOrchestratorTests
         return crew;
     }
 
-    private static List<Type> RunEventTypes(RecordingDomainEventDispatcher dispatcher)
+    private static List<Type> RunEventTypes(MockDomainEventDispatcher dispatcher)
         => dispatcher.Dispatched
             .Where(e => e is Orkeon.Domain.Crew.Events.CrewExecutionStartedEvent
                 or Orkeon.Domain.Crew.Events.CrewExecutionCompletedEvent
@@ -1178,7 +1178,7 @@ public class SequentialCrewOrchestratorTests
         var strategyFactory = new TestProcessStrategyFactory();
         var orchestrator = new SequentialCrewOrchestrator(
             repository, new TestLogger(), new TestStateManager(), strategyFactory,
-            new ExecutionPlanParser(), new RecordingDomainEventDispatcher(),
+            new ExecutionPlanParser(), new MockDomainEventDispatcher(),
             decisionCircuit: Orkeon.Application.Crew.Execution.DecisionCircuit.On)
         {
             HasDecisionModel = false,

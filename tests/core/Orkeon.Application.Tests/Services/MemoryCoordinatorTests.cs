@@ -34,7 +34,7 @@ public sealed class MemoryCoordinatorTests : IDisposable
     private readonly CrewMemoryProviderRegistry _registry = new();
     private readonly MockEmbeddingProvider _embedder = new();
     private readonly MemoryService _innerMemory;
-    private readonly RecordingMemoryService _memory;
+    private readonly MockMemoryService _memory;
     private readonly CrewId _crewId = CrewId.Create();
     private readonly DomainAgent _analyst = DomainAgent.Create(
         AgentRole.From("Analyst"), AgentGoal.From("Watch the news"), AgentBackstory.From("Reads a lot"));
@@ -43,7 +43,7 @@ public sealed class MemoryCoordinatorTests : IDisposable
     {
         _embedder.SetEmbeddingFunc(LexicalVectors.Of);
         _innerMemory = new MemoryService(new StubMemoryProviderFactory(_store), NullLogger<MemoryService>.Instance, _registry, _store);
-        _memory = new RecordingMemoryService(_innerMemory);
+        _memory = new MockMemoryService(_innerMemory);
     }
 
     public void Dispose() => _innerMemory.Dispose();
@@ -309,7 +309,7 @@ public sealed class MemoryCoordinatorTests : IDisposable
         await Coordinator().EnsureReadyAsync(_crewId, Ct);
 
         Assert.Equal(1, _embedder.GetEmbeddingCallCount);
-        Assert.Equal(nameof(RecordingMemoryService.GetMemorySystem), Assert.Single(_memory.Calls));
+        Assert.Equal(nameof(MockMemoryService.GetMemorySystem), Assert.Single(_memory.Calls));
     }
 
     [Fact]

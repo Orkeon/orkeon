@@ -12,10 +12,10 @@ public sealed class CallModeObserverTests
 {
     private static readonly LlmMessage[] Question = [new LlmMessage { Role = "user", Content = "one two three four" }];
 
-    private static (CallModeLlmProvider Provider, RecordingLlmCallObserver Observer) Build(
+    private static (CallModeLlmProvider Provider, MockLlmCallObserver Observer) Build(
         MockStreamingLlmProvider inner, LlmCallMode mode)
     {
-        var observer = new RecordingLlmCallObserver();
+        var observer = new MockLlmCallObserver();
         return (new CallModeLlmProvider(inner, mode, NullLogger.Instance, observer, new FakeWordTokenCounter()), observer);
     }
 
@@ -62,7 +62,7 @@ public sealed class CallModeObserverTests
         string[] deltas = ["a b ", "c d e ", "f"];
         var inner = new MockStreamingLlmProvider { StreamsNatively = true };
         inner.SetStreamingChunks(deltas);
-        var observer = new RecordingLlmCallObserver();
+        var observer = new MockLlmCallObserver();
         var counter = new FakeWordTokenCounter();
         var provider = new CallModeLlmProvider(inner, LlmCallMode.Auto, NullLogger.Instance, observer, counter);
 

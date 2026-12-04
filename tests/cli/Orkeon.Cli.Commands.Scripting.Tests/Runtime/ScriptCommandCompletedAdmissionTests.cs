@@ -30,7 +30,7 @@ public sealed class ScriptCommandCompletedAdmissionTests : IDisposable
     private readonly ConcurrentDictionary<string, TaskCompletionSource> _gates = new();
     private readonly CommandDispatchService _service;
     private readonly IInteractiveCommand _cmd;
-    private readonly ScriptedTestConsole _console = new();
+    private readonly FakeTestConsole _console = new();
     private readonly List<string> _extraDirs = new();
 
     public ScriptCommandCompletedAdmissionTests()

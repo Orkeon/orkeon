@@ -52,7 +52,7 @@ public sealed class ScriptCommandIntegrationTests : IDisposable
         var defaultRegistry = new DefaultCommandRegistry(
             new HelpCommand(), new ExitCommand(), new ClearCommand());
 
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var services = new ServiceCollection()
             .AddSingleton(defaultRegistry)
             .BuildServiceProvider();

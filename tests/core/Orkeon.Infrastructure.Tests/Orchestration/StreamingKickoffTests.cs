@@ -94,7 +94,7 @@ public sealed class StreamingKickoffTests
 
     private static ServiceProvider Host(
         MockStreamingLlmProvider vendor,
-        RecordingLoggerProvider? logs = null,
+        MockLoggerProvider? logs = null,
         Action<IServiceCollection>? configure = null,
         Dictionary<string, string?>? settings = null)
     {
@@ -221,10 +221,10 @@ public sealed class StreamingKickoffTests
         await using var container = Host(Vendor(), configure: services =>
         {
             services.AddSingleton(recorder);
-            services.AddScoped<IDomainEventHandler<TaskStartedEvent>, RecordingHandler>();
-            services.AddScoped<IDomainEventHandler<TaskCompletedEvent>, RecordingHandler>();
-            services.AddScoped<IDomainEventHandler<CrewExecutionStartedEvent>, RecordingHandler>();
-            services.AddScoped<IDomainEventHandler<CrewExecutionCompletedEvent>, RecordingHandler>();
+            services.AddScoped<IDomainEventHandler<TaskStartedEvent>, MockHandler>();
+            services.AddScoped<IDomainEventHandler<TaskCompletedEvent>, MockHandler>();
+            services.AddScoped<IDomainEventHandler<CrewExecutionStartedEvent>, MockHandler>();
+            services.AddScoped<IDomainEventHandler<CrewExecutionCompletedEvent>, MockHandler>();
         });
         await using var scope = container.CreateAsyncScope();
         var sp = scope.ServiceProvider;
@@ -269,7 +269,7 @@ public sealed class StreamingKickoffTests
         });
         var embedder = new MockEmbeddingProvider();
         embedder.SetEmbeddingFunc(BagOfWords);
-        using var logs = new RecordingLoggerProvider();
+        using var logs = new MockLoggerProvider();
         await using var container = Host(vendor, logs, services => services.AddSingleton<IEmbeddingProvider>(embedder),
             new Dictionary<string, string?> { ["Orkeon:CrewMemory:MinScore"] = "0.3" });
 
@@ -323,7 +323,7 @@ public sealed class StreamingKickoffTests
         {
             Content = """{"plans":[{"task":1,"plan":"1. PLAN for the draft"},{"task":2,"plan":"1. PLAN for the review"}]}""",
         });
-        using var logs = new RecordingLoggerProvider();
+        using var logs = new MockLoggerProvider();
         await using var container = Host(vendor, logs);
         await using var scope = container.CreateAsyncScope();
         var crew = await LoadAsync(scope.ServiceProvider, Launch().Replace("process: sequential", "process: sequential\nplanning: true", StringComparison.Ordinal));
@@ -357,7 +357,7 @@ public sealed class StreamingKickoffTests
                 expected_output: The date
                 agent: researcher
             """;
-        var tool = new RecordingTool("lookup", "2026-10-02");
+        var tool = new FakeTool("lookup", "2026-10-02");
         var vendor = new MockStreamingLlmProvider { SupportsStreaming = true };
         vendor.SetChatStreamingFunc((messages, _) => messages.Any(m => m.Role == "tool")
             ? new(["Released ", "on 2026-10-02."], Final("Released on 2026-10-02."))
@@ -396,8 +396,8 @@ public sealed class StreamingKickoffTests
         await using var container = Host(vendor, configure: services =>
         {
             services.AddSingleton(recorder);
-            services.AddScoped<IDomainEventHandler<CrewExecutionFailedEvent>, RecordingHandler>();
-            services.AddScoped<IDomainEventHandler<CrewExecutionCompletedEvent>, RecordingHandler>();
+            services.AddScoped<IDomainEventHandler<CrewExecutionFailedEvent>, MockHandler>();
+            services.AddScoped<IDomainEventHandler<CrewExecutionCompletedEvent>, MockHandler>();
         });
         await using var scope = container.CreateAsyncScope();
         var sp = scope.ServiceProvider;
@@ -442,8 +442,8 @@ public sealed class StreamingKickoffTests
         await using var container = Host(vendor, configure: services =>
         {
             services.AddSingleton(recorder);
-            services.AddScoped<IDomainEventHandler<CrewExecutionFailedEvent>, RecordingHandler>();
-            services.AddScoped<IDomainEventHandler<CrewExecutionCompletedEvent>, RecordingHandler>();
+            services.AddScoped<IDomainEventHandler<CrewExecutionFailedEvent>, MockHandler>();
+            services.AddScoped<IDomainEventHandler<CrewExecutionCompletedEvent>, MockHandler>();
         });
         await using var scope = container.CreateAsyncScope();
         var sp = scope.ServiceProvider;
@@ -505,7 +505,7 @@ public sealed class StreamingKickoffTests
                 expected_output: The work
                 agent: worker
             """;
-        var tool = new RecordingTool("run_inner", "unused");
+        var tool = new FakeTool("run_inner", "unused");
         var vendor = new MockStreamingLlmProvider { SupportsStreaming = true };
         vendor.SetChatStreamingFunc((messages, _) => messages.Any(m => m.Role == "tool")
             ? new(["Inner ", "done."], Final("Inner done."))
@@ -611,7 +611,7 @@ public sealed class StreamingKickoffTests
     }
 
     /// <summary>A tool that counts its calls and answers, or runs what the test gives it.</summary>
-    private sealed class RecordingTool(string name, string result) : IBaseTool
+    private sealed class FakeTool(string name, string result) : IBaseTool
     {
         private int _calls;
 
@@ -649,7 +649,7 @@ public sealed class StreamingKickoffTests
         public void Record(DomainEvent domainEvent) => _events.Enqueue(domainEvent);
     }
 
-    private sealed class RecordingHandler(EventRecorder recorder) :
+    private sealed class MockHandler(EventRecorder recorder) :
         IDomainEventHandler<TaskStartedEvent>,
         IDomainEventHandler<TaskCompletedEvent>,
         IDomainEventHandler<CrewExecutionStartedEvent>,
@@ -671,7 +671,7 @@ public sealed class StreamingKickoffTests
 
     private sealed record LogLine(string Category, LogLevel Level, string Message);
 
-    private sealed class RecordingLoggerProvider : ILoggerProvider
+    private sealed class MockLoggerProvider : ILoggerProvider
     {
         private readonly ConcurrentQueue<LogLine> _entries = new();
 

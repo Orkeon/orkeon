@@ -43,7 +43,7 @@ public sealed class ContextCompactionWindowTests
         // Act
         compaction.Begin(agent, "t1", callConfig, maxOutputTokens: null,
             (_, _, _) => System.Threading.Tasks.Task.FromResult(new CompactionSummary("s", 0, null)),
-            new LlmCallGate(logger, new ScriptedBasicLlmProvider()));
+            new LlmCallGate(logger, new FakeBasicLlmProvider()));
 
         // Assert
         var call = Assert.Single(windows.Calls);

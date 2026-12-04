@@ -37,19 +37,19 @@ public class AgentStepCallbackTests
     private static SimpleExecutionContext BuildContext() =>
         new(CrewId.From(Guid.NewGuid()), [], NullMemoryScope.Instance, []);
 
-    private static (ICallbackOrchestrator Callbacks, RecordingCallbackHandler Handler) Callbacks()
+    private static (ICallbackOrchestrator Callbacks, MockCallbackHandler Handler) Callbacks()
     {
-        var handler = new RecordingCallbackHandler();
+        var handler = new MockCallbackHandler();
         return (new CallbackOrchestrator(NullLogger<CallbackOrchestrator>.Instance, [handler]), handler);
     }
 
     private static NativeToolCallingAgentLoop NativeLoop(
-        ScriptedFullLlmProvider provider, IBaseTool[] tools, ICallbackOrchestrator callbacks, ToolInvocationPipeline? pipeline = null)
+        FakeFullLlmProvider provider, IBaseTool[] tools, ICallbackOrchestrator callbacks, ToolInvocationPipeline? pipeline = null)
     {
         var logger = new SpyExecutionLogger();
         return new NativeToolCallingAgentLoop(
             logger, provider, new FakeToolCallingStrategy(new OpenAiShapedToolCallParser()), tools,
-            new LlmCallGate(logger, new ScriptedBasicLlmProvider()),
+            new LlmCallGate(logger, new FakeBasicLlmProvider()),
             StepNotifyingToolInvocationPipeline.Wrap(pipeline ?? ToolInvocationPipeline.Unguarded, callbacks));
     }
 
@@ -61,7 +61,7 @@ public class AgentStepCallbackTests
     {
         var search = new SpyTool("web_search", result: "3 rows");
         var scrape = new SpyTool("web_scrape", result: "page text");
-        var provider = new ScriptedFullLlmProvider();
+        var provider = new FakeFullLlmProvider();
         provider.EnqueueOpenAiToolCall("call-1", "web_search", "{\"input\":\"orkeon\"}");
         provider.EnqueueOpenAiToolCall("call-2", "web_scrape", "{\"input\":\"https://example.com\"}");
         provider.EnqueueText("A summary.");
@@ -89,7 +89,7 @@ public class AgentStepCallbackTests
     {
         var shell = new SpyTool("shell");
         var broken = new SpyTool("broken", result: "disk full", succeed: false);
-        var provider = new ScriptedFullLlmProvider();
+        var provider = new FakeFullLlmProvider();
         provider.EnqueueOpenAiToolCall("call-1", "shell", "{\"input\":\"ls\"}");
         provider.EnqueueOpenAiToolCall("call-2", "broken", "{\"input\":\"x\"}");
         provider.EnqueueText("Could not.");
@@ -187,7 +187,7 @@ public class AgentStepCallbackTests
     public async System.Threading.Tasks.Task The_orchestrator_reports_the_steps_of_its_text_loop_when_given_callbacks()
     {
         var tool = new SpyTool("web_scrape", result: "page text");
-        var provider = new ScriptedBasicLlmProvider();
+        var provider = new FakeBasicLlmProvider();
         provider.Enqueue("""[TOOL_CALL]{tool => "web_scrape", args => {--input "https://example.com"}}[/TOOL_CALL]""");
         provider.Enqueue("A summary.");
         var (callbacks, handler) = Callbacks();
@@ -208,7 +208,7 @@ public class AgentStepCallbackTests
         // GAP-21: one tool call then the answer are two turns of the text loop, and the task's
         // completion says so — StepsExecuted used to be 1 whatever the loop did.
         var tool = new SpyTool("web_scrape", result: "page text");
-        var provider = new ScriptedBasicLlmProvider();
+        var provider = new FakeBasicLlmProvider();
         provider.Enqueue("""[TOOL_CALL]{tool => "web_scrape", args => {--input "https://example.com"}}[/TOOL_CALL]""");
         provider.Enqueue("A summary.");
         var (callbacks, handler) = Callbacks();

@@ -36,12 +36,12 @@ public sealed class DelegateWorkToolTestsFixture : IDisposable
     private readonly DomainAgent _delegator;
     private readonly DomainAgent _coworker;
     private readonly ExecutionOrchestrator _orchestrator;
-    private readonly RecordingExecutionService _executions = new();
+    private readonly MockExecutionService _executions = new();
 
     public DelegateWorkToolTestsFixture(TimeSpan? delegatorLimit, TimeSpan? coworkerLimit, bool delegatorAnswersAfterDelegation)
     {
         Clock = new ManualTimeProvider();
-        Client = new ScriptedChatClient(delegatorAnswersAfterDelegation);
+        Client = new FakeChatClient(delegatorAnswersAfterDelegation);
 
         var delegatorId = AgentId.Create();
         _tool = new DelegateWorkTool(
@@ -70,7 +70,7 @@ public sealed class DelegateWorkToolTestsFixture : IDisposable
 
     public ManualTimeProvider Clock { get; }
 
-    public ScriptedChatClient Client { get; }
+    public FakeChatClient Client { get; }
 
     /// <summary>The result of the coworker's task, once it ended.</summary>
     public AppTaskResult? CoworkerResult => _executions.Results.GetValueOrDefault(CoworkerRole);
@@ -103,7 +103,7 @@ public sealed class DelegateWorkToolTestsFixture : IDisposable
         new(CrewId.Create(), new Dictionary<string, string>(), new NullMemoryScope(), Array.Empty<Orkeon.Application.Execution.TaskOutput>());
 
     /// <summary>Runs the real orchestrator and records each agent's result.</summary>
-    private sealed class RecordingExecutionService : IAgentExecutionService
+    private sealed class MockExecutionService : IAgentExecutionService
     {
         public ExecutionOrchestrator? Orchestrator { get; set; }
 
@@ -123,7 +123,7 @@ public sealed class DelegateWorkToolTestsFixture : IDisposable
             throw new NotSupportedException();
     }
 
-    public sealed class ScriptedChatClient(bool delegatorAnswersAfterDelegation) : IChatClient
+    public sealed class FakeChatClient(bool delegatorAnswersAfterDelegation) : IChatClient
     {
         private int _calls;
 

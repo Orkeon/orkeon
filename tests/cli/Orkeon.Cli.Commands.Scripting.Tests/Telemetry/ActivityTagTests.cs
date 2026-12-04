@@ -50,7 +50,7 @@ public sealed class ActivityTagTests : IDisposable
         var (registry, _) = await loader.LoadAndRegisterAsync(CancellationToken.None);
 
         var defaults = new DefaultCommandRegistry(new HelpCommand(), new ExitCommand(), new ClearCommand());
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var services = new ServiceCollection().AddSingleton(defaults).BuildServiceProvider();
         var runner = new TestRunner(defaults, registry, console, services);
 

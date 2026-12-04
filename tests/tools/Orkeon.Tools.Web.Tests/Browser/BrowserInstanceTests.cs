@@ -22,7 +22,7 @@ public class BrowserInstanceTests : BrowserSessionTestBase
     private static TimeSpan Command => TimeSpan.FromSeconds(Options.CommandTimeoutSeconds);
 
     private readonly ManualTimeProvider _clock = new();
-    private readonly RecordingLogger _logger = new();
+    private readonly FakeLogger _logger = new();
 
     private Task<BrowserInstance> OpenBrowserAsync(FirefoxToolOptions? options = null) =>
         BrowserInstance.OpenAsync(

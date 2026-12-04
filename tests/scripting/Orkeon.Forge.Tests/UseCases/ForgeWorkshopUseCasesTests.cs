@@ -106,7 +106,7 @@ public sealed class ForgeWorkshopUseCasesTests : IDisposable
             reference: new ForgeReferenceRecord { Id = HostOnly, Title = "Daily email digest" },
             files: new ForgeFiles(_fileSystem));
         session.Save(new DateTimeOffset(2026, 9, 24, 10, 0, 0, TimeSpan.Zero));
-        var notices = new RecordingForgeNotices();
+        var notices = new MockForgeNotices();
         var hosts = new StubForgeEngineHostFactory { Refusal = new ForgeEngineHostRefusedException("bad settings") };
 
         await Workshop(hosts, hostCatalogue ? HostCatalog() : null).ComposeAsync(

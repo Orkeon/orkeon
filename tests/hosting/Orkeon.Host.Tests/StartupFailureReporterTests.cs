@@ -16,8 +16,8 @@ public sealed class StartupFailureReporterTests : IDisposable
     [Fact]
     public void EveryConfiguredSinkReceivesTheFailure()
     {
-        var first = new RecordingFailureSink();
-        var second = new RecordingFailureSink();
+        var first = new MockFailureSink();
+        var second = new MockFailureSink();
         StartupFailureReporter.Sinks = [first, second];
 
         StartupFailureReporter.Report("orkeon-host: settings file not found: nope.json");

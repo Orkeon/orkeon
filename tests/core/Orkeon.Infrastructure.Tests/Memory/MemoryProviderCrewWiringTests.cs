@@ -138,7 +138,7 @@ public sealed class MemoryProviderCrewWiringTests : IDisposable
     public async Task TwoCrewsOfTheSameType_ShouldShareOneProviderInstance()
     {
         using var inner = new MemoryProviderFactory(new FakeFileSystemService(), _httpClientFactory);
-        var recording = new RecordingMemoryProviderFactory(inner);
+        var recording = new MockMemoryProviderFactory(inner);
         var registry = new CrewMemoryProviderRegistry();
         using var shared = new MemoryService(recording, NullLogger<MemoryService>.Instance, registry);
 
@@ -172,7 +172,7 @@ public sealed class MemoryProviderCrewWiringTests : IDisposable
     }
 
     /// <summary>Wraps the real factory and records every instance it hands out.</summary>
-    private sealed class RecordingMemoryProviderFactory(MemoryProviderFactory inner) : Orkeon.Application.Interfaces.Ports.IMemoryProviderFactory
+    private sealed class MockMemoryProviderFactory(MemoryProviderFactory inner) : Orkeon.Application.Interfaces.Ports.IMemoryProviderFactory
     {
         public MemoryProviderFactory Inner { get; } = inner;
 

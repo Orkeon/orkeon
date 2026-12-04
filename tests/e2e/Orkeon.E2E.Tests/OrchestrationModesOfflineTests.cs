@@ -50,13 +50,13 @@ tasks:
 """;
     }
 
-    private static Task<(CrewOutput Output, StubLlmProvider Stub, StubChatClient Chat, RecordingExecutionHook Hook)> RunAsync(
+    private static Task<(CrewOutput Output, StubLlmProvider Stub, StubChatClient Chat, MockExecutionHook Hook)> RunAsync(
         string yaml, CancellationToken ct) => RunAsync(yaml, chatClientOverride: null, ct);
 
-    private static async Task<(CrewOutput Output, StubLlmProvider Stub, StubChatClient Chat, RecordingExecutionHook Hook)> RunAsync(
+    private static async Task<(CrewOutput Output, StubLlmProvider Stub, StubChatClient Chat, MockExecutionHook Hook)> RunAsync(
         string yaml, IChatClient? chatClientOverride, CancellationToken ct)
     {
-        var hook = new RecordingExecutionHook();
+        var hook = new MockExecutionHook();
         var stub = new StubLlmProvider().RespondTo(prompt => new LlmResponse
         {
             Content = prompt.StartsWith(PlannerPromptOpening, StringComparison.Ordinal)
@@ -337,7 +337,7 @@ tasks:
     }
 
     /// <summary>Records what the orchestration strategies notify, for the test above.</summary>
-    internal sealed class RecordingExecutionHook : ICrewExecutionHook
+    internal sealed class MockExecutionHook : ICrewExecutionHook
     {
         private readonly Lock _gate = new();
         private readonly List<string> _tasks = [];

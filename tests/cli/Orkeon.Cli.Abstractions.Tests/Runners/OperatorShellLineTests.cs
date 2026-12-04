@@ -13,7 +13,7 @@ namespace Orkeon.Cli.Abstractions.Tests.Runners;
 public sealed class OperatorShellLineTests
 {
     private readonly FakeOperatorShell _shell = new();
-    private readonly RecordingCommand _assistant = new("assistant");
+    private readonly MockCommand _assistant = new("assistant");
     private readonly List<CommandOutcome> _outcomes = [];
 
     private TestRunner Build(StubLineConsole console, bool withShell = true, bool slashOnly = true)
@@ -21,7 +21,7 @@ public sealed class OperatorShellLineTests
         var services = new ServiceCollection();
         if (withShell)
             services.AddSingleton<IOperatorShell>(_shell);
-        services.AddSingleton<ICommandOutcomeObserver>(new RecordingObserver(_outcomes));
+        services.AddSingleton<ICommandOutcomeObserver>(new MockObserver(_outcomes));
         return new TestRunner(
             new TestCommandRegistry(),
             TestCommandRegistry.WithFallback(_assistant),
@@ -139,7 +139,7 @@ public sealed class OperatorShellLineTests
         Assert.Equal(CommandOutcomeKind.Cancelled, Assert.Single(_outcomes).Kind);
     }
 
-    private sealed class RecordingObserver(List<CommandOutcome> outcomes) : ICommandOutcomeObserver
+    private sealed class MockObserver(List<CommandOutcome> outcomes) : ICommandOutcomeObserver
     {
         public void OnCommandOutcome(CommandOutcome outcome) => outcomes.Add(outcome);
     }

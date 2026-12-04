@@ -541,7 +541,7 @@ public sealed class DecisionRelayRunnerTests
         services.AddSingleton<IFileSystemService>(new FakeFileSystemService());
         services.AddSingleton<TimeProvider>(clock);
         services.AddSingleton<IDecisionRelay>(_relay);
-        services.AddOrkeonLlmProvider(_ => new ScriptedFullLlmProvider());
+        services.AddOrkeonLlmProvider(_ => new FakeFullLlmProvider());
         services.AddOrkeonApplication();
         services.AddOrkeonInfrastructure();
         await using var host = services.BuildServiceProvider();

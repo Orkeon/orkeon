@@ -115,7 +115,7 @@ public sealed class CovAutonomous_SequentialCrewOrchestratorTests
         public Task CleanupExpiredExecutionsAsync(TimeSpan maxAge, CancellationToken ct = default) => Task.CompletedTask;
     }
 
-    internal sealed class RecordingProcessStrategy : IProcessStrategy
+    internal sealed class MockProcessStrategy : IProcessStrategy
     {
         public string? LastMode { get; private set; }
         public bool AutonomousCalled { get; private set; }
@@ -201,7 +201,7 @@ public sealed class CovAutonomous_SequentialCrewOrchestratorTests
 
     internal sealed class FakeFactory : IProcessStrategyFactory
     {
-        public RecordingProcessStrategy Strategy { get; } = new();
+        public MockProcessStrategy Strategy { get; } = new();
         public IProcessStrategy CreateStrategy(ProcessType processType) => Strategy;
     }
 
@@ -258,7 +258,7 @@ public sealed class CovAutonomous_SequentialCrewOrchestratorTests
             NullLogger<SequentialCrewOrchestrator>.Instance,
             state,
             factory,
-            new ExecutionPlanParser(), new Orkeon.Infrastructure.Tests.Doubles.RecordingDomainEventDispatcher(),
+            new ExecutionPlanParser(), new Orkeon.Infrastructure.Tests.Doubles.MockDomainEventDispatcher(),
             agentRepository: null,
             checkpointManager: used,
             resumeEngine: engine,
@@ -290,13 +290,13 @@ public sealed class CovAutonomous_SequentialCrewOrchestratorTests
     public void Constructor_NullCrewRepository_Throws()
         => Assert.Throws<ArgumentNullException>(() => new SequentialCrewOrchestrator(
             null!, NullLogger<SequentialCrewOrchestrator>.Instance, new FakeStateManager(),
-            new FakeFactory(), new ExecutionPlanParser(), new Orkeon.Infrastructure.Tests.Doubles.RecordingDomainEventDispatcher()));
+            new FakeFactory(), new ExecutionPlanParser(), new Orkeon.Infrastructure.Tests.Doubles.MockDomainEventDispatcher()));
 
     [Fact]
     public void Constructor_NullExecutionPlanParser_Throws()
         => Assert.Throws<ArgumentNullException>(() => new SequentialCrewOrchestrator(
             new FakeCrewRepository(), NullLogger<SequentialCrewOrchestrator>.Instance,
-            new FakeStateManager(), new FakeFactory(), null!, new Orkeon.Infrastructure.Tests.Doubles.RecordingDomainEventDispatcher()));
+            new FakeStateManager(), new FakeFactory(), null!, new Orkeon.Infrastructure.Tests.Doubles.MockDomainEventDispatcher()));
 
     // ── Process-type dispatch ────────────────────────────────────────────────
 
@@ -471,7 +471,7 @@ public sealed class CovAutonomous_SequentialCrewOrchestratorTests
         var orchestrator = new SequentialCrewOrchestrator(
             repo, NullLogger<SequentialCrewOrchestrator>.Instance, new FakeStateManager(),
             new SingleStrategyFactory(strategy), new ExecutionPlanParser(),
-            new Orkeon.Infrastructure.Tests.Doubles.RecordingDomainEventDispatcher());
+            new Orkeon.Infrastructure.Tests.Doubles.MockDomainEventDispatcher());
         var crew = MakeCrew(ProcessType.Sequential);
         await repo.AddAsync(crew, TestContext.Current.CancellationToken);
 

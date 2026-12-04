@@ -22,7 +22,7 @@ public sealed class AgentCliLlmProviderTests : IAsyncDisposable
     });
 
     private readonly FakeAgentCliLauncher _launcher = new();
-    private readonly RecordingLogger _logger = new();
+    private readonly FakeLogger _logger = new();
     private readonly List<AgentCliProcessHost> _hosts = [];
 
     public async ValueTask DisposeAsync()

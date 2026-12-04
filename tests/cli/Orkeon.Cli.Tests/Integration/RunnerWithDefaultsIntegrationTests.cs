@@ -61,7 +61,7 @@ public sealed class RunnerWithDefaultsIntegrationTests
     [Fact]
     public async Task Runner_with_help_command_lists_default_and_specific_groups()
     {
-        var foo = new RecordingCommand("agent list", description: "List agents");
+        var foo = new MockCommand("agent list", description: "List agents");
         var (runner, console, _) = Build(new IInteractiveCommand[] { foo });
 
         await RunWithInputs(runner, console, "help", "exit");
@@ -107,7 +107,7 @@ public sealed class RunnerWithDefaultsIntegrationTests
     [Fact]
     public async Task Runner_with_fallback_handles_unknown_input_via_fallback()
     {
-        var fallback = new RecordingCommand("ask", description: "Ask");
+        var fallback = new MockCommand("ask", description: "Ask");
         var (runner, console, _) = Build(Array.Empty<IInteractiveCommand>(), fallback: fallback);
 
         await RunWithInputs(runner, console, "what is the weather?", "exit");
@@ -123,7 +123,7 @@ public sealed class RunnerWithDefaultsIntegrationTests
         // scoped service and ensuring different scope hash-codes per invocation.
         var (runner, console, _) = Build(new IInteractiveCommand[]
         {
-            new RecordingCommand("ping", action: ctx =>
+            new MockCommand("ping", action: ctx =>
             {
                 var marker = ctx.Scope.GetService<TestScopedService>();
                 Assert.NotNull(marker);

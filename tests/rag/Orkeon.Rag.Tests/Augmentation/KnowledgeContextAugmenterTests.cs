@@ -44,7 +44,7 @@ public class KnowledgeContextAugmenterTests
     private static KnowledgeContextAugmenter CreateAugmenter(
         StubDocumentStore store, FakeEmbeddingProvider embeddings) =>
         new(
-            new RecordingProfileResolver
+            new MockProfileResolver
             {
                 Pipeline = new StagedRagPipeline(
                     store, embeddings, s_unusedChat, RagProfilePresets.Create(RagProfile.Fast)),

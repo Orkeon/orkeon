@@ -53,7 +53,7 @@ public sealed class TypedArgsIntegrationTests : IDisposable
     public async Task Typed_args_reach_handler()
     {
         var (registry, defaults, services) = await BuildAsync();
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var runner = new TestRunner(defaults, registry, console, services);
 
         console.EnqueueLine("deploy --target=preprod --crew=alpha --dry");
@@ -69,7 +69,7 @@ public sealed class TypedArgsIntegrationTests : IDisposable
     public async Task Invalid_choice_yields_error_message_and_skips_handler()
     {
         var (registry, defaults, services) = await BuildAsync();
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var runner = new TestRunner(defaults, registry, console, services);
 
         console.EnqueueLine("deploy --target=staging --crew=alpha");
@@ -87,7 +87,7 @@ public sealed class TypedArgsIntegrationTests : IDisposable
     public async Task Missing_required_yields_error()
     {
         var (registry, defaults, services) = await BuildAsync();
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var runner = new TestRunner(defaults, registry, console, services);
 
         console.EnqueueLine("deploy --target=dev");
@@ -103,7 +103,7 @@ public sealed class TypedArgsIntegrationTests : IDisposable
     public async Task Help_cmd_renders_args_signature()
     {
         var (registry, defaults, services) = await BuildAsync();
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var runner = new TestRunner(defaults, registry, console, services);
 
         console.EnqueueLine("help-cmd deploy");

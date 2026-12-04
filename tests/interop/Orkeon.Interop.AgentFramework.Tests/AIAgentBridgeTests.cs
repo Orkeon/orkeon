@@ -22,7 +22,7 @@ public sealed class AIAgentBridgeTests
     [Fact]
     public async Task The_provider_runs_the_MAF_agent_on_one_session_across_calls()
     {
-        var maf = new ScriptedAIAgent { Usage = new UsageDetails { InputTokenCount = 7, OutputTokenCount = 2, TotalTokenCount = 9 } };
+        var maf = new FakeAIAgent { Usage = new UsageDetails { InputTokenCount = 7, OutputTokenCount = 2, TotalTokenCount = 9 } };
         var provider = new AIAgentLlmProvider(maf);
 
         var first = await provider.GenerateAsync("hello", cancellationToken: Ct);
@@ -44,13 +44,13 @@ public sealed class AIAgentBridgeTests
     [Fact]
     public void The_provider_declares_that_it_runs_its_own_tools()
     {
-        Assert.True(new AIAgentLlmProvider(new ScriptedAIAgent()).Capabilities.RunsOwnTools);
+        Assert.True(new AIAgentLlmProvider(new FakeAIAgent()).Capabilities.RunsOwnTools);
     }
 
     [Fact]
     public async Task The_tool_delegates_a_request_and_answers_with_the_agent_name()
     {
-        var maf = new ScriptedAIAgent();
+        var maf = new FakeAIAgent();
         using var tool = new AIAgentTool(maf);
 
         Assert.Equal("agent_scripted", tool.Name);
@@ -67,7 +67,7 @@ public sealed class AIAgentBridgeTests
     [Fact]
     public async Task The_tool_refuses_an_empty_request_before_calling_the_agent()
     {
-        var maf = new ScriptedAIAgent();
+        var maf = new FakeAIAgent();
         using var tool = new AIAgentTool(maf, "ask_reviewer", "Ask the reviewer");
 
         var response = await tool.CallAsync(new ToolCallRequest("ask_reviewer", new Dictionary<string, object?> { ["request"] = "" }), Ct);
@@ -82,7 +82,7 @@ public sealed class AIAgentBridgeTests
     {
         // The model side is proven where it runs (AIAgentAnswersTests), not by the field it sets: a
         // field no runtime path read is how this bridge stayed inert (GAP-34).
-        var maf = new ScriptedAIAgent();
+        var maf = new FakeAIAgent();
 
         var asTool = new AgentBuilder().Role("Auditor").Goal("Audit").WithAgentFrameworkTool(maf, "ask_scripted").Build();
         var both = new AgentBuilder().Role("Auditor").Goal("Audit")
@@ -100,7 +100,7 @@ public sealed class AIAgentBridgeTests
     public async Task A_call_that_extends_the_previous_one_sends_the_MAF_session_only_what_is_new()
     {
         // The agent loop sends the whole conversation every turn; the MAF session already holds it.
-        var maf = new ScriptedAIAgent();
+        var maf = new FakeAIAgent();
         var provider = new AIAgentLlmProvider(maf);
         LlmMessage[] first = [System("You are Reviewer."), User("Review the change")];
 
@@ -120,7 +120,7 @@ public sealed class AIAgentBridgeTests
     public async Task A_call_that_does_not_extend_the_previous_one_sends_all_its_messages()
     {
         // A new task: the session keeps the previous one, as ADR-010 wants, and hears this one whole.
-        var maf = new ScriptedAIAgent();
+        var maf = new FakeAIAgent();
         var provider = new AIAgentLlmProvider(maf);
 
         await provider.ChatAsync([System("You are Reviewer."), User("Review the change")], cancellationToken: Ct);
@@ -137,7 +137,7 @@ public sealed class AIAgentBridgeTests
         // The loop's empty-answer retry appends its nudge to the conversation as it was: the empty
         // answer added no message to the session.
         var answers = new Queue<string>(["", "the answer"]);
-        var maf = new ScriptedAIAgent { Respond = _ => answers.Dequeue() };
+        var maf = new FakeAIAgent { Respond = _ => answers.Dequeue() };
         var provider = new AIAgentLlmProvider(maf);
         LlmMessage[] first = [System("You are Reviewer."), User("Review the change")];
 
@@ -151,7 +151,7 @@ public sealed class AIAgentBridgeTests
     public async Task Two_concurrent_calls_never_run_the_MAF_agent_twice_at_once()
     {
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var maf = new ScriptedAIAgent { Hold = release.Task };
+        var maf = new FakeAIAgent { Hold = release.Task };
         var provider = new AIAgentLlmProvider(maf);
 
         var first = provider.ChatAsync([User("first task")], cancellationToken: Ct);
@@ -172,7 +172,7 @@ public sealed class AIAgentBridgeTests
     public async Task An_option_the_bridge_does_not_send_is_a_structured_warning_once_per_run_and_option()
     {
         var logger = new StructuredLogger<AIAgentLlmProvider>();
-        var provider = new AIAgentLlmProvider(new ScriptedAIAgent(), logger);
+        var provider = new AIAgentLlmProvider(new FakeAIAgent(), logger);
         var config = LlmConfig.OnProfile() with { Temperature = 0.2, ResponseFormat = LlmResponseFormat.JsonObject() };
 
         using (LlmUsageScope.Begin(LlmUsageOperations.Agent, crewId: "crew-1", agentId: "Reviewer"))
@@ -203,7 +203,7 @@ public sealed class AIAgentBridgeTests
     {
         // GAP-36: 0.7 and 1.0 were taken for "not set", so a crew asking for them heard nothing.
         var logger = new StructuredLogger<AIAgentLlmProvider>();
-        var provider = new AIAgentLlmProvider(new ScriptedAIAgent(), logger);
+        var provider = new AIAgentLlmProvider(new FakeAIAgent(), logger);
 
         await provider.ChatAsync([User("one turn")], LlmConfig.OnProfile() with { Temperature = 0.7, TopP = 1.0 }, Ct);
 
@@ -216,9 +216,9 @@ public sealed class AIAgentBridgeTests
     public async Task ShouldDeclareTheCache_OnlyWhenItRequestsABreakpoint()
     {
         var quietLogger = new StructuredLogger<AIAgentLlmProvider>();
-        var quiet = new AIAgentLlmProvider(new ScriptedAIAgent(), quietLogger);
+        var quiet = new AIAgentLlmProvider(new FakeAIAgent(), quietLogger);
         var loudLogger = new StructuredLogger<AIAgentLlmProvider>();
-        var loud = new AIAgentLlmProvider(new ScriptedAIAgent(), loudLogger);
+        var loud = new AIAgentLlmProvider(new FakeAIAgent(), loudLogger);
 
         await quiet.ChatAsync([User("one turn")], LlmConfig.OnProfile() with { Cache = new LlmCacheConfig() }, Ct);
         await loud.ChatAsync([User("one turn")], LlmConfig.OnProfile() with { Cache = new LlmCacheConfig { CacheSystemPrompt = true } }, Ct);
@@ -232,7 +232,7 @@ public sealed class AIAgentBridgeTests
     public async Task A_configuration_that_sets_nothing_is_not_announced()
     {
         var logger = new StructuredLogger<AIAgentLlmProvider>();
-        var provider = new AIAgentLlmProvider(new ScriptedAIAgent(), logger);
+        var provider = new AIAgentLlmProvider(new FakeAIAgent(), logger);
 
         await provider.ChatAsync([User("one turn")], LlmConfig.OnProfile(), Ct);
 
@@ -243,7 +243,7 @@ public sealed class AIAgentBridgeTests
     public async Task A_call_that_declares_nothing_warns_nothing()
     {
         var logger = new StructuredLogger<AIAgentLlmProvider>();
-        var provider = new AIAgentLlmProvider(new ScriptedAIAgent(), logger);
+        var provider = new AIAgentLlmProvider(new FakeAIAgent(), logger);
 
         await provider.ChatAsync([User("plain")], cancellationToken: Ct);
         await provider.ChatAsync([User("on a configuration naming nothing")], LlmConfig.OnProfile(), Ct);

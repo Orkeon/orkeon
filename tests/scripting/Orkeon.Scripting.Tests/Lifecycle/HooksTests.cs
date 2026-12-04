@@ -129,7 +129,7 @@ public sealed class HooksTests
     [Fact]
     public async Task Rejected_lifecycle_hook_is_logged_and_the_run_completes()
     {
-        using var factory = new RecordingLoggerFactory();
+        using var factory = new MockLoggerFactory();
         var engine = new JsEngineFactory(loggerFactory: factory).Create();
         var crew = Eval<JsCrew>(engine, """
             const a = agentBuilder().name("A").role("R").goal("G")

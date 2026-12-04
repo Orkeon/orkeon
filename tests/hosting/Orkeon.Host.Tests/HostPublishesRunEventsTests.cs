@@ -409,7 +409,7 @@ public sealed class HostPublishesRunEventsTests : IDisposable
         // Arrange
         WriteSkillsAutoCrew();
         var model = new StubFailingDecisionModel();
-        using var logs = new RecordingLoggerProvider();
+        using var logs = new MockLoggerProvider();
         using var host = Build(new HeldLlmProvider("the answer"), configure: services =>
         {
             services.AddSingleton<Orkeon.Application.Interfaces.Ports.IDecisionModel>(model);

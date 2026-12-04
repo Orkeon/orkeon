@@ -19,7 +19,7 @@ public sealed class ScriptCommandSiblingDrainTests : IDisposable
     private readonly string _tempDir = Path.Combine(Path.GetTempPath(), "orkeon-sibling-drain-" + Guid.NewGuid().ToString("N"));
     private readonly CommandDispatchService _service;
     private readonly GatedScriptHost _host;
-    private readonly ScriptedTestConsole _console = new();
+    private readonly FakeTestConsole _console = new();
 
     public ScriptCommandSiblingDrainTests()
     {

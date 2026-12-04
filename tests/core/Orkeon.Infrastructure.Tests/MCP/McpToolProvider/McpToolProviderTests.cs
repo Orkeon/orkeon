@@ -270,7 +270,7 @@ public sealed class McpToolProviderTests : IAsyncDisposable
     {
         var registry = new Orkeon.Infrastructure.Tools.ToolRegistry([]);
         await using var transport = McpDiscoveryTransport.Exposing("search_issues", "search_issues", "other");
-        using var logs = new RecordingLoggerFactory();
+        using var logs = new MockLoggerFactory();
         await using var provider = new McpToolProviderSut(registry, logs);
 
         await provider.ConnectServerAsync("x", transport, ct: TestContext.Current.CancellationToken);
@@ -295,7 +295,7 @@ public sealed class McpToolProviderTests : IAsyncDisposable
         var builtIn = new StubBaseTool("file_read");
         Assert.True(await registry.RegisterToolAsync(builtIn, TestContext.Current.CancellationToken));
         await using var transport = McpDiscoveryTransport.Exposing("file_read", "search_issues");
-        using var logs = new RecordingLoggerFactory();
+        using var logs = new MockLoggerFactory();
         await using var provider = new McpToolProviderSut(registry, logs);
 
         await provider.ConnectServerAsync("x", transport, ct: TestContext.Current.CancellationToken);

@@ -50,7 +50,7 @@ public sealed class ScriptCommandLaunchStateTests : IDisposable
         var host = _gated;
         var cmd = ChainHarness.LoadAll(service, _tempDir, "launch-state.cmd.ts",
             new ScriptServiceWhitelist().AddOptional("script-host", _ => host)).Single(c => c.Name == "stateful");
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
 
         var launchA = await cmd.ExecuteAsync(ChainHarness.Ctx("stateful a", "a", console), CancellationToken.None);
         var launchB = await cmd.ExecuteAsync(ChainHarness.Ctx("stateful b", "b", console), CancellationToken.None);
@@ -83,7 +83,7 @@ public sealed class ScriptCommandLaunchStateTests : IDisposable
     {
         var service = NewService();
         var cmd = LoadFacade(service);
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
 
         await cmd.ExecuteAsync(ChainHarness.Ctx("facade-state plain", "plain", console), CancellationToken.None);
         await ChainHarness.WaitUntil(() => console.Output.Contains("completed:", StringComparison.Ordinal));
@@ -98,7 +98,7 @@ public sealed class ScriptCommandLaunchStateTests : IDisposable
     {
         var service = NewService();
         var cmd = LoadFacade(service);
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
 
         await cmd.ExecuteAsync(ChainHarness.Ctx("facade-state none", "none", console), CancellationToken.None);
         await ChainHarness.WaitUntil(() => console.Output.Contains("completed:", StringComparison.Ordinal));
@@ -113,7 +113,7 @@ public sealed class ScriptCommandLaunchStateTests : IDisposable
     {
         var service = NewService();
         var cmd = LoadFacade(service);
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
 
         await cmd.ExecuteAsync(ChainHarness.Ctx("facade-state big", "big", console), CancellationToken.None);
 
@@ -131,7 +131,7 @@ public sealed class ScriptCommandLaunchStateTests : IDisposable
     {
         var service = NewService();
         var cmd = LoadFacade(service);
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
 
         await cmd.ExecuteAsync(ChainHarness.Ctx("facade-state " + mode, mode, console), CancellationToken.None);
 
@@ -150,7 +150,7 @@ public sealed class ScriptCommandLaunchStateTests : IDisposable
         _disposables.Add(service.Channel.RegisterHandler(echo, (req, _) =>
             Task.FromResult(AgentChannelResponse.Ok(req.CorrelationId, echo, "echoed"))));
         var cmd = LoadFacade(service, withCommands: true);
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
 
         await cmd.ExecuteAsync(ChainHarness.Ctx("facade-state post", "post", console), CancellationToken.None);
         await ChainHarness.WaitUntil(() => console.Output.Contains("completed:", StringComparison.Ordinal));
@@ -169,12 +169,12 @@ public sealed class ScriptCommandLaunchStateTests : IDisposable
                new CommandInstanceRegistry(),
                maxChainDepth: 4);
 
-    private static List<string> Lines(ScriptedTestConsole console)
+    private static List<string> Lines(FakeTestConsole console)
         => console.Output.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
 
-    private static string Line(ScriptedTestConsole console, string prefix)
+    private static string Line(FakeTestConsole console, string prefix)
         => Lines(console).Single(l => l.StartsWith(prefix, StringComparison.Ordinal));
 
-    private static string TicketOf(ScriptedTestConsole console, string crew)
+    private static string TicketOf(FakeTestConsole console, string crew)
         => Line(console, "launched:" + crew + ":")[("launched:" + crew + ":").Length..];
 }

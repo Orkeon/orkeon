@@ -124,7 +124,7 @@ public sealed class AgentMaxExecutionTimeTests
         new(CrewId.From(Guid.NewGuid()), [], NullMemoryScope.Instance, []);
 
     private static ExecutionOrchestrator Orchestrator(IChatClient client, ManualTimeProvider clock, ILogger<ExecutionOrchestrator>? logger = null) =>
-        new(logger ?? new LinesLogger(), new ScriptedBasicLlmProvider(), client, [Lookup], new FakeFileSystemService())
+        new(logger ?? new LinesLogger(), new FakeBasicLlmProvider(), client, [Lookup], new FakeFileSystemService())
         {
             TimeProvider = clock,
         };

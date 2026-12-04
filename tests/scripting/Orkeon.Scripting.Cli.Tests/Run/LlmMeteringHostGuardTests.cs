@@ -42,7 +42,7 @@ public sealed class LlmMeteringHostGuardTests : IDisposable
     /// Calls each surface once and names the ones that reached no meter — the guard's verdict,
     /// empty on a host that keeps every provider on the metered path.
     /// </summary>
-    private static async Task<IReadOnlyList<string>> UnmeteredSurfacesAsync(IServiceProvider services, RecordingUsageSink sink)
+    private static async Task<IReadOnlyList<string>> UnmeteredSurfacesAsync(IServiceProvider services, MockUsageSink sink)
     {
         var ct = TestContext.Current.CancellationToken;
         var unmetered = new List<string>();
@@ -74,7 +74,7 @@ public sealed class LlmMeteringHostGuardTests : IDisposable
     [Fact]
     public async Task Every_surface_of_the_echo_provider_is_metered()
     {
-        var sink = new RecordingUsageSink();
+        var sink = new MockUsageSink();
         using var host = BuildHost(settingsPath: null, services => services.AddSingleton<ILlmUsageSink>(sink));
 
         Assert.Empty(await UnmeteredSurfacesAsync(host.Services, sink));
@@ -96,7 +96,7 @@ public sealed class LlmMeteringHostGuardTests : IDisposable
         var settings = Path.Join(_root, "appsettings.json");
         await File.WriteAllTextAsync(
             settings, """{ "Llm": { "Provider": "fake-cli", "Model": "opus" } }""", TestContext.Current.CancellationToken);
-        var sink = new RecordingUsageSink();
+        var sink = new MockUsageSink();
         var module = new FakeLlmProviderModule();
         using var host = BuildHost(settings, services =>
         {
@@ -130,7 +130,7 @@ public sealed class LlmMeteringHostGuardTests : IDisposable
             settings,
             """{ "Llm": { "Model": "gpt-4o-mini", "BaseUrl": "https://api.openai.com/v1", "ApiKey": "sk-test", "CallMode": "Buffer" } }""",
             TestContext.Current.CancellationToken);
-        var sink = new RecordingUsageSink();
+        var sink = new MockUsageSink();
         using var vendor = new StubHttpMessageHandler(OpenAiAnswer);
         using var host = BuildHost(settings, services =>
         {
@@ -148,7 +148,7 @@ public sealed class LlmMeteringHostGuardTests : IDisposable
     public async Task A_provider_registered_around_the_path_turns_the_guard_red()
     {
         // The counter-example: a host that hands the runtime a provider of its own, bare.
-        var sink = new RecordingUsageSink();
+        var sink = new MockUsageSink();
         using var host = BuildHost(settingsPath: null, services =>
         {
             services.AddSingleton<ILlmUsageSink>(sink);
@@ -159,7 +159,7 @@ public sealed class LlmMeteringHostGuardTests : IDisposable
     }
 
     /// <summary>Keeps every usage event, thread-safe.</summary>
-    private sealed class RecordingUsageSink : ILlmUsageSink
+    private sealed class MockUsageSink : ILlmUsageSink
     {
         private readonly Lock _gate = new();
         private readonly List<CostUsageEvent> _events = [];

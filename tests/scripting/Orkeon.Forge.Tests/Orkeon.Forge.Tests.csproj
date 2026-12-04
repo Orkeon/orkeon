@@ -27,7 +27,7 @@
     <!-- Doubles shared with Orkeon.Scripting.Cli.Tests, whose forge verbs drive the same benches. -->
     <Compile Include="..\..\shared\Linked\FakeCircuitRecordingTestBench.cs" Link="Doubles\FakeCircuitRecordingTestBench.cs" />
     <Compile Include="..\..\shared\Linked\FakeKeywordEmbeddingProvider.cs" Link="Doubles\FakeKeywordEmbeddingProvider.cs" />
-    <Compile Include="..\..\shared\Linked\ScriptedLlmProvider.cs" Link="Doubles\ScriptedLlmProvider.cs" />
+    <Compile Include="..\..\shared\Linked\Doubles\FakeLlmProvider.cs" Link="Doubles\FakeLlmProvider.cs" />
     <Compile Include="..\..\shared\Linked\ForgeTestKit.cs" Link="Forge\ForgeTestKit.cs" />
     <Compile Include="..\..\shared\Linked\ScheduleForms.cs" Link="Forge\ScheduleForms.cs" />
     <Compile Include="..\..\shared\Linked\UseCaseFixtures.cs" Link="UseCases\UseCaseFixtures.cs" />

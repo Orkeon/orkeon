@@ -6,11 +6,11 @@ using Orkeon.Forge.Tests.Doubles;
 namespace Orkeon.Forge.Tests.Forge;
 
 /// <summary>One stage scripted by the test: records its visits, returns what it was told to.</summary>
-internal sealed class ScriptedRunner : IForgeStageRunner
+internal sealed class FakeRunner : IForgeStageRunner
 {
     private readonly Func<ForgeSession, ForgeStageOutcome> _outcome;
 
-    public ScriptedRunner(ForgeState stage, ForgeTrigger trigger, long tokens = 0)
+    public FakeRunner(ForgeState stage, ForgeTrigger trigger, long tokens = 0)
         : this(stage, _ => new ForgeStageOutcome
         {
             Trigger = trigger,
@@ -18,7 +18,7 @@ internal sealed class ScriptedRunner : IForgeStageRunner
             Usage = new ForgeUsageSnapshot(tokens, 0, 0),
         }) { }
 
-    public ScriptedRunner(ForgeState stage, Func<ForgeSession, ForgeStageOutcome> outcome)
+    public FakeRunner(ForgeState stage, Func<ForgeSession, ForgeStageOutcome> outcome)
     {
         Stage = stage;
         _outcome = outcome;
@@ -56,7 +56,7 @@ public sealed class ForgeEngineTests : IDisposable
             Directory.Delete(_workspace, recursive: true);
     }
 
-    private static IReadOnlyList<ScriptedRunner> NominalRunners() =>
+    private static IReadOnlyList<FakeRunner> NominalRunners() =>
     [
         new(ForgeState.Brief, ForgeTrigger.BriefSubmitted),
         new(ForgeState.Blueprint, ForgeTrigger.BlueprintSubmitted),
@@ -113,7 +113,7 @@ public sealed class ForgeEngineTests : IDisposable
         var session = ForgeSession.Create(
             _workspace, "demo", budget: new ForgeBudget { MaxIterations = 1 });
         var runners = NominalRunners().ToList();
-        runners[6] = new ScriptedRunner(ForgeState.Verdict, ForgeTrigger.RefineRequested);
+        runners[6] = new FakeRunner(ForgeState.Verdict, ForgeTrigger.RefineRequested);
 
         var result = await Engine(session, runners)
             .RunAsync(cancellationToken: TestContext.Current.CancellationToken);
@@ -140,7 +140,7 @@ public sealed class ForgeEngineTests : IDisposable
             _workspace, "demo", budget: new ForgeBudget { MaxIterations = 2 });
         var refined = false;
         var runners = NominalRunners().ToList();
-        runners[6] = new ScriptedRunner(ForgeState.Verdict, _ =>
+        runners[6] = new FakeRunner(ForgeState.Verdict, _ =>
         {
             var trigger = refined ? ForgeTrigger.Accepted : ForgeTrigger.RefineRequested;
             refined = true;
@@ -155,7 +155,7 @@ public sealed class ForgeEngineTests : IDisposable
         Assert.Equal(2, session.Document.Iteration);
 
         // The blueprint ran twice: once per cycle.
-        Assert.Equal(2, ((ScriptedRunner)runners[1]).Visits);
+        Assert.Equal(2, ((FakeRunner)runners[1]).Visits);
     }
 
     [Fact]
@@ -170,8 +170,8 @@ public sealed class ForgeEngineTests : IDisposable
             .RunAsync(resumed: true, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(ForgeEngineOutcome.Ready, result.Outcome);
-        Assert.Equal(0, ((ScriptedRunner)runners[0]).Visits);   // Brief never re-ran
-        Assert.Equal(1, ((ScriptedRunner)runners[4]).Visits);   // Test did
+        Assert.Equal(0, ((FakeRunner)runners[0]).Visits);   // Brief never re-ran
+        Assert.Equal(1, ((FakeRunner)runners[4]).Visits);   // Test did
 
         var started = Events()[0];
         Assert.True(started.GetProperty("resumed").GetBoolean());
@@ -182,7 +182,7 @@ public sealed class ForgeEngineTests : IDisposable
     {
         var session = ForgeSession.Create(_workspace, "demo");
 
-        var result = await Engine(session, [new ScriptedRunner(ForgeState.Brief, ForgeTrigger.BriefSubmitted)])
+        var result = await Engine(session, [new FakeRunner(ForgeState.Brief, ForgeTrigger.BriefSubmitted)])
             .RunAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(ForgeEngineOutcome.Failed, result.Outcome);
@@ -196,7 +196,7 @@ public sealed class ForgeEngineTests : IDisposable
     {
         var session = ForgeSession.Create(_workspace, "demo");
 
-        var result = await Engine(session, [new ScriptedRunner(ForgeState.Brief, ForgeTrigger.Promote)])
+        var result = await Engine(session, [new FakeRunner(ForgeState.Brief, ForgeTrigger.Promote)])
             .RunAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(ForgeEngineOutcome.Failed, result.Outcome);
@@ -208,7 +208,7 @@ public sealed class ForgeEngineTests : IDisposable
     {
         var session = ForgeSession.Create(_workspace, "demo");
         var runners = NominalRunners().ToList();
-        runners[6] = new ScriptedRunner(ForgeState.Verdict, ForgeTrigger.Abandon);
+        runners[6] = new FakeRunner(ForgeState.Verdict, ForgeTrigger.Abandon);
 
         var result = await Engine(session, runners)
             .RunAsync(cancellationToken: TestContext.Current.CancellationToken);
@@ -226,8 +226,8 @@ public sealed class ForgeEngineTests : IDisposable
             _workspace, "demo", budget: new ForgeBudget { MaxTokens = 100 });
         var runners = new List<IForgeStageRunner>
         {
-            new ScriptedRunner(ForgeState.Brief, ForgeTrigger.BriefSubmitted, tokens: 120),
-            new ScriptedRunner(ForgeState.Blueprint, ForgeTrigger.BlueprintSubmitted),
+            new FakeRunner(ForgeState.Brief, ForgeTrigger.BriefSubmitted, tokens: 120),
+            new FakeRunner(ForgeState.Blueprint, ForgeTrigger.BlueprintSubmitted),
         };
 
         var result = await Engine(session, runners)
@@ -237,7 +237,7 @@ public sealed class ForgeEngineTests : IDisposable
         Assert.Equal(120, session.Document.Budget.ConsumedTokens);
         // The brief's trigger still moved the machine — only the *next* stage was refused.
         Assert.Equal(ForgeState.Blueprint, session.State);
-        Assert.Equal(0, ((ScriptedRunner)runners[1]).Visits);
+        Assert.Equal(0, ((FakeRunner)runners[1]).Visits);
     }
 
     /// <summary>
@@ -251,12 +251,12 @@ public sealed class ForgeEngineTests : IDisposable
         var session = ForgeSession.Create(_workspace, "demo");
         var runners = new List<IForgeStageRunner>
         {
-            new ScriptedRunner(ForgeState.Brief, _ => new ForgeStageOutcome
+            new FakeRunner(ForgeState.Brief, _ => new ForgeStageOutcome
             {
                 Trigger = ForgeTrigger.BriefSubmitted,
                 Usage = new ForgeUsageSnapshot(900, 120, 0),
             }),
-            new ScriptedRunner(ForgeState.Blueprint, _ => new ForgeStageOutcome
+            new FakeRunner(ForgeState.Blueprint, _ => new ForgeStageOutcome
             {
                 Trigger = ForgeTrigger.Fail,
                 FailureCode = "STOP",

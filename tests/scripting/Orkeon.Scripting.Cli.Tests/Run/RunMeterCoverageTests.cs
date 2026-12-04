@@ -50,7 +50,7 @@ public sealed class RunMeterCoverageTests : IDisposable
     public async Task A_hierarchical_crew_with_planning_and_a_rag_tool_shows_every_token_its_provider_reported()
     {
         var ct = TestContext.Current.CancellationToken;
-        var vendor = new ScriptedCrewVendor();
+        var vendor = new FakeCrewVendor();
         using var console = new TestConsole(stdin: string.Empty);
         await using var observed = new ObservedRunContext(
             RunEventStreams.Stdout(_output, null, new FakeRunTimeProvider()), stream: false, clientName: "client", console.Input);

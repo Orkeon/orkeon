@@ -29,17 +29,17 @@ public sealed class NativeLoopThinkingRecoveryTests
             : new Dictionary<string, object>(),
     };
 
-    private static async System.Threading.Tasks.Task<ScriptedFullLlmProvider> RunAsync(int droppedOnTurn)
+    private static async System.Threading.Tasks.Task<FakeFullLlmProvider> RunAsync(int droppedOnTurn)
     {
         var logger = new SpyExecutionLogger();
-        var provider = new ScriptedFullLlmProvider();
+        var provider = new FakeFullLlmProvider();
         for (var turn = 1; turn <= 3; turn++)
             provider.Enqueue(ThinkingCall(turn, turn == droppedOnTurn));
         provider.EnqueueText("done");
         var tool = new SpyTool(ToolName, result: "page");
         var loop = new NativeToolCallingAgentLoop(logger, provider,
             new FakeToolCallingStrategy(new OpenAiShapedToolCallParser()), [tool],
-            new LlmCallGate(logger, new ScriptedBasicLlmProvider()), ToolInvocationPipeline.Unguarded,
+            new LlmCallGate(logger, new FakeBasicLlmProvider()), ToolInvocationPipeline.Unguarded,
             new NativeToolCallingAgentLoop.NativeToolCallingLoopOptions());
         DomainAgent agent = new AgentBuilder().Role("Reader").Goal("Read the pages").MaxIterations(10).WithTool(tool).Build();
         var task = DomainTask.Create(TaskDescription.From("Read every page"), ExpectedOutput.From("A digest"));

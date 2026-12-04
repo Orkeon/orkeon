@@ -23,7 +23,7 @@ public sealed class ConfiguredLlmProviderBootstrapperTests
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(llmKeys.Select(k => new KeyValuePair<string, string?>(k.Key, k.Value)))
             .Build();
-        var factory = new RecordingProviderFactory();
+        var factory = new MockProviderFactory();
 
         var services = new ServiceCollection();
         services.AddSingleton<ILlmProviderFactory>(factory);
@@ -181,7 +181,7 @@ public sealed class ConfiguredLlmProviderBootstrapperTests
 
     // ── doubles ──────────────────────────────────────────────────────────────
 
-    private sealed class RecordingProviderFactory : ILlmProviderFactory
+    private sealed class MockProviderFactory : ILlmProviderFactory
     {
         public LlmConfig? LastConfig { get; private set; }
 

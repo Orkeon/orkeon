@@ -20,7 +20,7 @@ public class ChatGatewayTests
         ReceivedAt = DateTimeOffset.UnixEpoch,
     };
 
-    private static (ChatGateway Gateway, ScriptedRunner Runner, CrewHostRegistry Registry, ThreadIsRunRouter Router) Build(
+    private static (ChatGateway Gateway, FakeRunner Runner, CrewHostRegistry Registry, ThreadIsRunRouter Router) Build(
         params string[] allowed)
     {
         var registry = new CrewHostRegistry(Options.Create(new OrkeonHostOptions
@@ -28,7 +28,7 @@ public class ChatGatewayTests
             Crews = [new HostedCrewOptions { Name = "support", Path = "/crews/support.yaml" }],
         }));
 
-        var runner = new ScriptedRunner();
+        var runner = new FakeRunner();
         var router = new ThreadIsRunRouter("support");
         var authorizer = new AllowListChatAuthorizer(allowed.Length == 0 ? ["trusted"] : allowed);
 
@@ -44,7 +44,7 @@ public class ChatGatewayTests
     {
         // Refused before routing: no crew, no token, no accepted-request log line.
         var (gateway, runner, _, _) = Build("someone-else");
-        var responder = new RecordingResponder();
+        var responder = new MockResponder();
 
         await gateway.HandleAsync(Message("do the thing"), responder, TestContext.Current.CancellationToken);
 
@@ -54,7 +54,7 @@ public class ChatGatewayTests
         Assert.Contains("not authorized", reply.Text, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static (ChatGateway Gateway, ScriptedRunner Runner) BuildRouted()
+    private static (ChatGateway Gateway, FakeRunner Runner) BuildRouted()
     {
         var registry = new CrewHostRegistry(Options.Create(new OrkeonHostOptions
         {
@@ -64,7 +64,7 @@ public class ChatGatewayTests
                 new HostedCrewOptions { Name = "legal", Path = "/crews/legal.yaml" },
             ],
         }));
-        var runner = new ScriptedRunner();
+        var runner = new FakeRunner();
         var routes = new ChatRoutes("support", new Dictionary<string, string> { ["5"] = "legal" });
         return (
             new ChatGateway(
@@ -76,7 +76,7 @@ public class ChatGatewayTests
     public async Task ShouldRunTheCrewOfTheRoom_WhenTheRoomHadToBeAskedFor()
     {
         var (gateway, runner) = BuildRouted();
-        var responder = new RecordingResponder();
+        var responder = new MockResponder();
 
         await gateway.HandleAsync(
             Message("go") with { ResolveRoomAsync = _ => Task.FromResult<string?>("5") }, responder, TestContext.Current.CancellationToken);
@@ -88,7 +88,7 @@ public class ChatGatewayTests
     public async Task ShouldRunNoCrew_WhenTheRoomCannotBeFound()
     {
         var (gateway, runner) = BuildRouted();
-        var responder = new RecordingResponder();
+        var responder = new MockResponder();
 
         await gateway.HandleAsync(
             Message("go") with { ResolveRoomAsync = _ => Task.FromResult<string?>(null) }, responder, TestContext.Current.CancellationToken);
@@ -111,10 +111,10 @@ public class ChatGatewayTests
         }
 
         await gateway.HandleAsync(
-            Message("go", sender: "stranger") with { ResolveRoomAsync = Resolve }, new RecordingResponder(), TestContext.Current.CancellationToken);
+            Message("go", sender: "stranger") with { ResolveRoomAsync = Resolve }, new MockResponder(), TestContext.Current.CancellationToken);
         await gateway.HandleAsync(
-            Message("go") with { RoomId = "5", ResolveRoomAsync = Resolve }, new RecordingResponder(), TestContext.Current.CancellationToken);
-        await gateway.HandleAsync(Message("plain"), new RecordingResponder(), TestContext.Current.CancellationToken);
+            Message("go") with { RoomId = "5", ResolveRoomAsync = Resolve }, new MockResponder(), TestContext.Current.CancellationToken);
+        await gateway.HandleAsync(Message("plain"), new MockResponder(), TestContext.Current.CancellationToken);
 
         Assert.Equal(0, asked);
         Assert.Equal(["legal:go", "support:plain"], runner.Ran);
@@ -140,7 +140,7 @@ public class ChatGatewayTests
         // out the moment the slot is reserved: still before any crew work, never before a
         // refusal.
         var (gateway, runner, _, _) = Build();
-        var responder = new RecordingResponder();
+        var responder = new MockResponder();
         var acknowledgedBeforeRun = false;
         runner.Behaviour = (_, _) =>
         {
@@ -165,7 +165,7 @@ public class ChatGatewayTests
         runner.Admits = false;
         runner.Result = new HostedRunResult(HostedRunOutcome.Busy, null, "busy, try again shortly");
 
-        var responder = new RecordingResponder();
+        var responder = new MockResponder();
         await gateway.HandleAsync(Message("do the thing"), responder, TestContext.Current.CancellationToken);
 
         var reply = Assert.Single(responder.Sent);
@@ -182,7 +182,7 @@ public class ChatGatewayTests
         runner.Admits = false;
         runner.Result = new HostedRunResult(HostedRunOutcome.HostStopping, null, CrewRunner.HostStoppingMessage);
 
-        var responder = new RecordingResponder();
+        var responder = new MockResponder();
         await gateway.HandleAsync(Message("do the thing"), responder, TestContext.Current.CancellationToken);
 
         var reply = Assert.Single(responder.Sent);
@@ -198,7 +198,7 @@ public class ChatGatewayTests
         // this gateway no longer parses text for them. A literal "/stop" that arrives as
         // plain message content is therefore work to do, like "/stopwatch the build" was.
         var (gateway, runner, _, _) = Build();
-        var responder = new RecordingResponder();
+        var responder = new MockResponder();
 
         await gateway.HandleAsync(Message("/stop"), responder, TestContext.Current.CancellationToken);
 
@@ -215,8 +215,8 @@ public class ChatGatewayTests
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         runner.Behaviour = (_, _) => release.Task;
 
-        var first = gateway.HandleAsync(Message("first"), new RecordingResponder(), TestContext.Current.CancellationToken);
-        var second = gateway.HandleAsync(Message("second"), new RecordingResponder(), TestContext.Current.CancellationToken);
+        var first = gateway.HandleAsync(Message("first"), new MockResponder(), TestContext.Current.CancellationToken);
+        var second = gateway.HandleAsync(Message("second"), new MockResponder(), TestContext.Current.CancellationToken);
 
         // Whichever claimed the conversation runs; the other is refused without running.
         await second.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken)
@@ -236,7 +236,7 @@ public class ChatGatewayTests
         var (gateway, runner, _, router) = Build();
         router.Attach("thread-1", "run-already-here");
 
-        var responder = new RecordingResponder();
+        var responder = new MockResponder();
         await gateway.HandleAsync(Message("do the thing"), responder, TestContext.Current.CancellationToken);
 
         Assert.Empty(runner.Ran);
@@ -259,7 +259,7 @@ public class ChatGatewayTests
             return Task.CompletedTask;
         };
 
-        await gateway.HandleAsync(Message("do the thing"), new RecordingResponder(), TestContext.Current.CancellationToken);
+        await gateway.HandleAsync(Message("do the thing"), new MockResponder(), TestContext.Current.CancellationToken);
 
         Assert.Equal("Stopping.", stopping);
         Assert.True(started.Cancellation.IsCancellationRequested);
@@ -290,7 +290,7 @@ public class ChatGatewayTests
             return Task.CompletedTask;
         };
 
-        await gateway.HandleAsync(Message("do the thing"), new RecordingResponder(), TestContext.Current.CancellationToken);
+        await gateway.HandleAsync(Message("do the thing"), new MockResponder(), TestContext.Current.CancellationToken);
 
         var reply = reported!;
         Assert.Contains("support", reply, StringComparison.Ordinal);
@@ -309,7 +309,7 @@ public class ChatGatewayTests
     public async Task Files_are_left_out_and_said_so_where_the_host_keeps_none(string text, string? answered)
     {
         var (gateway, runner, _, _) = Build();
-        var responder = new RecordingResponder();
+        var responder = new MockResponder();
         var source = new FakeAttachmentSource().With("0", "x");
 
         await gateway.HandleAsync(WithFiles(text, "a.txt") with { AttachmentSource = source }, responder, TestContext.Current.CancellationToken);
@@ -326,7 +326,7 @@ public class ChatGatewayTests
     public async Task A_message_with_nothing_in_it_is_answered_and_starts_no_run(string text)
     {
         var (gateway, runner, _, router) = Build();
-        var responder = new RecordingResponder();
+        var responder = new MockResponder();
 
         await gateway.HandleAsync(Message(text), responder, TestContext.Current.CancellationToken);
 
@@ -339,7 +339,7 @@ public class ChatGatewayTests
     public async Task A_message_of_files_alone_names_them_and_starts_no_run()
     {
         var (gateway, runner, _, _) = Build();
-        var responder = new RecordingResponder();
+        var responder = new MockResponder();
 
         await gateway.HandleAsync(WithFiles("", "march.pdf", "b.png"), responder, TestContext.Current.CancellationToken);
 
@@ -354,7 +354,7 @@ public class ChatGatewayTests
     public async Task The_text_of_a_message_with_files_runs_and_the_files_not_taken_are_named_once()
     {
         var (gateway, runner, _, _) = Build();
-        var responder = new RecordingResponder();
+        var responder = new MockResponder();
 
         await gateway.HandleAsync(WithFiles("summarise", "march.pdf"), responder, TestContext.Current.CancellationToken);
 
@@ -367,7 +367,7 @@ public class ChatGatewayTests
     public async Task The_names_of_files_are_made_safe_and_bounded()
     {
         var (gateway, _, _, _) = Build();
-        var responder = new RecordingResponder();
+        var responder = new MockResponder();
         string[] names = ["../`@everyone`\u202E.exe", .. Enumerable.Range(0, 40).Select(i => new string('x', 300) + i)];
 
         await gateway.HandleAsync(WithFiles("", names), responder, TestContext.Current.CancellationToken);
@@ -382,7 +382,7 @@ public class ChatGatewayTests
     public async Task A_stranger_s_files_are_not_named_back()
     {
         var (gateway, _, _, _) = Build("someone-else");
-        var responder = new RecordingResponder();
+        var responder = new MockResponder();
 
         await gateway.HandleAsync(WithFiles("", "march.pdf"), responder, TestContext.Current.CancellationToken);
 
@@ -394,7 +394,7 @@ public class ChatGatewayTests
     {
         var (gateway, runner, _, _) = Build();
 
-        await gateway.HandleAsync(Message(" do the thing "), new RecordingResponder(), TestContext.Current.CancellationToken);
+        await gateway.HandleAsync(Message(" do the thing "), new MockResponder(), TestContext.Current.CancellationToken);
 
         var conversation = Assert.Single(runner.Conversations);
         Assert.NotNull(conversation);
@@ -429,7 +429,7 @@ public class ChatGatewayTests
         var (gateway, runner, _, _) = Build();
         runner.Result = new HostedRunResult(HostedRunOutcome.Failed, "run-1", "the model refused");
 
-        var responder = new RecordingResponder();
+        var responder = new MockResponder();
         await gateway.HandleAsync(Message("do the thing"), responder, TestContext.Current.CancellationToken);
 
         Assert.Equal("complete", responder.Sent[^1].Kind);

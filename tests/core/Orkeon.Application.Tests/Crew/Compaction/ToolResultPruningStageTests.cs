@@ -26,7 +26,7 @@ public sealed class ToolResultPruningStageTests
 
     private readonly FakeDecisionModel _model = new();
     private readonly FakeAgentPruneObserver _observer = new();
-    private readonly RecordingLogger _logger = new();
+    private readonly FakeLogger _logger = new();
 
     private ToolResultPruningStage Stage(
         DecisionCircuit? circuit = null, DecisionCircuit? scope = null, bool withModel = true, ToolResultPruningOptions? options = null)

@@ -15,7 +15,7 @@ using Orkeon.Scripting.Cli.Tests.Forge;
 namespace Orkeon.Scripting.Cli.Tests.Run;
 
 /// <summary>Records what an inner hook received, to prove the observer composes instead of replacing.</summary>
-internal sealed class RecordingHook : ICrewExecutionHook
+internal sealed class MockHook : ICrewExecutionHook
 {
     /// <summary>Task ids seen, in order.</summary>
     public List<string> Tasks { get; } = [];
@@ -117,7 +117,7 @@ public sealed class RunEventsTests : IDisposable
     {
         // The one moment a watcher can show as "in progress". The payload is
         // deliberately thin — no duration, no tokens, no verdict — because none exists yet.
-        var inner = new RecordingHook();
+        var inner = new MockHook();
         var observer = new RunEventObserver(Writer(), inner, stream: false);
 
         await observer.OnTaskStartedAsync(Started("collect", "Web Researcher"), TestContext.Current.CancellationToken);
@@ -296,7 +296,7 @@ public sealed class RunEventsTests : IDisposable
         // The regression this test exists for: ICrewExecutionHook is a single service and
         // the runner registers AutoSummaryWriter on it when an /output mount exists.
         // Observing a run must not cost it its AUTO_SUMMARY.md.
-        var inner = new RecordingHook();
+        var inner = new MockHook();
         var observer = new RunEventObserver(Writer(), inner, stream: false);
         var ct = TestContext.Current.CancellationToken;
 

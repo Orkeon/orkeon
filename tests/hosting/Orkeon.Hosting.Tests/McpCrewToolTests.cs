@@ -97,7 +97,7 @@ public sealed class McpCrewToolTests : IDisposable
 
     private static JsonElement Args(object value) => JsonSerializer.SerializeToElement(value);
 
-    private sealed class RecordingProgress : IMcpProgress
+    private sealed class MockProgress : IMcpProgress
     {
         public List<(double Progress, double? Total, string? Message)> Reports { get; } = [];
 
@@ -134,7 +134,7 @@ public sealed class McpCrewToolTests : IDisposable
         var result = await host.CallToolAsync(
             "run_crew_report_writer",
             Args(new { topic = "bees", tone = "plain", length = 3 }),
-            new RecordingProgress(),
+            new MockProgress(),
             TestContext.Current.CancellationToken);
 
         Assert.NotEqual(true, result.IsError);
@@ -146,7 +146,7 @@ public sealed class McpCrewToolTests : IDisposable
     public async Task ShouldReportOneProgressPerTask_WhenTheCrewRuns()
     {
         using var host = await OpenAsync(WriteCrew("a", "Report Writer", TwoTasks));
-        var progress = new RecordingProgress();
+        var progress = new MockProgress();
 
         await host.CallToolAsync(
             "run_crew_report_writer", Args(new { topic = "bees", tone = "plain", length = "3" }), progress, TestContext.Current.CancellationToken);
@@ -164,11 +164,11 @@ public sealed class McpCrewToolTests : IDisposable
         var ct = TestContext.Current.CancellationToken;
 
         var missing = await Assert.ThrowsAsync<McpRequestException>(() =>
-            host.CallToolAsync("run_crew_report_writer", Args(new { topic = "bees" }), new RecordingProgress(), ct));
+            host.CallToolAsync("run_crew_report_writer", Args(new { topic = "bees" }), new MockProgress(), ct));
         var unknown = await Assert.ThrowsAsync<McpRequestException>(() =>
-            host.CallToolAsync("run_crew_report_writer", Args(new { topic = "a", tone = "b", length = "c", path = "/etc/passwd" }), new RecordingProgress(), ct));
+            host.CallToolAsync("run_crew_report_writer", Args(new { topic = "a", tone = "b", length = "c", path = "/etc/passwd" }), new MockProgress(), ct));
         var nested = await Assert.ThrowsAsync<McpRequestException>(() =>
-            host.CallToolAsync("run_crew_report_writer", Args(new { topic = new { x = 1 }, tone = "b", length = "c" }), new RecordingProgress(), ct));
+            host.CallToolAsync("run_crew_report_writer", Args(new { topic = new { x = 1 }, tone = "b", length = "c" }), new MockProgress(), ct));
 
         Assert.Equal(JsonRpcErrorCodes.InvalidParams, missing.Code);
         Assert.Contains("tone", missing.Message, StringComparison.Ordinal);
@@ -185,7 +185,7 @@ public sealed class McpCrewToolTests : IDisposable
         using var host = await OpenAsync(WriteCrew("a", "Report Writer", TwoTasks));
 
         var result = await host.CallToolAsync(
-            "run_crew_report_writer", Args(new { topic = "bees", tone = "plain", length = "3" }), new RecordingProgress(), TestContext.Current.CancellationToken);
+            "run_crew_report_writer", Args(new { topic = "bees", tone = "plain", length = "3" }), new MockProgress(), TestContext.Current.CancellationToken);
 
         // The task's own error text stays in the server's log: it may carry a path or a secret of the run.
         Assert.True(result.IsError);
@@ -203,7 +203,7 @@ public sealed class McpCrewToolTests : IDisposable
         const string Canary = "load-canary-7f3a";
         await File.WriteAllTextAsync(path, $"not: [a crew {Canary}", Ct);
 
-        var result = await host.CallToolAsync("run_crew_report_writer", BeesArgs, new RecordingProgress(), Ct);
+        var result = await host.CallToolAsync("run_crew_report_writer", BeesArgs, new MockProgress(), Ct);
 
         Assert.True(result.IsError);
         var text = Assert.Single(result.Content).Text;
@@ -301,7 +301,7 @@ public sealed class McpCrewToolTests : IDisposable
     {
         using var host = await OpenAsync(WriteCrew("a", "Report Writer", TwoTasks, History));
 
-        await host.CallToolAsync("run_crew_report_writer", BeesArgs, new RecordingProgress(), Ct);
+        await host.CallToolAsync("run_crew_report_writer", BeesArgs, new MockProgress(), Ct);
 
         var reader = Assert.Single(host.Hosts).Services.GetRequiredService<IRunHistoryReader>();
         var run = Assert.Single(await reader.ListAsync(new RunQuery(), Ct));
@@ -372,7 +372,7 @@ public sealed class McpCrewToolTests : IDisposable
         using var host = await OpenCrewAsync("required", RequiredCrew, off, services => services.AddScoped<IAgentExecutionService>(_ => _model));
 
         // Act
-        var result = await host.CallToolAsync("run_crew_triage", Args(new { topic = "bees" }), new RecordingProgress(), Ct);
+        var result = await host.CallToolAsync("run_crew_triage", Args(new { topic = "bees" }), new MockProgress(), Ct);
 
         // Assert
         Assert.True(result.IsError);
@@ -399,7 +399,7 @@ public sealed class McpCrewToolTests : IDisposable
         });
 
         // Act
-        await host.CallToolAsync("run_crew_triage", Args(new { topic = "bees" }), new RecordingProgress(), Ct);
+        await host.CallToolAsync("run_crew_triage", Args(new { topic = "bees" }), new MockProgress(), Ct);
 
         // Assert
         var notice = Assert.Single(hook.RunDecisions);
@@ -417,7 +417,7 @@ public sealed class McpCrewToolTests : IDisposable
                 sp.GetRequiredService<IAgentCompactionObserver>(), sp.GetRequiredService<IAgentPruneObserver>())));
 
         // Act
-        var result = await host.CallToolAsync("run_crew_triage", Args(new { topic = "bees" }), new RecordingProgress(), Ct);
+        var result = await host.CallToolAsync("run_crew_triage", Args(new { topic = "bees" }), new MockProgress(), Ct);
 
         // Assert
         Assert.False(result.IsError, JsonSerializer.Serialize(result));
@@ -445,7 +445,7 @@ public sealed class McpCrewToolTests : IDisposable
         });
 
         // Act
-        var result = await host.CallToolAsync("run_crew_triage", Args(new { topic = "bees" }), new RecordingProgress(), Ct);
+        var result = await host.CallToolAsync("run_crew_triage", Args(new { topic = "bees" }), new MockProgress(), Ct);
 
         // Assert
         Assert.False(result.IsError, JsonSerializer.Serialize(result));
@@ -500,7 +500,7 @@ public sealed class McpCrewToolTests : IDisposable
         using var host = await OpenSkilledCrewOnAModelAsync();
 
         // Act
-        var result = await host.CallToolAsync("run_crew_skilled_writer", Args(new { topic = "bees" }), new RecordingProgress(), Ct);
+        var result = await host.CallToolAsync("run_crew_skilled_writer", Args(new { topic = "bees" }), new MockProgress(), Ct);
 
         // Assert
         Assert.False(result.IsError, JsonSerializer.Serialize(result));
@@ -518,8 +518,8 @@ public sealed class McpCrewToolTests : IDisposable
     {
         using var host = await OpenAsync(WriteCrew("a", "Report Writer", TwoTasks, History));
 
-        await host.CallToolAsync("run_crew_report_writer", BeesArgs, new RecordingProgress(), Ct);
-        await host.CallToolAsync("run_crew_report_writer", ArgsFor("wasps"), new RecordingProgress(), Ct);
+        await host.CallToolAsync("run_crew_report_writer", BeesArgs, new MockProgress(), Ct);
+        await host.CallToolAsync("run_crew_report_writer", ArgsFor("wasps"), new MockProgress(), Ct);
 
         var reader = Assert.Single(host.Hosts).Services.GetRequiredService<IRunHistoryReader>();
         var runs = await reader.ListAsync(new RunQuery(), Ct);
@@ -532,7 +532,7 @@ public sealed class McpCrewToolTests : IDisposable
     {
         using var host = await OpenAsync(WriteCrew("a", "Report Writer", TwoTasks));
 
-        await host.CallToolAsync("run_crew_report_writer", BeesArgs, new RecordingProgress(), Ct);
+        await host.CallToolAsync("run_crew_report_writer", BeesArgs, new MockProgress(), Ct);
 
         Assert.Null(Assert.Single(host.Hosts).Services.GetService<IRunHistoryReader>());
         Assert.False(Directory.Exists(Path.Combine(_root, ".orkeon", "runs")));
@@ -548,8 +548,8 @@ public sealed class McpCrewToolTests : IDisposable
         using var host = await OpenAsync(WriteCrew("a", "Report Writer", TwoTasks));
 
         var results = await Task.WhenAll(
-            host.CallToolAsync("run_crew_report_writer", ArgsFor("bees"), new RecordingProgress(), Ct),
-            host.CallToolAsync("run_crew_report_writer", ArgsFor("wasps"), new RecordingProgress(), Ct));
+            host.CallToolAsync("run_crew_report_writer", ArgsFor("bees"), new MockProgress(), Ct),
+            host.CallToolAsync("run_crew_report_writer", ArgsFor("wasps"), new MockProgress(), Ct));
 
         Assert.Equal("Polish the draft, keep bees.", Assert.Single(results[0].Content).Text);
         Assert.Equal("Polish the draft, keep wasps.", Assert.Single(results[1].Content).Text);
@@ -563,9 +563,9 @@ public sealed class McpCrewToolTests : IDisposable
         _service = gated;
         using var host = await OpenAsync(WriteCrew("a", "Report Writer", TwoTasks));
 
-        var first = host.CallToolAsync("run_crew_report_writer", ArgsFor("bees"), new RecordingProgress(), Ct);
+        var first = host.CallToolAsync("run_crew_report_writer", ArgsFor("bees"), new MockProgress(), Ct);
         await Polling.WaitUntilAsync(() => gated.Entered >= 1, HangGuard);
-        var second = host.CallToolAsync("run_crew_report_writer", ArgsFor("wasps"), new RecordingProgress(), Ct);
+        var second = host.CallToolAsync("run_crew_report_writer", ArgsFor("wasps"), new MockProgress(), Ct);
         // The second call is queued behind the first, or (the fault) it got in beside it.
         try
         {
@@ -592,14 +592,14 @@ public sealed class McpCrewToolTests : IDisposable
         var gated = new FakeGatedAgentExecutionService();
         _service = gated;
         using var host = await OpenAsync(WriteCrew("a", "Report Writer", TwoTasks));
-        var running = host.CallToolAsync("run_crew_report_writer", ArgsFor("bees"), new RecordingProgress(), Ct);
+        var running = host.CallToolAsync("run_crew_report_writer", ArgsFor("bees"), new MockProgress(), Ct);
         await Polling.WaitUntilAsync(() => gated.Entered >= 1, HangGuard);
         var waiting = Enumerable.Range(0, McpCrewToolHost.MaxWaitingCalls)
-            .Select(i => host.CallToolAsync("run_crew_report_writer", ArgsFor($"topic{i}"), new RecordingProgress(), Ct))
+            .Select(i => host.CallToolAsync("run_crew_report_writer", ArgsFor($"topic{i}"), new MockProgress(), Ct))
             .ToList();
         await Polling.WaitUntilAsync(() => host.WaitingCalls("run_crew_report_writer") == McpCrewToolHost.MaxWaitingCalls, HangGuard);
 
-        var refused = await host.CallToolAsync("run_crew_report_writer", ArgsFor("wasps"), new RecordingProgress(), Ct)
+        var refused = await host.CallToolAsync("run_crew_report_writer", ArgsFor("wasps"), new MockProgress(), Ct)
             .WaitAsync(HangGuard, Ct);
 
         Assert.True(refused.IsError);
@@ -616,9 +616,9 @@ public sealed class McpCrewToolTests : IDisposable
         var gated = new FakeGatedAgentExecutionService();
         _service = gated;
         using var host = await OpenAsync(WriteCrew("a", "Report Writer", TwoTasks));
-        var running = host.CallToolAsync("run_crew_report_writer", ArgsFor("bees"), new RecordingProgress(), Ct);
+        var running = host.CallToolAsync("run_crew_report_writer", ArgsFor("bees"), new MockProgress(), Ct);
         await Polling.WaitUntilAsync(() => gated.Entered >= 1, HangGuard);
-        var waiting = host.CallToolAsync("run_crew_report_writer", ArgsFor("wasps"), new RecordingProgress(), Ct);
+        var waiting = host.CallToolAsync("run_crew_report_writer", ArgsFor("wasps"), new MockProgress(), Ct);
         await Polling.WaitUntilAsync(() => host.WaitingCalls("run_crew_report_writer") == 1, HangGuard);
 
         host.StopAdmitting();
@@ -632,7 +632,7 @@ public sealed class McpCrewToolTests : IDisposable
         // Two tasks of the one run: the call let go never ran the crew.
         Assert.Equal(2, gated.Entered);
         // A call read before the close that finds the crew free still runs: its client may still read the answer.
-        var late = host.CallToolAsync("run_crew_report_writer", ArgsFor("ants"), new RecordingProgress(), Ct);
+        var late = host.CallToolAsync("run_crew_report_writer", ArgsFor("ants"), new MockProgress(), Ct);
         await Polling.WaitUntilAsync(() => gated.Entered >= 3, HangGuard);
         gated.Release();
         Assert.False((await late.WaitAsync(HangGuard, Ct)).IsError);
@@ -647,7 +647,7 @@ public sealed class McpCrewToolTests : IDisposable
         using var host = await OpenAsync(WriteCrew("a", "Report Writer", TwoTasks));
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
 
-        var call = host.CallToolAsync("run_crew_report_writer", BeesArgs, new RecordingProgress(), cts.Token);
+        var call = host.CallToolAsync("run_crew_report_writer", BeesArgs, new MockProgress(), cts.Token);
         await Polling.WaitUntilAsync(() => gated.Entered >= 1, HangGuard);
         await cts.CancelAsync();
 
@@ -706,9 +706,9 @@ public sealed class McpCrewToolTests : IDisposable
             && e.Message.Contains("could not pick its skills", StringComparison.Ordinal));
 
         // Act
-        var first = await host.CallToolAsync("run_crew_skilled_picker", Args(new { topic = "bees" }), new RecordingProgress(), Ct);
+        var first = await host.CallToolAsync("run_crew_skilled_picker", Args(new { topic = "bees" }), new MockProgress(), Ct);
         var afterFirst = PickFailedWarnings();
-        var second = await host.CallToolAsync("run_crew_skilled_picker", Args(new { topic = "wasps" }), new RecordingProgress(), Ct);
+        var second = await host.CallToolAsync("run_crew_skilled_picker", Args(new { topic = "wasps" }), new MockProgress(), Ct);
 
         // Assert: three failed picks in each call, one warning in each, the detail on every task's agent.skills.
         Assert.False(first.IsError, JsonSerializer.Serialize(first));

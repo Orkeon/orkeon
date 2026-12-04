@@ -87,7 +87,7 @@ public sealed class GenerationCallFamiliesMeteringTests
         var sink = new MockLlmUsageSink();
         var metered = MeteredLlmProvider.Wrap(provider, sink);
         var options = Options.Create(new CognitiveMemoryOptions());
-        var memory = new RecordingLongTermMemory();
+        var memory = new MockLongTermMemory();
         var ct = TestContext.Current.CancellationToken;
         var similar = new List<ScoredMemoryItem>();
         for (var i = 0; i < 5; i++)

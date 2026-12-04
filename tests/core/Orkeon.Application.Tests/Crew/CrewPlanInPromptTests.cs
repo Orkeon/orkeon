@@ -79,7 +79,7 @@ public sealed class CrewPlanInPromptTests
 
     // ── the run's scope, read by the orchestrator ────────────────────────────────────────
 
-    private sealed class RecordingLlmProvider : IBasicLlmProvider
+    private sealed class MockLlmProvider : IBasicLlmProvider
     {
         public string Name => "recording";
 
@@ -98,7 +98,7 @@ public sealed class CrewPlanInPromptTests
 
     private static async System.Threading.Tasks.Task<string> PromptOfAsync(DomainTask task)
     {
-        var llm = new RecordingLlmProvider();
+        var llm = new MockLlmProvider();
         var orchestrator = new ExecutionOrchestrator(NullLogger<ExecutionOrchestrator>.Instance, llm);
         var agent = new AgentBuilder().Role("Support agent").Goal("Answer customer questions").Build();
 

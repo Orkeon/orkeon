@@ -126,7 +126,7 @@ public sealed class GitHubToolTokenTests
         using var handler = new MockHttpMessageHandler();
         handler.SetResponse(HttpStatusCode.Unauthorized, $"{{\"message\":\"Bad credentials: Bearer {Marker}\"}}");
         using var client = new HttpClient(handler, disposeHandler: false);
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
         using var tool = new GitHubTool(Marker, client, logger);
 
         var result = await tool.CallAsync(CreateIssue(), TestContext.Current.CancellationToken);
@@ -142,7 +142,7 @@ public sealed class GitHubToolTokenTests
         using var handler = new MockHttpMessageHandler();
         handler.SetResponseFactory(_ => throw new HttpRequestException($"proxy refused Authorization: Bearer {Marker}"));
         using var client = new HttpClient(handler, disposeHandler: false);
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
         using var tool = new GitHubTool(Marker, client, logger);
 
         var result = await tool.CallAsync(CreateIssue(), TestContext.Current.CancellationToken);
@@ -175,7 +175,7 @@ public sealed class GitHubToolTokenTests
         Assert.Empty(client.DefaultRequestHeaders.Accept);
     }
 
-    private static void AssertMarkerAbsent(ToolCallResponse result, RecordingLogger logger)
+    private static void AssertMarkerAbsent(ToolCallResponse result, FakeLogger logger)
     {
         Assert.DoesNotContain(Marker, result.Error ?? "", StringComparison.Ordinal);
         Assert.DoesNotContain(Marker, System.Text.Json.JsonSerializer.Serialize(result.Result), StringComparison.Ordinal);

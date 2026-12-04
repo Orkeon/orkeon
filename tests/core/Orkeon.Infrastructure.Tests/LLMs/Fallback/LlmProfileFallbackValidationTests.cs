@@ -112,7 +112,7 @@ public sealed class LlmProfileFallbackValidationTests
             ["Llm:Profiles:b:Provider"] = "mock",
             ["Llm:Profiles:b:Responses"] = "/llm-mock/b.jsonl",
         }).Build();
-        using var loggers = new RecordingLoggerFactory();
+        using var loggers = new MockLoggerFactory();
         var services = new ServiceCollection();
         services.AddSingleton<IFileSystemService>(files);
         services.AddSingleton<IHttpClientFactory>(new NoHttpClientFactory());
@@ -198,7 +198,7 @@ public sealed class LlmProfileFallbackValidationTests
     [Fact]
     public async Task A_fallback_that_supports_less_than_its_primary_is_warned_about_once()
     {
-        using var loggers = new RecordingLoggerFactory();
+        using var loggers = new MockLoggerFactory();
         var rich = new LlmProviderCapabilities { Vision = true, GbnfGrammar = true };
         await using var container = Host(s =>
         {
@@ -220,7 +220,7 @@ public sealed class LlmProfileFallbackValidationTests
     [Fact]
     public async Task A_fallback_as_capable_as_its_primary_raises_no_warning()
     {
-        using var loggers = new RecordingLoggerFactory();
+        using var loggers = new MockLoggerFactory();
         await using var container = Host(s =>
         {
             s.AddSingleton<ILoggerFactory>(loggers);
@@ -236,7 +236,7 @@ public sealed class LlmProfileFallbackValidationTests
     [Fact]
     public async Task A_fallback_whose_model_takes_no_audio_is_warned_about_by_the_table()
     {
-        using var loggers = new RecordingLoggerFactory();
+        using var loggers = new MockLoggerFactory();
         await using var container = Host(s =>
         {
             s.AddSingleton<ILoggerFactory>(loggers);
@@ -253,7 +253,7 @@ public sealed class LlmProfileFallbackValidationTests
     [Fact]
     public async Task A_fallback_whose_model_takes_fewer_efforts_is_warned_about_by_the_table()
     {
-        using var loggers = new RecordingLoggerFactory();
+        using var loggers = new MockLoggerFactory();
         await using var container = Host(s =>
         {
             s.AddSingleton<ILoggerFactory>(loggers);
@@ -273,7 +273,7 @@ public sealed class LlmProfileFallbackValidationTests
     public async Task A_fallback_whose_model_is_unlisted_is_not_warned_about_a_vendor_value(string primaryModel)
     {
         // gpt-5 takes `minimal`, gpt-5.6 takes `none`: an unlisted fallback model gets them unchecked, as a call does.
-        using var loggers = new RecordingLoggerFactory();
+        using var loggers = new MockLoggerFactory();
         await using var container = Host(s =>
         {
             s.AddSingleton<ILoggerFactory>(loggers);
@@ -289,7 +289,7 @@ public sealed class LlmProfileFallbackValidationTests
     [Fact]
     public async Task A_fallback_whose_listed_model_refuses_a_vendor_value_is_warned_about_it()
     {
-        using var loggers = new RecordingLoggerFactory();
+        using var loggers = new MockLoggerFactory();
         await using var container = Host(s =>
         {
             s.AddSingleton<ILoggerFactory>(loggers);
@@ -310,7 +310,7 @@ public sealed class LlmProfileFallbackValidationTests
     public async Task A_fallback_whose_model_cannot_reason_is_warned_about_though_its_provider_can()
     {
         // The provider declares a switch, the model has no reasoning pass: the effective value is what a call gets (#356).
-        using var loggers = new RecordingLoggerFactory();
+        using var loggers = new MockLoggerFactory();
         var table = new Orkeon.Infrastructure.LLMs.Capabilities.ModelCapabilityRegistry(
             new Dictionary<string, Orkeon.Infrastructure.LLMs.Capabilities.ModelCapabilityOverride>
             {
@@ -333,7 +333,7 @@ public sealed class LlmProfileFallbackValidationTests
     [Fact]
     public async Task A_fallback_whose_model_always_reasons_is_warned_about_the_switch()
     {
-        using var loggers = new RecordingLoggerFactory();
+        using var loggers = new MockLoggerFactory();
         await using var container = Host(s =>
         {
             s.AddSingleton<ILoggerFactory>(loggers);
@@ -350,7 +350,7 @@ public sealed class LlmProfileFallbackValidationTests
     [Fact]
     public async Task The_hosts_table_decides_what_a_fallback_lacks()
     {
-        using var loggers = new RecordingLoggerFactory();
+        using var loggers = new MockLoggerFactory();
         var table = new Orkeon.Infrastructure.LLMs.Capabilities.ModelCapabilityRegistry(
             new Dictionary<string, Orkeon.Infrastructure.LLMs.Capabilities.ModelCapabilityOverride>
             {
