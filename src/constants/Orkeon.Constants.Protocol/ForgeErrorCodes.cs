@@ -54,6 +54,22 @@ public static class ForgeErrorCodes
     public const string InvalidState = "FORGE-INVALID-STATE";
 
     /// <summary>
+    /// A request the verb cannot act on, refused before anything is written (#532): an unknown format or crew decision
+    /// mode, a cycle without the person's channel, an adoption without its session, a read folder that is no
+    /// directory, a resume that would change the session's format or decision mode, a blank need to rephrase.
+    /// </summary>
+    public const string RequestInvalid = "FORGE-REQUEST-INVALID";
+
+    /// <summary>
+    /// A slug that names no session of the workspace (#532): none by that name, or a slug that is not one - rooted, with
+    /// a separator, <c>.</c> or <c>..</c>, ending with a dot or a space, or reaching outside the sessions folder.
+    /// </summary>
+    public const string SessionUnknown = "FORGE-SESSION-UNKNOWN";
+
+    /// <summary>A session renders a script crew and the script toolchain (esbuild) is not installed.</summary>
+    public const string EsbuildMissing = "FORGE-ESBUILD-MISSING";
+
+    /// <summary>
     /// A <c>warning</c>: the promotion is written, but the session folder could not take the team folder's name. The
     /// team is linked to its session by the id either way.
     /// </summary>

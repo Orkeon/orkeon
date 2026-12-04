@@ -126,13 +126,15 @@ public sealed class ForgeReferenceCommandTests : IDisposable
     [Fact]
     public async Task The_reference_is_recorded_in_the_new_session()
     {
-        using var console = new TestConsole();
+        var (settings, pack) = WriteProbe();
+        using var console = new TestConsole(stdin: "");
 
-        // No model is configured here: the cycle stops at the host's refusal, once the session exists.
-        var exitCode = await ForgeCommand.DispatchAsync(console, ["trier mes e-mails", "--reference", EmailPipeline], _workspace);
+        // The interview asks its question and the closed stdin interrupts it: the new session is saved, resumable.
+        var exitCode = await ForgeCommand.DispatchAsync(console,
+            ["trier mes e-mails", "--reference", EmailPipeline, "--settings", settings, "--pack", pack, "--events", "jsonl"],
+            _workspace);
 
-        Assert.Equal(1, exitCode);
-        Assert.Contains("FORGE-LLM-UNAVAILABLE", console.Stderr, StringComparison.Ordinal);
+        Assert.Equal(130, exitCode);
         var summary = Assert.Single(ForgeSession.List(_workspace));
         Assert.True(ForgeSession.TryLoadBySlug(_workspace, summary.Slug, out var session, out _));
         Assert.Equal(Recorded, session!.Document.Reference);

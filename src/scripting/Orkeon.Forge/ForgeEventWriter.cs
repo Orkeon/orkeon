@@ -34,6 +34,15 @@ internal sealed class ForgeEventWriter : ForgeEventStream
 
     private bool _started;
 
+    /// <summary>Whether <c>session.started</c> was written: the operation announced its session.</summary>
+    public bool HasStarted => _started;
+
+    /// <summary>
+    /// Whether <c>session.finished</c> was written: the stream is closed, and a failure found later is said as a notice,
+    /// never as a second close (#532).
+    /// </summary>
+    public bool IsFinished { get; private set; }
+
     /// <summary>
     /// A warning about the session itself, written right after <c>session.started</c> — at once when the session was
     /// already announced. The same order as <c>forge reopen</c>: the stream names the session before it warns about it.
@@ -166,8 +175,11 @@ internal sealed class ForgeEventWriter : ForgeEventStream
         Emit(ForgeEventKinds.Warning, new { code, message });
 
     /// <summary>Closing event; mirrors the process exit code.</summary>
-    public void SessionFinished(string status, int exitCode) =>
+    public void SessionFinished(string status, int exitCode)
+    {
         Emit(ForgeEventKinds.SessionFinished, new { status, exitCode });
+        IsFinished = true;
+    }
 
     /// <summary>A schedule state's wire spelling.</summary>
     internal static string Spell(ForgeScheduleState state) => state switch

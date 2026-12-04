@@ -27,7 +27,9 @@ public sealed record ForgeConversation
     /// <summary>
     /// The person's side of a design cycle: messages, arbitrations, amended blueprints, folders. Required by
     /// <see cref="ForgeWorkshop.ComposeAsync"/> unless it adopts: without it the cycle is refused
-    /// (<see cref="ForgeOutcome.ExitRefused"/>) before anything is written (#532). The other operations ask nothing.
+    /// (<see cref="ForgeOutcome.ExitRefused"/>) before anything is written - on a stream an <c>error</c>
+    /// (<c>FORGE-REQUEST-INVALID</c>) then <c>session.finished</c> on <c>failed</c> (#532). The other operations ask
+    /// nothing.
     /// </summary>
     public IForgeUserChannel? User { get; init; }
 
@@ -173,23 +175,25 @@ public sealed record ForgeOutcome
 public sealed record ForgeRephraseOutcome
 {
     /// <summary>
-    /// The exit code the <c>orkeon</c> tool ends with: <see cref="ForgeOutcome.ExitSuccess"/>,
-    /// <see cref="ForgeOutcome.ExitRefused"/>, <see cref="ForgeOutcome.ExitFailed"/> (the model call or the engine host
-    /// failed) or <see cref="ForgeOutcome.ExitCancelled"/>.
+    /// The exit code the <c>orkeon</c> tool ends with: <see cref="ForgeOutcome.ExitSuccess"/> (0, <see cref="Text"/>
+    /// holds the answer), <see cref="ForgeOutcome.ExitRefused"/> (1: a blank need, no model, an empty answer, settings
+    /// the host refuses), <see cref="ForgeOutcome.ExitFailed"/> (2: the model call or the engine host failed) or
+    /// <see cref="ForgeOutcome.ExitCancelled"/> (130).
     /// </summary>
     public required int ExitCode { get; init; }
 
-    /// <summary>The rewritten request; null when refused.</summary>
+    /// <summary>The rewritten request on exit 0; null on exit 1, 2 and 130.</summary>
     public string? Text { get; init; }
 
     /// <summary>
     /// The refusal's or the failure's code (<see cref="Orkeon.Constants.Protocol.ForgeErrorCodes"/>):
-    /// <c>FORGE-LLM-UNAVAILABLE</c>, <c>FORGE-REPHRASE-EMPTY</c>, <c>FORGE-SETTINGS-REFUSED</c> or
-    /// <c>FORGE-REPHRASE-FAILED</c>; null on success and on a cancellation.
+    /// <c>FORGE-REQUEST-INVALID</c>, <c>FORGE-LLM-UNAVAILABLE</c>, <c>FORGE-REPHRASE-EMPTY</c> or
+    /// <c>FORGE-SETTINGS-REFUSED</c> on exit 1, <c>FORGE-REPHRASE-FAILED</c> on exit 2; null on success, and null on a
+    /// cancellation (exit 130), which is no error.
     /// </summary>
     public string? ErrorCode { get; init; }
 
-    /// <summary>The refusal's or the failure's sentence; null on success.</summary>
+    /// <summary>The refusal's, the failure's or the cancellation's sentence; null on success.</summary>
     public string? Message { get; init; }
 }
 
