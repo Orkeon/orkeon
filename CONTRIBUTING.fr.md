@@ -313,7 +313,8 @@ Les doublures de test sont **écrites à la main**, par choix : une classe simpl
 d'après l'interface qu'elle remplace, préfixée `Mock`, `Fake` ou `Stub` (`MockTaskRepository`
 implémente `ITaskRepository`) — ou `Recording` pour celle dont le rôle est d'enregistrer les
 appels qu'elle reçoit, souvent en les transmettant à une vraie implémentation
-(`RecordingFileSystemService`) —, placée dans un dossier `Doubles/` (ou `Fakes/`) du projet de
+(`RecordingFileSystemService`), ou `Scripted` pour celle qui rejoue une suite de réponses écrite
+d'avance (`ScriptedLlmProvider`, `ScriptedStandardInput`) —, placée dans un dossier `Doubles/` (ou `Fakes/`) du projet de
 tests qui la consomme, et exposant de simples champs ou propriétés pour configurer les
 réponses et inspecter les appels. La référence est
 `tests/core/Orkeon.Infrastructure.Tests/Doubles/MockTaskRepository.cs`.

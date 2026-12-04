@@ -61,7 +61,7 @@ Every `.sh` script, and every script with a shebang meant to be run directly (`.
 
 ### Test doubles and assertions
 
-Use native xUnit assertions only: no mocking framework (Moq, NSubstitute, FakeItEasy) and no fluent assertion library (FluentAssertions, Shouldly, Verify). Doubles are hand-written classes named `Mock*`, `Fake*` or `Stub*` after the interface they implement, or `Recording*` for one whose job is to record the calls it receives (often handing them on to a real implementation). They live in the consuming test project's `Doubles/` (or `Fakes/`) folder and expose plain fields to configure or inspect. The reference is `tests/core/Orkeon.Infrastructure.Tests/Doubles/MockTaskRepository.cs`. Tests must hold when several passes run at once (`LoopbackPorts`, no unit test bounding a duration): `CONTRIBUTING.md`, "Testing".
+Use native xUnit assertions only: no mocking framework (Moq, NSubstitute, FakeItEasy) and no fluent assertion library (FluentAssertions, Shouldly, Verify). Doubles are hand-written classes named `Mock*`, `Fake*` or `Stub*` after the interface they implement, `Recording*` for one whose job is to record the calls it receives (often handing them on to a real implementation), or `Scripted*` for one that replays a scripted sequence of answers (`ScriptedLlmProvider`, `ScriptedStandardInput`). They live in the consuming test project's `Doubles/` (or `Fakes/`) folder and expose plain fields to configure or inspect. The reference is `tests/core/Orkeon.Infrastructure.Tests/Doubles/MockTaskRepository.cs`. Tests must hold when several passes run at once (`LoopbackPorts`, no unit test bounding a duration): `CONTRIBUTING.md`, "Testing".
 
 ### DTO conventions (`Orkeon.Application`)
 

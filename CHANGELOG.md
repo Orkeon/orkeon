@@ -104,8 +104,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `orkeon forge rephrase` keeps no code of its own around the library: its test-only entry points and its
   catch-all are gone, the library answering every failure with an outcome. No behaviour change (#537)
-- The test-double naming rule (`CONTRIBUTING.md`) admits `Recording*`, a double that records the calls it receives
-  (#537)
+- The test-double naming rule (`CONTRIBUTING.md`) admits `Recording*`, a double that records the calls it receives,
+  and `Scripted*`, one that replays a scripted sequence of answers (#537)
 
 ## [1.5.0] - 2026-12-01
 
