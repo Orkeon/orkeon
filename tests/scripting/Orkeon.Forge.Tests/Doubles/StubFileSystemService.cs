@@ -13,12 +13,15 @@ internal sealed class StubFileSystemService(IFileSystemService inner) : IFileSys
     /// <summary>Which virtual paths are refused; none when null.</summary>
     public Func<string, bool>? Refuses;
 
+    /// <summary>Which virtual paths are refused to a write (a file written, moved or copied there); none when null.</summary>
+    public Func<string, bool>? RefusesWrite;
+
     /// <summary>The virtual paths refused so far, in order.</summary>
     public readonly List<string> Refused = [];
 
-    private void Check(string virtualPath)
+    private void Check(string virtualPath, bool write = false)
     {
-        if (Refuses?.Invoke(virtualPath) != true)
+        if (Refuses?.Invoke(virtualPath) != true && !(write && RefusesWrite?.Invoke(virtualPath) == true))
             return;
 
         lock (Refused)
@@ -29,6 +32,12 @@ internal sealed class StubFileSystemService(IFileSystemService inner) : IFileSys
     private T Guard<T>(string virtualPath, Func<T> call)
     {
         Check(virtualPath);
+        return call();
+    }
+
+    private T GuardWrite<T>(string virtualPath, Func<T> call)
+    {
+        Check(virtualPath, write: true);
         return call();
     }
 
@@ -55,7 +64,7 @@ internal sealed class StubFileSystemService(IFileSystemService inner) : IFileSys
         Guard(virtualPath, () => inner.GetEntryKindAsync(virtualPath, ct));
 
     public Task<int> WriteAllTextAsync(string virtualPath, string content, CancellationToken ct) =>
-        Guard(virtualPath, () => inner.WriteAllTextAsync(virtualPath, content, ct));
+        GuardWrite(virtualPath, () => inner.WriteAllTextAsync(virtualPath, content, ct));
 
     public Task<bool> ExistsAsync(string virtualPath, CancellationToken ct) => Guard(virtualPath, () => inner.ExistsAsync(virtualPath, ct));
 
@@ -66,7 +75,7 @@ internal sealed class StubFileSystemService(IFileSystemService inner) : IFileSys
         Guard(virtualPath, () => inner.DeleteAsync(virtualPath, recursive, ct));
 
     public Task<int> WriteAllBytesAsync(string virtualPath, byte[] content, CancellationToken ct) =>
-        Guard(virtualPath, () => inner.WriteAllBytesAsync(virtualPath, content, ct));
+        GuardWrite(virtualPath, () => inner.WriteAllBytesAsync(virtualPath, content, ct));
 
     public Task<int> AppendAllTextAsync(string virtualPath, string content, CancellationToken ct) =>
         Guard(virtualPath, () => inner.AppendAllTextAsync(virtualPath, content, ct));
@@ -75,7 +84,7 @@ internal sealed class StubFileSystemService(IFileSystemService inner) : IFileSys
         Guard(virtualPath, () => inner.TryGetEntryAsync(virtualPath, ct));
 
     public Task<Stream> OpenWriteStreamAsync(string virtualPath, CancellationToken ct = default) =>
-        Guard(virtualPath, () => inner.OpenWriteStreamAsync(virtualPath, ct));
+        GuardWrite(virtualPath, () => inner.OpenWriteStreamAsync(virtualPath, ct));
 
     public Task<Stream> OpenAppendStreamAsync(string virtualPath, CancellationToken ct = default) =>
         Guard(virtualPath, () => inner.OpenAppendStreamAsync(virtualPath, ct));

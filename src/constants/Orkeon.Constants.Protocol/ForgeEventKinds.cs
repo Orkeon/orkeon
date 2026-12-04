@@ -16,7 +16,10 @@ public static class ForgeEventKinds
     /// <summary>Opening event of a session's operation: its slug, id, state, format, budget and circuits.</summary>
     public const string SessionStarted = "session.started";
 
-    /// <summary>Closing event of every operation: the session's status word and the exit code.</summary>
+    /// <summary>
+    /// Closing event of a cycle, a resume, a promotion and a reopen: the session's status word and the exit code.
+    /// Schedule, rename and rephrase open no session and emit none: their stream ends with its last event.
+    /// </summary>
     public const string SessionFinished = "session.finished";
 
     /// <summary>The cycle entered a stage (<c>brief</c>, <c>blueprint</c>, <c>render</c>, …).</summary>

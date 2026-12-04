@@ -38,7 +38,7 @@ public sealed partial class ForgeWorkshop
     {
         // The workspace holds the session a reopen finds or rebuilds: checked as a cycle checks it (#532).
         if (OutsideWorkspace() is { } outside)
-            return RefuseOnStream(io, events, ForgeErrorCodes.PathOutside, outside);
+            return RefuseOnStream(io, events, ForgeErrorCodes.PathOutside, outside, streamOnly: true);
         if (_files.TryVirtual(teamDirectory) is null)
             return await RefuseReopenAsync(io, events, OutsideTheFileSystem("reopen", teamDirectory)).ConfigureAwait(false);
         if (!_files.DirectoryExists(teamDirectory))
@@ -100,7 +100,15 @@ public sealed partial class ForgeWorkshop
         if (moved)
         {
             existing.Document.PromotedTo = teamDirectory;
-            existing.Save(_clock.GetUtcNow());
+            try
+            {
+                existing.Save(_clock.GetUtcNow());
+            }
+            catch (FileAccessDeniedException ex)
+            {
+                // The session is there and keeps its status: the stream closes on it, never on «failed» (#532).
+                return RefuseOnStream(io, events, ForgeErrorCodes.PathOutside, ex.Message, existing, streamOnly: true);
+            }
         }
 
         events.SessionStarted(existing, resumed: true);
@@ -284,7 +292,7 @@ public sealed partial class ForgeWorkshop
     {
         // The workspace holds the session: checked as a cycle checks it (#532), before the session is read.
         if (OutsideWorkspace() is { } outsideWorkspace)
-            return RefuseOnStream(io, events, ForgeErrorCodes.PathOutside, outsideWorkspace);
+            return RefuseOnStream(io, events, ForgeErrorCodes.PathOutside, outsideWorkspace, streamOnly: true);
 
         // A slug that names no session, or a session not ready, closes the stream as every refusal does (#532).
         if (!ForgeSession.TryLoadBySlug(_workspace, request.Slug, out var loaded, out var loadError, out var loadCode, _files))

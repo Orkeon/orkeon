@@ -121,9 +121,13 @@ public sealed record ForgeOperatingSystem
 /// dot or a space or reaches outside that folder names no session (#532). On a stream (no
 /// <see cref="ForgeConversation.Terminal"/>) every refusal of a verb that opens a session - compose, reopen, promote -
 /// is an <c>error</c> carrying a <see cref="Orkeon.Constants.Protocol.ForgeErrorCodes"/> code, then
-/// <c>session.finished</c>; schedule and rename end with the <c>error</c> alone. On a terminal a refusal raised
-/// before the engine runs is one notice; the ones the engine or a team verb raises once under way stay events,
-/// which the terminal renders. Each call numbers its own events, on one writer: <c>seq</c>
+/// <c>session.finished</c>; schedule and rename end with the <c>error</c> alone. On a terminal a refusal found before
+/// the verb's work starts is one notice and no event. The ones raised once under way stay events, which the terminal
+/// renders, and some add a notice whatever the conversation: <c>FORGE-DECISION-UNAVAILABLE</c> and an edit out of
+/// iterations (on a stream too), an adoption not at its pause and a reopen of a team folder it cannot read (on a
+/// terminal only); a promotion whose destination lies outside the mounts, or whose write failed, is events alone.
+/// An access the mounts deny in the middle of schedule or rename is one notice on a terminal, the <c>error</c> and the
+/// notice on a stream. Each call numbers its own events, on one writer: <c>seq</c>
 /// starts at 1 on every verb call and runs on to its end.
 /// </remarks>
 [Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
@@ -256,7 +260,10 @@ public sealed partial class ForgeWorkshop
             if (closesStream)
                 return RefuseOnStream(io, events, ForgeErrorCodes.PathOutside, ex.Message);
 
-            events.Error(ForgeErrorCodes.PathOutside, ex.Message, recoverable: false, terminal: true);
+            // A verb whose stream ends with its error (schedule, rename): on a stream the error, and the notice 1.5.0
+            // gave; on a terminal the notice alone, which a rendered error would say a second time.
+            if (!io.IsTerminal)
+                events.Error(ForgeErrorCodes.PathOutside, ex.Message, recoverable: false, terminal: true);
             io.Notices?.Notice(ex.Message);
             return Outcome(ForgeOutcome.ExitRefused, ex.Message);
         }
@@ -284,11 +291,12 @@ public sealed partial class ForgeWorkshop
     /// reading the stream gets the <c>error</c> (<paramref name="code"/>, terminal) then <c>session.finished</c> — on the
     /// status <paramref name="session"/> keeps, <c>failed</c> when none is left (never opened, or deleted with the
     /// refusal); a person reading a terminal gets the one notice. <paramref name="events"/> is the operation's own
-    /// writer, so <c>seq</c> runs on from what it already emitted.
+    /// writer, so <c>seq</c> runs on from what it already emitted. <paramref name="streamOnly"/> marks a refusal 1.5.0
+    /// streamed alone, which the <c>orkeon</c> tool does not repeat on stderr (<see cref="ForgeOutcome.SaidOutsideTheStream"/>).
     /// </summary>
     private static ForgeOutcome RefuseOnStream(
         ForgeConversation io, ForgeEventWriter events, string code, string message, ForgeSession? session = null,
-        bool recoverable = false)
+        bool recoverable = false, bool streamOnly = false)
     {
         if (io.IsTerminal)
         {
@@ -300,7 +308,7 @@ public sealed partial class ForgeWorkshop
             events.SessionFinished(session is null ? "failed" : StatusWord(session), ForgeOutcome.ExitRefused);
         }
 
-        return Outcome(ForgeOutcome.ExitRefused, message, session);
+        return Outcome(ForgeOutcome.ExitRefused, message, session) with { SaidOutsideTheStream = !streamOnly };
     }
 
     /// <summary>The refusal of a workspace the host's file system does not map; null when it is mapped.</summary>

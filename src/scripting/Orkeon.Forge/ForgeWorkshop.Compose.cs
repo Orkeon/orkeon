@@ -42,7 +42,7 @@ public sealed partial class ForgeWorkshop
 
         // A workspace or a read folder the host's file system does not map: refused before any session is opened.
         if (OutsideOfCycle(request) is { } outside)
-            return RefuseOnStream(conversation, call.Events, ForgeErrorCodes.PathOutside, outside);
+            return RefuseOnStream(conversation, call.Events, ForgeErrorCodes.PathOutside, outside, streamOnly: true);
 
         // A cycle that is not an adoption talks with the person: without their channel it is refused before anything is
         // written (#532), not found missing once a session is opened and a host built.
@@ -176,7 +176,7 @@ public sealed partial class ForgeWorkshop
         // A reference that names no use case is refused the same way, and just as early: the catalogue's own code.
         var reference = LoadReference(request.Reference, out var unknownReference);
         if (unknownReference is not null)
-            return RefuseOnStream(io, events, UseCases.UnknownUseCase.Code, unknownReference);
+            return RefuseOnStream(io, events, UseCases.UnknownUseCase.Code, unknownReference, streamOnly: true);
 
         // Open or create the session first: it is cheap, offline, and a resume must be able to say "no such
         // session" before any host boots.
@@ -223,6 +223,11 @@ public sealed partial class ForgeWorkshop
                 session.DeleteQuietly();
                 call.Session = null;
             }
+
+            // What the host withdrew while it placed the mounts is said first, as the refusal not reported says it:
+            // a host's report is its own sentence, never these warnings.
+            foreach (var warning in ex.MountWarnings)
+                events.Warning(ForgeErrorCodes.MountAmbiguous, warning);
 
             if (!io.IsTerminal)
             {
@@ -408,7 +413,7 @@ public sealed partial class ForgeWorkshop
             events.Warning(ForgeErrorCodes.MountAmbiguous, warning);
 
         return RefuseOnStream(
-            io, events, ForgeErrorCodes.SettingsRefused, refusal, resumed ? session : null, recoverable: resumed);
+            io, events, ForgeErrorCodes.SettingsRefused, refusal, resumed ? session : null, recoverable: resumed, streamOnly: true);
     }
 
     /// <summary>

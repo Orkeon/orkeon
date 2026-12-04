@@ -37,7 +37,9 @@ public sealed record UseCaseExport
 /// An export the gallery's rules refuse before a byte is written (#526): an id the catalogue does not know
 /// (<see cref="UseCaseErrorCodes.UnknownId"/>), a reference-only use case
 /// (<see cref="UseCaseErrorCodes.NotImportable"/>), or a destination that is a file or a folder holding something
-/// (<see cref="UseCaseErrorCodes.DestinationNotEmpty"/>). The message is the sentence said to the user.
+/// (<see cref="UseCaseErrorCodes.DestinationNotEmpty"/>). The message is the sentence said to the user. The library
+/// throws it with that code alone; one built by a conventional constructor (the exception conventions) carries
+/// <see cref="UseCaseErrorCodes.Failed"/>, the code of an export that failed, not of a refusal (#536 point 6).
 /// </summary>
 [System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed class UseCaseExportRefusedException : InvalidOperationException

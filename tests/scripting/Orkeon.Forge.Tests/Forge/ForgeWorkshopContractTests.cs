@@ -414,6 +414,89 @@ public sealed class ForgeWorkshopContractTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(_root, "shipped")));
     }
 
+    /// <summary>A path refused in the middle of a schedule or a rename: on a terminal the one notice, as in 1.5.0,
+    /// never a rendered error besides; on a stream the error, and the notice.</summary>
+    [Fact]
+    public async Task ShouldSayARefusedPathOnce_OnATerminal_WhenAScheduleOrARenameMeetsIt()
+    {
+        var team = Directory.CreateDirectory(Path.Combine(_workspace, "team")).FullName;
+        var teamVirtual = _fileSystem.ToVirtualPath(team)!;
+        var files = new StubFileSystemService(_fileSystem) { Refuses = path => path == teamVirtual };
+        var workshop = Workshop(new StubForgeEngineHostFactory(), files: files);
+        var terminalEvents = new FakeForgeEventSink();
+        var terminalNotices = new MockForgeNotices();
+        var streamEvents = new FakeForgeEventSink();
+        var streamNotices = new MockForgeNotices();
+
+        var onTerminal = await workshop.ScheduleAsync(
+            team, ForgeScheduleAction.Check,
+            new ForgeConversation { Events = terminalEvents, Notices = terminalNotices, Terminal = new StringWriter() },
+            TestContext.Current.CancellationToken);
+        var onStream = await workshop.ScheduleAsync(
+            team, ForgeScheduleAction.Check, new ForgeConversation { Events = streamEvents, Notices = streamNotices },
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(ForgeOutcome.ExitRefused, onTerminal.ExitCode);
+        Assert.Empty(terminalEvents.Events);
+        Assert.Equal(onTerminal.Message, Assert.Single(terminalNotices.Messages));
+        Assert.Equal(ForgeOutcome.ExitRefused, onStream.ExitCode);
+        Assert.Equal(ForgeErrorCodes.PathOutside, Code(Assert.Single(streamEvents.Events)));
+        Assert.Equal(onStream.Message, Assert.Single(streamNotices.Messages));
+    }
+
+    /// <summary>A reopen whose linked session cannot be pointed at the moved folder closes on the status that session
+    /// keeps, never on failed: the session is there, untouched.</summary>
+    [Fact]
+    public async Task ShouldCloseOnTheSessionsStatus_WhenAReopenCannotSaveTheLinkedSession()
+    {
+        var plain = new ForgeFiles(_fileSystem);
+        var session = ForgeSession.Create(_workspace, "prete", now: FixedNow, files: plain);
+        session.SetStatus(ForgeSessionStatus.Ready);
+        session.SetState(ForgeState.Ready);
+        session.Save(FixedNow);
+        var team = Directory.CreateDirectory(Path.Combine(_workspace, "moved-team")).FullName;
+        // The folder carries the session's id and the session names no folder: rule R reads it as moved there.
+        ForgeTeamRecord.Write(team, session, brief: null, FixedNow);
+        var sessionFile = _fileSystem.ToVirtualPath(Path.Combine(session.Directory, ForgeSession.SessionFileName))!;
+        var files = new StubFileSystemService(_fileSystem) { RefusesWrite = path => path == sessionFile };
+        var events = new FakeForgeEventSink();
+
+        var outcome = await Workshop(new StubForgeEngineHostFactory(), files: files).ReopenAsync(
+            team, new ForgeConversation { Events = events }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(ForgeOutcome.ExitRefused, outcome.ExitCode);
+        Assert.NotEmpty(files.Refused);
+        Assert.Equal(session.Slug, outcome.Session?.Slug);
+        Assert.Equal([ForgeEventKinds.Error, ForgeEventKinds.SessionFinished], events.Events.Select(e => e.Kind).ToArray());
+        Assert.Equal(ForgeErrorCodes.PathOutside, Code(events.Events[0]));
+        Assert.Equal("ready", Status(events.Events[1]));
+    }
+
+    /// <summary>A refusal the engine host reported itself still says the mounts it withdrew before, as warnings
+    /// ahead of the close: <see cref="ForgeEngineHostRefusedException.MountWarnings"/> are always said.</summary>
+    [Fact]
+    public async Task ShouldSayTheMountWarnings_WhenTheHostReportedItsRefusalItself()
+    {
+        var hosts = new StubForgeEngineHostFactory
+        {
+            Refusal = new ForgeEngineHostRefusedException("refused") { Reported = true, MountWarnings = ["withdrawn /workspace"] },
+        };
+        var events = new FakeForgeEventSink();
+
+        var outcome = await Workshop(hosts).ComposeAsync(
+            new ForgeComposeRequest { Need = "un besoin" },
+            new ForgeConversation { Events = events, User = new StubForgeUserChannel() },
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(ForgeOutcome.ExitRefused, outcome.ExitCode);
+        Assert.Equal(
+            [ForgeEventKinds.Warning, ForgeEventKinds.Error, ForgeEventKinds.SessionFinished],
+            events.Events.Select(e => e.Kind).ToArray());
+        Assert.Equal(ForgeErrorCodes.MountAmbiguous, Code(events.Events[0]));
+        Assert.Equal("withdrawn /workspace", events.Events[0].Payload!["message"]!.GetValue<string>());
+        Assert.Equal(ForgeErrorCodes.SettingsRefused, Code(events.Events[1]));
+    }
+
     [Fact]
     public async Task ShouldRefuseABlankNeedToRephrase_WithAnOutcome()
     {

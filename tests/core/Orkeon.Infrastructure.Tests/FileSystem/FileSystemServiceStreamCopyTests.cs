@@ -244,6 +244,59 @@ public sealed class FileSystemServiceStreamCopyTests : IDisposable
     }
 
     /// <summary>
+    /// An entry whose metadata may not be read - its folder grants no search right, so the system refuses the stat
+    /// (EACCES) - is skipped like a vanished one: the real refusal, not a double's.
+    /// </summary>
+    [Fact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public void TryBuildEntry_ReturnsNull_ForAnEntryWhoseMetadataIsRefused()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file modes only.");
+        var locked = Directory.CreateDirectory(Path.Combine(_tempDir, "locked")).FullName;
+        var entry = Path.Combine(locked, "secret.txt");
+        File.WriteAllText(entry, "secret");
+        File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        try
+        {
+            var refused = false;
+            try
+            {
+                File.GetAttributes(entry);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                refused = true;
+            }
+
+            Assert.SkipUnless(refused, "this user reads past a folder without the search right (root).");
+            Assert.Null(FileSystemService.TryBuildEntry(entry, "/src/locked/secret.txt"));
+        }
+        finally
+        {
+            File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    /// <summary>
+    /// Only a refused mode change lets a copy go on with the destination's own mode (#528): EPERM or EACCES, or the
+    /// file system's ENOTSUP. Any other failure - EIO, a volume gone read-only - fails the copy.
+    /// </summary>
+    [Fact]
+    public void IsModeChangeRefused_TakesOnlyTheRefusals()
+    {
+        var notSupported = OperatingSystem.IsLinux() ? 95 : 45;
+        const int Eio = 5;
+        const int Erofs = 30;
+
+        Assert.True(FileSystemService.IsModeChangeRefused(new UnauthorizedAccessException("EPERM")));
+        Assert.True(FileSystemService.IsModeChangeRefused(new IOException("ENOTSUP", notSupported)));
+        Assert.False(FileSystemService.IsModeChangeRefused(new IOException("EIO", Eio)));
+        Assert.False(FileSystemService.IsModeChangeRefused(new IOException("EROFS", Erofs)));
+        Assert.False(FileSystemService.IsModeChangeRefused(new FileNotFoundException("gone")));
+        Assert.False(FileSystemService.IsModeChangeRefused(new InvalidOperationException("other")));
+    }
+
+    /// <summary>
     /// A mount of a file-system root is not redacted - every path starts with it, so each separator of a message
     /// turned into "[REDACTED]" - and a mount added after the service was built is redacted like the others.
     /// </summary>

@@ -150,7 +150,8 @@ public sealed record UseCaseAnswer
 /// languages over one normalized document per sheet (D-01); the local model's English vectors
 /// are fused in by RRF for the languages whose policy says so (D-02) — loaded, and the sheets
 /// embedded, at the first search that needs them, then kept for the life of the process (D-03).
-/// Without the model it searches by terms and says why on every answer (D-05).
+/// Without the model it searches by terms and, for a language whose policy is hybrid, says why on each answer
+/// (D-05); a language searched by terms alone has nothing to say.
 /// <para>
 /// Safe for concurrent searches: the model is loaded, the sheets embedded and each query embedded under one gate, so a
 /// search by meaning waits for the one before it. <see cref="Dispose"/> during a search leaves the model to the search

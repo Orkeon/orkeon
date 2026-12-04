@@ -612,6 +612,48 @@ public sealed class FileSystemRegistryTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// The landing mount judges the access with its sub-path overrides too: a link from a writable mount into a sub-path
+    /// the landing mount makes read-only never writes there, while the rest of that mount stays writable through it.
+    /// </summary>
+    [Fact]
+    public void ShouldNeverWriteThroughALinkIntoAReadOnlySubPathOfTheLandingMount_UnderOneTrustDomain()
+    {
+        var maybeLinked = LinkedMounts();
+        Assert.SkipUnless(maybeLinked is not null, "symbolic links cannot be created here");
+        var linked = maybeLinked.Value;
+        var writable = CreateSubDir(Path.Combine("b", "open"));
+        try
+        {
+            Directory.CreateSymbolicLink(Path.Combine(linked.A, "open-link"), writable);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            Assert.Skip("symbolic links cannot be created here");
+        }
+
+        using var registry = new FileSystemRegistry(
+        [
+            new FileSystemMount(linked.A, "/a", FileAccessRights.ReadWrite),
+            new FileSystemMount(linked.B, "/b", FileAccessRights.ReadWrite, [new SubPathOverride("target", FileAccessRights.ReadOnly)]),
+        ])
+        { MountsShareOneTrustDomain = true };
+
+        Assert.Equal(
+            Path.Combine(linked.A, "link", "kept.txt"),
+            registry.ResolveAndCheckRights("/a/link/kept.txt", FileAccessRights.Read));
+        foreach (var right in new[] { FileAccessRights.Write, FileAccessRights.Create, FileAccessRights.Delete })
+        {
+            Assert.Throws<FileAccessDeniedException>(() => registry.ResolveAndCheckRights("/a/link/kept.txt", right));
+            Assert.Throws<FileAccessDeniedException>(() => registry.ResolveAndCheckRights("/a/link/new.txt", right));
+        }
+
+        // The same mount outside the override still takes a write through a link.
+        Assert.Equal(
+            Path.Combine(linked.A, "open-link", "new.txt"),
+            registry.ResolveAndCheckRights("/a/open-link/new.txt", FileAccessRights.Write));
+    }
+
     [Fact]
     public void ShouldKeepTheInternalBoundaryAndTheReservedFolder_UnderOneTrustDomain()
     {

@@ -125,7 +125,8 @@ public sealed class ForgeEngineHostRefusedException : InvalidOperationException
 
     /// <summary>
     /// Whether the host already told the user why (a mount plan its settings cannot place): the forge then ends the
-    /// operation with exit 1 and says nothing more.
+    /// operation with exit 1 and says the refusal no second time on a terminal (a stream still gets its <c>error</c>
+    /// and its close); <see cref="MountWarnings"/> are said either way.
     /// </summary>
     public bool Reported { get; init; }
 

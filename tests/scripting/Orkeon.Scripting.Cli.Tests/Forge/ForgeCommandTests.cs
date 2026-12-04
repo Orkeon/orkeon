@@ -75,6 +75,41 @@ public sealed class ForgeCommandTests : IDisposable
         Assert.Contains("unknown format 'toml' — use yaml or script", console.Stderr, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// 1.5.0 compatibility: under <c>--events</c> the refusals 1.5.0 said as a notice whatever the output still write
+    /// their one sentence on stderr, beside the new <c>error</c> event - once, never twice.
+    /// </summary>
+    [Theory]
+    [InlineData("resume", "ghost")]
+    [InlineData("un besoin", "--format", "toml")]
+    [InlineData("resume", "veille", "--format", "script")]
+    [InlineData("promote", "ghost", "--to", "team")]
+    public async Task ShouldWriteTheRefusalOnStderrOnce_UnderEvents_As150Did(params string[] args)
+    {
+        ForgeSession.Create(_workspace, "veille", format: ForgeSession.FormatYaml);
+        string[] full = [.. args.Select(a => a == "team" ? Path.Combine(_workspace, "team") : a), "--events", "jsonl"];
+        using var console = new TestConsole();
+
+        var exitCode = await ForgeCommand.DispatchAsync(console, full, _workspace);
+
+        Assert.Equal(1, exitCode);
+        var error = Assert.Single(EventLines(console), line => line.GetProperty("kind").GetString() == "error");
+        var stderr = console.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal($"orkeon forge: {error.GetProperty("message").GetString()}", Assert.Single(stderr).TrimEnd('\r'));
+    }
+
+    /// <summary>On a terminal the same refusal is the one notice, never a second line.</summary>
+    [Fact]
+    public async Task ShouldWriteTheRefusalOnStderrOnce_OnATerminal()
+    {
+        using var console = new TestConsole();
+
+        var exitCode = await ForgeCommand.DispatchAsync(console, ["resume", "ghost"], _workspace);
+
+        Assert.Equal(1, exitCode);
+        Assert.Single(console.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+    }
+
     [Fact]
     public async Task A_resume_cannot_change_the_session_format()
     {

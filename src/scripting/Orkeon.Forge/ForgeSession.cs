@@ -466,15 +466,21 @@ internal sealed class ForgeSession
     /// <c>-3</c>… past any other entry of the session root — never over one (D-04). Null when the
     /// session already stands there: its own folder is no collision, so a re-adoption finds
     /// nothing to move. Compared the way the platform compares paths, so a name differing only in
-    /// case is this very folder on Windows.
+    /// case is this very folder on Windows. Every name it returns is a slug (<see cref="IsSlug"/>): a team folder
+    /// name no slug can be (ending with a dot or a space, holding a colon or a character a file name of either
+    /// platform cannot hold) is first made one (<see cref="FolderBaseName"/>), so a session never lands in a folder
+    /// that resume and promote would refuse (#532).
     /// </summary>
     public string? FolderNameAfter(string teamFolderName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(teamFolderName);
 
+        if (FolderBaseName(teamFolderName) is not { } baseName)
+            return null;
+
         var root = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Directory))!;
         var self = Path.TrimEndingDirectorySeparator(ForgeFiles.FullPath(Directory));
-        var candidate = teamFolderName;
+        var candidate = baseName;
         for (var suffix = 2; ; suffix++)
         {
             var path = ForgeFiles.FullPath(Path.Combine(root, candidate));
@@ -483,8 +489,28 @@ internal sealed class ForgeSession
             if (!Files.Exists(path))
                 return candidate;
 
-            candidate = string.Create(CultureInfo.InvariantCulture, $"{teamFolderName}-{suffix}");
+            candidate = string.Create(CultureInfo.InvariantCulture, $"{baseName}-{suffix}");
         }
+    }
+
+    /// <summary>
+    /// The name a session folder takes after a team folder named <paramref name="teamFolderName"/>, before any
+    /// <c>-2</c> suffix: that name as it is when it is a slug (D-02); else the name with every character a slug cannot
+    /// hold turned into a dash and its trailing dots and spaces dropped; else its <see cref="FolderSlug"/>; null when
+    /// none of them is a slug, and the session keeps its folder.
+    /// </summary>
+    internal static string? FolderBaseName(string teamFolderName)
+    {
+        if (IsSlug(teamFolderName))
+            return teamFolderName;
+
+        var invalid = Path.GetInvalidFileNameChars();
+        var cleaned = new string([.. teamFolderName.Select(c =>
+            c is '/' or '\\' or ':' || Array.IndexOf(invalid, c) >= 0 ? '-' : c)]).TrimEnd('.', ' ');
+        if (IsSlug(cleaned))
+            return cleaned;
+
+        return FolderSlug.From(teamFolderName) is { } slug && IsSlug(slug) ? slug : null;
     }
 
     /// <summary>

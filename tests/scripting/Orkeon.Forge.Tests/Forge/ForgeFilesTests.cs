@@ -316,6 +316,50 @@ public sealed class ForgeFilesTests : IDisposable
     }
 
     /// <summary>
+    /// #532: a team folder name no slug can be (a promote to <c>/x/v2.</c> or <c>/x/a:b</c>) never names the session
+    /// folder as it is: the session would be listed, then refused by resume and promote.
+    /// </summary>
+    [Theory]
+    [InlineData("v2.", "v2")]
+    [InlineData("team ", "team")]
+    [InlineData("a:b", "a-b")]
+    [InlineData("a\\b", "a-b")]
+    [InlineData("équipe. .", "équipe")]
+    [InlineData("a\0b", "a-b")]
+    public void ShouldNameTheSessionFolderWithASlug_WhenTheTeamFolderNameIsNone(string teamFolderName, string expected)
+    {
+        var session = ForgeSession.Create(_mounted, "demo", files: Files());
+
+        var name = session.FolderNameAfter(teamFolderName);
+
+        Assert.Equal(expected, name);
+    }
+
+    /// <summary>#532: whatever the team folder is called, the name the session takes is a slug, or none.</summary>
+    [Fact]
+    public void ShouldReturnOnlySlugs_FromFolderNameAfter()
+    {
+        var session = ForgeSession.Create(_mounted, "demo", files: Files());
+        var root = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(session.Directory))!;
+        Directory.CreateDirectory(Path.Combine(root, "v2"));
+        string[] names =
+        [
+            "v2.", "v2 ", "v2. ", "...", ". .", "..", ".", " .", "a:b", "C:x", "a/b", "a\\b", "a*b", "a?b", "a<b>c", "a|b",
+            "a\"b", "a\0b", "a\tb", "ok", "équipe", "日本", ":", "-", "a.b", "demo",
+        ];
+
+        foreach (var name in names)
+        {
+            var folder = session.FolderNameAfter(name);
+            Assert.True(folder is null || ForgeSession.IsSlug(folder), $"'{name}' gave '{folder}'");
+        }
+
+        // A name already taken is suffixed on its slug form, never on the raw name.
+        Assert.Equal("v2-2", session.FolderNameAfter("v2."));
+        Assert.Null(session.FolderNameAfter("..."));
+    }
+
+    /// <summary>
     /// #533 point 2: a move without overwrite refuses a destination created after it looked, as
     /// <c>File.Move</c> did - the file there is never replaced.
     /// </summary>

@@ -38,8 +38,11 @@ public sealed record ForgeConversation
 
     /// <summary>
     /// Set when a person reads the events rendered on a terminal (the <c>orkeon</c> tool without <c>--events</c>):
-    /// a refusal is then said as a notice rather than streamed, and the operation's closing line — where a dry run
-    /// stopped, what to do next — is written here. Null for a host that reads the events.
+    /// a refusal found before the verb's work starts is then said as one notice rather than streamed, and the
+    /// operation's closing line — where a dry run stopped, what to do next — is written here. The refusals raised once
+    /// under way stay events the terminal renders, some with a notice besides (an adoption not at its pause, a reopen of
+    /// an unreadable team, <c>FORGE-DECISION-UNAVAILABLE</c>): <see cref="ForgeWorkshop"/> lists them. Null for a host
+    /// that reads the events.
     /// </summary>
     public TextWriter? Terminal { get; init; }
 
@@ -167,8 +170,19 @@ public sealed record ForgeOutcome
     /// <summary>The session the operation acted on, as it stands now; null when there is none.</summary>
     public ForgeSessionSummary? Session { get; init; }
 
-    /// <summary>Where a cycle stopped: <c>paused</c> for a dry run, else the session's status word.</summary>
+    /// <summary>
+    /// Where the operation left its session, as the status its <c>session.finished</c> carries: <c>paused</c> for a dry
+    /// run or a rebuilt reopen, else the session's status word - except a promotion, which ends on <c>ready</c> (its
+    /// stream's close) although the session is now <c>Promoted</c>. Null when the operation has no session.
+    /// </summary>
     public string? Stop { get; init; }
+
+    /// <summary>
+    /// Whether this refusal is one the <c>orkeon</c> tool also writes on stderr under <c>--events</c>, as 1.5.0 said it
+    /// as a notice whatever the output: false for the refusals 1.5.0 streamed alone (a path outside the mounts, an
+    /// unknown reference, the settings, the team verbs).
+    /// </summary>
+    internal bool SaidOutsideTheStream { get; init; }
 }
 
 /// <summary>What a rephrase answered (#526).</summary>

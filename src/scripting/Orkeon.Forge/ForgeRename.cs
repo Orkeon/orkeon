@@ -328,7 +328,7 @@ internal static class ForgeTeamRenamer
         journal.Moved(session.Directory, moved.Directory);
         journal.Keep(Path.Combine(moved.Directory, ForgeSession.SessionFileName), original);
         return (moved, new ForgeRenamedSession(
-            session.Document.Slug, slug, moved.Directory, Suffixed: !string.Equals(slug, folderName, StringComparison.Ordinal)));
+            session.Document.Slug, slug, moved.Directory, Suffixed: !string.Equals(slug, ForgeSession.FolderBaseName(folderName), StringComparison.Ordinal)));
     }
 
     /// <summary>The record's title and slug; a folder without a readable record keeps having none.</summary>
