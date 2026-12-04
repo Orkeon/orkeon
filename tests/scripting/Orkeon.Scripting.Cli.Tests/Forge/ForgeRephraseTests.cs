@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Orkeon.Constants.Protocol;
 using Orkeon.Domain.SharedKernel;
 using Orkeon.Domain.SharedKernel.ValueObjects;
 using Orkeon.Scripting.Cli.Commands.Forge;
@@ -235,7 +236,7 @@ public sealed class ForgeRephraseTests
         Assert.Equal("the model gave no rewritten request.", error.GetProperty("message").GetString());
         Assert.False(error.GetProperty("recoverable").GetBoolean());
         Assert.True(error.GetProperty("terminal").GetBoolean());
-        Assert.DoesNotContain(lines, l => l.Contains(ForgeRephrase.EventKind, StringComparison.Ordinal));
+        Assert.DoesNotContain(lines, l => l.Contains(ForgeEventKinds.NeedRephrased, StringComparison.Ordinal));
         Assert.Empty(console.Stderr);
     }
 
@@ -280,7 +281,7 @@ public sealed class ForgeRephraseTests
         Assert.Equal(0, await ForgeRephraseVerb.AnswerAsync(
             stream, Rephrase("un besoin", "--events", "jsonl"), new ForgeEventWriter(stream.Output), new ScriptedLlm("Le besoin, clair.")));
         var rephrased = JsonElement.Parse(Assert.Single(stream.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries),
-            l => l.Contains(ForgeRephrase.EventKind, StringComparison.Ordinal)));
+            l => l.Contains(ForgeEventKinds.NeedRephrased, StringComparison.Ordinal)));
         Assert.Equal("Le besoin, clair.", rephrased.GetProperty("text").GetString());
         Assert.Equal("un besoin", rephrased.GetProperty("original").GetString());
     }
@@ -296,7 +297,7 @@ public sealed class ForgeRephraseTests
     public void The_event_line_carries_the_text_and_the_original()
     {
         var output = new StringWriter();
-        new ForgeEventWriter(output, new FakeOrkeonClock()).Emit(ForgeRephrase.EventKind, new { text = "clair", original = "flou" });
+        new ForgeEventWriter(output, new FakeOrkeonClock()).Emit(ForgeEventKinds.NeedRephrased, new { text = "clair", original = "flou" });
 
         using var document = JsonDocument.Parse(output.ToString());
         Assert.Equal("need.rephrased", document.RootElement.GetProperty("kind").GetString());

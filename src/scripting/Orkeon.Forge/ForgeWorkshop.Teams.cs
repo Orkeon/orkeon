@@ -471,7 +471,7 @@ public sealed partial class ForgeWorkshop
             return Refused(ForgeRephrase.EmptyCode, Message);
         }
 
-        writer?.Emit(ForgeRephrase.EventKind, new { text = rewritten, original = need });
+        writer?.Emit(ForgeEventKinds.NeedRephrased, new { text = rewritten, original = need });
         return new ForgeRephraseOutcome { ExitCode = ForgeOutcome.ExitSuccess, Text = rewritten };
 
         static ForgeRephraseOutcome Refused(string code, string message) =>

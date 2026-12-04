@@ -555,7 +555,7 @@ public sealed partial class ForgeWorkshop
         }
 
         session.SaveArtifact(ForgeSession.BlueprintFileName, edited);
-        events.Emit("blueprint.ready", new { blueprint = edited, iteration = session.Document.Iteration });
+        events.Emit(ForgeEventKinds.BlueprintReady, new { blueprint = edited, iteration = session.Document.Iteration });
         var now = _clock.GetUtcNow();
         session.AppendHistory(ForgeState.Test, ForgeTrigger.BlueprintEdited, ForgeState.Render, now);
         session.SetState(ForgeState.Render);

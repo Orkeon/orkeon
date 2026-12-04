@@ -1,3 +1,4 @@
+using Orkeon.Constants.Protocol;
 using Orkeon.Tests.Shared.Forge;
 using Orkeon.Tests.Shared.Doubles;
 using System.Collections.Immutable;
@@ -227,7 +228,7 @@ public sealed class ForgeSystemOneTests : IDisposable
     {
         var cycle = await RunAsync("off", ForgeSystemOne.Off("switch"));
 
-        Assert.Empty(cycle.Events(ForgeSystemOne.AnsweredKind));
+        Assert.Empty(cycle.Events(ForgeEventKinds.SystemOneAnswered));
     }
 
     [Fact]
@@ -500,7 +501,7 @@ public sealed class ForgeSystemOneTests : IDisposable
 
         Assert.Equal(
             ["coverage", "process", "estimate", "criteria", "criteria"],
-            cycle.Events(ForgeSystemOne.AnsweredKind).Select(e => e.GetProperty("use").GetString()));
+            cycle.Events(ForgeEventKinds.SystemOneAnswered).Select(e => e.GetProperty("use").GetString()));
     }
 
     [Fact]
@@ -510,7 +511,7 @@ public sealed class ForgeSystemOneTests : IDisposable
 
         var cycle = await RunAsync("on", ForgeSystemOne.On(model));
 
-        Assert.Equal(model.Requests.Count, cycle.Events(ForgeSystemOne.AnsweredKind).Count);
+        Assert.Equal(model.Requests.Count, cycle.Events(ForgeEventKinds.SystemOneAnswered).Count);
     }
 
     [Fact]
@@ -518,7 +519,7 @@ public sealed class ForgeSystemOneTests : IDisposable
     {
         var cycle = await RunAsync("on", ForgeSystemOne.On(new StubDecisionModel()));
 
-        var line = cycle.Events(ForgeSystemOne.AnsweredKind)[0];
+        var line = cycle.Events(ForgeEventKinds.SystemOneAnswered)[0];
         Assert.Equal("brief", line.GetProperty("stage").GetString());
         Assert.Equal("coverage", line.GetProperty("use").GetString());
         Assert.Equal(JsonValueKind.Object, line.GetProperty("questions").GetProperty("coverage").ValueKind);
@@ -534,7 +535,7 @@ public sealed class ForgeSystemOneTests : IDisposable
     {
         var cycle = await RunAsync("on", ForgeSystemOne.On(new StubDecisionModel { Noul = new NoulAnswer { Noul = 0.2 } }));
 
-        var first = cycle.Events(ForgeSystemOne.AnsweredKind).First(e => e.GetProperty("use").GetString() == "criteria");
+        var first = cycle.Events(ForgeEventKinds.SystemOneAnswered).First(e => e.GetProperty("use").GetString() == "criteria");
         var answer = first.GetProperty("answers").GetProperty("A1");
         Assert.Equal("no", answer.GetProperty("chosen").GetString());
         Assert.Equal(0.2, answer.GetProperty("probability").GetDouble(), 3);
@@ -554,7 +555,7 @@ public sealed class ForgeSystemOneTests : IDisposable
     {
         var cycle = await RunAsync("on", ForgeSystemOne.On(new StubDecisionModel()));
 
-        var kinds = cycle.Events().Select(e => e.GetProperty("kind").GetString() == ForgeSystemOne.AnsweredKind
+        var kinds = cycle.Events().Select(e => e.GetProperty("kind").GetString() == ForgeEventKinds.SystemOneAnswered
             ? e.GetProperty("use").GetString()
             : e.GetProperty("kind").GetString()).ToList();
         Assert.True(kinds.IndexOf("estimate") < kinds.IndexOf("run.started"));
@@ -745,7 +746,7 @@ public sealed class ForgeSystemOneTests : IDisposable
         var cycle = await RunAsync("criteria-over-budget", ForgeSystemOne.On(model), judge: judge, budget: new ForgeBudget { MaxTokens = 5_000 });
 
         // Assert
-        var uses = cycle.Events(ForgeSystemOne.AnsweredKind).Select(e => e.GetProperty("use").GetString()).ToList();
+        var uses = cycle.Events(ForgeEventKinds.SystemOneAnswered).Select(e => e.GetProperty("use").GetString()).ToList();
         Assert.Contains(ForgeSystemOne.UseEstimate, uses);
         Assert.DoesNotContain(ForgeSystemOne.UseCriteria, uses);
         Assert.Single(cycle.Events("warning"), w => w.GetProperty("code").GetString() == ForgeSystemOne.SkippedWarning);
@@ -829,7 +830,7 @@ public sealed class ForgeSystemOneTests : IDisposable
             bench: new FakeCircuitRecordingTestBench(), judge: new FakeJudge().Approves().Approves(), host: DecisionCircuit.On,
             session: stopped.Session);
 
-        Assert.DoesNotContain(resumed.Events(ForgeSystemOne.AnsweredKind), e => e.GetProperty("use").GetString() == "estimate");
+        Assert.DoesNotContain(resumed.Events(ForgeEventKinds.SystemOneAnswered), e => e.GetProperty("use").GetString() == "estimate");
     }
 
     [Fact]
@@ -850,7 +851,7 @@ public sealed class ForgeSystemOneTests : IDisposable
             host: DecisionCircuit.OffBy(DecisionCircuitCause.NoProvider), session: stopped.Session);
 
         // Assert
-        Assert.DoesNotContain(resumed.Events(ForgeSystemOne.AnsweredKind), e => e.GetProperty("use").GetString() == "estimate");
+        Assert.DoesNotContain(resumed.Events(ForgeEventKinds.SystemOneAnswered), e => e.GetProperty("use").GetString() == "estimate");
     }
 
     // --- the criteria of each trial pass (#435) ---------------------------------------------------
@@ -862,7 +863,7 @@ public sealed class ForgeSystemOneTests : IDisposable
 
     private static IReadOnlyList<string?> CriteriaCircuits(Cycle cycle) =>
     [
-        .. cycle.Events(ForgeSystemOne.AnsweredKind)
+        .. cycle.Events(ForgeEventKinds.SystemOneAnswered)
             .Where(e => e.GetProperty("use").GetString() == ForgeSystemOne.UseCriteria)
             .Select(e => e.TryGetProperty("circuit", out var circuit) ? circuit.GetString() : null),
     ];

@@ -20,9 +20,6 @@ namespace Orkeon.Forge;
 /// </summary>
 internal static class ForgeRephrase
 {
-    /// <summary>The event the rewritten request travels on.</summary>
-    public const string EventKind = "need.rephrased";
-
     /// <summary>The code of a model that answered nothing usable.</summary>
     public const string EmptyCode = ForgeErrorCodes.RephraseEmpty;
 

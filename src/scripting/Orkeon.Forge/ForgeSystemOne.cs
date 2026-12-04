@@ -27,9 +27,6 @@ internal sealed class ForgeSystemOne
     /// <summary>The warning of an advice call not made because the session's budget (tokens, wall time) is spent.</summary>
     public const string SkippedWarning = ForgeErrorCodes.SystemOneSkipped;
 
-    /// <summary>The event kind of one answered call.</summary>
-    public const string AnsweredKind = "systemone.answered";
-
     /// <summary>The use of the process suggestion, asked by the blueprint stage.</summary>
     public const string UseProcess = "process";
 
@@ -280,7 +277,7 @@ internal sealed class ForgeSystemOne
 
         var input = response.Usage.InputTokens ?? 0;
         var output = response.Usage.OutputTokens ?? 0;
-        events.Emit(AnsweredKind, new
+        events.Emit(ForgeEventKinds.SystemOneAnswered, new
         {
             stage,
             use,

@@ -51,6 +51,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `seq` is numbered per verb call, `IForgeEngineHost.Dispose` must be idempotent, a host's `IFileSystemService`
   must not resume on a captured synchronization context.
 
+### Fixed — `ForgeEventKinds.Inbound` lists `folders.filled` (#530)
+
+- `ForgeEventKinds.Inbound` now holds `folders.filled`, which the forge reads on stdin at the fill step: a client
+  that builds what it writes from `Inbound` no longer blocks the cycle there. Its doc says it goes both ways.
+- The forge emits, and the CLI's channel and renderer compare, through the `ForgeEventKinds` constants; a test
+  fails when the emitted kinds, the read kinds and the constants disagree.
+
 ## [1.5.0] - 2026-12-01
 
 A minor release: it adds public members (`PublicAPI.Shipped.txt` grows), so it is not a patch. It also carries

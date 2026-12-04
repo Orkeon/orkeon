@@ -219,7 +219,7 @@ internal sealed class BriefStage : IForgeStageRunner
         var defaults = ForgeFolders.IsDefaultProposal(brief);
         while (true)
         {
-            events.Emit("folders.proposed", new { folders = proposal, defaults });
+            events.Emit(ForgeEventKinds.FoldersProposed, new { folders = proposal, defaults });
 
             var answer = _autoConfirmFolders
                 ? proposal
@@ -269,7 +269,7 @@ internal sealed class BriefStage : IForgeStageRunner
     }
 
     private static void EmitBriefReady(ForgeEventWriter events, ForgeBrief brief, IReadOnlyList<ForgeFolder> held) =>
-        events.Emit("brief.ready", new
+        events.Emit(ForgeEventKinds.BriefReady, new
         {
             brief,
             heldFolders = held.Select(f => new { path = f.Path, role = f.Role, dir = f.Directory }),
@@ -332,7 +332,7 @@ internal sealed class BriefStage : IForgeStageRunner
         };
         session.SaveArtifact(ForgeSession.BriefFileName, filled);
         session.SaveArtifact(ForgeFolders.FileName, list with { Filled = true });
-        events.Emit("folders.filled", new
+        events.Emit(ForgeEventKinds.FoldersFilled, new
         {
             folders = held.Select(folder => new { path = folder.Path, entries = contents[folder.Path!].Count }),
         });
@@ -368,7 +368,7 @@ internal sealed class BriefStage : IForgeStageRunner
     private async Task<string> AskUserAsync(
         ForgeEventWriter events, string message, CancellationToken cancellationToken)
     {
-        events.Emit("assistant.message", new { text = message });
+        events.Emit(ForgeEventKinds.AssistantMessage, new { text = message });
         return await _channel.ReadUserMessageAsync(cancellationToken).ConfigureAwait(false)
             ?? throw new OperationCanceledException("The user channel closed during the interview.");
     }
@@ -457,7 +457,7 @@ internal sealed class BlueprintStage : IForgeStageRunner
                 if (ForgeBlueprint.TryParse(json, out var blueprint, out var blueprintErrors, ForgeFolders.ExistingPaths(brief.Folders), session.Document.CrewDecision))
                 {
                     session.SaveArtifact(ForgeSession.BlueprintFileName, blueprint);
-                    events.Emit("blueprint.ready", new { blueprint, iteration = session.Document.Iteration });
+                    events.Emit(ForgeEventKinds.BlueprintReady, new { blueprint, iteration = session.Document.Iteration });
                     return new ForgeStageOutcome { Trigger = ForgeTrigger.BlueprintSubmitted, Usage = usage };
                 }
 
@@ -474,7 +474,7 @@ internal sealed class BlueprintStage : IForgeStageRunner
             // Narration is passed through, but it costs an attempt: this phase has no user
             // to answer, so a chatty assistant must still converge on a submission.
             if (reply.Message is { Length: > 0 } message)
-                events.Emit("assistant.message", new { text = message });
+                events.Emit(ForgeEventKinds.AssistantMessage, new { text = message });
             errors = ["This phase expects a blueprint_submit call, not conversation."];
         }
 
@@ -537,7 +537,7 @@ internal sealed class RenderStage : IForgeStageRunner
         foreach (var path in written)
         {
             var bytes = session.Files.TryGetEntry(Path.Combine(session.Directory, path))?.SizeBytes ?? 0;
-            events.Emit("file.written", new { path, bytes });
+            events.Emit(ForgeEventKinds.FileWritten, new { path, bytes });
         }
 
         return Task.FromResult(new ForgeStageOutcome { Trigger = ForgeTrigger.Rendered });
@@ -583,7 +583,7 @@ internal sealed class ValidateStage : IForgeStageRunner
         var verdict = ForgeBlueprintCompiler.Validate(compilation, _knownTools, folders);
         var attempt = session.Document.RepairAttempts + 1;
 
-        events.Emit("validation.result", new
+        events.Emit(ForgeEventKinds.ValidationResult, new
         {
             ok = verdict.Errors.Count == 0,
             errors = verdict.Errors,
@@ -611,7 +611,7 @@ internal sealed class ValidateStage : IForgeStageRunner
         }
 
         session.SaveArtifact(ForgeSession.RepairFileName, new ForgeRepairState { Errors = verdict.Errors });
-        events.Emit("repair.started", new { attempt, reason = "validation" });
+        events.Emit(ForgeEventKinds.RepairStarted, new { attempt, reason = "validation" });
         return Task.FromResult(new ForgeStageOutcome { Trigger = ForgeTrigger.RepairNeeded });
     }
 }
