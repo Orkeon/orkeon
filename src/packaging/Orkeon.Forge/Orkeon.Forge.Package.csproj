@@ -29,8 +29,11 @@
     <ProjectReference Include="..\..\scripting\Orkeon.Forge\Orkeon.Forge.csproj" PrivateAssets="all" />
     <!-- PrivateAssets="none": the closure reaches SmartComponents.LocalEmbeddings, whose build/ assets
          must flow to the consumer (#368). -->
-    <ProjectReference Include="..\..\scripting\Orkeon.Scripting\Orkeon.Scripting.csproj" PrivateAssets="none" />
-    <ProjectReference Include="..\Orkeon\Orkeon.csproj" />
+    <!-- OrkeonExactVersion="true": Orkeon.Forge uses internals of Orkeon.Scripting and Orkeon.Hosting
+         (package Orkeon.Scripting) and of Orkeon.Infrastructure (package Orkeon), so the nuspec pins
+         both at [version] (src/Directory.Build.targets, #534). -->
+    <ProjectReference Include="..\..\scripting\Orkeon.Scripting\Orkeon.Scripting.csproj" PrivateAssets="none" OrkeonExactVersion="true" />
+    <ProjectReference Include="..\Orkeon\Orkeon.csproj" OrkeonExactVersion="true" />
     <ProjectReference Include="..\Orkeon.Tools\Orkeon.Tools.csproj" />
   </ItemGroup>
 

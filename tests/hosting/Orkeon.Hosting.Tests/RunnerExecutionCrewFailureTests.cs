@@ -122,7 +122,7 @@ public sealed class RunnerExecutionCrewFailureTests : IDisposable
     }
 
     private Task<(int exit, string stderr)> RunAsync(CrewOutput scripted) =>
-        RunAsync("config.yaml", services => services.AddSingleton<ICrewOrchestrationService>(new ScriptedOrchestrator(scripted)));
+        RunAsync("config.yaml", services => services.AddSingleton<ICrewOrchestrationService>(new FakeOrchestrator(scripted)));
 
     private async Task<(int exit, string stderr)> RunAsync(string configFile, Action<IServiceCollection> configure)
     {
@@ -155,7 +155,7 @@ public sealed class RunnerExecutionCrewFailureTests : IDisposable
     }
 
     /// <summary>Answers every kickoff with the scripted output — the crew never really runs.</summary>
-    private sealed class ScriptedOrchestrator(CrewOutput output) : ICrewOrchestrationService
+    private sealed class FakeOrchestrator(CrewOutput output) : ICrewOrchestrationService
     {
         public Task<CrewOutput> KickoffAsync(CrewId crewId, CrewInput input, CancellationToken cancellationToken = default) =>
             Task.FromResult(output);

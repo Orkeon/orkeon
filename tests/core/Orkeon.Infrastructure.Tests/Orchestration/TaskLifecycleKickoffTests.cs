@@ -52,7 +52,7 @@ public sealed class TaskLifecycleKickoffTests
     public async Task A_run_reaches_the_registered_handlers_task_by_task_before_the_crews_own_events()
     {
         var recorder = new EventRecorder();
-        using var logs = new RecordingLoggerProvider();
+        using var logs = new MockLoggerProvider();
         await using var container = Host(recorder, logs);
         await using var scope = container.CreateAsyncScope();
         var sp = scope.ServiceProvider;
@@ -96,7 +96,7 @@ public sealed class TaskLifecycleKickoffTests
         Assert.DoesNotContain(logs.Entries, e => e.Category.EndsWith(".CrewExecutionCompletedHandler", StringComparison.Ordinal));
     }
 
-    private static ServiceProvider Host(EventRecorder recorder, RecordingLoggerProvider logs)
+    private static ServiceProvider Host(EventRecorder recorder, MockLoggerProvider logs)
     {
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
@@ -107,13 +107,13 @@ public sealed class TaskLifecycleKickoffTests
         services.AddOrkeonApplication();
         services.AddOrkeonInfrastructure();
         services.AddSingleton(recorder);
-        services.AddScoped<IDomainEventHandler<TaskStartedEvent>, RecordingHandler>();
-        services.AddScoped<IDomainEventHandler<TaskCompletedEvent>, RecordingHandler>();
-        services.AddScoped<IDomainEventHandler<TaskFailedEvent>, RecordingHandler>();
-        services.AddScoped<IDomainEventHandler<AgentCompletedTaskEvent>, RecordingHandler>();
-        services.AddScoped<IDomainEventHandler<AgentFailedTaskEvent>, RecordingHandler>();
-        services.AddScoped<IDomainEventHandler<CrewExecutionCompletedEvent>, RecordingHandler>();
-        services.AddScoped<IDomainEventHandler<CrewExecutionFailedEvent>, RecordingHandler>();
+        services.AddScoped<IDomainEventHandler<TaskStartedEvent>, MockHandler>();
+        services.AddScoped<IDomainEventHandler<TaskCompletedEvent>, MockHandler>();
+        services.AddScoped<IDomainEventHandler<TaskFailedEvent>, MockHandler>();
+        services.AddScoped<IDomainEventHandler<AgentCompletedTaskEvent>, MockHandler>();
+        services.AddScoped<IDomainEventHandler<AgentFailedTaskEvent>, MockHandler>();
+        services.AddScoped<IDomainEventHandler<CrewExecutionCompletedEvent>, MockHandler>();
+        services.AddScoped<IDomainEventHandler<CrewExecutionFailedEvent>, MockHandler>();
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }
 
@@ -144,7 +144,7 @@ public sealed class TaskLifecycleKickoffTests
         public void Record(DomainEvent domainEvent) => _events.Enqueue(domainEvent);
     }
 
-    private sealed class RecordingHandler(EventRecorder recorder) :
+    private sealed class MockHandler(EventRecorder recorder) :
         IDomainEventHandler<TaskStartedEvent>,
         IDomainEventHandler<TaskCompletedEvent>,
         IDomainEventHandler<TaskFailedEvent>,
@@ -170,7 +170,7 @@ public sealed class TaskLifecycleKickoffTests
 
     private sealed record LogLine(string Category, LogLevel Level, string Message);
 
-    private sealed class RecordingLoggerProvider : ILoggerProvider
+    private sealed class MockLoggerProvider : ILoggerProvider
     {
         private readonly ConcurrentQueue<LogLine> _entries = new();
 

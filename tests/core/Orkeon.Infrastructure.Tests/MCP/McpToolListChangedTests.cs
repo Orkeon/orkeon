@@ -423,7 +423,7 @@ public sealed class McpToolListChangedTests
         var clock = new ManualTimeProvider();
         var server = new Server("bomb", "ok");
         server.Schemas["bomb"] = McpToolAdapterRemoteSchemaTests.RefBomb();
-        using var logs = new Orkeon.Tests.Shared.Doubles.RecordingLoggerFactory();
+        using var logs = new Orkeon.Tests.Shared.Doubles.MockLoggerFactory();
         await using var provider = new McpToolProvider(registry, logs, timeProvider: clock);
         await provider.ConnectServerAsync("srv", server.Transport, new McpServerConfig(), TestContext.Current.CancellationToken);
 
@@ -445,7 +445,7 @@ public sealed class McpToolListChangedTests
         var clock = new ManualTimeProvider();
         var server = new Server("bomb", "ok");
         server.Schemas["bomb"] = McpToolAdapterRemoteSchemaTests.TextBomb();
-        using var logs = new Orkeon.Tests.Shared.Doubles.RecordingLoggerFactory();
+        using var logs = new Orkeon.Tests.Shared.Doubles.MockLoggerFactory();
         await using var provider = new McpToolProvider(registry, logs, timeProvider: clock);
         await provider.ConnectServerAsync("srv", server.Transport, new McpServerConfig(), TestContext.Current.CancellationToken);
         int Warnings() => logs.Logger.Entries.Count(e => e.EventId.Name == "mcp.tool.unreadable");
@@ -475,7 +475,7 @@ public sealed class McpToolListChangedTests
         var registry = new MockToolRegistry();
         var clock = new ManualTimeProvider();
         var server = new Server("a", "ok");
-        using var logs = new Orkeon.Tests.Shared.Doubles.RecordingLoggerFactory();
+        using var logs = new Orkeon.Tests.Shared.Doubles.MockLoggerFactory();
         await using var provider = new McpToolProvider(registry, logs, timeProvider: clock);
         await provider.ConnectServerAsync("srv", server.Transport, new McpServerConfig(), TestContext.Current.CancellationToken);
         Assert.Equal(["a", "ok"], await NamesAsync(registry));

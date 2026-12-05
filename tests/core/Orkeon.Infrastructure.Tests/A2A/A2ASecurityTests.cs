@@ -742,7 +742,7 @@ public class A2ASecurityTests
             await File.WriteAllBytesAsync(caPath, ca.Export(X509ContentType.Cert), TestContext.Current.CancellationToken);
             var fs = new MockFileSystemService(root);
             var security = new A2ASecurityOptions { TrustedCertificateAuthorities = { caPath } };
-            var logger = new RecordingLogger();
+            var logger = new FakeLogger();
 
             // Act
             using var handler = await A2ASecurityHandlerFactory.CreateAsync(

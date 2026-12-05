@@ -1,3 +1,5 @@
+using Orkeon.Constants.Protocol;
+
 namespace Orkeon.Forge;
 
 /// <summary>
@@ -5,7 +7,8 @@ namespace Orkeon.Forge;
 /// opened with, and the team it makes after whatever the user calls it: left alone, the atelier
 /// lists its sessions under names no team carries. Once a promotion is written, the session
 /// under <c>.orkeon/forge/</c> takes the name of the folder it promoted to — the name as it is,
-/// no slug recomputed (D-02). Another session already so named is never overwritten: the name
+/// no slug recomputed (D-02), unless that name could not name a session (#532: a trailing dot, a colon…), when it is
+/// made one (<see cref="ForgeSession.FolderBaseName"/>). Another session already so named is never overwritten: the name
 /// is suffixed <c>-2</c>, <c>-3</c>… and the event says so (D-04). A move the disk refuses — a
 /// handle held open on Windows, an antivirus — leaves the promotion as it stands, said by a
 /// structured warning: the team is linked to its session by the id either way, never by a
@@ -47,7 +50,7 @@ internal static class ForgeSessionFolder
             return session;
         }
 
-        events.SessionRenamed(from, slug, moved.Directory, suffixed: !string.Equals(slug, teamFolderName, StringComparison.Ordinal));
+        events.SessionRenamed(from, slug, moved.Directory, suffixed: !string.Equals(slug, ForgeSession.FolderBaseName(teamFolderName), StringComparison.Ordinal));
 
         // The record a rebuild names its session after (FORGE-09) follows too. Its id is what
         // links the two, so a record the disk will not rewrite costs a stale slug, nothing more.

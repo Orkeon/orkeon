@@ -20,7 +20,7 @@ public class SerializingToolApprovalChannelTests
     [Trait("BR", "RT-07")]
     public async System.Threading.Tasks.Task ShouldForwardOneRequestAtATime_WhenTwoApprovalsAskedTogether()
     {
-        var inner = new RecordingApprovalChannel();
+        var inner = new MockApprovalChannel();
         var channel = new SerializingToolApprovalChannel(inner);
 
         var first = channel.RequestAsync(Request("file_read"), TestContext.Current.CancellationToken);

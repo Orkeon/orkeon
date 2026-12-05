@@ -69,7 +69,7 @@ public sealed class CrewFailureKickoffTests
     [Fact]
     public async Task A_graph_task_that_fails_then_succeeds_on_its_retry_leaves_a_successful_run_counting_each_task_once()
     {
-        var events = new RecordingDispatcher();
+        var events = new MockDispatcher();
         var draftCalls = 0;
         var vendor = new MockLlmProvider { Name = "vendor" };
         vendor.SetChatFunc((messages, _) =>
@@ -101,9 +101,9 @@ public sealed class CrewFailureKickoffTests
     {
         // The memory is checked before the first task (GAP-30): no strategy runs, so none told the
         // hook — AUTO_SUMMARY.md, orkeon-host and the --events stream heard nothing of the failure.
-        var hook = new RecordingHook();
+        var hook = new MockHook();
         var vendor = new MockLlmProvider { Name = "vendor" };
-        await using var container = Host(vendor, new RecordingDispatcher(), hook);
+        await using var container = Host(vendor, new MockDispatcher(), hook);
         await using var scope = container.CreateAsyncScope();
 
         var (_, output) = await RunAsync(scope.ServiceProvider, RememberingCrew);
@@ -121,8 +121,8 @@ public sealed class CrewFailureKickoffTests
     [Fact]
     public async Task A_crew_the_repository_does_not_hold_reaches_the_execution_hook_once()
     {
-        var hook = new RecordingHook();
-        await using var container = Host(new MockLlmProvider(), new RecordingDispatcher(), hook);
+        var hook = new MockHook();
+        await using var container = Host(new MockLlmProvider(), new MockDispatcher(), hook);
         await using var scope = container.CreateAsyncScope();
         var missing = CrewId.Create();
 
@@ -139,7 +139,7 @@ public sealed class CrewFailureKickoffTests
     public async Task A_task_that_fails_reaches_the_execution_hook_once()
     {
         // The strategy reports its own failure; the orchestrator must not report it a second time.
-        var hook = new RecordingHook();
+        var hook = new MockHook();
         var vendor = new MockLlmProvider { Name = "vendor" };
         vendor.SetChatFunc((messages, _) => new LlmResponse
         {
@@ -148,7 +148,7 @@ public sealed class CrewFailureKickoffTests
             CompletionTokens = 1,
             TokensUsed = 4,
         });
-        await using var container = Host(vendor, new RecordingDispatcher(), hook);
+        await using var container = Host(vendor, new MockDispatcher(), hook);
         await using var scope = container.CreateAsyncScope();
 
         var (crew, output) = await RunAsync(scope.ServiceProvider, TwoTaskCrew.Replace("PROCESS", "sequential", StringComparison.Ordinal));
@@ -160,7 +160,7 @@ public sealed class CrewFailureKickoffTests
         Assert.Equal(CrewStatus.Failed, crew.Status);
     }
 
-    private static ServiceProvider Host(MockLlmProvider vendor, RecordingDispatcher events, RecordingHook? hook = null)
+    private static ServiceProvider Host(MockLlmProvider vendor, MockDispatcher events, MockHook? hook = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
@@ -171,8 +171,8 @@ public sealed class CrewFailureKickoffTests
         services.AddOrkeonApplication();
         services.AddOrkeonInfrastructure();
         services.AddSingleton(events);
-        services.AddScoped<IDomainEventHandler<CrewExecutionCompletedEvent>, RecordingHandler>();
-        services.AddScoped<IDomainEventHandler<CrewExecutionFailedEvent>, RecordingHandler>();
+        services.AddScoped<IDomainEventHandler<CrewExecutionCompletedEvent>, MockHandler>();
+        services.AddScoped<IDomainEventHandler<CrewExecutionFailedEvent>, MockHandler>();
         if (hook is not null)
             services.AddSingleton<ICrewExecutionHook>(hook);
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
@@ -187,7 +187,7 @@ public sealed class CrewFailureKickoffTests
         return (crew, output);
     }
 
-    private sealed class RecordingDispatcher
+    private sealed class MockDispatcher
     {
         private readonly ConcurrentQueue<DomainEvent> _dispatched = new();
 
@@ -196,7 +196,7 @@ public sealed class CrewFailureKickoffTests
         public void Record(DomainEvent domainEvent) => _dispatched.Enqueue(domainEvent);
     }
 
-    private sealed class RecordingHandler(RecordingDispatcher recorder) :
+    private sealed class MockHandler(MockDispatcher recorder) :
         IDomainEventHandler<CrewExecutionCompletedEvent>,
         IDomainEventHandler<CrewExecutionFailedEvent>
     {
@@ -211,7 +211,7 @@ public sealed class CrewFailureKickoffTests
     }
 
     /// <summary>What the execution hook heard of the crew's end.</summary>
-    private sealed class RecordingHook : ICrewExecutionHook
+    private sealed class MockHook : ICrewExecutionHook
     {
         private readonly ConcurrentQueue<(CrewExecutionSnapshot Snapshot, Exception? Cause)> _failures = new();
         private int _completions;

@@ -128,6 +128,23 @@ states the right it needs and the registry refuses the call when the mount (or t
 override) does not grant it. `MountVisibility` is `AgentFacing` (the default, listed by
 `GetAvailableMounts` and in the agent prompt) or `Internal` (below).
 
+A symbolic link or a junction is judged by where it leads. By default a link that leaves the
+mount it is reached through is refused, even when another mount holds its target. A registry
+whose mounts one owner holds entirely sets `FileSystemRegistry.MountsShareOneTrustDomain`: a
+link from one of its mounts into another is then followed, and the mount it lands in judges the
+access too (its rights on that place must grant the right asked; its reserved folder and its
+visibility apply), so a link never reaches more than both mounts allow. A target under no mount
+is refused either way. The forge's own file system over the host's drives sets it; a registry
+whose mounts are handed to agents never does. `FileSystemRegistry.FindUnmountedRealPath` gives
+the real location of a virtual path a mount holds when a link takes it under no mount: what a host that mounts on demand
+mounts next. It checks no right.
+
+When `CopyAsync` copies through streams (between two mounts, or with an internal one), the copy
+keeps the source's Unix permission bits (read, write and execute for owner, group and others),
+never its set-user-id, set-group-id or sticky bit, on a new file and on an overwritten one, as
+`File.Copy` does. A target file system or owner that refuses the mode change (a FAT, exFAT or
+CIFS volume, a file another user owns) leaves the mode the file has, and the copy completes.
+
 ## Working directory and relative paths
 
 The registry holds one **working directory** (`FileSystemRegistry.WorkingDirectory`, exposed as

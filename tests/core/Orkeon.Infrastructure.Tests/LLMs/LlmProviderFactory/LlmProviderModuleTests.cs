@@ -184,7 +184,7 @@ public sealed class LlmProviderModuleTests
     [Fact]
     public void ShouldWarnBaseUrlIgnored_WhenModuleSectionCarriesAddress()
     {
-        using var loggers = new RecordingLoggerFactory();
+        using var loggers = new MockLoggerFactory();
         var config = LlmSettings.ReadDefault(Settings(("Llm:Provider", "fake-cli"), ("Llm:BaseUrl", "https://api.anthropic.com")));
 
         Factory([new FakeLlmProviderModule()], loggers: loggers).Create(config);

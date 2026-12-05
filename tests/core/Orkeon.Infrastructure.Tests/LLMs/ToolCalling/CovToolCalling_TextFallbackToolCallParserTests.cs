@@ -388,7 +388,7 @@ public class CovToolCalling_TextFallbackToolCallParserTests
     [Fact]
     public void ParseToolCalls_WithDebugLogger_StillParses()
     {
-        var logger = new RecordingLogger<TextFallbackToolCallParser>();
+        var logger = new FakeLogger<TextFallbackToolCallParser>();
         var parser = new TextFallbackToolCallParser(logger);
         var text = "[TOOL_CALL]{tool => \"a\", args => {--x \"1\"}}[/TOOL_CALL]";
 
@@ -398,7 +398,7 @@ public class CovToolCalling_TextFallbackToolCallParserTests
         Assert.Contains(logger.Messages, m => m.Contains("extracted"));
     }
 
-    private sealed class RecordingLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
+    private sealed class FakeLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
     {
         public List<string> Messages { get; } = [];
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;

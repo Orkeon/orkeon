@@ -186,7 +186,7 @@ public sealed class ScriptHostFacadeTests : IDisposable
     public void RunCrew_reports_streamed_when_a_turn_of_the_crew_reached_the_console_unprefixed()
     {
         WriteCrew("talk", "tools.streamTurn({}); \"the answer\";");
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var facade = BuildFacade(tool: StreamingTool(new ConsoleLlmDeltaSink(console), label: null, "the answer"));
 
         var result = facade.runCrew("talk");
@@ -201,7 +201,7 @@ public sealed class ScriptHostFacadeTests : IDisposable
     public void RunCrew_reports_not_streamed_when_the_crew_turns_are_labelled()
     {
         WriteCrew("talk", "tools.streamTurn({}); \"the answer\";");
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var facade = BuildFacade(tool: StreamingTool(new ConsoleLlmDeltaSink(console), label: "write", "the answer"));
 
         var result = facade.runCrew("talk");
@@ -249,7 +249,7 @@ public sealed class ScriptHostFacadeTests : IDisposable
     {
         WriteCrew("talk", "tools.streamTurn({}); \"the answer\";");
         var dispatch = NewDispatch();
-        var facade = BuildFacade(dispatch, tool: StreamingTool(new ConsoleLlmDeltaSink(new ScriptedTestConsole()), label: null, "the answer"));
+        var facade = BuildFacade(dispatch, tool: StreamingTool(new ConsoleLlmDeltaSink(new FakeTestConsole()), label: null, "the answer"));
 
         string ticket;
         using (dispatch.BeginCommand("assistant", CancellationToken.None))
@@ -382,7 +382,7 @@ public sealed class ScriptHostFacadeTests : IDisposable
     public async Task RunCrewAsync_reports_streamed_only_for_work_on_main(bool onMain, bool expected)
     {
         WriteCrew("talk", "tools.streamTurn({}); \"the answer\";");
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var dispatch = NewDispatch();
         var facade = BuildFacade(dispatch, tool: StreamingTool(new ConsoleLlmDeltaSink(console), label: null, "the answer"));
 
@@ -429,7 +429,7 @@ public sealed class ScriptHostFacadeTests : IDisposable
     [Fact]
     public void RunCrew_wait_answers_the_question_of_its_crew_from_the_console()
     {
-        var console = new Fixtures.ScriptedTestConsole();
+        var console = new Fixtures.FakeTestConsole();
         var channel = Owned(new ConsoleToolApprovalChannel(() => console));
         console.EnqueueLine("y");
 
@@ -444,7 +444,7 @@ public sealed class ScriptHostFacadeTests : IDisposable
     public void RunCrew_wait_does_not_count_the_time_the_operator_takes_to_answer()
     {
         var clock = new ManualTimeProvider();
-        var console = new Fixtures.ScriptedTestConsole();
+        var console = new Fixtures.FakeTestConsole();
         var channel = Owned(new ConsoleToolApprovalChannel(() => console));
         // The operator takes two hours to read the question, on the wait's own clock, then denies.
         console.OnReadLine = () =>
@@ -472,7 +472,7 @@ public sealed class ScriptHostFacadeTests : IDisposable
     [Fact]
     public void RunCrew_wait_still_times_out_when_the_crew_outlives_its_budget_without_asking()
     {
-        var console = new Fixtures.ScriptedTestConsole();
+        var console = new Fixtures.FakeTestConsole();
         var channel = Owned(new ConsoleToolApprovalChannel(() => console));
         var never = new TaskCompletionSource<string>();
 

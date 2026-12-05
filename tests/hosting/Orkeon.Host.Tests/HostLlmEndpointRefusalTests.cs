@@ -11,7 +11,7 @@ public sealed class HostLlmEndpointRefusalTests : IDisposable
 {
     private readonly string _scratch = Path.Combine(Path.GetTempPath(), $"orkeon-host-endpoint-{Guid.NewGuid():N}");
     private readonly string _originalWorkingDirectory = Directory.GetCurrentDirectory();
-    private readonly RecordingFailureSink _failures = new();
+    private readonly MockFailureSink _failures = new();
 
     public HostLlmEndpointRefusalTests()
     {

@@ -299,7 +299,7 @@ public sealed class ToolBridgeLinkTests
     public async Task ShouldWarnThatTheTokenTravelsInClear_WhenTheAddressNamesDockerDesktopsHostOverHttp()
     {
         // Arrange
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
         var registry = new ToolRegistry([new FakeBridgeTool("firefox")]);
         using var refusing = LoopbackPorts.Refusing();
         var options = BridgeLoopback.ClientOptions(new Uri($"http://host.docker.internal:{refusing.Port}/"), "firefox");

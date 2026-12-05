@@ -127,7 +127,7 @@ Les implémentations de `IProcessStrategy` exécutent une tâche via `IAgentExec
 | `Orkeon.Domain.Tests/Common/StateMachine/StateMachineGuardTests.cs` | Guards typés, priorité des guards, actions sur transition |
 | `Orkeon.Domain.Tests/Common/StateMachine/CircuitBreakerTests.cs` | Transitions max, détection de cycles, mode dégradé, reset, histogramme |
 | `Orkeon.Infrastructure.Tests/Configuration/CircuitBreakerPolicyFactoryGraphTests.cs` | `graph:` → policy : presets, surcharges, repli |
-| `Orkeon.Scripting.Cli.Tests/Forge/ForgeStateMachineTests.cs` | Les coups légaux du cycle forge |
+| `Orkeon.Forge.Tests/Forge/ForgeStateMachineTests.cs` | Les coups légaux du cycle forge |
 
 ```bash
 dotnet test tests/core/Orkeon.Domain.Tests/Orkeon.Domain.Tests.csproj --filter "FullyQualifiedName~StateMachine"

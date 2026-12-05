@@ -119,7 +119,7 @@ public sealed class CliHostProviderModulesTests
         var path = scratch.WriteFile("settings.json", settings);
         using var console = new TestConsole();
 
-        using var host = ForgeRephraseVerb.BuildHost(console, path, events: null);
+        using var host = CliForgeEngineHostFactory.BuildRephraseHost(console, path, addForgeServices: null);
 
         Assert.NotNull(host);
     }

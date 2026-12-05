@@ -31,10 +31,10 @@ public sealed class ForgeCrewDecisionTrialTests : IDisposable
     {
         var events = new ForgeEventWriter(_output, new FakeTimeProvider());
         observer?.Attach(events, withCalls: true);
-        var assistant = new ScriptedAssistant()
+        var assistant = new FakeAssistant()
             .SubmitsBrief(ForgeDocuments.ValidBrief)
             .SubmitsBlueprint(ForgeBlueprints.TriageBlueprint);
-        var channel = new ScriptedUserChannel().Decides("accept");
+        var channel = new FakeUserChannel().Decides("accept");
         return new(
             session,
             events,

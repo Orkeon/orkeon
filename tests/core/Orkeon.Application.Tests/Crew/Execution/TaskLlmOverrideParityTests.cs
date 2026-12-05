@@ -74,7 +74,7 @@ public sealed class TaskLlmOverrideParityTests
                 agentBuilder = agentBuilder.WithLlmConfig(Set(LlmConfig.Create("m"), property, sample.AgentValue));
             var agent = agentBuilder.Build();
 
-            var full = new ScriptedFullLlmProvider();
+            var full = new FakeFullLlmProvider();
             using var client = new LlmProviderToChatClientAdapter(full);
             var chatLoop = new ExecutionOrchestrator(
                 NullLogger<ExecutionOrchestrator>.Instance, new LlmProviderAdapter(full),
@@ -83,7 +83,7 @@ public sealed class TaskLlmOverrideParityTests
             Assert.NotEmpty(full.ReceivedConfigs);
             Assert.Equal(sample.TaskValue, Get(full.ReceivedConfigs[0]!, property));
 
-            var basic = new ScriptedBasicLlmProvider();
+            var basic = new FakeBasicLlmProvider();
             var fallbackLoop = new ExecutionOrchestrator(NullLogger<ExecutionOrchestrator>.Instance, basic);
             await RunAsync(fallbackLoop, agent, task);
             Assert.NotEmpty(basic.ReceivedConfigs);

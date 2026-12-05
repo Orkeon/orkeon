@@ -248,7 +248,11 @@ public sealed class ForgeEditAtPauseTests : IDisposable
         var exitCode = await ForgeCommand.DispatchAsync(console,
             ["resume", "veille", "--edit", "--events", "jsonl", "--settings", settings], _workspace);
 
+        // #532: on a stream the refusal is an error, then session.finished on the status the session keeps.
         Assert.Equal(1, exitCode);
-        Assert.Contains("use the edit decision instead", console.Stderr, StringComparison.Ordinal);
+        var error = JsonElement.Parse(Assert.Single(ErrorLines(console)));
+        Assert.Equal("FORGE-INVALID-STATE", error.GetProperty("code").GetString());
+        Assert.Contains("use the edit decision instead", error.GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.Contains("\"kind\":\"session.finished\"", console.Stdout.Trim().Split('\n')[^1], StringComparison.Ordinal);
     }
 }

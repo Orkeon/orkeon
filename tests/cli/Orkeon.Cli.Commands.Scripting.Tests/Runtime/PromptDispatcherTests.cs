@@ -26,7 +26,7 @@ public sealed class PromptDispatcherTests : IDisposable
     [Fact]
     public async Task Text_prompt_returns_user_input()
     {
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         console.EnqueueLine("alice");
 
         var result = await PromptDispatcher.RunAsync(_engine, console,
@@ -41,7 +41,7 @@ public sealed class PromptDispatcherTests : IDisposable
     [Fact]
     public async Task Text_prompt_shows_default_in_brackets()
     {
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         console.EnqueueLine(""); // user accepts default
 
         var result = await PromptDispatcher.RunAsync(_engine, console,
@@ -61,7 +61,7 @@ public sealed class PromptDispatcherTests : IDisposable
     [InlineData("no", false)]
     public async Task Confirm_prompt_parses_yes_no(string input, bool expected)
     {
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         console.EnqueueLine(input);
 
         var result = await PromptDispatcher.RunAsync(_engine, console,
@@ -75,7 +75,7 @@ public sealed class PromptDispatcherTests : IDisposable
     [Fact]
     public async Task Confirm_prompt_uses_default_on_empty_input()
     {
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         console.EnqueueLine("");
 
         var result = await PromptDispatcher.RunAsync(_engine, console,
@@ -89,7 +89,7 @@ public sealed class PromptDispatcherTests : IDisposable
     [Fact]
     public async Task Select_prompt_accepts_numeric_index()
     {
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         console.EnqueueLine("1");
 
         var result = await PromptDispatcher.RunAsync(_engine, console,
@@ -104,7 +104,7 @@ public sealed class PromptDispatcherTests : IDisposable
     [Fact]
     public async Task Select_prompt_accepts_direct_choice_match()
     {
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         console.EnqueueLine("c");
 
         var result = await PromptDispatcher.RunAsync(_engine, console,
@@ -117,7 +117,7 @@ public sealed class PromptDispatcherTests : IDisposable
     [Fact]
     public async Task Select_prompt_falls_back_to_default_on_empty()
     {
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         console.EnqueueLine("");
 
         var result = await PromptDispatcher.RunAsync(_engine, console,
@@ -130,7 +130,7 @@ public sealed class PromptDispatcherTests : IDisposable
     [Fact]
     public async Task Select_prompt_throws_on_invalid_choice()
     {
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         console.EnqueueLine("zzz");
         await Assert.ThrowsAsync<InvalidOperationException>(() => PromptDispatcher.RunAsync(_engine, console,
             Spec(new { type = "select", message = "Pick:", choices = AbChoices }),
@@ -141,7 +141,7 @@ public sealed class PromptDispatcherTests : IDisposable
     public async Task Select_prompt_refuses_a_spec_without_choices()
     {
         // Arrange
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var spec = Spec(new { type = "select", message = "Pick:", choices = Array.Empty<string>() });
 
         // Act
@@ -157,7 +157,7 @@ public sealed class PromptDispatcherTests : IDisposable
     public async Task Select_prompt_throws_on_an_empty_line_without_a_default(string line)
     {
         // Arrange
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         console.EnqueueLine(line);
         var spec = Spec(new { type = "select", message = "Pick:", choices = AbChoices });
 
@@ -172,7 +172,7 @@ public sealed class PromptDispatcherTests : IDisposable
     public async Task Select_prompt_throws_on_an_empty_line_when_the_default_names_no_choice()
     {
         // Arrange
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         console.EnqueueLine("");
         var spec = Spec(new { type = "select", message = "Pick:", choices = AbChoices, @default = "zzz" });
 
@@ -187,7 +187,7 @@ public sealed class PromptDispatcherTests : IDisposable
     public async Task Select_prompt_throws_on_an_index_past_the_last_choice()
     {
         // Arrange
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         console.EnqueueLine("2");
         var spec = Spec(new { type = "select", message = "Pick:", choices = AbChoices });
 
@@ -201,7 +201,7 @@ public sealed class PromptDispatcherTests : IDisposable
     [Fact]
     public async Task Password_prompt_returns_user_input()
     {
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         console.EnqueueLine("secret");
 
         var result = await PromptDispatcher.RunAsync(_engine, console,
@@ -214,7 +214,7 @@ public sealed class PromptDispatcherTests : IDisposable
     [Fact]
     public async Task Cancellation_token_aborts_pending_read()
     {
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         using var cts = new CancellationTokenSource();
         var task = PromptDispatcher.RunAsync(_engine, console,
             Spec(new { type = "text", message = "Hang?" }), cts.Token);

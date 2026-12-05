@@ -33,7 +33,7 @@ public sealed class ChatAttachTests : IDisposable
     private static readonly ConversationRef Bob = new("discord", "1002");
 
     private readonly HostApiHarness _harness = new();
-    private readonly RecordingFileSender _sender = new();
+    private readonly MockFileSender _sender = new();
     private Func<CancellationToken, Task<string>> _work = _ => Task.FromResult("done");
     private IHost _host = null!; // Built by each test.
 
@@ -70,7 +70,7 @@ public sealed class ChatAttachTests : IDisposable
             services: s =>
             {
                 s.Configure<PathSecurityOptions>(o => o.AdditionalAllowedDirectories.Add(_harness.Root));
-                s.AddScoped<IAgentExecutionService>(_ => new ScriptedAgentExecutionService(ct => _work(ct)));
+                s.AddScoped<IAgentExecutionService>(_ => new FakeAgentExecutionService(ct => _work(ct)));
             });
     }
 
@@ -80,7 +80,7 @@ public sealed class ChatAttachTests : IDisposable
         return RunAsync(Alice, _sender);
     }
 
-    private Task<HostedRunResult> RunAsync(ConversationRef conversation, RecordingFileSender sender, Func<string, Task>? onStarted = null) =>
+    private Task<HostedRunResult> RunAsync(ConversationRef conversation, MockFileSender sender, Func<string, Task>? onStarted = null) =>
         _host.Services.GetRequiredService<ICrewRunner>().RunAsync("support", "go", "test", onStarted: onStarted, conversation: new HostedConversation
         {
             Channel = conversation.Channel,
@@ -214,7 +214,7 @@ public sealed class ChatAttachTests : IDisposable
     public async Task ShouldKeepTwoRunsApart()
     {
         Build();
-        var bob = new RecordingFileSender();
+        var bob = new MockFileSender();
         using var both = new Barrier(2);
         _work = async ct =>
         {
@@ -235,7 +235,7 @@ public sealed class ChatAttachTests : IDisposable
     public async Task ShouldSendEachRunsOwnFile()
     {
         Build();
-        var bob = new RecordingFileSender();
+        var bob = new MockFileSender();
         var turn = 0;
         _work = async ct =>
         {
@@ -822,7 +822,7 @@ public sealed class ChatAttachTests : IDisposable
     public async Task ShouldReachTheThreadTheMessageCameFrom()
     {
         Build();
-        var responder = new RecordingResponder();
+        var responder = new MockResponder();
         _work = async ct =>
         {
             await WriteAsync("/outbox/a.txt");

@@ -35,8 +35,12 @@
     <ProjectReference Include="..\..\scripting\Orkeon.Scripting\Orkeon.Scripting.csproj" PrivateAssets="all" />
     <ProjectReference Include="..\..\hosting\Orkeon.Hosting\Orkeon.Hosting.csproj" PrivateAssets="all" />
     <ProjectReference Include="..\..\constants\Orkeon.Constants.Cli\Orkeon.Constants.Cli.csproj" />
-    <ProjectReference Include="..\Orkeon\Orkeon.csproj" />
-    <ProjectReference Include="..\Orkeon.Tools\Orkeon.Tools.csproj" />
+    <!-- OrkeonExactVersion="true": Orkeon.Scripting and Orkeon.Hosting use internals of Orkeon.Domain,
+         Orkeon.Infrastructure and Orkeon.Constants.Configuration (package Orkeon) and Orkeon.Hosting
+         those of Orkeon.Tools.Chat (package Orkeon.Tools), so the nuspec pins both at [version]
+         (src/Directory.Build.targets, #534). -->
+    <ProjectReference Include="..\Orkeon\Orkeon.csproj" OrkeonExactVersion="true" />
+    <ProjectReference Include="..\Orkeon.Tools\Orkeon.Tools.csproj" OrkeonExactVersion="true" />
     <!-- The wrapped project, not its wrapper: a nuspec dependency takes the restore name of the
          project referenced, and the wrapper's is Orkeon.Tools.Embeddings.Local.Package (its
          public id is applied at pack time only). The wrapped project restores as

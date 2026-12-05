@@ -768,7 +768,7 @@ public sealed class HostProcessRunnerTests : IDisposable
     [Fact]
     public void ShouldApplyTheShellFilter_WhenSelectingThePropagatedNames()
     {
-        var logger = new Orkeon.Tests.Shared.Doubles.RecordingLogger();
+        var logger = new Orkeon.Tests.Shared.Doubles.FakeLogger();
 
         var propagated = HostProcessRunner.SelectPropagatedVariables(
             ["HTTPS_PROXY", "ORKEON_Llm__Model", "GH_TOKEN", "SSH_AUTH_SOCK", "A=B", "", "HTTPS_PROXY", "gh_token"], name => null, logger);
@@ -831,7 +831,7 @@ public sealed class HostProcessRunnerTests : IDisposable
     public void ShouldDropAnAddedVariableWithUrlCredentials_WithAWarningThatHidesTheValue(string value)
     {
         var session = new Dictionary<string, string>(StringComparer.Ordinal) { ["HTTPS_PROXY"] = value };
-        var logger = new Orkeon.Tests.Shared.Doubles.RecordingLogger();
+        var logger = new Orkeon.Tests.Shared.Doubles.FakeLogger();
         var startInfo = new System.Diagnostics.ProcessStartInfo("dotnet");
 
         var propagated = HostProcessRunner.SelectPropagatedVariables(["HTTPS_PROXY"], name => session.GetValueOrDefault(name), logger);

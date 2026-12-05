@@ -30,7 +30,7 @@ public class MemoryConsolidatorTests
 
     private readonly MockLlmProvider _llmProvider;
     private readonly MockEmbeddingProvider _embeddingProvider;
-    private readonly RecordingLongTermMemory _memory = new();
+    private readonly MockLongTermMemory _memory = new();
     private readonly MemoryConsolidator _consolidator;
     private readonly CognitiveMemoryOptions _cognitiveOptions;
 

@@ -12,7 +12,7 @@ namespace Orkeon.Infrastructure.Tests.MCP;
 /// </summary>
 public sealed class McpClientToolListingTests
 {
-    private static async Task<(McpClient Client, MockMcpTransport Transport, RecordingLogger Log)> ConnectAsync(string listing)
+    private static async Task<(McpClient Client, MockMcpTransport Transport, FakeLogger Log)> ConnectAsync(string listing)
     {
         var transport = new MockMcpTransport();
         transport.SetConnected(true);
@@ -32,14 +32,14 @@ public sealed class McpClientToolListingTests
             _ => new JsonRpcResponse { Id = req.Id, Error = new JsonRpcError(JsonRpcErrorCodes.MethodNotFound, "nope") }
         });
         // The factory holds nothing to release: it hands out its one recording logger.
-        using var factory = new RecordingLoggerFactory();
+        using var factory = new MockLoggerFactory();
         var log = factory.Logger;
         var client = new McpClient(transport, new Logger<McpClient>(factory)) { ServerLabel = "configured-id" };
         await client.ConnectAsync(TestContext.Current.CancellationToken);
         return (client, transport, log);
     }
 
-    private static List<string> Warnings(RecordingLogger log) =>
+    private static List<string> Warnings(FakeLogger log) =>
         log.Entries.Where(e => e.Level == LogLevel.Warning).Select(e => e.Message).ToList();
 
     [Fact]

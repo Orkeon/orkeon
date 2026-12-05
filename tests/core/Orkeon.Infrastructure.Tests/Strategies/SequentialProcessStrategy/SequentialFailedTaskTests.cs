@@ -24,7 +24,7 @@ public sealed class SequentialFailedTaskTests : IDisposable
 {
     private readonly MockAgentExecutionService _executionService = new();
     private readonly MockMemoryScope _memoryScope = new();
-    private readonly RecordingHook _hook = new();
+    private readonly MockHook _hook = new();
 
     public void Dispose()
     {
@@ -112,7 +112,7 @@ public sealed class SequentialFailedTaskTests : IDisposable
         return (builder.Build(), strategy);
     }
 
-    private sealed class RecordingHook : ICrewExecutionHook
+    private sealed class MockHook : ICrewExecutionHook
     {
         public int Completions { get; private set; }
         public List<CrewExecutionSnapshot> Failures { get; } = [];

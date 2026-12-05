@@ -62,10 +62,10 @@ public sealed class ForgeRunStagesCappedTasksTests : IDisposable
         using var output = new StringWriter();
         var session = ForgeSession.Create(_workspace, slug);
         var observer = new ForgeRunObserver();
-        var assistant = new ScriptedAssistant()
+        var assistant = new FakeAssistant()
             .SubmitsBrief(ForgeDocuments.ValidBrief)
             .SubmitsBlueprint(ForgeDocuments.ValidBlueprint);
-        var channel = new ScriptedUserChannel().Decides("accept");
+        var channel = new FakeUserChannel().Decides("accept");
         IForgeStageRunner[] runners =
         [
             new BriefStage(assistant, channel, null),

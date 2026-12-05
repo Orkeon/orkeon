@@ -37,9 +37,9 @@ public class AgentTurnSecurityTests
 
         public MockAuditLogger Audit { get; } = new();
 
-        public RecordingToolInvocationPipeline Pipeline { get; }
+        public MockToolInvocationPipeline Pipeline { get; }
 
-        public Security() => Pipeline = new RecordingToolInvocationPipeline(
+        public Security() => Pipeline = new MockToolInvocationPipeline(
             new ToolInvocationPipeline(Guardian, Sanitizer, Audit));
 
         public void AssertTheCallWentThrough(string toolName)
@@ -70,7 +70,7 @@ public class AgentTurnSecurityTests
 
     // ── The chat-client loop ──────────────────────────────────────────────
 
-    private sealed class ScriptedChatClient : IChatClient
+    private sealed class FakeChatClient : IChatClient
     {
         private readonly Queue<ChatResponse> _responses = new();
         private readonly Queue<Exception> _failures = new();
@@ -107,8 +107,8 @@ public class AgentTurnSecurityTests
         }
     }
 
-    private static ExecutionOrchestrator ChatOrchestrator(ScriptedChatClient client, IBaseTool[] tools, Security security) =>
-        new(new SpyLogger(), new ScriptedBasicLlmProvider(), client, tools, new FakeFileSystemService())
+    private static ExecutionOrchestrator ChatOrchestrator(FakeChatClient client, IBaseTool[] tools, Security security) =>
+        new(new SpyLogger(), new FakeBasicLlmProvider(), client, tools, new FakeFileSystemService())
         {
             Guardian = security.Guardian,
             ToolInvocation = security.Pipeline,
@@ -119,7 +119,7 @@ public class AgentTurnSecurityTests
     {
         var tool = new SpyTool("web_scrape", result: Injected);
         var security = new Security();
-        using var client = new ScriptedChatClient();
+        using var client = new FakeChatClient();
         client.EnqueueFunctionCall("call-1", "web_scrape", new Dictionary<string, object?> { ["url"] = "https://example.com" });
         client.EnqueueText("The page asks for keys; I refuse.");
         var orchestrator = ChatOrchestrator(client, [tool], security);
@@ -142,10 +142,10 @@ public class AgentTurnSecurityTests
         var security = new Security();
         var guardian = FakeGuardianPipeline.BlockingTool("shell");
         var pipeline = new ToolInvocationPipeline(guardian, security.Sanitizer, security.Audit);
-        using var client = new ScriptedChatClient();
+        using var client = new FakeChatClient();
         client.EnqueueFunctionCall("call-1", "shell");
         client.EnqueueText("Shell is not allowed.");
-        var orchestrator = new ExecutionOrchestrator(new SpyLogger(), new ScriptedBasicLlmProvider(), client, [tool], new FakeFileSystemService())
+        var orchestrator = new ExecutionOrchestrator(new SpyLogger(), new FakeBasicLlmProvider(), client, [tool], new FakeFileSystemService())
         {
             Guardian = guardian,
             ToolInvocation = pipeline,
@@ -165,8 +165,8 @@ public class AgentTurnSecurityTests
     public async System.Threading.Tasks.Task ABlockedInput_FailsTheTask_BeforeAnyProviderCall()
     {
         var security = new Security();
-        using var client = new ScriptedChatClient();
-        var orchestrator = new ExecutionOrchestrator(new SpyLogger(), new ScriptedBasicLlmProvider(), client, [], new FakeFileSystemService())
+        using var client = new FakeChatClient();
+        var orchestrator = new ExecutionOrchestrator(new SpyLogger(), new FakeBasicLlmProvider(), client, [], new FakeFileSystemService())
         {
             Guardian = FakeGuardianPipeline.BlockingInput(),
             ToolInvocation = security.Pipeline,
@@ -192,10 +192,10 @@ public class AgentTurnSecurityTests
     [Fact]
     public async System.Threading.Tasks.Task ABlockedOutput_FailsTheTask_AndKeepsNothing()
     {
-        using var client = new ScriptedChatClient();
+        using var client = new FakeChatClient();
         client.EnqueueText("The secret plan is X.");
         var guardian = BlockingOutput();
-        var orchestrator = new ExecutionOrchestrator(new SpyLogger(), new ScriptedBasicLlmProvider(), client, [], new FakeFileSystemService())
+        var orchestrator = new ExecutionOrchestrator(new SpyLogger(), new FakeBasicLlmProvider(), client, [], new FakeFileSystemService())
         {
             Guardian = guardian,
         };
@@ -214,10 +214,10 @@ public class AgentTurnSecurityTests
     [Fact]
     public async System.Threading.Tasks.Task AnAllowedOutput_CompletesTheTask()
     {
-        using var client = new ScriptedChatClient();
+        using var client = new FakeChatClient();
         client.EnqueueText("A fine summary.");
         var guardian = new FakeGuardianPipeline();
-        var orchestrator = new ExecutionOrchestrator(new SpyLogger(), new ScriptedBasicLlmProvider(), client, [], new FakeFileSystemService())
+        var orchestrator = new ExecutionOrchestrator(new SpyLogger(), new FakeBasicLlmProvider(), client, [], new FakeFileSystemService())
         {
             Guardian = guardian,
         };
@@ -231,10 +231,10 @@ public class AgentTurnSecurityTests
     [Fact]
     public async System.Threading.Tasks.Task AFailedLlmCall_HasNoOutputToJudge()
     {
-        using var client = new ScriptedChatClient();
+        using var client = new FakeChatClient();
         client.EnqueueFailure(new HttpRequestException("the provider did not answer"));
         var guardian = BlockingOutput();
-        var orchestrator = new ExecutionOrchestrator(new SpyLogger(), new ScriptedBasicLlmProvider(), client, [], new FakeFileSystemService())
+        var orchestrator = new ExecutionOrchestrator(new SpyLogger(), new FakeBasicLlmProvider(), client, [], new FakeFileSystemService())
         {
             Guardian = guardian,
         };
@@ -249,8 +249,8 @@ public class AgentTurnSecurityTests
     public async System.Threading.Tasks.Task TheInputPhase_ReadsThePreviousOutputs_TheModelWillRead()
     {
         var guardian = new FakeGuardianPipeline();
-        using var client = new ScriptedChatClient();
-        var orchestrator = new ExecutionOrchestrator(new SpyLogger(), new ScriptedBasicLlmProvider(), client, [], new FakeFileSystemService())
+        using var client = new FakeChatClient();
+        var orchestrator = new ExecutionOrchestrator(new SpyLogger(), new FakeBasicLlmProvider(), client, [], new FakeFileSystemService())
         {
             Guardian = guardian,
         };
@@ -269,7 +269,7 @@ public class AgentTurnSecurityTests
     {
         var tool = new SpyTool("web_scrape", result: Injected);
         var security = new Security();
-        var provider = new ScriptedBasicLlmProvider();
+        var provider = new FakeBasicLlmProvider();
         provider.Enqueue("""[TOOL_CALL]{tool => "web_scrape", args => {--url "https://example.com"}}[/TOOL_CALL]""");
         provider.Enqueue("A summary.");
         var orchestrator = new ExecutionOrchestrator(new SpyLogger(), provider)
@@ -289,7 +289,7 @@ public class AgentTurnSecurityTests
     [Fact]
     public async System.Threading.Tasks.Task TextLoop_ABlockedInput_NeverReachesTheProvider()
     {
-        var provider = new ScriptedBasicLlmProvider();
+        var provider = new FakeBasicLlmProvider();
         var orchestrator = new ExecutionOrchestrator(new SpyLogger(), provider)
         {
             Guardian = FakeGuardianPipeline.BlockingInput(),
@@ -309,12 +309,12 @@ public class AgentTurnSecurityTests
         var tool = new SpyTool("web_scrape", result: Injected);
         var security = new Security();
         var logger = new SpyExecutionLogger();
-        var provider = new ScriptedFullLlmProvider();
+        var provider = new FakeFullLlmProvider();
         provider.EnqueueOpenAiToolCall("call-1", "web_scrape", "{\"url\":\"https://example.com\"}");
         provider.EnqueueText("A summary.");
         var loop = new NativeToolCallingAgentLoop(
             logger, provider, new FakeToolCallingStrategy(new OpenAiShapedToolCallParser()), [tool],
-            new LlmCallGate(logger, new ScriptedBasicLlmProvider()), security.Pipeline);
+            new LlmCallGate(logger, new FakeBasicLlmProvider()), security.Pipeline);
         var agent = BuildAgent(tool);
 
         var result = await loop.ExecuteAsync(
@@ -332,12 +332,12 @@ public class AgentTurnSecurityTests
     {
         var tool = new SpyTool("shell");
         var logger = new SpyExecutionLogger();
-        var provider = new ScriptedFullLlmProvider();
+        var provider = new FakeFullLlmProvider();
         provider.EnqueueOpenAiToolCall("call-1", "shell", "{\"command\":\"ls\"}");
         provider.EnqueueText("Not allowed.");
         var loop = new NativeToolCallingAgentLoop(
             logger, provider, new FakeToolCallingStrategy(new OpenAiShapedToolCallParser()), [tool],
-            new LlmCallGate(logger, new ScriptedBasicLlmProvider()),
+            new LlmCallGate(logger, new FakeBasicLlmProvider()),
             new ToolInvocationPipeline(FakeGuardianPipeline.BlockingTool("shell")));
         var toolsUsed = new List<ToolUsage>();
 

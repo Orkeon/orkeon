@@ -29,7 +29,7 @@ public sealed class ContextCompactorTests
         TaskId = "t1",
         AgentRole = "Reader",
         Observer = _observer,
-        Logger = new RecordingLogger(),
+        Logger = new FakeLogger(),
     }, (_, transcript, _) =>
     {
         _transcripts.Add(transcript);

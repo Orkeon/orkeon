@@ -1,3 +1,5 @@
+using Orkeon.Constants.Protocol;
+
 namespace Orkeon.Forge;
 
 /// <summary>
@@ -30,7 +32,7 @@ internal static class ForgeCost
         ArgumentNullException.ThrowIfNull(budget);
 
         var total = budget.ConsumedTokens + pending.TotalTokens;
-        events.Emit("cost.updated", new
+        events.Emit(ForgeEventKinds.CostUpdated, new
         {
             tokens = total,
             // Both directions: a user watching a compose wants to see what is going UP and

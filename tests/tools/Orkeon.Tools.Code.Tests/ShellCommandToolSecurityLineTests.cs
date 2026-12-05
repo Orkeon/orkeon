@@ -32,7 +32,7 @@ public sealed class ShellCommandToolSecurityLineTests
         });
 
     private static ShellCommandTool Tool(
-        RecordingLoggerFactory logs,
+        MockLoggerFactory logs,
         ShellSecurityNotice notice,
         bool allowInterpreters = true,
         ShellConfinementOptions? confinement = null,
@@ -47,14 +47,14 @@ public sealed class ShellCommandToolSecurityLineTests
             Bubblewrap = bubblewrap ?? (() => BubblewrapAvailability.Unavailable("bwrap was not found")),
         };
 
-    private static List<string> SecurityLines(RecordingLoggerFactory logs) =>
+    private static List<string> SecurityLines(MockLoggerFactory logs) =>
         [.. logs.Logger.Entries.Select(e => e.Message).Where(m => m.Contains("SECURITY", StringComparison.Ordinal))];
 
     [Fact]
     [Trait("BR", "CH-12")]
     public void ShouldLogNothing_WhenAnInterpreterEnabledToolIsConstructed()
     {
-        using var logs = new RecordingLoggerFactory();
+        using var logs = new MockLoggerFactory();
 
         using var tool = Tool(logs, new ShellSecurityNotice());
 
@@ -65,7 +65,7 @@ public sealed class ShellCommandToolSecurityLineTests
     [Trait("BR", "CH-12")]
     public void ShouldLogNothing_WhenTheContainerEnumeratesTheToolsTwice()
     {
-        using var logs = new RecordingLoggerFactory();
+        using var logs = new MockLoggerFactory();
         var services = new ServiceCollection();
         services.AddSingleton<IFileSystemService>(new FakeFileSystemService());
         services.AddSingleton<ILoggerFactory>(logs);
@@ -90,7 +90,7 @@ public sealed class ShellCommandToolSecurityLineTests
     [Trait("BR", "CH-13")]
     public async Task ShouldLogTheSecurityLineOnce_WhenTwoInstancesOfOneHostAreCalled()
     {
-        using var logs = new RecordingLoggerFactory();
+        using var logs = new MockLoggerFactory();
         var notice = new ShellSecurityNotice();
         using var one = Tool(logs, notice);
         using var two = Tool(logs, notice);
@@ -109,7 +109,7 @@ public sealed class ShellCommandToolSecurityLineTests
     [Trait("BR", "CH-13")]
     public async Task ShouldNameTheBackend_WhenConfinementIsInForce()
     {
-        using var logs = new RecordingLoggerFactory();
+        using var logs = new MockLoggerFactory();
         var confinement = new ShellConfinementOptions { Mode = ShellConfinementMode.Bubblewrap, ReadOnlyPaths = { "opt/node" } };
         using var tool = Tool(logs, new ShellSecurityNotice(), confinement: confinement,
             bubblewrap: () => BubblewrapAvailability.Available("/usr/bin/bwrap"));
@@ -125,7 +125,7 @@ public sealed class ShellCommandToolSecurityLineTests
     [Trait("BR", "CH-13")]
     public async Task ShouldSayTheCallWillFail_WhenTheBackendIsUnavailable()
     {
-        using var logs = new RecordingLoggerFactory();
+        using var logs = new MockLoggerFactory();
         using var tool = Tool(logs, new ShellSecurityNotice());
 
         await tool.CallAsync(Request("echo a"), Ct);
@@ -140,7 +140,7 @@ public sealed class ShellCommandToolSecurityLineTests
     [InlineData(true, "running in a container")]
     public async Task ShouldSayUnconfinedAndWhy_WhenModeIsNoneOrInAContainer(bool inContainer, string reason)
     {
-        using var logs = new RecordingLoggerFactory();
+        using var logs = new MockLoggerFactory();
         var confinement = new ShellConfinementOptions { Mode = inContainer ? ShellConfinementMode.Auto : ShellConfinementMode.None };
         using var tool = Tool(logs, new ShellSecurityNotice(), confinement: confinement,
             detector: new FakeContainerDetector { InContainer = inContainer });
@@ -158,7 +158,7 @@ public sealed class ShellCommandToolSecurityLineTests
     [InlineData(false, "network off")]
     public async Task ShouldStateTheNetworkAndReadOnlySystemDirectories_InTheSecurityLine(bool allowNetwork, string network)
     {
-        using var logs = new RecordingLoggerFactory();
+        using var logs = new MockLoggerFactory();
         var confinement = new ShellConfinementOptions { Mode = ShellConfinementMode.Bubblewrap, AllowNetwork = allowNetwork };
         using var tool = Tool(logs, new ShellSecurityNotice(), confinement: confinement,
             bubblewrap: () => BubblewrapAvailability.Available("/usr/bin/bwrap"));
@@ -177,7 +177,7 @@ public sealed class ShellCommandToolSecurityLineTests
     [InlineData(false)]
     public async Task ShouldNotClaimReadOnlySystemDirectories_WhenModeIsNone(bool allowNetwork)
     {
-        using var logs = new RecordingLoggerFactory();
+        using var logs = new MockLoggerFactory();
         var confinement = new ShellConfinementOptions { Mode = ShellConfinementMode.None, AllowNetwork = allowNetwork };
         using var tool = Tool(logs, new ShellSecurityNotice(), confinement: confinement);
 
@@ -194,7 +194,7 @@ public sealed class ShellCommandToolSecurityLineTests
     [Trait("BR", "CH-13")]
     public async Task ShouldLogNoSecurityLine_WhenInterpretersAreOff()
     {
-        using var logs = new RecordingLoggerFactory();
+        using var logs = new MockLoggerFactory();
         using var tool = Tool(logs, new ShellSecurityNotice(), allowInterpreters: false);
 
         await tool.CallAsync(Request("echo a"), Ct);

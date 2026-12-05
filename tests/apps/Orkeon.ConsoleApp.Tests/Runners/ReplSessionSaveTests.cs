@@ -29,7 +29,7 @@ public sealed class ReplSessionSaveTests
         var session = new FileSessionBufferService(fs, new CliSessionOptions { SessionsDirectory = "/workspace/sessions" });
         await session.LoadAsync("/workspace/project", TestContext.Current.CancellationToken);
         var console = new TestConsoleAdapter();
-        var assistant = new RecordingCommand("assistant", action: ctx => session.AppendNote("note for " + ctx.RawInput));
+        var assistant = new MockCommand("assistant", action: ctx => session.AppendNote("note for " + ctx.RawInput));
         var services = new ServiceCollection().AddSingleton<ISessionBufferService>(session).BuildServiceProvider();
         var runner = new ScriptedCommandsRunner(
             new DefaultCommandRegistry(new HelpCommand(), new ExitCommand(), new ClearCommand()),

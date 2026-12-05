@@ -12,7 +12,7 @@ namespace Orkeon.Cli.Abstractions.Tests.Runners;
 
 public sealed class InteractiveRunnerBaseTests
 {
-    private static (TestRunner runner, TestConsoleAdapter console, RecordingCommand[] specific, RecordingCommand[] defaults) Build(
+    private static (TestRunner runner, TestConsoleAdapter console, MockCommand[] specific, MockCommand[] defaults) Build(
         IInteractiveCommand[] specific,
         IInteractiveCommand[] defaults,
         IInteractiveCommand? fallback = null,
@@ -32,8 +32,8 @@ public sealed class InteractiveRunnerBaseTests
             console,
             sp);
         return (runner, console,
-            specific.OfType<RecordingCommand>().ToArray(),
-            defaults.OfType<RecordingCommand>().ToArray());
+            specific.OfType<MockCommand>().ToArray(),
+            defaults.OfType<MockCommand>().ToArray());
     }
 
     private static async Task RunWithInputs(InteractiveRunnerBase runner, TestConsoleAdapter console, params string?[] inputs)
@@ -107,7 +107,7 @@ public sealed class InteractiveRunnerBaseTests
     [Fact]
     public async Task RunAsync_ignores_empty_lines_and_reprompts()
     {
-        var exit = new RecordingCommand("exit", result: _ => CommandResult.Exit());
+        var exit = new MockCommand("exit", result: _ => CommandResult.Exit());
         var (runner, console, _, _) = Build(
             specific: Array.Empty<IInteractiveCommand>(),
             defaults: new IInteractiveCommand[] { exit });
@@ -120,8 +120,8 @@ public sealed class InteractiveRunnerBaseTests
     [Fact]
     public async Task RunAsync_resolves_specific_command_first()
     {
-        var defaultHelp = new RecordingCommand("help", description: "default help");
-        var specificHelp = new RecordingCommand("help", result: _ => CommandResult.Exit("specific won"));
+        var defaultHelp = new MockCommand("help", description: "default help");
+        var specificHelp = new MockCommand("help", result: _ => CommandResult.Exit("specific won"));
         var (runner, console, _, _) = Build(
             specific: new IInteractiveCommand[] { specificHelp },
             defaults: new IInteractiveCommand[] { defaultHelp });
@@ -135,7 +135,7 @@ public sealed class InteractiveRunnerBaseTests
     [Fact]
     public async Task RunAsync_falls_back_to_default_command()
     {
-        var defaultExit = new RecordingCommand("exit", result: _ => CommandResult.Exit());
+        var defaultExit = new MockCommand("exit", result: _ => CommandResult.Exit());
         var (runner, console, _, _) = Build(
             specific: Array.Empty<IInteractiveCommand>(),
             defaults: new IInteractiveCommand[] { defaultExit });
@@ -148,7 +148,7 @@ public sealed class InteractiveRunnerBaseTests
     [Fact]
     public async Task RunAsync_invokes_fallback_when_no_match()
     {
-        var fallback = new RecordingCommand("fb", result: _ => CommandResult.Exit());
+        var fallback = new MockCommand("fb", result: _ => CommandResult.Exit());
         var (runner, console, _, _) = Build(
             specific: Array.Empty<IInteractiveCommand>(),
             defaults: Array.Empty<IInteractiveCommand>(),
@@ -163,7 +163,7 @@ public sealed class InteractiveRunnerBaseTests
     [Fact]
     public async Task RunAsync_calls_OnUnknownCommand_when_no_fallback()
     {
-        var exit = new RecordingCommand("exit", result: _ => CommandResult.Exit());
+        var exit = new MockCommand("exit", result: _ => CommandResult.Exit());
         var (runner, console, _, _) = Build(
             specific: Array.Empty<IInteractiveCommand>(),
             defaults: new IInteractiveCommand[] { exit });
@@ -177,7 +177,7 @@ public sealed class InteractiveRunnerBaseTests
     [Fact]
     public async Task RunAsync_breaks_when_command_returns_ShouldExit_true()
     {
-        var exit = new RecordingCommand("bye", result: _ => CommandResult.Exit("Goodbye!"));
+        var exit = new MockCommand("bye", result: _ => CommandResult.Exit("Goodbye!"));
         var (runner, console, _, _) = Build(
             specific: new IInteractiveCommand[] { exit },
             defaults: Array.Empty<IInteractiveCommand>());
@@ -191,8 +191,8 @@ public sealed class InteractiveRunnerBaseTests
     [Fact]
     public async Task RunAsync_continues_after_command_exception()
     {
-        var crash = new RecordingCommand("crash", action: _ => throw new InvalidOperationException("boom"));
-        var exit = new RecordingCommand("exit", result: _ => CommandResult.Exit());
+        var crash = new MockCommand("crash", action: _ => throw new InvalidOperationException("boom"));
+        var exit = new MockCommand("exit", result: _ => CommandResult.Exit());
         var (runner, console, _, _) = Build(
             specific: new IInteractiveCommand[] { crash, exit },
             defaults: Array.Empty<IInteractiveCommand>());
@@ -210,7 +210,7 @@ public sealed class InteractiveRunnerBaseTests
     [Fact]
     public async Task SlashMode_resolves_slash_prefixed_command()
     {
-        var exit = new RecordingCommand("exit", result: _ => CommandResult.Exit());
+        var exit = new MockCommand("exit", result: _ => CommandResult.Exit());
         var (runner, console, _, _) = Build(
             specific: Array.Empty<IInteractiveCommand>(),
             defaults: new IInteractiveCommand[] { exit });
@@ -224,8 +224,8 @@ public sealed class InteractiveRunnerBaseTests
     [Fact]
     public async Task SlashMode_routes_free_text_to_fallback()
     {
-        var fallback = new RecordingCommand("assistant", result: _ => CommandResult.Exit());
-        var run = new RecordingCommand("run");
+        var fallback = new MockCommand("assistant", result: _ => CommandResult.Exit());
+        var run = new MockCommand("run");
         var (runner, console, _, _) = Build(
             specific: new IInteractiveCommand[] { run },
             defaults: Array.Empty<IInteractiveCommand>(),
@@ -242,7 +242,7 @@ public sealed class InteractiveRunnerBaseTests
     [Fact]
     public async Task SlashMode_routes_at_file_line_to_fallback_not_command()
     {
-        var fallback = new RecordingCommand("assistant", result: _ => CommandResult.Exit());
+        var fallback = new MockCommand("assistant", result: _ => CommandResult.Exit());
         var (runner, console, _, _) = Build(
             specific: Array.Empty<IInteractiveCommand>(),
             defaults: Array.Empty<IInteractiveCommand>(),
@@ -258,8 +258,8 @@ public sealed class InteractiveRunnerBaseTests
     [Fact]
     public async Task SlashMode_unknown_slash_command_does_not_hit_fallback()
     {
-        var fallback = new RecordingCommand("assistant", result: _ => CommandResult.Continue());
-        var exit = new RecordingCommand("exit", result: _ => CommandResult.Exit());
+        var fallback = new MockCommand("assistant", result: _ => CommandResult.Continue());
+        var exit = new MockCommand("exit", result: _ => CommandResult.Exit());
         var (runner, console, _, _) = Build(
             specific: Array.Empty<IInteractiveCommand>(),
             defaults: new IInteractiveCommand[] { exit },
@@ -276,8 +276,8 @@ public sealed class InteractiveRunnerBaseTests
     public async Task SlashMode_bare_command_name_is_treated_as_free_text()
     {
         // Without a leading '/', even a real command name is free text → fallback (cap 5).
-        var fallback = new RecordingCommand("assistant", result: _ => CommandResult.Exit());
-        var exit = new RecordingCommand("exit", result: _ => CommandResult.Exit());
+        var fallback = new MockCommand("assistant", result: _ => CommandResult.Exit());
+        var exit = new MockCommand("exit", result: _ => CommandResult.Exit());
         var (runner, console, _, _) = Build(
             specific: Array.Empty<IInteractiveCommand>(),
             defaults: new IInteractiveCommand[] { exit },
@@ -293,7 +293,7 @@ public sealed class InteractiveRunnerBaseTests
     [Fact]
     public async Task RunAsync_hands_a_line_to_the_interceptor_before_any_command()
     {
-        var fallback = new RecordingCommand("assistant");
+        var fallback = new MockCommand("assistant");
         var interceptor = new StubReplLineInterceptor();
         var (runner, console, _, _) = Build(
             Array.Empty<IInteractiveCommand>(), Array.Empty<IInteractiveCommand>(), fallback, interceptor);
@@ -321,7 +321,7 @@ public sealed class InteractiveRunnerBaseTests
     [Fact]
     public async Task RunAsync_runs_the_command_when_the_interceptor_leaves_the_line()
     {
-        var fallback = new RecordingCommand("assistant");
+        var fallback = new MockCommand("assistant");
         var interceptor = new StubReplLineInterceptor { Consume = _ => false };
         var (runner, console, _, _) = Build(
             Array.Empty<IInteractiveCommand>(), Array.Empty<IInteractiveCommand>(), fallback, interceptor);
@@ -386,8 +386,8 @@ public sealed class InteractiveRunnerBaseTests
     [Trait("BR", "RT-14")]
     public async Task ShouldCallAfterCommandHook_AfterEachCompletedCommand()
     {
-        var one = new RecordingCommand("one", result: _ => CommandResult.Continue());
-        var two = new RecordingCommand("two", result: _ => CommandResult.Continue());
+        var one = new MockCommand("one", result: _ => CommandResult.Continue());
+        var two = new MockCommand("two", result: _ => CommandResult.Continue());
         var (runner, console) = BuildHook(one, two);
 
         await RunWithInputs(runner, console, "one", "two", null);
@@ -403,7 +403,7 @@ public sealed class InteractiveRunnerBaseTests
     [Trait("BR", "RT-14")]
     public async Task ShouldNotCallAfterCommandHook_WhenLineIsEmptyOrCommandUnknown()
     {
-        var known = new RecordingCommand("known", result: _ => CommandResult.Continue());
+        var known = new MockCommand("known", result: _ => CommandResult.Continue());
         var (runner, console) = BuildHook(known);
 
         await RunWithInputs(runner, console, "", "nope", "known", null);
@@ -416,8 +416,8 @@ public sealed class InteractiveRunnerBaseTests
     [Trait("BR", "RT-14")]
     public async Task ShouldKeepRunning_WhenAfterCommandHookThrows()
     {
-        var one = new RecordingCommand("one", result: _ => CommandResult.Continue());
-        var two = new RecordingCommand("two", result: _ => CommandResult.Continue());
+        var one = new MockCommand("one", result: _ => CommandResult.Continue());
+        var two = new MockCommand("two", result: _ => CommandResult.Continue());
         var (runner, console) = BuildHook(one, two);
         runner.ThrowOnHook = true;
 

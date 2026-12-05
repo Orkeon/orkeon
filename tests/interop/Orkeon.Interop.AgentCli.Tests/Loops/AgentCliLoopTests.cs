@@ -40,7 +40,7 @@ public sealed class AgentCliLoopTests : IAsyncDisposable
     private AgentCliLlmProvider Provider()
     {
         var options = new AgentCliOptions();
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
         var host = new AgentCliProcessHost(_launcher, new ClaudeCodeEngine(options), options, logger);
         _hosts.Add(host);
         return new AgentCliLlmProvider(host, LlmConfig.Create("haiku"), logger);

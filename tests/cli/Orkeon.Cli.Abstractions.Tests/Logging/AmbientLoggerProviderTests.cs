@@ -15,7 +15,7 @@ public sealed class AmbientLoggerProviderTests : IDisposable
 
     public void Dispose() => AmbientLoggerProvider.Reset();
 
-    private sealed class RecordingLoggerProvider : ILoggerProvider
+    private sealed class MockLoggerProvider : ILoggerProvider
     {
         public int CreateLoggerCalls { get; private set; }
         public int DisposeCalls { get; private set; }
@@ -40,7 +40,7 @@ public sealed class AmbientLoggerProviderTests : IDisposable
     [Fact]
     public void Current_after_set_returns_non_null_lease()
     {
-        using var provider = new RecordingLoggerProvider();
+        using var provider = new MockLoggerProvider();
         AmbientLoggerProvider.Set(provider);
 
         Assert.NotNull(AmbientLoggerProvider.Current);
@@ -49,7 +49,7 @@ public sealed class AmbientLoggerProviderTests : IDisposable
     [Fact]
     public void Current_returns_a_new_lease_instance_each_call()
     {
-        using var provider = new RecordingLoggerProvider();
+        using var provider = new MockLoggerProvider();
         AmbientLoggerProvider.Set(provider);
 
         var first = AmbientLoggerProvider.Current;
@@ -69,7 +69,7 @@ public sealed class AmbientLoggerProviderTests : IDisposable
     [Fact]
     public void Reset_clears_current()
     {
-        using var provider = new RecordingLoggerProvider();
+        using var provider = new MockLoggerProvider();
         AmbientLoggerProvider.Set(provider);
         AmbientLoggerProvider.Reset();
 
@@ -79,7 +79,7 @@ public sealed class AmbientLoggerProviderTests : IDisposable
     [Fact]
     public void Lease_CreateLogger_delegates_to_inner_provider()
     {
-        using var inner = new RecordingLoggerProvider();
+        using var inner = new MockLoggerProvider();
         AmbientLoggerProvider.Set(inner);
 
         var lease = AmbientLoggerProvider.Current;
@@ -93,7 +93,7 @@ public sealed class AmbientLoggerProviderTests : IDisposable
     [Fact]
     public void Lease_Dispose_does_not_dispose_inner_provider()
     {
-        using var inner = new RecordingLoggerProvider();
+        using var inner = new MockLoggerProvider();
         AmbientLoggerProvider.Set(inner);
 
         var lease = AmbientLoggerProvider.Current;
@@ -105,8 +105,8 @@ public sealed class AmbientLoggerProviderTests : IDisposable
     [Fact]
     public void Set_replaces_previous_provider()
     {
-        using var first = new RecordingLoggerProvider();
-        using var second = new RecordingLoggerProvider();
+        using var first = new MockLoggerProvider();
+        using var second = new MockLoggerProvider();
         AmbientLoggerProvider.Set(first);
         AmbientLoggerProvider.Set(second);
 

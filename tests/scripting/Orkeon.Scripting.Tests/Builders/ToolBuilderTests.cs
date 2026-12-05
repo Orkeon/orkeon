@@ -87,7 +87,7 @@ public sealed class ToolBuilderTests
     [Fact]
     public void Crew_with_autonomous_tool_without_schema_logs_warning()
     {
-        using var loggerFactory = new RecordingLoggerFactory();
+        using var loggerFactory = new MockLoggerFactory();
         var engine = new JsEngineFactory(loggerFactory: loggerFactory).Create();
 
         engine.Evaluate("""

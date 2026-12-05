@@ -1,3 +1,4 @@
+using Orkeon.Constants.Protocol;
 using Orkeon.Scripting.Cli.Commands.Forge;
 using Orkeon.Forge;
 
@@ -74,6 +75,41 @@ public sealed class ForgeCommandTests : IDisposable
         Assert.Contains("unknown format 'toml' — use yaml or script", console.Stderr, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// 1.5.0 compatibility: under <c>--events</c> the refusals 1.5.0 said as a notice whatever the output still write
+    /// their one sentence on stderr, beside the new <c>error</c> event - once, never twice.
+    /// </summary>
+    [Theory]
+    [InlineData("resume", "ghost")]
+    [InlineData("un besoin", "--format", "toml")]
+    [InlineData("resume", "veille", "--format", "script")]
+    [InlineData("promote", "ghost", "--to", "team")]
+    public async Task ShouldWriteTheRefusalOnStderrOnce_UnderEvents_As150Did(params string[] args)
+    {
+        ForgeSession.Create(_workspace, "veille", format: ForgeSession.FormatYaml);
+        string[] full = [.. args.Select(a => a == "team" ? Path.Combine(_workspace, "team") : a), "--events", "jsonl"];
+        using var console = new TestConsole();
+
+        var exitCode = await ForgeCommand.DispatchAsync(console, full, _workspace);
+
+        Assert.Equal(1, exitCode);
+        var error = Assert.Single(EventLines(console), line => line.GetProperty("kind").GetString() == "error");
+        var stderr = console.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal($"orkeon forge: {error.GetProperty("message").GetString()}", Assert.Single(stderr).TrimEnd('\r'));
+    }
+
+    /// <summary>On a terminal the same refusal is the one notice, never a second line.</summary>
+    [Fact]
+    public async Task ShouldWriteTheRefusalOnStderrOnce_OnATerminal()
+    {
+        using var console = new TestConsole();
+
+        var exitCode = await ForgeCommand.DispatchAsync(console, ["resume", "ghost"], _workspace);
+
+        Assert.Equal(1, exitCode);
+        Assert.Single(console.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+    }
+
     [Fact]
     public async Task A_resume_cannot_change_the_session_format()
     {
@@ -98,6 +134,21 @@ public sealed class ForgeCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Resuming_a_slug_that_climbs_out_of_the_sessions_folder_is_refused_and_exits_one()
+    {
+        // #532: a session planted next to the workspace's own, which `../` would otherwise reach.
+        var planted = ForgeSession.Create(Path.Combine(_workspace, "elsewhere"), "planted", now: DateTimeOffset.UnixEpoch);
+        var climbing = Path.GetRelativePath(ForgeSession.RootFor(_workspace), planted.Directory);
+        using var console = new TestConsole();
+
+        var exitCode = await ForgeCommand.DispatchAsync(console, ["resume", climbing], _workspace);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("is not a forge session slug", console.Stderr, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(Path.Combine(planted.Directory, "output")));
+    }
+
+    [Fact]
     public async Task Without_an_llm_the_command_refuses_with_the_remedy_before_any_turn()
     {
         // The assembly-level guard pins the global settings path to a nonexistent file, so
@@ -110,9 +161,8 @@ public sealed class ForgeCommandTests : IDisposable
         Assert.Contains("FORGE-LLM-UNAVAILABLE", console.Stderr, StringComparison.Ordinal);
         Assert.Contains("orkeon init", console.Stderr, StringComparison.Ordinal);
 
-        // The session was created before the refusal — resumable once the LLM exists.
-        var session = Assert.Single(ForgeSession.List(_workspace));
-        Assert.Equal("un-besoin-concret", session.Slug);
+        // #532 point 8: the new session never started, and is not left behind; a resume keeps its own.
+        Assert.Empty(ForgeSession.List(_workspace));
     }
 
     /// <summary>A settings file the engine host refuses: it names a provider no module of the tool ships.</summary>
@@ -324,6 +374,17 @@ public sealed class ForgeCommandTests : IDisposable
 
         // A following option is not a directory either.
         Assert.Equal(1, await ForgeCommand.DispatchAsync(console, ["une veille", "--read", "--dry"], _workspace));
+        Assert.Empty(ForgeSession.List(_workspace));
+    }
+
+    /// <summary>#533: a <c>--read</c> path the system cannot spell is the unexpected error it was in 1.5.0, exit 2.</summary>
+    [Fact]
+    public async Task A_read_path_the_system_cannot_spell_is_exit_2_not_a_crash()
+    {
+        using var console = new TestConsole();
+
+        Assert.Equal(2, await ForgeCommand.DispatchAsync(console, ["une veille", "--read", "docs\0x"], _workspace));
+        Assert.Contains("orkeon forge:", console.Stderr, StringComparison.Ordinal);
         Assert.Empty(ForgeSession.List(_workspace));
     }
 

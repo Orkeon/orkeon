@@ -1,4 +1,5 @@
 using Orkeon.Constants.FileSystem;
+using Orkeon.Constants.Protocol;
 using Orkeon.Domain.FileSystem;
 using System.Globalization;
 using System.Text;
@@ -121,7 +122,7 @@ internal sealed record ForgeSessionDocument
 }
 
 /// <summary>One turn of the persisted conversation.</summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record ForgeTranscriptTurn
 {
     /// <summary>UTC instant, ISO-8601.</summary>
@@ -326,18 +327,93 @@ internal sealed class ForgeSession
         }
     }
 
-    /// <summary>Loads a session by slug under <paramref name="workspaceDirectory"/>.</summary>
+    /// <summary>
+    /// Loads a session by slug under <paramref name="workspaceDirectory"/>. A slug that is not one
+    /// (<see cref="IsSlug"/>), or whose folder would not be a direct child of the sessions folder
+    /// (<see cref="IsDirectChild"/>), is refused like an unknown one, before any file is read from it (#532).
+    /// </summary>
     public static bool TryLoadBySlug(
-        string workspaceDirectory, string slug, out ForgeSession? session, out string? error, ForgeFiles? files = null)
+        string workspaceDirectory, string slug, out ForgeSession? session, out string? error, ForgeFiles? files = null) =>
+        TryLoadBySlug(workspaceDirectory, slug, out session, out error, out _, files);
+
+    /// <summary>
+    /// <see cref="TryLoadBySlug(string, string, out ForgeSession?, out string?, ForgeFiles?)"/> with the protocol's code
+    /// of its refusal: <c>FORGE-SESSION-UNKNOWN</c> for a slug that names no session, <c>FORGE-SESSION-CORRUPT</c> for a
+    /// session folder whose <c>session.json</c> is missing or unreadable.
+    /// </summary>
+    internal static bool TryLoadBySlug(
+        string workspaceDirectory, string slug, out ForgeSession? session, out string? error, out string? errorCode,
+        ForgeFiles? files)
     {
         files ??= ForgeFiles.Default;
-        var directory = Path.Combine(RootFor(workspaceDirectory), slug);
-        if (files.DirectoryExists(directory))
-            return TryLoad(directory, out session, out error, files);
-
         session = null;
-        error = $"No forge session named '{slug}' under {RootFor(workspaceDirectory)}.";
+        var root = RootFor(workspaceDirectory);
+        if (!IsSlug(slug) || !IsDirectChild(root, slug))
+        {
+            error = $"'{slug}' is not a forge session slug: a slug names a folder directly under {root}"
+                + " (see `orkeon forge list`).";
+            errorCode = ForgeErrorCodes.SessionUnknown;
+            return false;
+        }
+
+        var directory = Path.Combine(root, slug);
+        if (!files.DirectoryExists(directory))
+        {
+            error = $"No forge session named '{slug}' under {root}.";
+            errorCode = ForgeErrorCodes.SessionUnknown;
+            return false;
+        }
+
+        if (TryLoad(directory, out session, out error, files))
+        {
+            errorCode = null;
+            return true;
+        }
+
+        errorCode = ForgeErrorCodes.SessionCorrupt;
         return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="slug"/> can name a session (#532): not blank, not rooted (a drive-relative <c>C:x</c>
+    /// included, on every platform: no colon), no separator of either platform nor any character a file name cannot
+    /// hold, not <c>.</c> nor <c>..</c>, and not ending with a dot or a space, which Windows trims (<c>".. "</c> and
+    /// <c>"..."</c> would name the parent or the folder itself there) - so its folder is a direct child of the sessions
+    /// folder. A slug comes from the caller (a command line, a host's request): one that would reach outside the
+    /// sessions folder is never turned into a path.
+    /// </summary>
+    internal static bool IsSlug(string? slug) =>
+        !string.IsNullOrWhiteSpace(slug)
+        && slug is not ("." or "..")
+        && !slug.EndsWith('.')
+        && !slug.EndsWith(' ')
+        && !slug.Contains('/', StringComparison.Ordinal)
+        && !slug.Contains('\\', StringComparison.Ordinal)
+        && !slug.Contains(':', StringComparison.Ordinal)
+        && slug.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
+        && !Path.IsPathRooted(slug);
+
+    /// <summary>
+    /// The containment check under <see cref="IsSlug"/> (#532): the full path of <paramref name="slug"/> under
+    /// <paramref name="root"/> has the full path of <paramref name="root"/> as its parent and <paramref name="slug"/> as
+    /// its name, compared as the platform's file system compares names. A path the platform cannot spell is no child.
+    /// </summary>
+    internal static bool IsDirectChild(string root, string slug)
+    {
+        try
+        {
+            var parent = Path.TrimEndingDirectorySeparator(ForgeFiles.FullPath(root));
+            var full = ForgeFiles.FullPath(Path.Combine(parent, slug));
+            var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+            return string.Equals(Path.GetDirectoryName(full), parent, comparison)
+                && string.Equals(Path.GetFileName(full), slug, StringComparison.Ordinal);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -390,15 +466,21 @@ internal sealed class ForgeSession
     /// <c>-3</c>… past any other entry of the session root — never over one (D-04). Null when the
     /// session already stands there: its own folder is no collision, so a re-adoption finds
     /// nothing to move. Compared the way the platform compares paths, so a name differing only in
-    /// case is this very folder on Windows.
+    /// case is this very folder on Windows. Every name it returns is a slug (<see cref="IsSlug"/>): a team folder
+    /// name no slug can be (ending with a dot or a space, holding a colon or a character a file name of this
+    /// platform cannot hold) is first made one (<see cref="FolderBaseName"/>), so a session never lands in a folder
+    /// that resume and promote would refuse (#532).
     /// </summary>
     public string? FolderNameAfter(string teamFolderName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(teamFolderName);
 
+        if (FolderBaseName(teamFolderName) is not { } baseName)
+            return null;
+
         var root = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Directory))!;
         var self = Path.TrimEndingDirectorySeparator(ForgeFiles.FullPath(Directory));
-        var candidate = teamFolderName;
+        var candidate = baseName;
         for (var suffix = 2; ; suffix++)
         {
             var path = ForgeFiles.FullPath(Path.Combine(root, candidate));
@@ -407,8 +489,28 @@ internal sealed class ForgeSession
             if (!Files.Exists(path))
                 return candidate;
 
-            candidate = string.Create(CultureInfo.InvariantCulture, $"{teamFolderName}-{suffix}");
+            candidate = string.Create(CultureInfo.InvariantCulture, $"{baseName}-{suffix}");
         }
+    }
+
+    /// <summary>
+    /// The name a session folder takes after a team folder named <paramref name="teamFolderName"/>, before any
+    /// <c>-2</c> suffix: that name as it is when it is a slug (D-02); else the name with every character a slug cannot
+    /// hold turned into a dash and its trailing dots and spaces dropped; else its <see cref="FolderSlug"/>; null when
+    /// none of them is a slug, and the session keeps its folder.
+    /// </summary>
+    internal static string? FolderBaseName(string teamFolderName)
+    {
+        if (IsSlug(teamFolderName))
+            return teamFolderName;
+
+        var invalid = Path.GetInvalidFileNameChars();
+        var cleaned = new string([.. teamFolderName.Select(c =>
+            c is '/' or '\\' or ':' || Array.IndexOf(invalid, c) >= 0 ? '-' : c)]).TrimEnd('.', ' ');
+        if (IsSlug(cleaned))
+            return cleaned;
+
+        return FolderSlug.From(teamFolderName) is { } slug && IsSlug(slug) ? slug : null;
     }
 
     /// <summary>

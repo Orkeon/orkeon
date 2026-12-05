@@ -39,7 +39,7 @@ tasks:
         { nameof(DecisionCircuitCause.NoProvider), "no decision provider resolved" },
     };
 
-    private static (YamlCrewDefinitionLoader Loader, CrewFactory Factory, RecordingLogger Log) Build(
+    private static (YamlCrewDefinitionLoader Loader, CrewFactory Factory, FakeLogger Log) Build(
         DecisionCircuit circuit, bool strict, Action<string>? onWithheld = null)
     {
         var loader = new YamlCrewDefinitionLoader(
@@ -47,8 +47,8 @@ tasks:
         var unitOfWork = new NullUnitOfWork();
         var registry = new MockToolRegistry();
         registry.AddTool("file_read", new MockTool("file_read"));
-#pragma warning disable CA2000 // RecordingLoggerFactory holds nothing to dispose; its logger outlives this method.
-        var loggerFactory = new RecordingLoggerFactory();
+#pragma warning disable CA2000 // MockLoggerFactory holds nothing to dispose; its logger outlives this method.
+        var loggerFactory = new MockLoggerFactory();
 #pragma warning restore CA2000
         var factory = new CrewFactory(
             loader,

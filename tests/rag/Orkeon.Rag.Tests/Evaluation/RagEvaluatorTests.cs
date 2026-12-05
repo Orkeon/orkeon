@@ -42,11 +42,11 @@ public sealed class RagEvaluatorTests
         ],
     };
 
-    private static (RagEvaluator Evaluator, FakeRagPipeline Pipeline, RecordingProfileResolver Resolver)
+    private static (RagEvaluator Evaluator, FakeRagPipeline Pipeline, MockProfileResolver Resolver)
         Build(FakeChatClient? chatClient = null)
     {
         var pipeline = new FakeRagPipeline();
-        var resolver = new RecordingProfileResolver { Pipeline = pipeline };
+        var resolver = new MockProfileResolver { Pipeline = pipeline };
         return (new RagEvaluator(resolver, chatClient), pipeline, resolver);
     }
 

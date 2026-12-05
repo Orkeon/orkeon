@@ -209,7 +209,7 @@ public sealed class ShellEnvironmentTests
     {
         var environment = OperatorSession();
         environment.Variables["HTTPS_PROXY"] = "http://proxy.local:3128";
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
 
         var propagated = ShellEnvironment.SelectPropagated(["HTTPS_PROXY"], logger);
         var variables = ShellEnvironment.RestrictedVariables(environment.Read, ShellSessionSockets.All, propagated);
@@ -224,7 +224,7 @@ public sealed class ShellEnvironmentTests
     [InlineData("orkeon_anything")]
     public void ShouldRefuseAnOrkeonName_WithAWarning(string name)
     {
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
 
         var propagated = ShellEnvironment.SelectPropagated([name], logger);
 
@@ -249,7 +249,7 @@ public sealed class ShellEnvironmentTests
     {
         var environment = OperatorSession();
         environment.Variables[name] = "secret";
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
 
         var propagated = ShellEnvironment.SelectPropagated([name], logger);
         var variables = ShellEnvironment.RestrictedVariables(environment.Read, ShellSessionSockets.All, [name]);
@@ -265,7 +265,7 @@ public sealed class ShellEnvironmentTests
     [InlineData("PYTHONPATH")]
     public void ShouldKeepANameThatOnlyContainsPat_WithoutAWarning(string name)
     {
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
 
         var propagated = ShellEnvironment.SelectPropagated([name], _ => "value", logger);
 
@@ -280,7 +280,7 @@ public sealed class ShellEnvironmentTests
     [InlineData("DOTNET_NOLOGO")]
     public void ShouldIgnoreADuplicateOfABuiltInName_WithoutAWarning(string name)
     {
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
 
         var propagated = ShellEnvironment.SelectPropagated([name], logger);
 
@@ -297,7 +297,7 @@ public sealed class ShellEnvironmentTests
     {
         // The NUL is spelled out in the data, so the theory serializes plainly.
         name = name.Replace("<NUL>", "\0", StringComparison.Ordinal);
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
 
         var propagated = ShellEnvironment.SelectPropagated([name], logger);
 
@@ -308,7 +308,7 @@ public sealed class ShellEnvironmentTests
     [Fact]
     public void ShouldKeepEachAddedNameOnce_WhenTheOperatorRepeatsIt()
     {
-        var propagated = ShellEnvironment.SelectPropagated(["HTTPS_PROXY", "HTTPS_PROXY", "NO_PROXY"], new RecordingLogger());
+        var propagated = ShellEnvironment.SelectPropagated(["HTTPS_PROXY", "HTTPS_PROXY", "NO_PROXY"], new FakeLogger());
 
         Assert.Equal(["HTTPS_PROXY", "NO_PROXY"], propagated);
     }
@@ -336,7 +336,7 @@ public sealed class ShellEnvironmentTests
         environment.Variables["http_proxy"] = "http://lower.local:3128";
         environment.Variables["HTTP_PROXY"] = "http://upper.local:3128";
 
-        var propagated = ShellEnvironment.SelectPropagated(["http_proxy", "HTTP_PROXY"], environment.Read, new RecordingLogger());
+        var propagated = ShellEnvironment.SelectPropagated(["http_proxy", "HTTP_PROXY"], environment.Read, new FakeLogger());
         var variables = ShellEnvironment.RestrictedVariables(environment.Read, ShellSessionSockets.All, propagated);
 
         if (OperatingSystem.IsWindows())
@@ -354,7 +354,7 @@ public sealed class ShellEnvironmentTests
     [Fact]
     public void ShouldTakeALowerCaseBuiltInNameForAnotherVariable_ExceptOnWindows()
     {
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
 
         var propagated = ShellEnvironment.SelectPropagated(["path"], logger);
 
@@ -375,7 +375,7 @@ public sealed class ShellEnvironmentTests
     {
         var environment = OperatorSession();
         environment.Variables["HTTPS_PROXY"] = value;
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
 
         var propagated = ShellEnvironment.SelectPropagated(["HTTPS_PROXY"], environment.Read, logger);
         var variables = ShellEnvironment.RestrictedVariables(environment.Read, ShellSessionSockets.All, ["HTTPS_PROXY"]);
@@ -398,7 +398,7 @@ public sealed class ShellEnvironmentTests
     {
         var environment = OperatorSession();
         environment.Variables["HTTPS_PROXY"] = value;
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
 
         var propagated = ShellEnvironment.SelectPropagated(["HTTPS_PROXY"], environment.Read, logger);
 
@@ -410,7 +410,7 @@ public sealed class ShellEnvironmentTests
     public void ShouldWarnThatTheBusLeavesTheSandbox_WhenTheSessionBusIsEnabled()
     {
         var options = new ShellEnvironmentOptions { SessionBus = true };
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
 
         var selected = ShellPropagatedVariables.From(options, new StubEnvironment().Read, logger);
 
@@ -422,7 +422,7 @@ public sealed class ShellEnvironmentTests
     [Fact]
     public void ShouldLeaveTheSessionBusOffWithoutAWarning_ByDefault()
     {
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
 
         var selected = ShellPropagatedVariables.From(new ShellEnvironmentOptions(), new StubEnvironment().Read, logger);
 

@@ -6,7 +6,7 @@ namespace Orkeon.Forge;
 /// The sentences the forge says to the person outside its event stream (#526): a refusal before any session exists,
 /// a fallback it took, a warning a person must read. The <c>orkeon</c> tool writes them on stderr.
 /// </summary>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public interface IForgeNotices
 {
     /// <summary>Receives one sentence.</summary>
@@ -15,15 +15,21 @@ public interface IForgeNotices
 }
 
 /// <summary>What one forge operation talks through (#526).</summary>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record ForgeConversation
 {
-    /// <summary>Where the operation's events go.</summary>
+    /// <summary>
+    /// Where the operation's events go. <c>seq</c> is numbered per verb call, from 1: a host that keeps one sink across
+    /// calls sees it start again, as the <c>orkeon</c> tool does with one process per verb (#532).
+    /// </summary>
     public required IForgeEventSink Events { get; init; }
 
     /// <summary>
     /// The person's side of a design cycle: messages, arbitrations, amended blueprints, folders. Required by
-    /// <see cref="ForgeWorkshop.ComposeAsync"/>; the other operations ask nothing.
+    /// <see cref="ForgeWorkshop.ComposeAsync"/> unless it adopts: without it the cycle is refused
+    /// (<see cref="ForgeOutcome.ExitRefused"/>) before anything is written - on a stream an <c>error</c>
+    /// (<c>FORGE-REQUEST-INVALID</c>) then <c>session.finished</c> on <c>failed</c> (#532). The other operations ask
+    /// nothing.
     /// </summary>
     public IForgeUserChannel? User { get; init; }
 
@@ -32,8 +38,11 @@ public sealed record ForgeConversation
 
     /// <summary>
     /// Set when a person reads the events rendered on a terminal (the <c>orkeon</c> tool without <c>--events</c>):
-    /// a refusal is then said as a notice rather than streamed, and the operation's closing line — where a dry run
-    /// stopped, what to do next — is written here. Null for a host that reads the events.
+    /// a refusal found before the verb's work starts is then said as one notice rather than streamed, and the
+    /// operation's closing line — where a dry run stopped, what to do next — is written here. The refusals raised once
+    /// under way stay events the terminal renders, some with a notice besides (an adoption not at its pause, a reopen of
+    /// an unreadable team, <c>FORGE-DECISION-UNAVAILABLE</c>): <see cref="ForgeWorkshop"/> lists them. Null for a host
+    /// that reads the events.
     /// </summary>
     public TextWriter? Terminal { get; init; }
 
@@ -42,7 +51,7 @@ public sealed record ForgeConversation
 }
 
 /// <summary>A design cycle to run (#526): a new session from a need, or a session resumed.</summary>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record ForgeComposeRequest
 {
     /// <summary>The need a new session starts from; null lets the interview ask for it.</summary>
@@ -75,7 +84,12 @@ public sealed record ForgeComposeRequest
     /// <summary>The language the interview speaks; the person's when null.</summary>
     public string? Language { get; init; }
 
-    /// <summary>The use case a new session is composed from ("inspired by"), by its catalogue id.</summary>
+    /// <summary>
+    /// The use case a new session is composed from ("inspired by"), by its id in the workshop's catalogue
+    /// (<see cref="ForgeWorkshopOptions.UseCases"/>; the built-in one, <see cref="UseCases.UseCaseCatalog.Embedded"/>,
+    /// when the host names none). An id that catalogue does not know is refused with <c>USECASES-UNKNOWN-ID</c> before
+    /// any session is opened.
+    /// </summary>
     public string? Reference { get; init; }
 
     /// <summary>The directory the cycle reads as <c>/workspace</c>; the workspace itself when null. Absolute.</summary>
@@ -95,7 +109,7 @@ public sealed record ForgeComposeRequest
 }
 
 /// <summary>A ready session to ship as a team folder (#526).</summary>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record ForgePromoteRequest
 {
     /// <summary>The session.</summary>
@@ -115,7 +129,7 @@ public sealed record ForgePromoteRequest
 }
 
 /// <summary>What the schedule operation does to a team folder.</summary>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public enum ForgeScheduleAction
 {
     /// <summary>Registers what the folder's <c>schedule/</c> describes.</summary>
@@ -129,7 +143,7 @@ public enum ForgeScheduleAction
 }
 
 /// <summary>How a forge operation ended (#526).</summary>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record ForgeOutcome
 {
     /// <summary>Success.</summary>
@@ -156,29 +170,52 @@ public sealed record ForgeOutcome
     /// <summary>The session the operation acted on, as it stands now; null when there is none.</summary>
     public ForgeSessionSummary? Session { get; init; }
 
-    /// <summary>Where a cycle stopped: <c>paused</c> for a dry run, else the session's status word.</summary>
+    /// <summary>
+    /// Where the operation left its session, as the status its <c>session.finished</c> carries: <c>paused</c> for a dry
+    /// run or a rebuilt reopen, else the session's status word - except a promotion, which ends on <c>ready</c> (its
+    /// stream's close) although the session is now <c>Promoted</c>, and a cycle its budget stopped, which is
+    /// <c>paused</c> here (the session can be resumed) while its stream closes on <c>abandoned</c>. Null when the
+    /// operation has no session, and when it was refused or cancelled before a cycle ran.
+    /// </summary>
     public string? Stop { get; init; }
+
+    /// <summary>
+    /// Whether this refusal is one the <c>orkeon</c> tool also writes on stderr under <c>--events</c>, as 1.5.0 said it
+    /// as a notice whatever the output: false for the refusals 1.5.0 streamed alone (a path outside the mounts, an
+    /// unknown reference, the settings, the team verbs).
+    /// </summary>
+    internal bool SaidOutsideTheStream { get; init; }
 }
 
 /// <summary>What a rephrase answered (#526).</summary>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record ForgeRephraseOutcome
 {
-    /// <summary>The exit code the <c>orkeon</c> tool ends with (<see cref="ForgeOutcome.ExitSuccess"/>, <see cref="ForgeOutcome.ExitRefused"/>).</summary>
+    /// <summary>
+    /// The exit code the <c>orkeon</c> tool ends with: <see cref="ForgeOutcome.ExitSuccess"/> (0, <see cref="Text"/>
+    /// holds the answer), <see cref="ForgeOutcome.ExitRefused"/> (1: a blank need, no model, an empty answer, settings
+    /// the host refuses), <see cref="ForgeOutcome.ExitFailed"/> (2: the model call or the engine host failed) or
+    /// <see cref="ForgeOutcome.ExitCancelled"/> (130).
+    /// </summary>
     public required int ExitCode { get; init; }
 
-    /// <summary>The rewritten request; null when refused.</summary>
+    /// <summary>The rewritten request on exit 0; null on exit 1, 2 and 130.</summary>
     public string? Text { get; init; }
 
-    /// <summary>The refusal's code: <c>FORGE-LLM-UNAVAILABLE</c>, <c>FORGE-REPHRASE-EMPTY</c> or <c>FORGE-SETTINGS-REFUSED</c>.</summary>
+    /// <summary>
+    /// The refusal's or the failure's code (<see cref="Orkeon.Constants.Protocol.ForgeErrorCodes"/>):
+    /// <c>FORGE-REQUEST-INVALID</c>, <c>FORGE-LLM-UNAVAILABLE</c>, <c>FORGE-REPHRASE-EMPTY</c> or
+    /// <c>FORGE-SETTINGS-REFUSED</c> on exit 1, <c>FORGE-REPHRASE-FAILED</c> on exit 2; null on success, and null on a
+    /// cancellation (exit 130), which is no error.
+    /// </summary>
     public string? ErrorCode { get; init; }
 
-    /// <summary>The refusal's sentence.</summary>
+    /// <summary>The refusal's, the failure's or the cancellation's sentence; null on success.</summary>
     public string? Message { get; init; }
 }
 
 /// <summary>A session as the workshop lists it (#526).</summary>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record ForgeSessionSummary
 {
     /// <summary>The session's slug, its name in the workshop.</summary>

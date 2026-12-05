@@ -17,15 +17,15 @@ namespace Orkeon.Application.Tests.Services.Security;
 [Collection("OrkeonMeter")]
 public class GuardianPipelineTests
 {
-    private sealed class ScriptedGuardian : IGuardian
+    private sealed class FakeGuardian : IGuardian
     {
         private readonly Func<GuardContext, GuardResult> _check;
 
-        public ScriptedGuardian(Func<GuardContext, GuardResult> check) => _check = check;
+        public FakeGuardian(Func<GuardContext, GuardResult> check) => _check = check;
 
-        public static ScriptedGuardian Allowing() => new(_ => GuardResult.Allow());
+        public static FakeGuardian Allowing() => new(_ => GuardResult.Allow());
 
-        public static ScriptedGuardian Throwing(Exception exception) => new(_ => throw exception);
+        public static FakeGuardian Throwing(Exception exception) => new(_ => throw exception);
 
         public int Checks { get; private set; }
 
@@ -36,7 +36,7 @@ public class GuardianPipelineTests
         }
     }
 
-    private sealed class RecordingAuditLogger : IAuditLogger
+    private sealed class FakeAuditLogger : IAuditLogger
     {
         public List<AuditEvent> Events { get; } = [];
 
@@ -83,7 +83,7 @@ public class GuardianPipelineTests
     [Fact]
     public async System.Threading.Tasks.Task Allows_WhenThePhaseIsDisabledByPolicy_WithoutCallingGuards()
     {
-        var guard = ScriptedGuardian.Allowing();
+        var guard = FakeGuardian.Allowing();
         var pipeline = BuildPipeline(new GuardianPolicy { InputGuardEnabled = false });
         pipeline.AddGuard(GuardPhase.Input, guard);
 
@@ -99,7 +99,7 @@ public class GuardianPipelineTests
         var pipeline = BuildPipeline(new GuardianPolicy { OutputGuardEnabled = true });
 
         Assert.False(pipeline.IsPhaseGuarded(GuardPhase.Output));
-        pipeline.AddGuard(GuardPhase.Output, ScriptedGuardian.Allowing());
+        pipeline.AddGuard(GuardPhase.Output, FakeGuardian.Allowing());
         Assert.True(pipeline.IsPhaseGuarded(GuardPhase.Output));
         Assert.False(pipeline.IsPhaseGuarded(GuardPhase.Input));
     }
@@ -108,7 +108,7 @@ public class GuardianPipelineTests
     public void ReportsAPhaseUnguarded_WhenThePolicyDisablesIt()
     {
         var pipeline = BuildPipeline(new GuardianPolicy { OutputGuardEnabled = false });
-        pipeline.AddGuard(GuardPhase.Output, ScriptedGuardian.Allowing());
+        pipeline.AddGuard(GuardPhase.Output, FakeGuardian.Allowing());
 
         Assert.False(pipeline.IsPhaseGuarded(GuardPhase.Output));
     }
@@ -126,9 +126,9 @@ public class GuardianPipelineTests
     [Fact]
     public async System.Threading.Tasks.Task TheFirstBlock_StopsThePipeline_AndIsAudited()
     {
-        var audit = new RecordingAuditLogger();
-        var blocking = new ScriptedGuardian(_ => GuardResult.Block("forbidden", [Violation(GuardThreatSeverity.Medium)]));
-        var never = ScriptedGuardian.Allowing();
+        var audit = new FakeAuditLogger();
+        var blocking = new FakeGuardian(_ => GuardResult.Block("forbidden", [Violation(GuardThreatSeverity.Medium)]));
+        var never = FakeGuardian.Allowing();
         var pipeline = BuildPipeline(audit: audit);
         pipeline.AddGuard(GuardPhase.Input, blocking);
         pipeline.AddGuard(GuardPhase.Input, never);
@@ -144,9 +144,9 @@ public class GuardianPipelineTests
     [Fact]
     public async System.Threading.Tasks.Task AggregatesWarnings_AcrossGuards()
     {
-        var warn1 = new ScriptedGuardian(_ => GuardResult.Warn("w1", [Violation(GuardThreatSeverity.Low)]));
-        var warn2 = new ScriptedGuardian(_ => GuardResult.Warn("w2", [Violation(GuardThreatSeverity.Low)]));
-        var pipeline = BuildPipeline(audit: new RecordingAuditLogger());
+        var warn1 = new FakeGuardian(_ => GuardResult.Warn("w1", [Violation(GuardThreatSeverity.Low)]));
+        var warn2 = new FakeGuardian(_ => GuardResult.Warn("w2", [Violation(GuardThreatSeverity.Low)]));
+        var pipeline = BuildPipeline(audit: new FakeAuditLogger());
         pipeline.AddGuard(GuardPhase.Input, warn1);
         pipeline.AddGuard(GuardPhase.Input, warn2);
 
@@ -161,8 +161,8 @@ public class GuardianPipelineTests
     public async System.Threading.Tasks.Task AllGuardsAllowing_YieldsAllow()
     {
         var pipeline = BuildPipeline();
-        pipeline.AddGuard(GuardPhase.Input, ScriptedGuardian.Allowing());
-        pipeline.AddGuard(GuardPhase.Input, ScriptedGuardian.Allowing());
+        pipeline.AddGuard(GuardPhase.Input, FakeGuardian.Allowing());
+        pipeline.AddGuard(GuardPhase.Input, FakeGuardian.Allowing());
 
         var result = await pipeline.ExecuteAsync(InputContext(), TestContext.Current.CancellationToken);
 
@@ -172,8 +172,8 @@ public class GuardianPipelineTests
     [Fact]
     public async System.Threading.Tasks.Task AThrowingGuardian_BlocksFailSafe()
     {
-        var pipeline = BuildPipeline(audit: new RecordingAuditLogger());
-        pipeline.AddGuard(GuardPhase.Input, ScriptedGuardian.Throwing(new InvalidOperationException("guard bug")));
+        var pipeline = BuildPipeline(audit: new FakeAuditLogger());
+        pipeline.AddGuard(GuardPhase.Input, FakeGuardian.Throwing(new InvalidOperationException("guard bug")));
 
         var result = await pipeline.ExecuteAsync(InputContext(), TestContext.Current.CancellationToken);
 
@@ -187,7 +187,7 @@ public class GuardianPipelineTests
     public async System.Threading.Tasks.Task Cancellation_PropagatesInsteadOfBlocking()
     {
         var pipeline = BuildPipeline();
-        pipeline.AddGuard(GuardPhase.Input, ScriptedGuardian.Throwing(new OperationCanceledException()));
+        pipeline.AddGuard(GuardPhase.Input, FakeGuardian.Throwing(new OperationCanceledException()));
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             pipeline.ExecuteAsync(InputContext(), CancellationToken.None));
@@ -196,9 +196,9 @@ public class GuardianPipelineTests
     [Fact]
     public async System.Threading.Tasks.Task AFailingAuditSink_NeverMasksTheDecision()
     {
-        var audit = new RecordingAuditLogger { ThrowOnLog = new InvalidOperationException("sink down") };
+        var audit = new FakeAuditLogger { ThrowOnLog = new InvalidOperationException("sink down") };
         var pipeline = BuildPipeline(audit: audit);
-        pipeline.AddGuard(GuardPhase.Input, new ScriptedGuardian(_ =>
+        pipeline.AddGuard(GuardPhase.Input, new FakeGuardian(_ =>
             GuardResult.Block("still blocked", [Violation(GuardThreatSeverity.Low)])));
 
         var result = await pipeline.ExecuteAsync(InputContext(), TestContext.Current.CancellationToken);
@@ -212,9 +212,9 @@ public class GuardianPipelineTests
     [Fact]
     public async System.Threading.Tasks.Task ABlock_IsAuditedAsABlockedSecurityEvent_NamingTheViolations()
     {
-        var audit = new RecordingAuditLogger();
+        var audit = new FakeAuditLogger();
         var pipeline = BuildPipeline(audit: audit);
-        pipeline.AddGuard(GuardPhase.ToolExecution, new ScriptedGuardian(_ =>
+        pipeline.AddGuard(GuardPhase.ToolExecution, new FakeGuardian(_ =>
             GuardResult.Block("Path traversal detected", [new GuardViolation("ToolGuard", GuardPhase.ToolExecution, "'path' climbs out", GuardThreatSeverity.Critical, DateTime.UtcNow)])));
 
         await pipeline.ExecuteAsync(
@@ -232,9 +232,9 @@ public class GuardianPipelineTests
     [Fact]
     public async System.Threading.Tasks.Task AWarning_IsAuditedAsAWarningSecurityEvent()
     {
-        var audit = new RecordingAuditLogger();
+        var audit = new FakeAuditLogger();
         var pipeline = BuildPipeline(audit: audit);
-        pipeline.AddGuard(GuardPhase.Input, new ScriptedGuardian(_ =>
+        pipeline.AddGuard(GuardPhase.Input, new FakeGuardian(_ =>
             GuardResult.Warn("noted", [Violation(GuardThreatSeverity.Medium)])));
 
         var result = await pipeline.ExecuteAsync(InputContext(), TestContext.Current.CancellationToken);
@@ -252,7 +252,7 @@ public class GuardianPipelineTests
     {
         using var recorder = new MeterRecorder(OrkeonMeter.Name);
         var pipeline = BuildPipeline();
-        pipeline.AddGuard(GuardPhase.ToolExecution, new ScriptedGuardian(check));
+        pipeline.AddGuard(GuardPhase.ToolExecution, new FakeGuardian(check));
 
         var result = await pipeline.ExecuteAsync(
             new GuardContext { Phase = GuardPhase.ToolExecution, CrewId = "crew-1", ToolName = tool },

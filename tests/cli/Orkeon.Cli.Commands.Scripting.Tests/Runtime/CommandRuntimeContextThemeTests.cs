@@ -21,7 +21,7 @@ public sealed class CommandRuntimeContextThemeTests
     {
         // Arrange
         using var engine = NewEngine();
-        var console = new ScriptedThemeConsole();
+        var console = new FakeThemeConsole();
         var ctx = Context(engine, console);
 
         // Act
@@ -36,7 +36,7 @@ public sealed class CommandRuntimeContextThemeTests
     {
         // Arrange
         using var engine = NewEngine();
-        var ctx = Context(engine, new ScriptedThemeConsole());
+        var ctx = Context(engine, new FakeThemeConsole());
 
         // Act
         var refused = Record.Exception(() => ctx.setTheme("sepia"));
@@ -50,7 +50,7 @@ public sealed class CommandRuntimeContextThemeTests
     {
         // Arrange
         using var engine = NewEngine();
-        var ctx = Context(engine, new ScriptedBlockConsole());
+        var ctx = Context(engine, new FakeBlockConsole());
 
         // Act
         var applied = ctx.setTheme("light");
@@ -64,7 +64,7 @@ public sealed class CommandRuntimeContextThemeTests
     {
         // Arrange
         using var engine = NewEngine();
-        var console = new ScriptedThemeConsole();
+        var console = new FakeThemeConsole();
         console.SetTheme(ConsoleTheme.Light);
         var ctx = Context(engine, console);
 
@@ -80,7 +80,7 @@ public sealed class CommandRuntimeContextThemeTests
     {
         // Arrange
         using var engine = NewEngine();
-        var ctx = Context(engine, new ScriptedBlockConsole());
+        var ctx = Context(engine, new FakeBlockConsole());
 
         // Act
         var name = ctx.theme;
@@ -94,7 +94,7 @@ public sealed class CommandRuntimeContextThemeTests
     {
         // Arrange
         using var engine = NewEngine();
-        var console = new ScriptedThemeConsole { HasPalette = false };
+        var console = new FakeThemeConsole { HasPalette = false };
         var ctx = Context(engine, console);
 
         // Act

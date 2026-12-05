@@ -29,6 +29,7 @@ construisent eux-mêmes le `ScriptHost`.
 ```
 src/
 └── scripting/
+    ├── Orkeon.Forge/             ← l'atelier et la galerie de cas d'usage comme bibliothèque (`ORKEXP011`, [guide](../guides/forge-library.md))
     ├── Orkeon.Scripting/         ← cette couche (runtime Jint + bindings)
     │   ├── ScriptHost.cs
     │   ├── JsEngineFactory.cs

@@ -243,7 +243,7 @@ internal static class UseCasesCommand
             var id = options.Id.Trim();
             if (!catalog.TryGet(id, out var useCase))
             {
-                return await output.FailAsync(UnknownUseCase.Code, UnknownUseCase.Message(id), alreadyCoded: true).ConfigureAwait(false);
+                return await output.FailAsync(UnknownUseCase.Code, UnknownUseCaseHint.Message(id), alreadyCoded: true).ConfigureAwait(false);
             }
 
             var files = catalog.FilesOf(useCase.Id);
@@ -276,7 +276,7 @@ internal static class UseCasesCommand
             var id = options.Id.Trim();
             if (!catalog.TryGet(id, out var useCase))
             {
-                return await output.FailAsync(UnknownUseCase.Code, UnknownUseCase.Message(id), alreadyCoded: true).ConfigureAwait(false);
+                return await output.FailAsync(UnknownUseCase.Code, UnknownUseCaseHint.Message(id), alreadyCoded: true).ConfigureAwait(false);
             }
 
             // The gallery's rules are the library's (#526): a reference-only case, then a destination that holds
@@ -293,7 +293,11 @@ internal static class UseCasesCommand
             }
             catch (UseCaseExportRefusedException ex)
             {
-                return await output.FailAsync(ex.Code, ex.Message).ConfigureAwait(false);
+                // The library speaks no host's words: the CLI adds the command that reads the case instead.
+                var message = ex.Code == UseCaseErrorCodes.NotImportable
+                    ? $"{ex.Message} Read it with: orkeon usecases show {useCase.Id} --crew"
+                    : ex.Message;
+                return await output.FailAsync(ex.Code, message).ConfigureAwait(false);
             }
 
             if (output.Events is { } events)

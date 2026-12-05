@@ -33,8 +33,8 @@ public sealed class JsLlmFacadeActPermissionTests
     public async Task Deny_of_one_call_answers_it_in_the_tool_role_and_still_runs_the_allowed_one()
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var write = new RecordingTool("file_write");
-        var read = new RecordingTool("file_read");
+        var write = new MockTool("file_write");
+        var read = new MockTool("file_read");
         var body = "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[" +
                    "{\"id\":\"w1\",\"type\":\"function\",\"function\":{\"name\":\"file_write\",\"arguments\":\"{}\"}}," +
                    "{\"id\":\"r1\",\"type\":\"function\",\"function\":{\"name\":\"file_read\",\"arguments\":\"{}\"}}]}}]}";
@@ -43,7 +43,7 @@ public sealed class JsLlmFacadeActPermissionTests
             new LlmResponse { Content = "", RawResponseBody = body },
             new LlmResponse { Content = "read only", RawResponseBody = null },
         });
-        var gate = new ScriptedGate((toolName, mode) => toolName == "file_write"
+        var gate = new FakeGate((toolName, mode) => toolName == "file_write"
             ? PermissionVerdict.Deny($"tool '{toolName}' is not permitted in mode '{mode}'.")
             : PermissionVerdict.Allow());
 
@@ -66,13 +66,13 @@ public sealed class JsLlmFacadeActPermissionTests
     public async Task A_tool_the_act_does_not_offer_is_refused_without_asking_the_gate()
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var read = new RecordingTool("file_read");
+        var read = new MockTool("file_read");
         var provider = new MessageCapturingProvider(new[]
         {
             new LlmResponse { Content = "", RawResponseBody = ToolCallBody("read", "{\"path\":\"/x\"}") },
             new LlmResponse { Content = "gave up", RawResponseBody = null },
         });
-        var gate = new ScriptedGate((_, _) => PermissionVerdict.Ask("approve?"));
+        var gate = new FakeGate((_, _) => PermissionVerdict.Ask("approve?"));
 
         var facade = new JsLlmFacade(
             engine, provider, CancellationToken.None, new IBaseTool[] { read }, new JsLlmActGuards { PermissionGate = gate });
@@ -91,14 +91,14 @@ public sealed class JsLlmFacadeActPermissionTests
     {
         var clock = new PausableTimeConstraint(TimeSpan.FromMinutes(5));
         using var engine = new Engine(o => { o.Constraint(clock); o.Constraints.PromiseTimeout = HangGuards.EnginePromise; });
-        var tool = new RecordingTool("file_write");
+        var tool = new MockTool("file_write");
         var provider = new MessageCapturingProvider(new[]
         {
             new LlmResponse { Content = "", RawResponseBody = ToolCallBody("file_write", "{\"path\":\"/x\"}") },
             new LlmResponse { Content = "written", RawResponseBody = null },
         });
         bool? pausedWhileDeciding = null;
-        var gate = new ScriptedGate((_, _) =>
+        var gate = new FakeGate((_, _) =>
         {
             pausedWhileDeciding = clock.IsPaused;
             return PermissionVerdict.Allow();
@@ -121,14 +121,14 @@ public sealed class JsLlmFacadeActPermissionTests
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
         var clock = new ManualTimeProvider();
         var budget = new AgentExecutionBudget { MaxWallTime = TimeSpan.FromSeconds(60), TimeProvider = clock };
-        var tool = new RecordingTool("file_write");
+        var tool = new MockTool("file_write");
         var provider = new MessageCapturingProvider(new[]
         {
             new LlmResponse { Content = "", RawResponseBody = ToolCallBody("file_write", "{\"path\":\"/x\"}") },
             new LlmResponse { Content = "written", RawResponseBody = null },
         });
         // The operator takes 90 s to answer yes.
-        var gate = new ScriptedGate((_, _) =>
+        var gate = new FakeGate((_, _) =>
         {
             clock.Advance(TimeSpan.FromSeconds(90));
             return PermissionVerdict.Allow();
@@ -152,13 +152,13 @@ public sealed class JsLlmFacadeActPermissionTests
         var clock = new ManualTimeProvider();
         var budget = new AgentExecutionBudget { MaxWallTime = TimeSpan.FromSeconds(60), TimeProvider = clock };
         // The tool itself runs 90 s; the gate answers at once.
-        var tool = new RecordingTool("file_write") { OnCall = () => clock.Advance(TimeSpan.FromSeconds(90)) };
+        var tool = new MockTool("file_write") { OnCall = () => clock.Advance(TimeSpan.FromSeconds(90)) };
         var provider = new MessageCapturingProvider(new[]
         {
             new LlmResponse { Content = "", RawResponseBody = ToolCallBody("file_write", "{\"path\":\"/x\"}") },
             new LlmResponse { Content = "never reached", RawResponseBody = null },
         });
-        var gate = new ScriptedGate((_, _) => PermissionVerdict.Allow());
+        var gate = new FakeGate((_, _) => PermissionVerdict.Allow());
 
         var facade = new JsLlmFacade(
             engine, provider, CancellationToken.None, new IBaseTool[] { tool },
@@ -176,7 +176,7 @@ public sealed class JsLlmFacadeActPermissionTests
     public void A_script_reads_whether_the_host_registered_a_permission_gate(bool registered)
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var guards = registered ? new JsLlmActGuards { PermissionGate = new ScriptedGate((_, _) => PermissionVerdict.Allow()) } : null;
+        var guards = registered ? new JsLlmActGuards { PermissionGate = new FakeGate((_, _) => PermissionVerdict.Allow()) } : null;
         var facade = new JsLlmFacade(engine, provider: null, CancellationToken.None, tools: null, guards);
         engine.SetValue("llm", facade);
 
@@ -187,13 +187,13 @@ public sealed class JsLlmFacadeActPermissionTests
     public async Task A_permissionMode_without_a_gate_logs_one_warning_and_the_tool_still_runs()
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var tool = new RecordingTool("file_write");
+        var tool = new MockTool("file_write");
         var provider = new MessageCapturingProvider(new[]
         {
             new LlmResponse { Content = "", RawResponseBody = ToolCallBody("file_write", "{\"path\":\"/x\"}") },
             new LlmResponse { Content = "written", RawResponseBody = null },
         });
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
 
         var facade = new JsLlmFacade(
             engine, provider, CancellationToken.None, new IBaseTool[] { tool }, guards: null,
@@ -213,14 +213,14 @@ public sealed class JsLlmFacadeActPermissionTests
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
         var provider = new MessageCapturingProvider(new[] { new LlmResponse { Content = "done", RawResponseBody = null } });
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
         var observability = new JsLlmObservability { Logger = logger };
 
         var ungated = new JsLlmFacade(engine, provider, CancellationToken.None, tools: null, guards: null, observability);
         await ungated.ActAsync(engine, "hello", null);
         var gated = new JsLlmFacade(
             engine, provider, CancellationToken.None, tools: null,
-            new JsLlmActGuards { PermissionGate = new ScriptedGate((_, _) => PermissionVerdict.Allow()) }, observability);
+            new JsLlmActGuards { PermissionGate = new FakeGate((_, _) => PermissionVerdict.Allow()) }, observability);
         await gated.ActAsync(engine, "hello", EvalOptions(engine, "({ permissionMode: \"plan\" })"));
 
         Assert.DoesNotContain(logger.Entries, e => e.Level == LogLevel.Warning);
@@ -230,13 +230,13 @@ public sealed class JsLlmFacadeActPermissionTests
     public async Task Deny_skips_the_tool_and_feeds_a_DENIED_result_back_to_the_model()
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var tool = new RecordingTool("file_write");
+        var tool = new MockTool("file_write");
         var provider = new MessageCapturingProvider(new[]
         {
             new LlmResponse { Content = "", RawResponseBody = ToolCallBody("file_write", "{\"path\":\"/x\"}") },
             new LlmResponse { Content = "understood, stopping", RawResponseBody = null },
         });
-        var gate = new ScriptedGate((toolName, mode) =>
+        var gate = new FakeGate((toolName, mode) =>
             PermissionVerdict.Deny($"tool '{toolName}' is not permitted in mode '{mode}'."));
 
         var facade = new JsLlmFacade(
@@ -256,13 +256,13 @@ public sealed class JsLlmFacadeActPermissionTests
     public async Task Allow_executes_the_tool_and_passes_the_act_permissionMode_option()
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var tool = new RecordingTool("file_read");
+        var tool = new MockTool("file_read");
         var provider = new MessageCapturingProvider(new[]
         {
             new LlmResponse { Content = "", RawResponseBody = ToolCallBody("file_read", "{\"path\":\"/x\"}") },
             new LlmResponse { Content = "done", RawResponseBody = null },
         });
-        var gate = new ScriptedGate((_, _) => PermissionVerdict.Allow());
+        var gate = new FakeGate((_, _) => PermissionVerdict.Allow());
 
         var facade = new JsLlmFacade(
             engine, provider, CancellationToken.None, new IBaseTool[] { tool }, new JsLlmActGuards { PermissionGate = gate });
@@ -279,13 +279,13 @@ public sealed class JsLlmFacadeActPermissionTests
     public async Task Denied_calls_consume_no_tool_call_budget()
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var tool = new RecordingTool("file_write");
+        var tool = new MockTool("file_write");
         var provider = new MessageCapturingProvider(new[]
         {
             new LlmResponse { Content = "", RawResponseBody = ToolCallBody("file_write", "{}") },
             new LlmResponse { Content = "ok", RawResponseBody = null },
         });
-        var gate = new ScriptedGate((_, _) => PermissionVerdict.Deny("nope"));
+        var gate = new FakeGate((_, _) => PermissionVerdict.Deny("nope"));
         var budget = new Orkeon.Domain.Autonomous.AgentExecutionBudget { MaxToolCalls = 5 };
 
         var facade = new JsLlmFacade(
@@ -300,13 +300,13 @@ public sealed class JsLlmFacadeActPermissionTests
     public async Task Declared_tool_access_is_forwarded_to_the_gate()
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var tool = new RecordingTool("my_probe", ToolAccess.Read);
+        var tool = new MockTool("my_probe", ToolAccess.Read);
         var provider = new MessageCapturingProvider(new[]
         {
             new LlmResponse { Content = "", RawResponseBody = ToolCallBody("my_probe", "{}") },
             new LlmResponse { Content = "done", RawResponseBody = null },
         });
-        var gate = new ScriptedGate((_, _) => PermissionVerdict.Allow());
+        var gate = new FakeGate((_, _) => PermissionVerdict.Allow());
 
         var facade = new JsLlmFacade(
             engine, provider, CancellationToken.None, new IBaseTool[] { tool }, new JsLlmActGuards { PermissionGate = gate });
@@ -326,7 +326,7 @@ public sealed class JsLlmFacadeActPermissionTests
             new LlmResponse { Content = "", RawResponseBody = ToolCallBody("ghost_tool", "{}") },
             new LlmResponse { Content = "done", RawResponseBody = null },
         });
-        var gate = new ScriptedGate((_, _) => PermissionVerdict.Allow());
+        var gate = new FakeGate((_, _) => PermissionVerdict.Allow());
 
         var facade = new JsLlmFacade(
             engine, provider, CancellationToken.None, Array.Empty<IBaseTool>(), new JsLlmActGuards { PermissionGate = gate });
@@ -344,7 +344,7 @@ public sealed class JsLlmFacadeActPermissionTests
     public async Task Null_gate_keeps_the_ungated_behaviour()
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var tool = new RecordingTool("file_write");
+        var tool = new MockTool("file_write");
         var provider = new MessageCapturingProvider(new[]
         {
             new LlmResponse { Content = "", RawResponseBody = ToolCallBody("file_write", "{}") },
@@ -365,13 +365,13 @@ public sealed class JsLlmFacadeActPermissionTests
     public async Task An_allowed_call_goes_through_the_invocation_point_and_its_result_is_tagged()
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var tool = new RecordingTool("web_scrape");
+        var tool = new MockTool("web_scrape");
         var provider = new MessageCapturingProvider(new[]
         {
             new LlmResponse { Content = "", RawResponseBody = ToolCallBody("web_scrape", "{\"url\":\"https://example.test\"}") },
             new LlmResponse { Content = "done", RawResponseBody = null },
         });
-        var guardian = new ScriptedGuardian(_ => GuardResult.Allow());
+        var guardian = new FakeGuardian(_ => GuardResult.Allow());
         var pipeline = new Orkeon.Application.Services.Security.ToolInvocationPipeline(guardian, new TaggingSanitizer());
 
         var facade = new JsLlmFacade(
@@ -392,13 +392,13 @@ public sealed class JsLlmFacadeActPermissionTests
     public async Task A_guardian_block_feeds_a_DENIED_result_back_and_the_tool_never_runs()
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var tool = new RecordingTool("file_read");
+        var tool = new MockTool("file_read");
         var provider = new MessageCapturingProvider(new[]
         {
             new LlmResponse { Content = "", RawResponseBody = ToolCallBody("file_read", "{\"path\":\"../../etc/passwd\"}") },
             new LlmResponse { Content = "stopping", RawResponseBody = null },
         });
-        var guardian = new ScriptedGuardian(_ => GuardResult.Block("Path traversal detected in tool argument 'path'", []));
+        var guardian = new FakeGuardian(_ => GuardResult.Block("Path traversal detected in tool argument 'path'", []));
         var pipeline = new Orkeon.Application.Services.Security.ToolInvocationPipeline(guardian);
 
         var facade = new JsLlmFacade(
@@ -412,10 +412,10 @@ public sealed class JsLlmFacadeActPermissionTests
         Assert.Contains(turn2, m => m.Content.Contains("DENIED: Blocked by Guardian (ToolExecution): Path traversal", StringComparison.Ordinal));
     }
 
-    private sealed class ScriptedGuardian : IGuardianPipeline
+    private sealed class FakeGuardian : IGuardianPipeline
     {
         private readonly Func<GuardContext, GuardResult> _verdict;
-        public ScriptedGuardian(Func<GuardContext, GuardResult> verdict) => _verdict = verdict;
+        public FakeGuardian(Func<GuardContext, GuardResult> verdict) => _verdict = verdict;
         public List<GuardContext> Contexts { get; } = new();
 
         public Task<GuardResult> ExecuteAsync(GuardContext context, CancellationToken ct = default)
@@ -433,13 +433,13 @@ public sealed class JsLlmFacadeActPermissionTests
 
     // ── fakes ────────────────────────────────────────────────────────────────
 
-    private sealed class ScriptedGate : IPermissionGate
+    private sealed class FakeGate : IPermissionGate
     {
         private readonly Func<string, string, PermissionVerdict> _decide;
         public string? LastMode { get; private set; }
         public ToolAccess? LastDeclaredAccess { get; private set; }
 
-        public ScriptedGate(Func<string, string, PermissionVerdict> decide) => _decide = decide;
+        public FakeGate(Func<string, string, PermissionVerdict> decide) => _decide = decide;
 
         public Task<PermissionVerdict> CheckAsync(
             string toolName, IReadOnlyDictionary<string, object?> arguments, string mode,
@@ -473,9 +473,9 @@ public sealed class JsLlmFacadeActPermissionTests
         }
     }
 
-    private sealed class RecordingTool : IBaseTool
+    private sealed class MockTool : IBaseTool
     {
-        public RecordingTool(string name, ToolAccess access = ToolAccess.Unspecified)
+        public MockTool(string name, ToolAccess access = ToolAccess.Unspecified)
         {
             Name = name;
             Access = access;

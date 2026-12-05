@@ -707,7 +707,7 @@ public sealed class ChatFileCommandsTests : IDisposable
         var (commands, files) = Build();
         Write(Outbox, "a.txt", "a");
         var authorizer = new AllowListChatAuthorizer(["alice"]);
-        var gateway = new ChatGateway(new ScriptedRunner(), new ThreadIsRunRouter("support"), authorizer, _hosts[0].Services.GetRequiredService<CrewHostRegistry>(), NullLogger<ChatGateway>.Instance, files);
+        var gateway = new ChatGateway(new FakeRunner(), new ThreadIsRunRouter("support"), authorizer, _hosts[0].Services.GetRequiredService<CrewHostRegistry>(), NullLogger<ChatGateway>.Instance, files);
         var asked = 0;
         CommandInvocation By(string sender) => new(ChatCommands.Get, Alice.ConversationId, sender)
         {

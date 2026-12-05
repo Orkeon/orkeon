@@ -25,8 +25,8 @@ public sealed class AgentOwnProviderRunTests
     [Fact]
     public async System.Threading.Tasks.Task An_orchestrator_without_the_hosts_profiles_fails_the_task_naming_the_agent()
     {
-        var own = new ScriptedFullLlmProvider();
-        var @default = new ScriptedFullLlmProvider();
+        var own = new FakeFullLlmProvider();
+        var @default = new FakeFullLlmProvider();
         using var defaultClient = new LlmProviderToChatClientAdapter(@default);
         var orchestrator = new ExecutionOrchestrator(
             NullLogger<ExecutionOrchestrator>.Instance, new LlmProviderAdapter(@default),
@@ -49,9 +49,9 @@ public sealed class AgentOwnProviderRunTests
     [Trait("BR", "CH-06")]
     public async System.Threading.Tasks.Task ShouldRunTheTaskOnItsProfilesClient_WhenTheOverrideNamesAProfile()
     {
-        var @default = new ScriptedFullLlmProvider();
-        var profileProvider = new ScriptedFullLlmProvider();
-        var agentProfileProvider = new ScriptedFullLlmProvider();
+        var @default = new FakeFullLlmProvider();
+        var profileProvider = new FakeFullLlmProvider();
+        var agentProfileProvider = new FakeFullLlmProvider();
         using var defaultClient = new LlmProviderToChatClientAdapter(@default);
         using var profileClient = new LlmProviderToChatClientAdapter(profileProvider);
         using var agentProfileClient = new LlmProviderToChatClientAdapter(agentProfileProvider);

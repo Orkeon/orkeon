@@ -80,7 +80,7 @@ public sealed class PromptDispatcherFormTests : IDisposable
     public async Task A_form_on_a_console_without_panels_reads_numbered_lines()
     {
         // Arrange
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         console.EnqueueLine("2");
         console.EnqueueLine("3, 1");
 
@@ -98,7 +98,7 @@ public sealed class PromptDispatcherFormTests : IDisposable
     public async Task An_empty_line_leaves_a_question_unanswered_and_free_text_is_the_free_answer()
     {
         // Arrange
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         console.EnqueueLine("oracle");
         console.EnqueueLine("");
 
@@ -115,7 +115,7 @@ public sealed class PromptDispatcherFormTests : IDisposable
     public async Task Items_of_a_multi_question_that_name_no_option_are_joined_into_the_free_answer()
     {
         // Arrange
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         console.EnqueueLine("1");
         console.EnqueueLine("cli, Paris, 1, France");
 
@@ -132,7 +132,7 @@ public sealed class PromptDispatcherFormTests : IDisposable
     public async Task A_number_outside_the_options_of_a_single_question_is_its_free_answer()
     {
         // Arrange
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         console.EnqueueLine("42");
         console.EnqueueLine("");
 
@@ -149,7 +149,7 @@ public sealed class PromptDispatcherFormTests : IDisposable
     public async Task An_empty_line_answers_the_recommended_option()
     {
         // Arrange
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         console.EnqueueLine("");
         console.EnqueueLine("");
 
@@ -170,7 +170,7 @@ public sealed class PromptDispatcherFormTests : IDisposable
             "{type:'form',questions:[{id:'a',prompt:'A?'},"
             + "{id:'b',prompt:'B?',options:['x','y'],allowOther:false},"
             + "{id:'c',prompt:'C?',options:['p','q'],multi:true,allowOther:false}]}";
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         console.EnqueueLine("first");
         console.EnqueueLine("z");
         console.EnqueueLine("3");
@@ -295,7 +295,7 @@ public sealed class PromptDispatcherFormTests : IDisposable
     public async Task A_multi_line_naming_a_label_that_holds_a_comma_picks_that_option_whole()
     {
         // Arrange
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         console.EnqueueLine("Paris, France");
         const string literal = "{type:'form',questions:[{id:'c',prompt:'Where?',options:['Paris, France','Lyon'],multi:true,allowOther:false}]}";
 

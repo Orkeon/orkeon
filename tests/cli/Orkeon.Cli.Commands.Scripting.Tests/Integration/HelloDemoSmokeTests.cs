@@ -56,7 +56,7 @@ public sealed class HelloDemoSmokeTests : IDisposable
         Assert.False(summary.HasIssues);
 
         var defaults = new DefaultCommandRegistry(new HelpCommand(), new ExitCommand(), new ClearCommand());
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var services = new ServiceCollection().AddSingleton(defaults).BuildServiceProvider();
         var runner = new TestRunner(defaults, registry, console, services);
 

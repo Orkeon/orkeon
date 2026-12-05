@@ -99,7 +99,7 @@ public sealed class HostRunFinishedCountsCappedTasksTests : IDisposable
         var recording = scope.ServiceProvider.GetRequiredService<HostRunRecording>();
         var runId = Orkeon.Application.Interfaces.Services.ExecutionId.New().ToString();
         var recorded = recording.Begin("support", runId, () => false);
-        var hook = recording.Hook(new RecordingHook());
+        var hook = recording.Hook(new MockHook());
         foreach (var snapshot in completions)
             await hook.OnTaskCompletedAsync(snapshot, Ct);
         recording.Succeeded = true;
@@ -179,7 +179,7 @@ public sealed class HostRunFinishedCountsCappedTasksTests : IDisposable
         Assert.Equal(0, missing.GetInt32());
     }
 
-    private sealed class RecordingHook : ICrewExecutionHook
+    private sealed class MockHook : ICrewExecutionHook
     {
         public System.Threading.Tasks.Task OnTaskStartedAsync(TaskStartSnapshot snapshot, CancellationToken ct) =>
             System.Threading.Tasks.Task.CompletedTask;

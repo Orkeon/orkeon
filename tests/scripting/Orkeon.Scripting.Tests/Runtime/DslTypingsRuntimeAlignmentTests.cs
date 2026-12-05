@@ -89,7 +89,7 @@ public sealed class DslTypingsRuntimeAlignmentTests
     [Fact]
     public async Task Delegated_body_reads_its_own_ctx()
     {
-        using var lf = new RecordingLoggerFactory();
+        using var lf = new MockLoggerFactory();
         var engine = NewEngine(lf);
         var crew = Eval<JsCrew>(engine, """
             const a = agentBuilder().name("A").role("R").goal("G")
@@ -223,7 +223,7 @@ public sealed class DslTypingsRuntimeAlignmentTests
     [Fact]
     public async Task Log_writes_every_argument()
     {
-        using var lf = new RecordingLoggerFactory();
+        using var lf = new MockLoggerFactory();
         var engine = NewEngine(lf);
         var crew = Eval<JsCrew>(engine, """
             const a = agentBuilder().name("A").role("R").goal("G")

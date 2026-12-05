@@ -45,7 +45,7 @@ public sealed class DecisionRerankerCircuitTests
 
         public FakeDecisionModel Model { get; } = new();
 
-        public RecordingLogger<DecisionModelReranker> Logger { get; } = new();
+        public FakeLogger<DecisionModelReranker> Logger { get; } = new();
 
         public ServiceProvider Container { get; }
 

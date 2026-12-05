@@ -22,10 +22,10 @@ namespace Orkeon.Forge.UseCases;
 /// all: the search reads no file through it, and nothing could.
 /// </para>
 /// </summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public static class UseCaseLocalModel
 {
-    /// <summary>Where the SmartComponents package puts the model, next to the binary.</summary>
+    /// <summary>Where the SmartComponents package puts the model, under the application's folder (<see cref="AppContext.BaseDirectory"/>).</summary>
     public const string ModelDirectory = "LocalEmbeddingsModel/default";
 
     private static readonly string[] ModelFiles = ["model.onnx", "vocab.txt"];
@@ -55,7 +55,7 @@ public static class UseCaseLocalModel
             if (!IsInstalled(path))
             {
                 throw new FileNotFoundException(
-                    $"the local embedding model is not installed ({ModelDirectory}/{file} is missing next to the orkeon binary)", path);
+                    $"the local embedding model is not installed ({ModelDirectory}/{file} is missing from the application's folder)", path);
             }
         }
 

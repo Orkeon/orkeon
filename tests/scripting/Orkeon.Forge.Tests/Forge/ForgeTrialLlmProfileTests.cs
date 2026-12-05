@@ -29,7 +29,7 @@ public sealed class ForgeTrialLlmProfileTests : IDisposable
     private readonly string _workspace =
         Path.Combine(Path.GetTempPath(), "orkeon-forge-trial-profile-" + Guid.NewGuid().ToString("N"));
 
-    private readonly RecordingCrewFactory _factory = new();
+    private readonly MockCrewFactory _factory = new();
 
     public void Dispose()
     {
@@ -103,7 +103,7 @@ public sealed class ForgeTrialLlmProfileTests : IDisposable
     }
 
     /// <summary>Records the configuration each crew is created from.</summary>
-    private sealed class RecordingCrewFactory : ICrewFactory
+    private sealed class MockCrewFactory : ICrewFactory
     {
         public List<CrewConfiguration> Configurations { get; } = [];
 

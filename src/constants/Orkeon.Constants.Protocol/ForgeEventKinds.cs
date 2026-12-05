@@ -16,7 +16,10 @@ public static class ForgeEventKinds
     /// <summary>Opening event of a session's operation: its slug, id, state, format, budget and circuits.</summary>
     public const string SessionStarted = "session.started";
 
-    /// <summary>Closing event of every operation: the session's status word and the exit code.</summary>
+    /// <summary>
+    /// Closing event of a cycle, a resume, a promotion and a reopen: the session's status word and the exit code.
+    /// Schedule, rename and rephrase open no session and emit none: their stream ends with its last event.
+    /// </summary>
     public const string SessionFinished = "session.finished";
 
     /// <summary>The cycle entered a stage (<c>brief</c>, <c>blueprint</c>, <c>render</c>, …).</summary>
@@ -31,7 +34,12 @@ public static class ForgeEventKinds
     /// <summary>The assistant proposed the folders the team reads and writes.</summary>
     public const string FoldersProposed = "folders.proposed";
 
-    /// <summary>The confirmed folders that needed one were filled with sample files.</summary>
+    /// <summary>
+    /// Both ways. Outbound: the fill step, after <see cref="BriefReady"/> named folders kept inside the team — for each
+    /// held folder its <c>path</c> and how many <c>entries</c> the person dropped in it
+    /// (<c>{ folders: [{ path, entries }] }</c>, <c>entries</c> a count). Inbound: the person says the fill step is
+    /// settled; the line needs only its <c>kind</c>.
+    /// </summary>
     public const string FoldersFilled = "folders.filled";
 
     /// <summary>The draft crew (the blueprint) is ready.</summary>
@@ -112,6 +120,6 @@ public static class ForgeEventKinds
         SessionRenamed, ScheduleState, NeedRephrased, Warning, Error,
     ];
 
-    /// <summary>Every kind a client writes on the forge's stdin.</summary>
-    public static IReadOnlyList<string> Inbound { get; } = [UserMessage, DecisionMade, BlueprintEdited, FoldersConfirmed];
+    /// <summary>Every kind a client writes on the forge's stdin; <see cref="FoldersFilled"/> goes both ways.</summary>
+    public static IReadOnlyList<string> Inbound { get; } = [UserMessage, DecisionMade, BlueprintEdited, FoldersConfirmed, FoldersFilled];
 }

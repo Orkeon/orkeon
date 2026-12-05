@@ -1,3 +1,4 @@
+using Orkeon.Constants.Protocol;
 using Orkeon.Tests.Shared.Forge;
 using System.Text.Json;
 using Orkeon.Forge;
@@ -37,7 +38,7 @@ public sealed class ForgeStagesTests : IDisposable
 
     private IReadOnlyList<string> Kinds() => [.. Events().Select(e => e.GetProperty("kind").GetString()!)];
 
-    private static IForgeStageRunner[] DryRunners(ScriptedAssistant assistant, IForgeUserChannel channel, string? need = null) =>
+    private static IForgeStageRunner[] DryRunners(FakeAssistant assistant, IForgeUserChannel channel, string? need = null) =>
     [
         new BriefStage(assistant, channel, need),
         new BlueprintStage(assistant),
@@ -48,11 +49,11 @@ public sealed class ForgeStagesTests : IDisposable
     [Fact]
     public async Task The_dry_cycle_interviews_generates_validates_and_pauses_before_the_test()
     {
-        var assistant = new ScriptedAssistant()
+        var assistant = new FakeAssistant()
             .Says("Quel est le fournisseur ?")
             .SubmitsBrief(ForgeDocuments.ValidBrief)
             .SubmitsBlueprint(ForgeDocuments.ValidBlueprint);
-        var channel = new ScriptedUserChannel("exemple.fr, chaque matin");
+        var channel = new FakeUserChannel("exemple.fr, chaque matin");
         var session = ForgeSession.Create(_workspace, "veille");
 
         var result = await Engine(session, DryRunners(assistant, channel, "je veux résumer les offres"))
@@ -89,13 +90,13 @@ public sealed class ForgeStagesTests : IDisposable
     public async Task A_bad_tool_goes_through_one_repair_and_then_validates()
     {
         var badBlueprint = ForgeDocuments.ValidBlueprint.Replace("web_scrape", "invented_tool", StringComparison.Ordinal);
-        var assistant = new ScriptedAssistant()
+        var assistant = new FakeAssistant()
             .SubmitsBrief(ForgeDocuments.ValidBrief)
             .SubmitsBlueprint(badBlueprint)
             .SubmitsBlueprint(ForgeDocuments.ValidBlueprint);
         var session = ForgeSession.Create(_workspace, "veille");
 
-        var result = await Engine(session, DryRunners(assistant, new ScriptedUserChannel()))
+        var result = await Engine(session, DryRunners(assistant, new FakeUserChannel()))
             .RunAsync(stopBefore: ForgeState.Test, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(ForgeEngineOutcome.Paused, result.Outcome);
@@ -117,14 +118,14 @@ public sealed class ForgeStagesTests : IDisposable
     public async Task Validation_still_failing_after_two_repairs_fails_with_its_own_code()
     {
         var badBlueprint = ForgeDocuments.ValidBlueprint.Replace("web_scrape", "invented_tool", StringComparison.Ordinal);
-        var assistant = new ScriptedAssistant()
+        var assistant = new FakeAssistant()
             .SubmitsBrief(ForgeDocuments.ValidBrief)
             .SubmitsBlueprint(badBlueprint)
             .SubmitsBlueprint(badBlueprint)
             .SubmitsBlueprint(badBlueprint);
         var session = ForgeSession.Create(_workspace, "veille");
 
-        var result = await Engine(session, DryRunners(assistant, new ScriptedUserChannel()))
+        var result = await Engine(session, DryRunners(assistant, new FakeUserChannel()))
             .RunAsync(stopBefore: ForgeState.Test, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(ForgeEngineOutcome.Failed, result.Outcome);
@@ -137,13 +138,13 @@ public sealed class ForgeStagesTests : IDisposable
     [Fact]
     public async Task Three_invalid_briefs_fail_the_interview_with_its_own_code()
     {
-        var assistant = new ScriptedAssistant()
+        var assistant = new FakeAssistant()
             .SubmitsBrief("{}")
             .SubmitsBrief("{}")
             .SubmitsBrief("{}");
         var session = ForgeSession.Create(_workspace, "veille");
 
-        var result = await Engine(session, DryRunners(assistant, new ScriptedUserChannel()))
+        var result = await Engine(session, DryRunners(assistant, new FakeUserChannel()))
             .RunAsync(stopBefore: ForgeState.Test, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(ForgeEngineOutcome.Failed, result.Outcome);
@@ -160,13 +161,13 @@ public sealed class ForgeStagesTests : IDisposable
     [Fact]
     public async Task At_the_brief_cap_both_errors_say_the_process_ends_and_the_earlier_ones_that_it_goes_on()
     {
-        var assistant = new ScriptedAssistant()
+        var assistant = new FakeAssistant()
             .SubmitsBrief("{}")
             .SubmitsBrief("{}")
             .SubmitsBrief("{}");
         var session = ForgeSession.Create(_workspace, "veille");
 
-        await Engine(session, DryRunners(assistant, new ScriptedUserChannel()))
+        await Engine(session, DryRunners(assistant, new FakeUserChannel()))
             .RunAsync(stopBefore: ForgeState.Test, cancellationToken: TestContext.Current.CancellationToken);
 
         var errors = Events().Where(e => e.GetProperty("kind").GetString() == "error").ToList();
@@ -184,7 +185,7 @@ public sealed class ForgeStagesTests : IDisposable
     [Fact]
     public async Task A_brief_refused_on_the_last_turn_says_the_process_ends()
     {
-        var assistant = new ScriptedAssistant();
+        var assistant = new FakeAssistant();
         var answers = new string[BriefStage.MaxTurns - 1];
         for (var turn = 0; turn < BriefStage.MaxTurns - 1; turn++)
         {
@@ -195,7 +196,7 @@ public sealed class ForgeStagesTests : IDisposable
         assistant.SubmitsBrief("{}");
         var session = ForgeSession.Create(_workspace, "veille");
 
-        await Engine(session, DryRunners(assistant, new ScriptedUserChannel(answers)))
+        await Engine(session, DryRunners(assistant, new FakeUserChannel(answers)))
             .RunAsync(stopBefore: ForgeState.Test, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(BriefStage.MaxTurns, assistant.Requests.Count);
@@ -215,14 +216,14 @@ public sealed class ForgeStagesTests : IDisposable
     [Fact]
     public async Task At_the_blueprint_cap_both_errors_say_the_process_ends_and_the_earlier_ones_that_it_goes_on()
     {
-        var assistant = new ScriptedAssistant()
+        var assistant = new FakeAssistant()
             .SubmitsBrief(ForgeDocuments.ValidBrief)
             .SubmitsBlueprint("{}")
             .SubmitsBlueprint("{}")
             .SubmitsBlueprint("{}");
         var session = ForgeSession.Create(_workspace, "veille");
 
-        await Engine(session, DryRunners(assistant, new ScriptedUserChannel()))
+        await Engine(session, DryRunners(assistant, new FakeUserChannel()))
             .RunAsync(stopBefore: ForgeState.Test, cancellationToken: TestContext.Current.CancellationToken);
 
         var errors = Events().Where(e => e.GetProperty("kind").GetString() == "error").ToList();
@@ -236,11 +237,11 @@ public sealed class ForgeStagesTests : IDisposable
     [Fact]
     public async Task A_closed_channel_interrupts_instead_of_answering_for_the_user()
     {
-        var assistant = new ScriptedAssistant().Says("Quel est l'objectif ?");
+        var assistant = new FakeAssistant().Says("Quel est l'objectif ?");
         var session = ForgeSession.Create(_workspace, "veille");
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            Engine(session, DryRunners(assistant, new ScriptedUserChannel()))
+            Engine(session, DryRunners(assistant, new FakeUserChannel()))
                 .RunAsync(stopBefore: ForgeState.Test, cancellationToken: TestContext.Current.CancellationToken));
 
         // Interrupted, not finished: the session is still at the interview, resumable.
@@ -250,15 +251,15 @@ public sealed class ForgeStagesTests : IDisposable
     [Fact]
     public async Task A_resumed_session_with_a_brief_does_not_re_interview()
     {
-        var first = new ScriptedAssistant().SubmitsBrief(ForgeDocuments.ValidBrief);
+        var first = new FakeAssistant().SubmitsBrief(ForgeDocuments.ValidBrief);
         var session = ForgeSession.Create(_workspace, "veille");
-        await Engine(session, [new BriefStage(first, new ScriptedUserChannel())])
+        await Engine(session, [new BriefStage(first, new FakeUserChannel())])
             .RunAsync(stopBefore: ForgeState.Blueprint, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.True(ForgeSession.TryLoadBySlug(_workspace, "veille", out var resumed, out var error), error);
-        var second = new ScriptedAssistant().SubmitsBlueprint(ForgeDocuments.ValidBlueprint);
+        var second = new FakeAssistant().SubmitsBlueprint(ForgeDocuments.ValidBlueprint);
 
-        var result = await Engine(resumed!, DryRunners(second, new ScriptedUserChannel()))
+        var result = await Engine(resumed!, DryRunners(second, new FakeUserChannel()))
             .RunAsync(resumed: true, stopBefore: ForgeState.Test, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(ForgeEngineOutcome.Paused, result.Outcome);
@@ -274,7 +275,7 @@ public sealed class ForgeStagesTests : IDisposable
     public async Task ShouldFillLargeFiles_IntoTheBrief_AtTheFillStep()
     {
         var session = ForgeSession.Create(_workspace, "fill-large");
-        var channel = new ScriptedUserChannel
+        var channel = new FakeUserChannel
         {
             WhileFilling = held =>
             {
@@ -283,7 +284,7 @@ public sealed class ForgeStagesTests : IDisposable
             },
         };
 
-        await Engine(session, new BriefStage(new ScriptedAssistant().SubmitsBrief(ForgeDocuments.ValidBrief), channel))
+        await Engine(session, new BriefStage(new FakeAssistant().SubmitsBrief(ForgeDocuments.ValidBrief), channel))
             .RunAsync(stopBefore: ForgeState.Blueprint, cancellationToken: TestContext.Current.CancellationToken);
 
         var folders = Assert.IsType<ForgeBrief>(session.TryLoadArtifact<ForgeBrief>(ForgeSession.BriefFileName)).Folders!;
@@ -309,7 +310,7 @@ public sealed class ForgeStagesTests : IDisposable
                 new ForgeFolder { Path = "/output", Role = "output", Purpose = "the report" },
             ],
         });
-        var channel = new ScriptedUserChannel
+        var channel = new FakeUserChannel
         {
             WhileFilling = held => File.WriteAllText(Path.Join(held.Single(f => f.Path == "/inbox").Directory!, "sample.md"), "x"),
         }.ConfirmsFolders(
@@ -318,7 +319,7 @@ public sealed class ForgeStagesTests : IDisposable
             new ForgeFolder { Path = "/output", Role = "output", Purpose = "the report" },
         ]);
 
-        await Engine(session, new BriefStage(new ScriptedAssistant().SubmitsBrief(briefJson), channel))
+        await Engine(session, new BriefStage(new FakeAssistant().SubmitsBrief(briefJson), channel))
             .RunAsync(stopBefore: ForgeState.Blueprint, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.True(Assert.Single(channel.ProposedFolders)[0].Examples);
@@ -337,13 +338,13 @@ public sealed class ForgeStagesTests : IDisposable
         Directory.CreateDirectory(Path.Combine(bound, "sub"));
         await File.WriteAllBytesAsync(Path.Combine(bound, "big.bin"), new byte[200 * 1024], TestContext.Current.CancellationToken);
         await File.WriteAllTextAsync(Path.Combine(bound, "sub", "note.txt"), "x", TestContext.Current.CancellationToken);
-        var channel = new ScriptedUserChannel().ConfirmsFolders(
+        var channel = new FakeUserChannel().ConfirmsFolders(
         [
             new ForgeFolder { Path = "/held", Role = "output", Purpose = "kept in the team" },
             new ForgeFolder { Path = "/bound", Role = "input", Purpose = "the user's files", Directory = bound },
         ]);
 
-        await Engine(session, new BriefStage(new ScriptedAssistant().SubmitsBrief(ForgeDocuments.ValidBrief), channel))
+        await Engine(session, new BriefStage(new FakeAssistant().SubmitsBrief(ForgeDocuments.ValidBrief), channel))
             .RunAsync(stopBefore: ForgeState.Blueprint, cancellationToken: TestContext.Current.CancellationToken);
 
         var folders = Assert.IsType<ForgeBrief>(session.TryLoadArtifact<ForgeBrief>(ForgeSession.BriefFileName)).Folders!;
@@ -358,7 +359,7 @@ public sealed class ForgeStagesTests : IDisposable
     {
         var session = ForgeSession.Create(_workspace, "fill-past-cap");
         var root = "";
-        var channel = new ScriptedUserChannel
+        var channel = new FakeUserChannel
         {
             WhileFilling = held =>
             {
@@ -371,7 +372,7 @@ public sealed class ForgeStagesTests : IDisposable
             },
         };
 
-        await Engine(session, new BriefStage(new ScriptedAssistant().SubmitsBrief(ForgeDocuments.ValidBrief), channel))
+        await Engine(session, new BriefStage(new FakeAssistant().SubmitsBrief(ForgeDocuments.ValidBrief), channel))
             .RunAsync(stopBefore: ForgeState.Blueprint, cancellationToken: TestContext.Current.CancellationToken);
 
         var existing = ForgeFolders.ExistingPaths(session);
@@ -394,12 +395,12 @@ public sealed class ForgeStagesTests : IDisposable
     [Fact]
     public async Task The_meter_moves_on_every_model_call_not_once_at_the_end()
     {
-        var assistant = new ScriptedAssistant()
+        var assistant = new FakeAssistant()
             .Says("Quel est le fournisseur ?", new ForgeUsageSnapshot(900, 120, 0))
             .SubmitsBrief(ForgeDocuments.ValidBrief, new ForgeUsageSnapshot(300, 40, 0));
         var session = ForgeSession.Create(_workspace, "veille");
 
-        await Engine(session, new BriefStage(assistant, new ScriptedUserChannel("exemple.fr")))
+        await Engine(session, new BriefStage(assistant, new FakeUserChannel("exemple.fr")))
             .RunAsync(stopBefore: ForgeState.Blueprint, cancellationToken: TestContext.Current.CancellationToken);
 
         var totals = Events()

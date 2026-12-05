@@ -37,7 +37,7 @@ internal sealed class SpyExecutionLogger : ILogger
 /// A scripted <see cref="ILlmProvider"/> (full provider): dequeues one
 /// <see cref="LlmResponse"/> per <see cref="ChatAsync"/> call and records what it received.
 /// </summary>
-internal sealed class ScriptedFullLlmProvider : ILlmProvider
+internal sealed class FakeFullLlmProvider : ILlmProvider
 {
     private readonly Queue<LlmResponse> _responses = new();
 
@@ -122,7 +122,7 @@ internal sealed class ScriptedFullLlmProvider : ILlmProvider
 
 /// <summary>
 /// Parses the OpenAI-shaped raw body produced by
-/// <see cref="ScriptedFullLlmProvider.EnqueueOpenAiToolCall"/>. Deliberately minimal:
+/// <see cref="FakeFullLlmProvider.EnqueueOpenAiToolCall"/>. Deliberately minimal:
 /// the loop under test only needs the parsed list, not a faithful provider dialect.
 /// </summary>
 internal sealed class OpenAiShapedToolCallParser : IAppToolCallParser
@@ -324,7 +324,7 @@ internal sealed class ConcurrencyProbe
 /// An <see cref="IToolApprovalChannel"/> double: records the requests in arrival order and how many
 /// were in flight at the same time. It does not serialise anything itself.
 /// </summary>
-internal sealed class RecordingApprovalChannel : IToolApprovalChannel
+internal sealed class MockApprovalChannel : IToolApprovalChannel
 {
     private readonly object _lock = new();
     private int _current;
@@ -410,7 +410,7 @@ internal sealed class GatedTool : IBaseTool
 /// A scripted <see cref="IBasicLlmProvider"/>: returns the queued responses in order
 /// (falling back to a fixed text once the queue is dry) and records every prompt.
 /// </summary>
-internal sealed class ScriptedBasicLlmProvider : IBasicLlmProvider
+internal sealed class FakeBasicLlmProvider : IBasicLlmProvider
 {
     private readonly Queue<string> _responses = new();
 

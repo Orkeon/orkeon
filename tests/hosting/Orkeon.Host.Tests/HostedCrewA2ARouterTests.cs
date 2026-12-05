@@ -6,7 +6,7 @@ using Orkeon.Host.Tests.Doubles;
 namespace Orkeon.Host.Tests;
 
 /// <summary>
-/// GAP-23 — the host's A2A router on its own, over <see cref="ScriptedRunner"/>: which skills it
+/// GAP-23 — the host's A2A router on its own, over <see cref="FakeRunner"/>: which skills it
 /// publishes, what it hands the runner for a task (crew, input, metadata, origin), and how each
 /// way a run ends reads in A2A terms. The run itself — mounts, bound, deadline, stop — is
 /// <see cref="CrewRunner"/>'s, held end to end by <see cref="HostA2ATests"/>.
@@ -34,7 +34,7 @@ public sealed class HostedCrewA2ARouterTests
     [Fact]
     public async Task The_skills_are_the_exposed_crews_in_the_sections_order()
     {
-        var skills = await Router(new ScriptedRunner()).GetSkillsAsync(Ct);
+        var skills = await Router(new FakeRunner()).GetSkillsAsync(Ct);
 
         Assert.Collection(
             skills,
@@ -55,7 +55,7 @@ public sealed class HostedCrewA2ARouterTests
     [Fact]
     public async Task A_task_runs_its_crew_on_its_input_with_its_metadata_attributed_to_its_id()
     {
-        var runner = new ScriptedRunner { Result = new(HostedRunOutcome.Completed, "run-9", "the watch report") };
+        var runner = new FakeRunner { Result = new(HostedRunOutcome.Completed, "run-9", "the watch report") };
 
         var response = await Router(runner).RouteTaskAsync(new A2ATaskRequest
         {
@@ -84,7 +84,7 @@ public sealed class HostedCrewA2ARouterTests
         string outcome, A2ATaskStatus status, string message)
     {
         // By name: the outcome type is the host's own (internal), a test method's is public.
-        var runner = new ScriptedRunner { Result = new(Enum.Parse<HostedRunOutcome>(outcome), "run-9", message) };
+        var runner = new FakeRunner { Result = new(Enum.Parse<HostedRunOutcome>(outcome), "run-9", message) };
 
         var response = await Router(runner).RouteTaskAsync(
             new A2ATaskRequest { Id = "task-2", SkillId = "veille", Input = "What changed?" }, progress: null, Ct);
@@ -99,7 +99,7 @@ public sealed class HostedCrewA2ARouterTests
     {
         // GAP-35: sendSubscribe hands the router a progress; the run's lines — the ones a chat
         // thread reads — go to it as the run reports them, in order.
-        var runner = new ScriptedRunner
+        var runner = new FakeRunner
         {
             Behaviour = (onProgress, _) =>
             {
@@ -108,7 +108,7 @@ public sealed class HostedCrewA2ARouterTests
                 return Task.CompletedTask;
             },
         };
-        var progress = new RecordingProgress();
+        var progress = new MockProgress();
 
         var response = await Router(runner).RouteTaskAsync(
             new A2ATaskRequest { Id = "task-4", SkillId = "veille", Input = "What changed?" }, progress, Ct);
@@ -120,7 +120,7 @@ public sealed class HostedCrewA2ARouterTests
     [Fact]
     public async Task An_empty_input_runs_nothing()
     {
-        var runner = new ScriptedRunner();
+        var runner = new FakeRunner();
 
         var response = await Router(runner).RouteTaskAsync(
             new A2ATaskRequest { Id = "task-3", SkillId = "veille", Input = "  " }, progress: null, Ct);

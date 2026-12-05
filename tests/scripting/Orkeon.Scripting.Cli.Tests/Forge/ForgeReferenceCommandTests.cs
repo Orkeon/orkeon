@@ -95,7 +95,11 @@ public sealed class ForgeReferenceCommandTests : IDisposable
         var exitCode = await ForgeCommand.DispatchAsync(console, ["trier mes e-mails", "--reference", "99-nowhere"], _workspace);
 
         Assert.Equal(1, exitCode);
-        Assert.Contains("unknown use case '99-nowhere' (USECASES-UNKNOWN-ID)", console.Stderr, StringComparison.Ordinal);
+        // The library's whole sentence, then the tool's own hint on how to list the ids (#536).
+        Assert.Contains(
+            "orkeon forge: unknown use case '99-nowhere' (USECASES-UNKNOWN-ID): no use case of the catalogue has this id."
+            + Environment.NewLine + "orkeon forge: `orkeon usecases list` shows every id.",
+            console.Stderr, StringComparison.Ordinal);
         // No host booted — the refusal a host without a model would have produced is absent —
         // and no session was left behind for a mistyped id.
         Assert.DoesNotContain("FORGE-LLM-UNAVAILABLE", console.Stderr, StringComparison.Ordinal);
@@ -114,7 +118,8 @@ public sealed class ForgeReferenceCommandTests : IDisposable
         var events = Events(console.Stdout);
         Assert.Equal(["error", "session.finished"], events.Select(Kind));
         Assert.Equal(UnknownUseCase.Code, events[0].GetProperty("code").GetString());
-        Assert.Contains("'99-nowhere'", events[0].GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.Equal(UnknownUseCase.Message("99-nowhere"), events[0].GetProperty("message").GetString());
+        Assert.Contains("`orkeon usecases list` shows every id.", console.Stderr, StringComparison.Ordinal);
         Assert.False(events[0].GetProperty("recoverable").GetBoolean());
         Assert.True(events[0].GetProperty("terminal").GetBoolean());
         Assert.Equal("failed", events[1].GetProperty("status").GetString());
@@ -126,13 +131,15 @@ public sealed class ForgeReferenceCommandTests : IDisposable
     [Fact]
     public async Task The_reference_is_recorded_in_the_new_session()
     {
-        using var console = new TestConsole();
+        var (settings, pack) = WriteProbe();
+        using var console = new TestConsole(stdin: "");
 
-        // No model is configured here: the cycle stops at the host's refusal, once the session exists.
-        var exitCode = await ForgeCommand.DispatchAsync(console, ["trier mes e-mails", "--reference", EmailPipeline], _workspace);
+        // The interview asks its question and the closed stdin interrupts it: the new session is saved, resumable.
+        var exitCode = await ForgeCommand.DispatchAsync(console,
+            ["trier mes e-mails", "--reference", EmailPipeline, "--settings", settings, "--pack", pack, "--events", "jsonl"],
+            _workspace);
 
-        Assert.Equal(1, exitCode);
-        Assert.Contains("FORGE-LLM-UNAVAILABLE", console.Stderr, StringComparison.Ordinal);
+        Assert.Equal(130, exitCode);
         var summary = Assert.Single(ForgeSession.List(_workspace));
         Assert.True(ForgeSession.TryLoadBySlug(_workspace, summary.Slug, out var session, out _));
         Assert.Equal(Recorded, session!.Document.Reference);
@@ -283,7 +290,7 @@ public sealed class ForgeReferenceCommandTests : IDisposable
 
         Assert.True(ForgeSession.TryLoad(session.Directory, out var reloaded, out var error), error);
         Assert.Equal("", reloaded!.Document.Reference!.Id);
-        Assert.Null(ForgeReference.Recorded(reloaded.Document.Reference));
+        Assert.Null(ForgeReference.Recorded(UseCaseCatalog.Embedded, reloaded.Document.Reference));
 
         ForgePromoter.Promote(reloaded, Team, schedule: null, settingsPath: null, copySettings: false, ForgePromotePlatform.Linux, Now);
 

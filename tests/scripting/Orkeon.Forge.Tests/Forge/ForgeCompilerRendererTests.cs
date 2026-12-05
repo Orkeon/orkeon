@@ -1,3 +1,4 @@
+using Orkeon.Constants.Protocol;
 using Orkeon.Tests.Shared.Forge;
 using Orkeon.Infrastructure.Configuration;
 using Orkeon.Infrastructure.Serialization;

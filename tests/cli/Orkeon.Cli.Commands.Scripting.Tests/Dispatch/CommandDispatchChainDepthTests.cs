@@ -49,7 +49,7 @@ public sealed class CommandDispatchChainDepthTests : IDisposable
     {
         var service = NewService(); // limit 1: the command (depth 0) may launch, its completed handler (depth 1) may not
         var cmd = Load(service);
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
 
         await cmd.ExecuteAsync(Ctx("chain-async hello", "hello", console), CancellationToken.None);
         await WaitUntil(() => console.Output.Contains("refused:", StringComparison.Ordinal) || console.Output.Contains("chained:", StringComparison.Ordinal));
@@ -65,7 +65,7 @@ public sealed class CommandDispatchChainDepthTests : IDisposable
     {
         var service = NewService(maxChainDepth: 2);
         var cmd = LoadLoop(service);
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
 
         await cmd.ExecuteAsync(Ctx("loop-async continue", "continue", console), CancellationToken.None);
         await WaitUntil(() => console.Output.Contains("loop-done:", StringComparison.Ordinal) || console.Output.Contains("refused:", StringComparison.Ordinal));
@@ -83,7 +83,7 @@ public sealed class CommandDispatchChainDepthTests : IDisposable
     {
         var service = NewService(maxChainDepth: 2);
         var cmd = LoadLoop(service);
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
 
         await cmd.ExecuteAsync(Ctx("loop-async climb", "climb", console), CancellationToken.None);
         await WaitUntil(() => console.Output.Contains("loop-done:", StringComparison.Ordinal) || console.Output.Contains("refused:", StringComparison.Ordinal));
@@ -142,7 +142,7 @@ public sealed class CommandDispatchChainDepthTests : IDisposable
         var service = NewEchoService(maxChainDepth: 2);
         var cmd = ChainHarness.Load(service, _tempDir, _crewsDir, "post-chain.cmd.ts", "post-chain",
             whitelist => whitelist.AddOptional("commands", _ => service));
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
 
         await cmd.ExecuteAsync(Ctx("post-chain go", "go", console), CancellationToken.None);
         await WaitUntil(() => console.Output.Contains("refused:", StringComparison.Ordinal) || console.Output.Contains("unbounded:", StringComparison.Ordinal));

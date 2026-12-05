@@ -38,14 +38,14 @@ public sealed class VerboseAgentLogTests
         LogLevel verboseMinimum = LogLevel.Trace)
     {
         var lines = new ConcurrentQueue<CategoryLogLine>();
-        var provider = new ScriptedFullLlmProvider();
+        var provider = new FakeFullLlmProvider();
         provider.EnqueueOpenAiToolCall("call-1", toolNameCalled, "{\"input\":\"x\"}");
         provider.EnqueueText(answer);
         using var chatClient = new LlmProviderToChatClientAdapter(provider);
         var orchestrator = new ExecutionOrchestrator(
-            new RecordingCategoryLogger(OrchestratorCategory, lines), new LlmProviderAdapter(provider),
+            new MockCategoryLogger(OrchestratorCategory, lines), new LlmProviderAdapter(provider),
             chatClient, [new SpyTool("worker")], new FakeFileSystemService(),
-            new RecordingCategoryLogger(ExecutionLogCategories.Verbose, lines) { MinimumLevel = verboseMinimum });
+            new MockCategoryLogger(ExecutionLogCategories.Verbose, lines) { MinimumLevel = verboseMinimum });
         var task = DomainTask.Create(TaskDescription.From("Do it"), ExpectedOutput.From("An answer"));
 
         await orchestrator.ExecuteTaskCoreAsync(
@@ -172,8 +172,8 @@ public sealed class VerboseAgentLogTests
         var lines = new ConcurrentQueue<CategoryLogLine>();
         var clock = new Orkeon.Tests.Shared.Timing.ManualTimeProvider();
         var gate = new LlmCallGate(
-            new RecordingCategoryLogger(OrchestratorCategory, lines), new ScriptedBasicLlmProvider(), clock, null,
-            new RecordingCategoryLogger(ExecutionLogCategories.Verbose, lines));
+            new MockCategoryLogger(OrchestratorCategory, lines), new FakeBasicLlmProvider(), clock, null,
+            new MockCategoryLogger(ExecutionLogCategories.Verbose, lines));
         var agent = new AgentBuilder().Role("Talker").Goal("Talk").MaxRpm(1).Verbose(verbose).Build();
         var ct = TestContext.Current.CancellationToken;
 
@@ -218,10 +218,10 @@ public sealed class VerboseAgentLogTests
     {
         var lines = new ConcurrentQueue<CategoryLogLine>();
         var services = new ServiceCollection();
-        services.AddSingleton<ILoggerFactory>(_ => new RecordingCategoryLoggerFactory(lines));
-        services.AddSingleton<ILogger<ExecutionOrchestrator>>(new RecordingCategoryLogger(OrchestratorCategory, lines));
+        services.AddSingleton<ILoggerFactory>(_ => new MockCategoryLoggerFactory(lines));
+        services.AddSingleton<ILogger<ExecutionOrchestrator>>(new MockCategoryLogger(OrchestratorCategory, lines));
         services.AddSingleton(typeof(ILogger<>), typeof(Microsoft.Extensions.Logging.Abstractions.NullLogger<>));
-        services.AddSingleton<IBasicLlmProvider>(new ScriptedBasicLlmProvider());
+        services.AddSingleton<IBasicLlmProvider>(new FakeBasicLlmProvider());
         services.AddSingleton<IFileSystemService>(new FakeFileSystemService());
         services.AddOrkeonApplication();
         await using var provider = services.BuildServiceProvider();

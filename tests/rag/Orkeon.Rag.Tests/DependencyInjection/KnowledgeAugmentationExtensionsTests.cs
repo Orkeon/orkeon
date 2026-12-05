@@ -16,7 +16,7 @@ public class KnowledgeAugmentationExtensionsTests
     public void AddOrkeonKnowledgeAugmentation_RegistersTheDefaultAugmenter()
     {
         var services = new ServiceCollection();
-        services.AddSingleton<IRagProfileResolver>(new RecordingProfileResolver { Pipeline = new FakeRetrievalPipeline() });
+        services.AddSingleton<IRagProfileResolver>(new MockProfileResolver { Pipeline = new FakeRetrievalPipeline() });
 
         services.AddOrkeonKnowledgeAugmentation();
         using var provider = services.BuildServiceProvider();
@@ -28,7 +28,7 @@ public class KnowledgeAugmentationExtensionsTests
     [Fact]
     public async Task AddOrkeonKnowledgeAugmentation_AnAttachmentWithoutProfileUsesTheHostProfile()
     {
-        var resolver = new RecordingProfileResolver { Pipeline = new FakeRetrievalPipeline() };
+        var resolver = new MockProfileResolver { Pipeline = new FakeRetrievalPipeline() };
         var services = new ServiceCollection();
         services.AddSingleton<IRagProfileResolver>(resolver);
         services.AddSingleton(new Orkeon.Rag.Abstractions.Options.RagOptions { Profile = "quality" });

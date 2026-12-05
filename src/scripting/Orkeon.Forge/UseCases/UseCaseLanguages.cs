@@ -3,7 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 namespace Orkeon.Forge.UseCases;
 
 /// <summary>How the language of a query was settled.</summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public enum UseCaseLanguageSource
 {
     /// <summary>Named by the caller: <c>--lang</c>, or the <c>lang</c> of a session query.</summary>
@@ -28,7 +28,7 @@ public enum UseCaseLanguageSource
 /// keywords are usually typed in.
 /// </para>
 /// </summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public static class UseCaseLanguages
 {
     /// <summary>French.</summary>

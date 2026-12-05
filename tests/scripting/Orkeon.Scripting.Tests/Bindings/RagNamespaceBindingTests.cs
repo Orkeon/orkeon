@@ -164,7 +164,7 @@ public sealed class RagNamespaceBindingTests
     {
         var hostWide = new FakeRagPipeline();
         var profiled = new FakeRagPipeline();
-        var resolver = new RecordingProfileResolver(profiled);
+        var resolver = new MockProfileResolver(profiled);
         using var engine = CreateEngine(query: hostWide, profileResolver: resolver);
 
         var result = await Task.Run(() => engine.Evaluate(
@@ -181,7 +181,7 @@ public sealed class RagNamespaceBindingTests
     public async Task Query_WithoutAProfile_UsesTheHostWidePipeline_AndNeverResolves()
     {
         var hostWide = new FakeRagPipeline();
-        var resolver = new RecordingProfileResolver(new FakeRagPipeline());
+        var resolver = new MockProfileResolver(new FakeRagPipeline());
         using var engine = CreateEngine(query: hostWide, profileResolver: resolver);
 
         await Task.Run(() => engine.Evaluate(
@@ -224,7 +224,7 @@ public sealed class RagNamespaceBindingTests
     }
 
     /// <summary>Records what was asked for and always returns the same pipeline.</summary>
-    private sealed class RecordingProfileResolver(Orkeon.Rag.Abstractions.Interfaces.IRagPipeline pipeline)
+    private sealed class MockProfileResolver(Orkeon.Rag.Abstractions.Interfaces.IRagPipeline pipeline)
         : Orkeon.Rag.Abstractions.Interfaces.IRagProfileResolver
     {
         public List<string> ResolvedProfiles { get; } = [];
@@ -335,7 +335,7 @@ public sealed class RagNamespaceBindingTests
     {
         var hostWide = new FakeRetrievalCapableRagPipeline();
         var profiled = new FakeRetrievalCapableRagPipeline();
-        var resolver = new RecordingProfileResolver(profiled);
+        var resolver = new MockProfileResolver(profiled);
         using var engine = CreateEngine(query: hostWide, profileResolver: resolver);
 
         await Task.Run(() => engine.Evaluate(

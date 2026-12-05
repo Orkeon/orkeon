@@ -13,7 +13,7 @@ namespace Orkeon.Forge;
 /// archetypal needs of the audience: <c>daily@HH:mm</c> ("every morning") and
 /// <c>hourly</c>. Everything richer belongs in the generated artifacts, edited by hand.
 /// </summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record ForgeSchedule
 {
     /// <summary>Runs once a day at <see cref="Hour"/>:<see cref="Minute"/>.</summary>
@@ -66,7 +66,7 @@ public sealed record ForgeSchedule
 }
 
 /// <summary>The platform whose launcher and install command the promotion highlights.</summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public enum ForgePromotePlatform
 {
     /// <summary>Windows: <c>run.cmd</c> and <c>schtasks</c>.</summary>
@@ -257,7 +257,8 @@ internal static class ForgePromoter
         string? settingsPath,
         bool copySettings,
         ForgePromotePlatform platform,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        UseCases.UseCaseCatalog? useCases = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentException.ThrowIfNullOrWhiteSpace(destination);
@@ -291,7 +292,7 @@ internal static class ForgePromoter
         // known: the card, the record and the session say the same thing. In
         // memory, like the team's name: the caller saves the session once the promotion stands.
         if (session.Document.Reference is { } reference)
-            session.Document.Reference = ForgeReference.Retitle(reference, brief?.Language);
+            session.Document.Reference = ForgeReference.Retitle(useCases ?? UseCases.UseCaseCatalog.Embedded, reference, brief?.Language);
 
         // The folders the crew reads and writes. The trial bench mounted /output and
         // /workspace; nothing else did, so a promoted team used to run "successfully",

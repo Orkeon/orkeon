@@ -27,11 +27,11 @@ namespace Orkeon.Infrastructure.Tests.MCP;
 /// </summary>
 public sealed class McpServerGuardTests
 {
-    private sealed class RecordingTool : IBaseTool
+    private sealed class FakeTool : IBaseTool
     {
         private readonly string _result;
 
-        public RecordingTool(string name, string result)
+        public FakeTool(string name, string result)
         {
             Name = name;
             _result = result;
@@ -100,7 +100,7 @@ public sealed class McpServerGuardTests
     [Fact]
     public async Task A_call_whose_argument_the_guardian_blocks_answers_isError_never_reaches_the_tool_and_is_audited()
     {
-        var tool = new RecordingTool("read_notes", "the notes");
+        var tool = new FakeTool("read_notes", "the notes");
         await using var host = BuildHost(tool);
         var server = host.GetRequiredService<McpServer>();
 
@@ -121,7 +121,7 @@ public sealed class McpServerGuardTests
     public async Task A_call_that_runs_answers_what_a_crew_agent_reads_truncated_and_tagged_as_data_and_is_audited()
     {
         var limit = AgentDefaults.ResolveMaxToolResultLength("report");
-        var tool = new RecordingTool("report", new string('x', limit + 100));
+        var tool = new FakeTool("report", new string('x', limit + 100));
         await using var host = BuildHost(tool);
         var server = host.GetRequiredService<McpServer>();
 

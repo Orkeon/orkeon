@@ -1,3 +1,5 @@
+using Orkeon.Constants.Protocol;
+
 
 namespace Orkeon.Forge;
 
@@ -32,6 +34,15 @@ internal sealed class ForgeEventWriter : ForgeEventStream
 
     private bool _started;
 
+    /// <summary>Whether <c>session.started</c> was written: the operation announced its session.</summary>
+    public bool HasStarted => _started;
+
+    /// <summary>
+    /// Whether <c>session.finished</c> was written: the stream is closed, and a failure found later is said as a notice,
+    /// never as a second close (#532).
+    /// </summary>
+    public bool IsFinished { get; private set; }
+
     /// <summary>
     /// A warning about the session itself, written right after <c>session.started</c> — at once when the session was
     /// already announced. The same order as <c>forge reopen</c>: the stream names the session before it warns about it.
@@ -57,7 +68,7 @@ internal sealed class ForgeEventWriter : ForgeEventStream
 
     private void EmitSessionStarted(ForgeSession session, bool resumed)
     {
-        Emit("session.started", new
+        Emit(ForgeEventKinds.SessionStarted, new
         {
             slug = session.Document.Slug,
             // The session's stable id: what its team's forge.json carries, and the
@@ -87,7 +98,7 @@ internal sealed class ForgeEventWriter : ForgeEventStream
 
     /// <summary>The cycle entered a stage.</summary>
     public void StageEntered(ForgeState stage, int iteration) =>
-        Emit("stage.entered", new { stage = Spell(stage), iteration });
+        Emit(ForgeEventKinds.StageEntered, new { stage = Spell(stage), iteration });
 
     /// <summary>
     /// An anomaly. <paramref name="recoverable"/> says whether the SESSION stays resumable;
@@ -96,7 +107,7 @@ internal sealed class ForgeEventWriter : ForgeEventStream
     /// terminal, an invalid edit at the arbitration recoverable and not terminal (#453).
     /// </summary>
     public void Error(string code, string message, bool recoverable, bool terminal) =>
-        Emit("error", new { code, message, recoverable, terminal });
+        Emit(ForgeEventKinds.Error, new { code, message, recoverable, terminal });
 
     /// <summary>
     /// An anomaly with the command a person can run instead: the operating
@@ -104,7 +115,7 @@ internal sealed class ForgeEventWriter : ForgeEventStream
     /// could not. Omitted from the line when there is none.
     /// </summary>
     public void Error(string code, string message, bool recoverable, bool terminal, string? command) =>
-        Emit("error", new { code, message, recoverable, terminal, command });
+        Emit(ForgeEventKinds.Error, new { code, message, recoverable, terminal, command });
 
     /// <summary>
     /// An anomaly with its <paramref name="cause"/>: the machine-readable reason a refusal
@@ -113,7 +124,7 @@ internal sealed class ForgeEventWriter : ForgeEventStream
     /// <paramref name="detail"/> is the circuit's own sentence when it has one (#467), omitted otherwise.
     /// </summary>
     public void ErrorWithCause(string code, string message, bool recoverable, bool terminal, string? cause, string? detail = null) =>
-        Emit("error", new { code, message, recoverable, terminal, cause, detail });
+        Emit(ForgeEventKinds.Error, new { code, message, recoverable, terminal, cause, detail });
 
     /// <summary>
     /// Where a team folder's schedule stands after <c>forge schedule</c>, <c>--check</c> or
@@ -124,7 +135,7 @@ internal sealed class ForgeEventWriter : ForgeEventStream
     public void ScheduleState(ForgeScheduleReport report)
     {
         ArgumentNullException.ThrowIfNull(report);
-        Emit("schedule.state", new
+        Emit(ForgeEventKinds.ScheduleState, new
         {
             path = report.TeamDirectory,
             state = Spell(report.State),
@@ -143,7 +154,7 @@ internal sealed class ForgeEventWriter : ForgeEventStream
     /// says the team's own name was already another session's (D-04).
     /// </summary>
     public void SessionRenamed(string from, string to, string dir, bool suffixed) =>
-        Emit("session.renamed", new { from, to, dir, suffixed });
+        Emit(ForgeEventKinds.SessionRenamed, new { from, to, dir, suffixed });
 
     /// <summary>
     /// <c>forge rename</c> renamed a team: <paramref name="from"/> is the folder it
@@ -152,7 +163,7 @@ internal sealed class ForgeEventWriter : ForgeEventStream
     /// a rename that stands.
     /// </summary>
     public void TeamRenamed(string from, string path, string name) =>
-        Emit("team.renamed", new { from, path, name });
+        Emit(ForgeEventKinds.TeamRenamed, new { from, path, name });
 
     /// <summary>
     /// Something the command could not do while everything it was asked for stands — a session
@@ -161,11 +172,14 @@ internal sealed class ForgeEventWriter : ForgeEventStream
     /// command's own.
     /// </summary>
     public void Warning(string code, string message) =>
-        Emit("warning", new { code, message });
+        Emit(ForgeEventKinds.Warning, new { code, message });
 
     /// <summary>Closing event; mirrors the process exit code.</summary>
-    public void SessionFinished(string status, int exitCode) =>
-        Emit("session.finished", new { status, exitCode });
+    public void SessionFinished(string status, int exitCode)
+    {
+        Emit(ForgeEventKinds.SessionFinished, new { status, exitCode });
+        IsFinished = true;
+    }
 
     /// <summary>A schedule state's wire spelling.</summary>
     internal static string Spell(ForgeScheduleState state) => state switch

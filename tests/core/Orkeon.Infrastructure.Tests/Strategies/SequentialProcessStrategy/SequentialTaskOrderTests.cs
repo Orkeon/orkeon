@@ -34,7 +34,7 @@ public sealed class SequentialTaskOrderTests : IDisposable
     private readonly MockAgentExecutionService _executionService = new();
     private readonly MockMemoryScope _memoryScope = new();
     private readonly List<string> _executed = [];
-    private readonly RecordingLogger<SequentialProcessStrategy> _logger = new();
+    private readonly FakeLogger<SequentialProcessStrategy> _logger = new();
 
     public SequentialTaskOrderTests()
     {
@@ -203,7 +203,7 @@ public sealed class SequentialTaskOrderTests : IDisposable
     }
 
     /// <summary>Keeps every log line, so a warning can be asserted on and its absence too.</summary>
-    private sealed class RecordingLogger<T> : ILogger<T>
+    private sealed class FakeLogger<T> : ILogger<T>
     {
         public List<(LogLevel Level, string Message)> Entries { get; } = [];
 

@@ -20,7 +20,7 @@ public sealed class InlineStreamReceiptTests
     [Fact]
     public async Task ShouldRecordStreamed_WhenTheForegroundTurnStreamsInline()
     {
-        var sink = new ConsoleLlmDeltaSink(new ScriptedTestConsole());
+        var sink = new ConsoleLlmDeltaSink(new FakeTestConsole());
 
         var receipt = await RunInOwnFlow(() => StreamTurn(sink, label: null, "answer"));
 
@@ -30,7 +30,7 @@ public sealed class InlineStreamReceiptTests
     [Fact]
     public async Task ShouldRecordNotStreamed_WhenTheTurnIsLabelled()
     {
-        var sink = new ConsoleLlmDeltaSink(new ScriptedTestConsole());
+        var sink = new ConsoleLlmDeltaSink(new FakeTestConsole());
 
         var receipt = await RunInOwnFlow(() => StreamTurn(sink, label: "t1", "answer"));
 
@@ -40,7 +40,7 @@ public sealed class InlineStreamReceiptTests
     [Fact]
     public async Task ShouldRecordNotStreamed_WhenTheTurnRunsUnderABackgroundTicket()
     {
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var sink = new ConsoleLlmDeltaSink(console);
         var instance = new CommandInstance("t2", "review", CommandInstanceKind.Async, "agent", "intent", Guid.NewGuid(), DateTimeOffset.UtcNow);
 
@@ -90,7 +90,7 @@ public sealed class InlineStreamReceiptTests
     [Fact]
     public async Task ShouldRecordBothTurnsShown_WhenTwoUnlabelledTurnsStreamAtOnce()
     {
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var sink = new ConsoleLlmDeltaSink(console);
         var firstOpened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var secondDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -118,7 +118,7 @@ public sealed class InlineStreamReceiptTests
     [Fact]
     public async Task ShouldStayStreamed_WhenALabelledTurnFollowsAShownOne()
     {
-        var sink = new ConsoleLlmDeltaSink(new ScriptedTestConsole());
+        var sink = new ConsoleLlmDeltaSink(new FakeTestConsole());
 
         var receipt = await RunInOwnFlow(() =>
         {
@@ -132,7 +132,7 @@ public sealed class InlineStreamReceiptTests
     [Fact]
     public async Task ShouldRecordStreamed_WhenAShownTurnFollowsALabelledOne()
     {
-        var sink = new ConsoleLlmDeltaSink(new ScriptedTestConsole());
+        var sink = new ConsoleLlmDeltaSink(new FakeTestConsole());
 
         var receipt = await RunInOwnFlow(() =>
         {
@@ -146,7 +146,7 @@ public sealed class InlineStreamReceiptTests
     [Fact]
     public async Task ShouldRecordNotStreamed_WhenEveryTurnOfTheFlowIsLabelled()
     {
-        var sink = new ConsoleLlmDeltaSink(new ScriptedTestConsole());
+        var sink = new ConsoleLlmDeltaSink(new FakeTestConsole());
 
         var receipt = await RunInOwnFlow(() =>
         {
@@ -160,7 +160,7 @@ public sealed class InlineStreamReceiptTests
     [Fact]
     public async Task ShouldRecordNotStreamed_WhenAnUnlabelledTurnWritesNoText()
     {
-        var sink = new ConsoleLlmDeltaSink(new ScriptedTestConsole());
+        var sink = new ConsoleLlmDeltaSink(new FakeTestConsole());
 
         var receipt = await RunInOwnFlow(() => sink.BeginTurn(null).OnTurnCompleted());
 
@@ -170,7 +170,7 @@ public sealed class InlineStreamReceiptTests
     [Fact]
     public async Task ShouldReportStreamed_WhenARequestedAgentStreamsItsAnswerInline()
     {
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var sink = new ConsoleLlmDeltaSink(console);
         var service = NewService(sink, out var registrations);
         using var _ = registrations;
@@ -198,7 +198,7 @@ public sealed class InlineStreamReceiptTests
     [Fact]
     public async Task ShouldReportNotStreamed_WhenAPostedAgentWritesTicketPrefixedLines()
     {
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var sink = new ConsoleLlmDeltaSink(console);
         var service = NewService(sink, out var registrations);
         using var _ = registrations;

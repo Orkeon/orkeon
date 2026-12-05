@@ -364,7 +364,7 @@ public sealed class ActToolCallbacksTests
     // resolved from AddOrkeonApplication - is asked before each model turn. A result is offered once a model turn
     // answered it: read /a before the third turn, /b before the fourth.
     private sealed record PruneRun(
-        FakeToolCallingLlmProvider Provider, StubPruneDecisionModel Model, FakeAgentPruneObserver Observer, RecordingLogger Logger, JsValue Result)
+        FakeToolCallingLlmProvider Provider, StubPruneDecisionModel Model, FakeAgentPruneObserver Observer, FakeLogger Logger, JsValue Result)
     {
         public string Output => Result.Get("output").AsString();
 
@@ -389,7 +389,7 @@ public sealed class ActToolCallbacksTests
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
         var model = new StubPruneDecisionModel();
         var observer = new FakeAgentPruneObserver();
-        using var loggers = new RecordingLoggerFactory();
+        using var loggers = new MockLoggerFactory();
         var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
         services.AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
         services.AddSingleton<Microsoft.Extensions.Logging.ILoggerFactory>(loggers);

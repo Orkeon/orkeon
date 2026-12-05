@@ -34,7 +34,7 @@ public sealed class ReplStartScriptTests
         ISessionBufferService session, string line, bool cancelBeforeExit = false)
     {
         using var console = new TestConsoleAdapter();
-        var assistant = new RecordingCommand("assistant");
+        var assistant = new MockCommand("assistant");
         var services = new ServiceCollection().AddSingleton(session).BuildServiceProvider();
         var runner = new ScriptedCommandsRunner(
             new DefaultCommandRegistry(new HelpCommand(), new ExitCommand(), new ClearCommand()),

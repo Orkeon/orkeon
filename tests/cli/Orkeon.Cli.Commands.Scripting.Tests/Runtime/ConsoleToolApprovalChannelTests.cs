@@ -13,7 +13,7 @@ namespace Orkeon.Cli.Commands.Scripting.Tests.Runtime;
 /// </summary>
 public sealed class ConsoleToolApprovalChannelTests : IDisposable
 {
-    private readonly ScriptedTestConsole _console = new();
+    private readonly FakeTestConsole _console = new();
     private readonly ConsoleToolApprovalChannel _channel;
 
     public ConsoleToolApprovalChannelTests() => _channel = new ConsoleToolApprovalChannel(() => _console);

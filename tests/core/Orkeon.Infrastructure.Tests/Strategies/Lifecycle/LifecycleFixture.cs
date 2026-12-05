@@ -48,7 +48,7 @@ internal sealed class LifecycleFixture : IDisposable
     public MockAgentExecutionService Execution { get; } = new();
     public MockMemoryScope MemoryScope { get; } = new();
     public MockCrewExecutionHook Hook { get; } = new();
-    public RecordingDomainEventDispatcher Events { get; } = new();
+    public MockDomainEventDispatcher Events { get; } = new();
 
     public CrewStrategyDependencies Dependencies => new(_tasks, _agents, Execution, MemoryScope, Events);
 

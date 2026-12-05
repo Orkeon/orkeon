@@ -86,7 +86,7 @@ public sealed class JsLlmFacadeStreamTests
     public async Task Act_onDelta_composes_with_tool_calls_budget_and_gate()
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var tool = new RecordingTool("file_read");
+        var tool = new MockTool("file_read");
         var toolCallBody =
             "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[" +
             "{\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"file_read\",\"arguments\":\"{}\"}}]}}]}";
@@ -122,8 +122,8 @@ public sealed class JsLlmFacadeStreamTests
     public async Task Act_streamed_turn_runs_every_tool_use_block_of_an_Anthropic_body()
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var read = new RecordingTool("file_read");
-        var list = new RecordingTool("list_directory");
+        var read = new MockTool("file_read");
+        var list = new MockTool("list_directory");
         // The body AnthropicLlmProvider rebuilds at the end of a streamed turn: one block per call.
         var anthropicBody =
             "{\"type\":\"message\",\"role\":\"assistant\",\"content\":[" +
@@ -228,7 +228,7 @@ public sealed class JsLlmFacadeStreamTests
         var provider = new FakeStreamingProvider(
             generateChunks: NoChunks,
             turns: [new StreamedTurn(Deltas: ["Hel", "lo"], Final: new LlmResponse { Content = "Hello" })]);
-        var sink = new RecordingSink();
+        var sink = new MockSink();
 
         var facade = new JsLlmFacade(
             engine, provider, CancellationToken.None, tools: null, guards: null,
@@ -274,7 +274,7 @@ public sealed class JsLlmFacadeStreamTests
         var provider = new FakeStreamingProvider(
             generateChunks: NoChunks,
             turns: [new StreamedTurn(Deltas: ["a", "b"], Final: new LlmResponse { Content = "ab" })]);
-        var sink = new RecordingSink();
+        var sink = new MockSink();
 
         var facade = new JsLlmFacade(
             engine, provider, CancellationToken.None, tools: null, guards: null,
@@ -296,7 +296,7 @@ public sealed class JsLlmFacadeStreamTests
         // A turn that streams no visible content (pure tool call) must not emit the line
         // terminator — otherwise every tool call would inject a blank line in the REPL.
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var tool = new RecordingTool("file_read");
+        var tool = new MockTool("file_read");
         var toolCallBody =
             "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[" +
             "{\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"file_read\",\"arguments\":\"{}\"}}]}}]}";
@@ -307,7 +307,7 @@ public sealed class JsLlmFacadeStreamTests
                 new StreamedTurn(Deltas: [], Final: new LlmResponse { Content = "", RawResponseBody = toolCallBody }),
                 new StreamedTurn(Deltas: ["done"], Final: new LlmResponse { Content = "done" }),
             ]);
-        var sink = new RecordingSink();
+        var sink = new MockSink();
 
         var facade = new JsLlmFacade(
             engine, provider, CancellationToken.None, new IBaseTool[] { tool }, guards: null,
@@ -326,7 +326,7 @@ public sealed class JsLlmFacadeStreamTests
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
         var provider = new PlainProvider("buffered answer");
-        var sink = new RecordingSink();
+        var sink = new MockSink();
 
         var facade = new JsLlmFacade(
             engine, provider, CancellationToken.None, tools: null, guards: null,
@@ -733,7 +733,7 @@ public sealed class JsLlmFacadeStreamTests
         }
     }
 
-    private sealed class RecordingSink : ILlmDeltaSink
+    private sealed class MockSink : ILlmDeltaSink
     {
         public List<string> Deltas { get; } = new();
         public int TurnsCompleted { get; private set; }
@@ -745,13 +745,13 @@ public sealed class JsLlmFacadeStreamTests
     private sealed class TurnOpeningSink : ILlmDeltaSink
     {
         public List<string?> Labels { get; } = new();
-        public List<RecordingSink> Turns { get; } = new();
-        public RecordingSink Direct { get; } = new();
+        public List<MockSink> Turns { get; } = new();
+        public MockSink Direct { get; } = new();
 
         public ILlmDeltaSink BeginTurn(string? label)
         {
             Labels.Add(label);
-            var turn = new RecordingSink();
+            var turn = new MockSink();
             Turns.Add(turn);
             return turn;
         }
@@ -788,9 +788,9 @@ public sealed class JsLlmFacadeStreamTests
         }
     }
 
-    private sealed class RecordingTool : IBaseTool
+    private sealed class MockTool : IBaseTool
     {
-        public RecordingTool(string name) => Name = name;
+        public MockTool(string name) => Name = name;
         public string Name { get; }
         public string Description => "test tool";
         public ToolSchema Schema => new(Name, Description, new Dictionary<string, ParameterSchema>());

@@ -61,7 +61,7 @@ public sealed class ConversationIsolationTests : IDisposable
                 s.Configure<Orkeon.Infrastructure.Configuration.PathSecurityOptions>(o => o.AdditionalAllowedDirectories.Add(_harness.Root));
                 s.AddRaggableTree(new RaggableTreeOptions());
                 s.AddRaggableTreeTools();
-                s.AddScoped<IAgentExecutionService>(_ => new ScriptedAgentExecutionService(ct => work(built!, ct)));
+                s.AddScoped<IAgentExecutionService>(_ => new FakeAgentExecutionService(ct => work(built!, ct)));
             });
         _hosts.Add(built);
         return (built, built.Services.GetRequiredService<ConversationFiles>());

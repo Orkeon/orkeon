@@ -51,17 +51,48 @@ public sealed class ForgeWorkshopTests : IDisposable
     private static string? Code(RunEvent e) => e.Payload?["code"]?.GetValue<string>();
 
     [Fact]
-    public async Task ShouldEndWithExitRefusedAndSayNothingMore_WhenTheHostAlreadyReportedItsRefusal()
+    public async Task ShouldCloseTheStreamWithTheSettingsError_WhenTheHostAlreadyReportedItsRefusal()
     {
         var hosts = new StubForgeEngineHostFactory { Refusal = new ForgeEngineHostRefusedException("reported") { Reported = true } };
         var events = new FakeForgeEventSink();
+        var notices = new MockForgeNotices();
 
         var outcome = await Workshop(hosts).ComposeAsync(
-            new ForgeComposeRequest { Need = "un besoin" }, new ForgeConversation { Events = events }, TestContext.Current.CancellationToken);
+            new ForgeComposeRequest { Need = "un besoin" },
+            new ForgeConversation { Events = events, User = new StubForgeUserChannel(), Notices = notices },
+            TestContext.Current.CancellationToken);
 
         Assert.Equal(ForgeOutcome.ExitRefused, outcome.ExitCode);
         Assert.Equal(1, hosts.CreateCalls);
-        Assert.DoesNotContain(events.Events, e => e.Kind == "error");
+        // #532 point 8: the stream says why and closes on «failed», and the new session that never started is gone.
+        Assert.Equal(["error", "session.finished"], events.Events.Select(e => e.Kind).ToArray());
+        Assert.Equal([1, 2], events.Events.Select(e => e.Seq).ToArray());
+        Assert.Equal("FORGE-SETTINGS-REFUSED", Code(events.Events[0]));
+        Assert.Equal("reported", events.Events[0].Payload!["message"]!.GetValue<string>());
+        Assert.Equal("failed", events.Events[1].Payload!["status"]!.GetValue<string>());
+        Assert.Empty(notices.Messages);
+        Assert.Null(outcome.Session);
+        Assert.Empty(Directory.EnumerateDirectories(ForgeSession.RootFor(_root)));
+    }
+
+    [Fact]
+    public async Task ShouldSayNothingMoreOnATerminal_WhenTheHostAlreadyReportedItsRefusal()
+    {
+        var hosts = new StubForgeEngineHostFactory { Refusal = new ForgeEngineHostRefusedException("reported") { Reported = true } };
+        var events = new FakeForgeEventSink();
+        var notices = new MockForgeNotices();
+        using var terminal = new StringWriter();
+
+        var outcome = await Workshop(hosts).ComposeAsync(
+            new ForgeComposeRequest { Need = "un besoin" },
+            new ForgeConversation { Events = events, User = new StubForgeUserChannel(), Notices = notices, Terminal = terminal },
+            TestContext.Current.CancellationToken);
+
+        // The host already told the person: the reason is never said twice.
+        Assert.Equal(ForgeOutcome.ExitRefused, outcome.ExitCode);
+        Assert.Empty(events.Events);
+        Assert.Empty(notices.Messages);
+        Assert.Empty(terminal.ToString());
     }
 
     [Fact]
@@ -71,7 +102,8 @@ public sealed class ForgeWorkshopTests : IDisposable
         var events = new FakeForgeEventSink();
 
         var outcome = await Workshop(hosts).ComposeAsync(
-            new ForgeComposeRequest { Need = "un besoin" }, new ForgeConversation { Events = events }, TestContext.Current.CancellationToken);
+            new ForgeComposeRequest { Need = "un besoin" }, new ForgeConversation { Events = events, User = new StubForgeUserChannel() },
+            TestContext.Current.CancellationToken);
 
         Assert.Equal(ForgeOutcome.ExitRefused, outcome.ExitCode);
         var error = Assert.Single(events.Events, e => e.Kind == "error");
@@ -89,7 +121,8 @@ public sealed class ForgeWorkshopTests : IDisposable
         var events = new FakeForgeEventSink();
 
         var outcome = await Workshop(hosts).ComposeAsync(
-            new ForgeComposeRequest { Need = "un besoin" }, new ForgeConversation { Events = events }, TestContext.Current.CancellationToken);
+            new ForgeComposeRequest { Need = "un besoin" }, new ForgeConversation { Events = events, User = new StubForgeUserChannel() },
+            TestContext.Current.CancellationToken);
 
         Assert.Equal(ForgeOutcome.ExitRefused, outcome.ExitCode);
         Assert.Equal(["warning", "warning", "error", "session.finished"], events.Events.Select(e => e.Kind).ToArray());
@@ -100,21 +133,29 @@ public sealed class ForgeWorkshopTests : IDisposable
     }
 
     [Fact]
-    public async Task ShouldEndWithExitFailed_WhenACycleHasNoUserChannel()
+    public async Task ShouldRefuseBeforeAnythingIsWritten_WhenACycleHasNoUserChannel()
     {
         var hosts = new StubForgeEngineHostFactory
         {
             BuildsHost = true,
             HostServices = services => services.AddSingleton<IFileSystemService>(_fileSystem),
         };
+        var events = new FakeForgeEventSink();
 
         var outcome = await Workshop(hosts).ComposeAsync(
-            new ForgeComposeRequest { Need = "un besoin" }, new ForgeConversation { Events = new FakeForgeEventSink() },
+            new ForgeComposeRequest { Need = "un besoin" }, new ForgeConversation { Events = events },
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(ForgeOutcome.ExitFailed, outcome.ExitCode);
+        // #532 point 2: exit 1, no host built, no session folder left; the stream says why and closes on «failed».
+        Assert.Equal(ForgeOutcome.ExitRefused, outcome.ExitCode);
         Assert.Contains("ForgeConversation.User", outcome.Message, StringComparison.Ordinal);
-        Assert.True(Assert.Single(hosts.Built).Disposed);
+        Assert.Equal(0, hosts.CreateCalls);
+        Assert.Equal(["error", "session.finished"], events.Events.Select(e => e.Kind).ToArray());
+        Assert.Equal("FORGE-REQUEST-INVALID", Code(events.Events[0]));
+        Assert.True(events.Events[0].Payload!["terminal"]!.GetValue<bool>());
+        Assert.Equal("failed", events.Events[1].Payload!["status"]!.GetValue<string>());
+        Assert.Equal(1, events.Events[1].Payload!["exitCode"]!.GetValue<int>());
+        Assert.False(Directory.Exists(ForgeSession.RootFor(_root)));
     }
 
     [Fact]

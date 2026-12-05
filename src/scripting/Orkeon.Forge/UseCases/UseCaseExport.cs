@@ -7,8 +7,8 @@ using Orkeon.Forge;
 
 namespace Orkeon.Forge.UseCases;
 
-/// <summary>What <c>orkeon usecases export</c> wrote: the <c>usecases.exported</c> answer.</summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+/// <summary>What one export wrote: the answer <see cref="UseCaseExporter.Export(UseCaseCatalog, UseCase, string, string)"/> gives its host.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record UseCaseExport
 {
     /// <summary>The use case written.</summary>
@@ -34,14 +34,21 @@ public sealed record UseCaseExport
 }
 
 /// <summary>
-/// An export the gallery's rules refuse before a byte is written (#526): a reference-only use case
+/// An export the gallery's rules refuse before a byte is written (#526): an id the catalogue does not know
+/// (<see cref="UseCaseErrorCodes.UnknownId"/>), a reference-only use case
 /// (<see cref="UseCaseErrorCodes.NotImportable"/>), or a destination that is a file or a folder holding something
-/// (<see cref="UseCaseErrorCodes.DestinationNotEmpty"/>). The message is the sentence said to the user.
+/// (<see cref="UseCaseErrorCodes.DestinationNotEmpty"/>). The message is the sentence said to the user. The library
+/// throws it with that code alone; one built by a conventional constructor (the exception conventions) carries
+/// <see cref="UseCaseErrorCodes.Failed"/>, the code of an export that failed, not of a refusal (#536 point 6).
 /// </summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed class UseCaseExportRefusedException : InvalidOperationException
 {
-    /// <summary>Creates the refusal with <see cref="UseCaseErrorCodes.Failed"/> as its code.</summary>
+    /// <summary>
+    /// Creates the refusal with <see cref="UseCaseErrorCodes.Failed"/> as its code. The three conventional constructors
+    /// exist for the exception conventions only: every refusal of the gallery names its own code
+    /// (<see cref="UseCaseExportRefusedException(string, string)"/>).
+    /// </summary>
     public UseCaseExportRefusedException()
     {
         Code = UseCaseErrorCodes.Failed;
@@ -89,7 +96,7 @@ public sealed class UseCaseExportRefusedException : InvalidOperationException
 /// Only the manifest's mounts are recorded — an input folder the manifest does not declare is
 /// not invented here.
 /// </summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public static class UseCaseExporter
 {
     /// <summary>The team folder's sub-folder holding the crew — the layout <c>forge promote</c> writes.</summary>
@@ -131,17 +138,29 @@ public static class UseCaseExporter
         if (!useCase.Importable)
         {
             throw new UseCaseExportRefusedException(UseCaseErrorCodes.NotImportable,
-                $"'{useCase.Id}' is reference only: its crew depends on files the CLI does not carry, so it cannot be exported as a team"
-                + $" — it stays searchable and readable (orkeon usecases show {useCase.Id} --crew).");
+                $"'{useCase.Id}' is reference only: its crew depends on files the catalogue does not carry, so it cannot be exported as a team"
+                + " — it stays searchable and readable.");
         }
     }
 
     /// <summary>
-    /// Writes <paramref name="useCase"/> into <paramref name="destination"/> — absolute, and a folder that does not
-    /// exist yet or is empty: a reference-only use case, a file or a folder that holds something is refused with a
-    /// <see cref="UseCaseExportRefusedException"/> before a byte is written. A write the disk refuses halfway takes
-    /// back what this export wrote: no half team is left to be imported.
+    /// Writes the use case <paramref name="useCase"/> names into <paramref name="destination"/> — absolute, and a folder
+    /// that does not exist yet or is empty — on the machine's own disk. Only <paramref name="useCase"/>'s
+    /// <see cref="UseCase.Id"/> is read: the export decides and copies from <paramref name="catalog"/>'s own sheet of that
+    /// id, whatever else the record says — one from another load of the same manifest, or read back from JSON, exports the
+    /// same; one a <c>with</c> made importable is still refused. Refused with a <see cref="UseCaseExportRefusedException"/>
+    /// before anything is created: an id the catalogue does not know (<see cref="UseCaseErrorCodes.UnknownId"/>), a
+    /// reference-only use case, a file or a folder that holds something. Whatever stops the export halfway, it takes back
+    /// what it wrote, then lets the error through unchanged: no half team is left to be imported. The take-back is best
+    /// effort — its own failure is never reported in place of the export's.
     /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="destination"/> is relative, or an argument is empty.</exception>
+    /// <exception cref="UseCaseExportRefusedException">The gallery's rules refuse the export; nothing was written.</exception>
+    /// <exception cref="IOException">The disk failed halfway — full, or a file held by another process; what was written
+    /// is taken back.</exception>
+    /// <exception cref="UnauthorizedAccessException">The process may not write there; what was written is taken back.</exception>
+    /// <exception cref="InvalidOperationException">A file the sheet names is missing from the catalogue's files; what was
+    /// written is taken back.</exception>
     public static UseCaseExport Export(UseCaseCatalog catalog, UseCase useCase, string destination, string language) =>
         Export(catalog, useCase, destination, language, ForgeFiles.Default);
 
@@ -149,7 +168,16 @@ public static class UseCaseExporter
     /// <see cref="Export(UseCaseCatalog, UseCase, string, string)"/> through <paramref name="fileSystem"/>: the host's
     /// own roots, <paramref name="destination"/> a host path it maps. A destination outside every mount it gives is
     /// refused with a <see cref="FileAccessDeniedException"/>, nothing written.
+    /// <para>
+    /// The promises hold only as far as <paramref name="fileSystem"/> lets them. It must grant, on the destination, Read
+    /// (and list every entry: a scope that hides unreadable entries makes a folder that holds something look empty),
+    /// Write and Create to export, and Delete to take a failed export back — without Delete, a half team stays behind,
+    /// and the export's own error is still the one thrown.
+    /// </para>
     /// </summary>
+    /// <exception cref="FileAccessDeniedException"><paramref name="fileSystem"/> does not map the destination, or refuses
+    /// a right the export needs; what was written is taken back as far as Delete is granted.</exception>
+    /// <exception cref="UseCaseExportRefusedException">The gallery's rules refuse the export; nothing was written.</exception>
     public static UseCaseExport Export(
         UseCaseCatalog catalog, UseCase useCase, string destination, string language, IFileSystemService fileSystem)
     {
@@ -163,22 +191,35 @@ public static class UseCaseExporter
         ArgumentNullException.ThrowIfNull(useCase);
         ArgumentException.ThrowIfNullOrWhiteSpace(destination);
         ArgumentException.ThrowIfNullOrWhiteSpace(language);
+        if (!Path.IsPathFullyQualified(destination))
+            throw new ArgumentException($"'{destination}' is relative: an export needs an absolute destination.", nameof(destination));
 
-        EnsureExportable(useCase);
+        var sheet = OwnSheet(catalog, useCase.Id);
+        EnsureExportable(sheet);
         if (DestinationRefusal(forgeFiles, destination) is { } refusal)
             throw new UseCaseExportRefusedException(UseCaseErrorCodes.DestinationNotEmpty, refusal);
 
         var existed = forgeFiles.DirectoryExists(destination);
         try
         {
-            return Write(forgeFiles, catalog, useCase, destination, language);
+            return Write(forgeFiles, catalog, sheet, destination, language);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or FileAccessDeniedException)
+        catch
         {
+            // Any failure, whatever its type - a host file system may throw its own: no half team stays.
             TakeBack(forgeFiles, destination, existed);
             throw;
         }
     }
+
+    /// <summary>
+    /// The catalogue's own sheet of <paramref name="id"/> — what the export decides and copies from, never the caller's
+    /// record (#531): an unknown id is refused before anything is created.
+    /// </summary>
+    private static UseCase OwnSheet(UseCaseCatalog catalog, string? id) =>
+        !string.IsNullOrWhiteSpace(id) && catalog.TryGet(id, out var sheet)
+            ? sheet
+            : throw new UseCaseExportRefusedException(UnknownUseCase.Code, UnknownUseCase.Message(id ?? string.Empty));
 
     private static UseCaseExport Write(ForgeFiles forgeFiles, UseCaseCatalog catalog, UseCase useCase, string destination, string language)
     {
@@ -269,15 +310,18 @@ public static class UseCaseExporter
     {
         files.CreateDirectory(Path.GetDirectoryName(target)!);
         using var input = catalog.OpenFile(id, source);
-        using var bytes = new MemoryStream();
-        input.CopyTo(bytes);
-        files.WriteAllBytes(target, bytes.ToArray());
+
+        // Streamed, as 1.5.0 did: a large data file is never held whole in memory.
+        using var output = files.Service.OpenWriteStreamAsync(files.Virtual(target)).ConfigureAwait(false).GetAwaiter().GetResult();
+        input.CopyTo(output);
     }
 
     /// <summary>
     /// Undoes a failed export: the folder it created goes, and a folder that was there — empty,
     /// by the caller's check — is emptied again. Best effort: the first error is the one reported.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification =
+        "Best effort under the export's own failure, which is rethrown: an error of the take-back must not replace it.")]
     private static void TakeBack(ForgeFiles files, string destination, bool existed)
     {
         try
@@ -296,7 +340,7 @@ public static class UseCaseExporter
             foreach (var file in files.EnumerateFiles(destination))
                 files.DeleteFile(file);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FileAccessDeniedException)
+        catch (Exception)
         {
             // The export's own failure is what the user needs to read, not this one.
         }
@@ -304,7 +348,7 @@ public static class UseCaseExporter
 
     /// <summary>
     /// <c>team.json</c>, under the names the team sidecar's readers expect: those readers live
-    /// outside Orkeon and share no type with the CLI, so the shape is pinned by a golden test.
+    /// outside Orkeon and share no type with this library, so the shape is pinned by a golden test.
     /// </summary>
     private sealed record Sidecar(
         [property: JsonPropertyName("name")] string Name,

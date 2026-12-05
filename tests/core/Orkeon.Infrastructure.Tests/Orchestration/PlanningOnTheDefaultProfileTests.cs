@@ -116,7 +116,7 @@ public sealed partial class PlanningOnTheDefaultProfileTests
     private static List<(int Number, string Description)> NumberedTasks(string planningPrompt) =>
         [.. PlannedTaskHeading().Matches(planningPrompt).Select(m => (int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), m.Groups[2].Value))];
 
-    private static ServiceProvider Host(MockLlmProvider @default, RecordingLoggerFactory? logs = null, MockLlmUsageSink? sink = null)
+    private static ServiceProvider Host(MockLlmProvider @default, MockLoggerFactory? logs = null, MockLlmUsageSink? sink = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
@@ -136,11 +136,11 @@ public sealed partial class PlanningOnTheDefaultProfileTests
     private static CrewInput Input() =>
         new("report", new Dictionary<string, object> { ["topic"] = "AI agents" });
 
-    private static Task<CrewOutput> RunYamlAsync(MockLlmProvider @default, string yaml, RecordingLoggerFactory? logs = null) =>
+    private static Task<CrewOutput> RunYamlAsync(MockLlmProvider @default, string yaml, MockLoggerFactory? logs = null) =>
         RunCancellableYamlAsync(@default, yaml, logs, Ct);
 
     private static async Task<CrewOutput> RunCancellableYamlAsync(
-        MockLlmProvider @default, string yaml, RecordingLoggerFactory? logs, CancellationToken cancellationToken)
+        MockLlmProvider @default, string yaml, MockLoggerFactory? logs, CancellationToken cancellationToken)
     {
         await using var container = Host(@default, logs);
         await using var scope = container.CreateAsyncScope();
@@ -172,7 +172,7 @@ public sealed partial class PlanningOnTheDefaultProfileTests
         return await sp.GetRequiredService<ICrewOrchestrationService>().KickoffAsync(crew.Id, Input(), Ct);
     }
 
-    private static IEnumerable<string> Warnings(RecordingLoggerFactory logs) =>
+    private static IEnumerable<string> Warnings(MockLoggerFactory logs) =>
         logs.Logger.Entries.Where(e => e.Level == LogLevel.Warning).Select(e => e.Message);
 
     // ── the planner runs on the default profile (GAP-29) ─────────────────────────────────
@@ -363,7 +363,7 @@ public sealed partial class PlanningOnTheDefaultProfileTests
     public async Task A_plan_naming_a_task_twice_runs_it_once_on_the_first_plan_and_says_so()
     {
         // A plan citing a task twice used to run it twice (CrewTaskSequencer took the plan's list).
-        using var logs = new RecordingLoggerFactory();
+        using var logs = new MockLoggerFactory();
         var vendor = new Vendor("default")
         {
             PlanReply = _ => """{"plans":[{"task":1,"plan":"FIRST"},{"task":1,"plan":"SECOND"},{"task":2,"plan":"PLAN B"}]}""",
@@ -381,7 +381,7 @@ public sealed partial class PlanningOnTheDefaultProfileTests
     [Fact]
     public async Task An_unreadable_plan_is_asked_for_once_more_then_the_crew_runs_without_one()
     {
-        using var logs = new RecordingLoggerFactory();
+        using var logs = new MockLoggerFactory();
         var vendor = new Vendor("default") { PlanReply = _ => "Sure! Here is my plan: do the outline, then the draft." };
 
         var output = await RunYamlAsync(vendor.Provider, PlannedYaml, logs);
@@ -412,7 +412,7 @@ public sealed partial class PlanningOnTheDefaultProfileTests
     public async Task A_reply_the_profiles_MaxTokens_cut_says_so()
     {
         // A plan cut by the profile's MaxTokens is unreadable JSON: the warning says why.
-        using var logs = new RecordingLoggerFactory();
+        using var logs = new MockLoggerFactory();
         var vendor = new Vendor("default") { PlanReply = _ => """{"plans":[{"task":1,"plan":"1. Gather the""" };
         vendor.Provider.BaseConfig = LlmConfig.OnProfile() with { MaxTokens = 5 };
 
@@ -425,7 +425,7 @@ public sealed partial class PlanningOnTheDefaultProfileTests
     [Fact]
     public async Task A_task_the_plan_leaves_out_runs_without_a_section_and_a_warning_names_it()
     {
-        using var logs = new RecordingLoggerFactory();
+        using var logs = new MockLoggerFactory();
         var vendor = new Vendor("default") { PlanReply = _ => """{"plans":[{"task":1,"plan":"PLAN A"},{"task":7,"plan":"PLAN Z"}]}""" };
 
         var output = await RunYamlAsync(vendor.Provider, PlannedYaml, logs);
@@ -444,7 +444,7 @@ public sealed partial class PlanningOnTheDefaultProfileTests
         // The echo provider of a host without an Llm section: the plan it "returned" was the prompt,
         // every task was declared missing and the run failed, while the rest of a keyless run went
         // to the end.
-        using var logs = new RecordingLoggerFactory();
+        using var logs = new MockLoggerFactory();
         var vendor = new Vendor("undefined");
         vendor.Provider.Capabilities = new LlmProviderCapabilities { ReplaysPrompt = true };
 
