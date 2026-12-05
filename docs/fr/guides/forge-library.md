@@ -86,13 +86,16 @@ argument que la signature interdit (une requête ou une conversation null, un do
 | Un refus de `ScheduleAsync` ou de `RenameAsync` | `error` | l'`error` rendue |
 | Un accès que les montages refusent au milieu de `ScheduleAsync` ou de `RenameAsync` (`FORGE-PATH-OUTSIDE`) | `error`, et l'avis | un avis, aucun événement |
 
-- Un échec (sortie 2) est dit par `Notices` quelle que soit la conversation et, sur un flux, est aussi une `error`
-  `FORGE-ENGINE-CRASHED`, suivie de `session.finished` pour les verbes dont le flux se termine par lui. Une
-  annulation est un avis ; un cycle qui a déjà annoncé sa session ferme le flux sur le statut que garde la session.
+- Un échec (sortie 2) que l'atelier n'a pas prévu est dit par `Notices` quelle que soit la conversation et, sur un
+  flux, est aussi une `error` `FORGE-ENGINE-CRASHED`, suivie de `session.finished` pour les verbes dont le flux se
+  termine par lui. Une étape qui échoue dans un cycle relève du moteur : une `error` sous le code du moteur
+  (`FORGE-STAGE-FAILED`…), puis `session.finished` sur `failed`, et aucun avis ; la phrase est le `Message` du
+  résultat. Une annulation est un avis ; un cycle qui a déjà annoncé sa session ferme le flux sur le statut que
+  garde la session.
 
 | Verbe | Refus | Code |
 |---|---|---|
-| `ComposeAsync` | un `Format` ou un `CrewDecision` inconnu ; pas de `ForgeConversation.User` (sauf `Adopt`) ; un `ReadDirectory` qui n'est pas un dossier ; une reprise ou une adoption qui changerait le format ou le mode de décision de la session ; `Adopt` sans `ResumeSlug` | `FORGE-REQUEST-INVALID` |
+| `ComposeAsync` | un `Format` ou un `CrewDecision` inconnu ; pas de `ForgeConversation.User` (sauf `Adopt`) ; un `ReadDirectory` qui n'est pas un dossier ; une reprise qui changerait le format ou le mode de décision de la session ; une adoption qui changerait son mode de décision ; `Adopt` sans `ResumeSlug` | `FORGE-REQUEST-INVALID` |
 | `ComposeAsync` | un `Workspace` ou un `ReadDirectory` hors du système de fichiers de l'atelier, vérifié avant qu'aucune session ne soit ouverte ; un accès que ses montages refusent en chemin | `FORGE-PATH-OUTSIDE` |
 | `ComposeAsync` | une `Reference` que le catalogue de l'atelier ne contient pas, avant qu'aucune session ne soit ouverte | `USECASES-UNKNOWN-ID` |
 | `ComposeAsync`, `PromoteAsync` | un slug qui n'en est pas un, ou qui ne désigne aucune session | `FORGE-SESSION-UNKNOWN` |
@@ -110,10 +113,11 @@ argument que la signature interdit (une requête ou une conversation null, un do
 | `ScheduleAsync` | les refus propres au planificateur | `FORGE-SCHEDULE-NONE`, `FORGE-SCHEDULE-NAME-TAKEN`, `FORGE-SCHEDULE-REFUSED` |
 | `RenameAsync` | un `Workspace` hors du système de fichiers de l'atelier | `FORGE-PATH-OUTSIDE` |
 | `RenameAsync` | un dossier d'équipe hors du système de fichiers de l'atelier, absent, ou ne contenant aucune équipe | `FORGE-TEAM-UNREADABLE` |
-| `RenameAsync` | les refus propres au renommage | `FORGE-RENAME-TAKEN`, `FORGE-RENAME-FAILED`, `FORGE-SCHEDULE-STILL-INSTALLED`, `FORGE-SCHEDULE-REFUSED` |
+| `RenameAsync` | les refus propres au renommage, et le code propre au planificateur quand la remise en place d'une planification a échoué | `FORGE-RENAME-TAKEN`, `FORGE-RENAME-FAILED`, `FORGE-SCHEDULE-STILL-INSTALLED`, `FORGE-SCHEDULE-REFUSED`… |
 
-Tous sont des sorties 1. Un cycle qui tourne y ajoute les codes propres au moteur (`FORGE-BRIEF-INCOMPLETE`,
-`FORGE-BLUEPRINT-INVALID`, `FORGE-BUDGET-EXHAUSTED`…) : [la liste de la commande](../reference/cli.md#orkeon-forge) est
+Tous sont des sorties 1. Un cycle qui tourne y ajoute les codes propres au moteur, chacun avec son code de sortie
+(`FORGE-BRIEF-INCOMPLETE`, `FORGE-BLUEPRINT-INVALID` ; `FORGE-BUDGET-EXHAUSTED`, qui est une sortie 0 avec
+`session.finished` sur `abandoned`…) : [la liste de la commande](../reference/cli.md#orkeon-forge) est
 la liste complète.
 
 **Slugs.** Un slug de session est un nom de dossier sous `SessionsDirectory`. Un slug vide, valant `.` ou `..`, se

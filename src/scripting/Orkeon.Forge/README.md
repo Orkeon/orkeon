@@ -80,9 +80,10 @@ this library behind a command line. What changed in their behaviour since the mo
 
 Every file the library reads or writes goes through an `IFileSystemService`: set
 `ForgeWorkshopOptions.FileSystem` to map the host's own roots. The paths the workshop is handed are host paths
-resolved through it, and a path outside its mounts is refused: a verb ends with exit 1 (`FORGE-PATH-OUTSIDE` on the
-event stream for a cycle without a `Terminal`; with one, a notice and no event), `ListSessions` and `ReadSession`
-throw `FileAccessDeniedException`. The paths the forge reports (events, session documents) stay the host's physical
+resolved through it, and a path outside its mounts is refused: a verb ends with exit 1 (on the event stream for a
+cycle without a `Terminal`, `FORGE-PATH-OUTSIDE` for a workspace or a read folder, `FORGE-TEAM-UNREADABLE` for a
+team folder, `FORGE-PROMOTE-FAILED` for a promotion's destination; with a `Terminal`, a notice and no event for
+the first), `ListSessions` and `ReadSession` throw `FileAccessDeniedException`. The paths the forge reports (events, session documents) stay the host's physical
 paths.
 
 Build that service for the forge, not the one your agents get: the agent-facing `PathValidator` refuses writing

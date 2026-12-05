@@ -390,6 +390,30 @@ class ExactFriendRangeTests(unittest.TestCase):
         self.assertEqual([(self.root / "src/Inner/Inner.csproj").resolve()],
                          self.closure.embedded_projects(path))
 
+    def test_one_exact_reference_does_not_hide_a_second_minimum_one(self) -> None:
+        self.project("src/Dep/Dep.csproj", "<Project><PropertyGroup><PackageId>Dep</PackageId>"
+                                            "</PropertyGroup></Project>")
+        path = self.project("src/Pkg/Pkg.csproj", (
+            "<Project><ItemGroup>\n"
+            "  <ProjectReference Include=\"..\\Dep\\Dep.csproj\" OrkeonExactVersion=\"true\" />\n"
+            "  <ProjectReference Include=\"..\\Dep\\Dep.csproj\" Condition=\"'$(X)' == 'y'\" />\n"
+            "</ItemGroup></Project>\n"))
+        texts = {p.resolve(): p.read_text(encoding="utf-8") for p in self.root.rglob("*.csproj")}
+        self.assertEqual({"Dep": False}, self.closure.exact_dependencies(path, texts))
+
+    def test_a_minimum_range_in_one_framework_group_is_not_hidden_by_another(self) -> None:
+        import xml.etree.ElementTree as ET
+        root = ET.fromstring(
+            "<package><metadata><dependencies>"
+            "<group targetFramework='net10.0'><dependency id='Orkeon' version='2.0.0' /></group>"
+            "<group targetFramework='net11.0'><dependency id='Orkeon' version='[2.0.0]' /></group>"
+            "</dependencies></metadata></package>")
+        ranges = self.closure.nuspec_ranges(root)
+        self.assertEqual({"Orkeon": "2.0.0 | [2.0.0]"}, ranges)
+        pairs = self.pairs({"Orkeon.Infrastructure": ["Orkeon.Forge"]})
+        versions = {"Orkeon": "2.0.0", "Orkeon.Forge": "2.0.0"}
+        self.assertEqual(1, len(self.closure.exact_range_errors(pairs, {"Orkeon.Forge": ranges}, versions)))
+
     def test_the_repository_pins_every_friend_package(self) -> None:
         self.assertEqual([], [e for e in self.closure.source_errors(list(self.closure.LINEUP))
                               if "#534" in e])

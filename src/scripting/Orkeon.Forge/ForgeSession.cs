@@ -467,7 +467,7 @@ internal sealed class ForgeSession
     /// session already stands there: its own folder is no collision, so a re-adoption finds
     /// nothing to move. Compared the way the platform compares paths, so a name differing only in
     /// case is this very folder on Windows. Every name it returns is a slug (<see cref="IsSlug"/>): a team folder
-    /// name no slug can be (ending with a dot or a space, holding a colon or a character a file name of either
+    /// name no slug can be (ending with a dot or a space, holding a colon or a character a file name of this
     /// platform cannot hold) is first made one (<see cref="FolderBaseName"/>), so a session never lands in a folder
     /// that resume and promote would refuse (#532).
     /// </summary>

@@ -566,6 +566,20 @@ public sealed class ForgeWorkshopContractTests : IDisposable
         Assert.Equal(ForgeErrorCodes.RephraseFailed, Code(error));
     }
 
+    /// <summary>A provider's own timeout is a failure, not the caller's cancellation: the token was never cancelled.</summary>
+    [Fact]
+    public async Task ShouldEndWithExitFailed_WhenTheRephraseTimesOutWithoutTheCallerCancelling()
+    {
+        var hosts = new StubForgeEngineHostFactory { Refusal = new TaskCanceledException("the provider timed out") };
+        var events = new FakeForgeEventSink();
+
+        var outcome = await Workshop(hosts).RephraseAsync("un besoin", events, TestContext.Current.CancellationToken);
+
+        Assert.Equal(ForgeOutcome.ExitFailed, outcome.ExitCode);
+        Assert.Equal(ForgeErrorCodes.RephraseFailed, outcome.ErrorCode);
+        Assert.Equal(ForgeErrorCodes.RephraseFailed, Code(Assert.Single(events.Events)));
+    }
+
     [Fact]
     public async Task ShouldEndWithExitCancelled_WhenTheRephraseIsCancelled()
     {

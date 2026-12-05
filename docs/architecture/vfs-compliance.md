@@ -136,7 +136,7 @@ access too (its rights on that place must grant the right asked; its reserved fo
 visibility apply), so a link never reaches more than both mounts allow. A target under no mount
 is refused either way. The forge's own file system over the host's drives sets it; a registry
 whose mounts are handed to agents never does. `FileSystemRegistry.FindUnmountedRealPath` gives
-the real location of a virtual path when no mount holds it: what a host that mounts on demand
+the real location of a virtual path a mount holds when a link takes it under no mount: what a host that mounts on demand
 mounts next. It checks no right.
 
 When `CopyAsync` copies through streams (between two mounts, or with an internal one), the copy

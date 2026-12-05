@@ -137,8 +137,8 @@ accorder le droit demandé ; son dossier réservé et sa visibilité s'appliquen
 n'atteint jamais plus que ce que les deux mounts permettent. Une cible sous aucun mount est
 refusée dans les deux cas. Le système de fichiers propre à l'atelier sur les lecteurs de l'hôte
 le pose ; un registre dont les mounts sont confiés à des agents ne le pose jamais.
-`FileSystemRegistry.FindUnmountedRealPath` donne l'emplacement réel d'un chemin virtuel quand
-aucun mount ne le tient : ce qu'un hôte qui monte à la demande monte ensuite. Il ne vérifie aucun
+`FileSystemRegistry.FindUnmountedRealPath` donne l'emplacement réel d'un chemin virtuel qu'un
+mount tient quand un lien le mène sous aucun mount : ce qu'un hôte qui monte à la demande monte ensuite. Il ne vérifie aucun
 droit.
 
 Quand `CopyAsync` copie par flux (entre deux mounts, ou avec un mount interne), la copie garde

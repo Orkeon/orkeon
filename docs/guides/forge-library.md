@@ -80,13 +80,16 @@ forbids (a null request or conversation, a blank team folder or name) throws `Ar
 | A refusal of `ScheduleAsync` or `RenameAsync` | `error` | the `error` rendered |
 | An access the mounts deny in the middle of `ScheduleAsync` or `RenameAsync` (`FORGE-PATH-OUTSIDE`) | `error`, and the notice | one notice, no event |
 
-- A failure (exit 2) is said through `Notices` whatever the conversation and, on a stream, is also an `error`
-  `FORGE-ENGINE-CRASHED`, followed by `session.finished` for the verbs whose stream ends with it. A cancellation is a
-  notice; a cycle that already announced its session closes the stream on the status the session keeps.
+- A failure (exit 2) the workshop did not foresee is said through `Notices` whatever the conversation and, on a
+  stream, is also an `error` `FORGE-ENGINE-CRASHED`, followed by `session.finished` for the verbs whose stream ends
+  with it. A stage that fails inside a cycle is the engine's own: an `error` under the engine's code
+  (`FORGE-STAGE-FAILED`…), then `session.finished` on `failed`, and no notice; the sentence is the outcome's
+  `Message`. A cancellation is a notice; a cycle that already announced its session closes the stream on the status
+  the session keeps.
 
 | Verb | Refusal | Code |
 |---|---|---|
-| `ComposeAsync` | an unknown `Format` or `CrewDecision`; no `ForgeConversation.User` (unless `Adopt`); a `ReadDirectory` that is not a directory; a resume or an adoption that would change the session's format or decision mode; `Adopt` without `ResumeSlug` | `FORGE-REQUEST-INVALID` |
+| `ComposeAsync` | an unknown `Format` or `CrewDecision`; no `ForgeConversation.User` (unless `Adopt`); a `ReadDirectory` that is not a directory; a resume that would change the session's format or decision mode; an adoption that would change its decision mode; `Adopt` without `ResumeSlug` | `FORGE-REQUEST-INVALID` |
 | `ComposeAsync` | a `Workspace` or a `ReadDirectory` outside the forge's file system, checked before any session is opened; an access its mounts deny on the way | `FORGE-PATH-OUTSIDE` |
 | `ComposeAsync` | a `Reference` the workshop's catalogue does not hold, before any session is opened | `USECASES-UNKNOWN-ID` |
 | `ComposeAsync`, `PromoteAsync` | a slug that is not one, or names no session | `FORGE-SESSION-UNKNOWN` |
@@ -104,10 +107,11 @@ forbids (a null request or conversation, a blank team folder or name) throws `Ar
 | `ScheduleAsync` | the scheduler's own refusals | `FORGE-SCHEDULE-NONE`, `FORGE-SCHEDULE-NAME-TAKEN`, `FORGE-SCHEDULE-REFUSED` |
 | `RenameAsync` | a `Workspace` outside the forge's file system | `FORGE-PATH-OUTSIDE` |
 | `RenameAsync` | a team folder outside the forge's file system, absent, or holding no team | `FORGE-TEAM-UNREADABLE` |
-| `RenameAsync` | the rename's own refusals | `FORGE-RENAME-TAKEN`, `FORGE-RENAME-FAILED`, `FORGE-SCHEDULE-STILL-INSTALLED`, `FORGE-SCHEDULE-REFUSED` |
+| `RenameAsync` | the rename's own refusals, and the scheduler's own code when putting a schedule back failed | `FORGE-RENAME-TAKEN`, `FORGE-RENAME-FAILED`, `FORGE-SCHEDULE-STILL-INSTALLED`, `FORGE-SCHEDULE-REFUSED`… |
 
-All of these are exit 1. A cycle that runs adds the engine's own codes (`FORGE-BRIEF-INCOMPLETE`,
-`FORGE-BLUEPRINT-INVALID`, `FORGE-BUDGET-EXHAUSTED`…): [the command's list](../reference/cli.md#orkeon-forge) is the
+All of these are exit 1. A cycle that runs adds the engine's own codes, each with its own exit code
+(`FORGE-BRIEF-INCOMPLETE`, `FORGE-BLUEPRINT-INVALID`; `FORGE-BUDGET-EXHAUSTED`, which is exit 0 with
+`session.finished` on `abandoned`…): [the command's list](../reference/cli.md#orkeon-forge) is the
 complete one.
 
 **Slugs.** A session slug is a folder name under `SessionsDirectory`. A slug that is blank, `.` or `..`, ends with a

@@ -622,7 +622,8 @@ def reference_package(project: Path, ref: Reference, texts: dict[Path, str]) -> 
 
 def exact_dependencies(project: Path, texts: dict[Path, str]) -> dict[str, bool]:
     """The lineup packages `project` takes a nuspec dependency on, each with whether its
-    reference is marked OrkeonExactVersion="true" (an attribute or a child element)."""
+    reference is marked OrkeonExactVersion="true" (an attribute or a child element). A package
+    referenced twice (two items, one under a condition) is exact only when every item is."""
     out: dict[str, bool] = {}
     for ref in reference_items(project):
         if ref.kind != "Project" or is_embedded(ref):
@@ -632,7 +633,7 @@ def exact_dependencies(project: Path, texts: dict[Path, str]) -> dict[str, bool]
         dep = reference_package(project, ref, texts)
         if dep is not None:
             exact = ref.metadata.get("orkeonexactversion", "").strip().lower() == "true"
-            out[dep] = out.get(dep, False) or exact
+            out[dep] = out.get(dep, True) and exact
     return out
 
 
@@ -658,9 +659,14 @@ def exact_reference_errors(pairs: list[FriendPair], dependencies: dict[str, dict
 
 
 def nuspec_ranges(root: ET.Element) -> dict[str, str]:
-    """The version range of each nuspec dependency, by id."""
-    return {el.attrib["id"]: el.attrib.get("version", "")
-            for el in root.iter() if strip_ns(el.tag) == "dependency" and "id" in el.attrib}
+    """The version range of each nuspec dependency, by id. A dependency stated in several
+    target framework groups with different ranges gives them all, joined by " | ": no group
+    hides another, and the joined text is never an exact range."""
+    found: dict[str, set[str]] = {}
+    for el in root.iter():
+        if strip_ns(el.tag) == "dependency" and "id" in el.attrib:
+            found.setdefault(el.attrib["id"], set()).add(el.attrib.get("version", ""))
+    return {dep: " | ".join(sorted(ranges)) for dep, ranges in found.items()}
 
 
 def nuspec_version(root: ET.Element) -> str:

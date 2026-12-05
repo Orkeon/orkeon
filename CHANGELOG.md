@@ -46,7 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one trust domain, and a link or a junction from one of them into another is followed, the mount it lands in
   judging the access too (its rights must grant the right asked, its reserved folder and visibility apply); a target
   under no mount is still refused. New `FileSystemRegistry.FindUnmountedRealPath`: the real location of a virtual
-  path no mount holds, nothing checked. With no `ForgeWorkshopOptions.FileSystem`, the forge's own file system over
+  path a mount holds when a link takes it under no mount, nothing checked. With no `ForgeWorkshopOptions.FileSystem`, the forge's own file system over
   the machine sets the flag, so a workspace, read folder, team folder or export behind a junction or link to another
   drive or a share is reached as 1.5.0's System.IO followed it; a root it has not mounted yet is mounted at first
   use. A file system a host gave keeps refusing links between its mounts unless its registry sets the flag (#529)
@@ -73,7 +73,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (its code, `terminal: true`) then `session.finished`, on the status the session keeps or `failed`; schedule and
   rename, which open no session, end with the `error` alone. With a `Terminal` a refusal found before the verb's work
   starts is one notice and no event; one raised once under way stays events the terminal renders, an adoption not at
-  its pause and a reopen of an unreadable team folder (`RefuseReopenAsync`) adding a notice, a promotion whose
+  its pause and a reopen of an unreadable team folder adding a notice, a promotion whose
   destination lies outside the mounts none ([the guide's table](docs/guides/forge-library.md#refusals-failures-and-cancellation)). A workspace outside the host's mounts is now checked on reopen, promote and
   rename as compose checks it (`FORGE-PATH-OUTSIDE`). A new session refused once opened (settings, no language
   model, a `required` crew without a decision circuit, an access the mounts deny before `session.started`) is
@@ -173,9 +173,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   version), instead of a minimum. Each of them uses internals of the packages it pins, and a newer package beside an
   older one failed at run time (`TypeLoadException`, `MissingMethodException`). Consumers must upgrade these packages
   together, all at the same version: a project that references `Orkeon` at one version and `Orkeon.Tools`,
-  `Orkeon.Scripting` or `Orkeon.Forge` at another now gets a restore error (NU1608 / NU1107) instead of a run-time
+  `Orkeon.Scripting` or `Orkeon.Forge` at another now gets a restore warning (NU1608), or a restore error on a conflict (NU1107), instead of a run-time
   failure. `scripts/check-package-closure.py` refuses a cross-package `InternalsVisibleTo` whose dependency is not
-  exact: from the sources on every build, and at tag time, after `dotnet pack`, a packed range that is not exact
+  exact: from the sources on every pull request (through `check-doc-claims.py`), and at tag time, after `dotnet pack`, a packed range that is not exact
   (#534)
 
 ## [1.5.0] - 2026-12-01

@@ -433,7 +433,7 @@ public sealed partial class ForgeWorkshop
             cancellationToken.ThrowIfCancellationRequested();
             return await RephraseOnHostAsync(need, writer, cancellationToken).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             return new ForgeRephraseOutcome { ExitCode = ForgeOutcome.ExitCancelled, Message = "interrupted." };
         }

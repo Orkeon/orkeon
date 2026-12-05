@@ -173,7 +173,9 @@ public sealed record ForgeOutcome
     /// <summary>
     /// Where the operation left its session, as the status its <c>session.finished</c> carries: <c>paused</c> for a dry
     /// run or a rebuilt reopen, else the session's status word - except a promotion, which ends on <c>ready</c> (its
-    /// stream's close) although the session is now <c>Promoted</c>. Null when the operation has no session.
+    /// stream's close) although the session is now <c>Promoted</c>, and a cycle its budget stopped, which is
+    /// <c>paused</c> here (the session can be resumed) while its stream closes on <c>abandoned</c>. Null when the
+    /// operation has no session, and when it was refused or cancelled before a cycle ran.
     /// </summary>
     public string? Stop { get; init; }
 
