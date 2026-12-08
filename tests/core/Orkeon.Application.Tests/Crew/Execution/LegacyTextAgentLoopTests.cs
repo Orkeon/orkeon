@@ -36,10 +36,10 @@ public class LegacyTextAgentLoopTests
             TaskDescription.From("Legacy loop task"),
             ExpectedOutput.From("An answer"));
 
-    private static (LegacyTextAgentLoop loop, ScriptedBasicLlmProvider provider) BuildLoop()
+    private static (LegacyTextAgentLoop loop, FakeBasicLlmProvider provider) BuildLoop()
     {
         var logger = new SpyExecutionLogger();
-        var provider = new ScriptedBasicLlmProvider();
+        var provider = new FakeBasicLlmProvider();
         var loop = new LegacyTextAgentLoop(logger, provider, new LlmCallGate(logger, provider), ToolInvocationPipeline.Unguarded);
         return (loop, provider);
     }

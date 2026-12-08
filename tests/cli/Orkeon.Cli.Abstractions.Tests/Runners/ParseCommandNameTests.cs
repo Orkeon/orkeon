@@ -15,7 +15,7 @@ public sealed class ParseCommandNameTests : IDisposable
 
     public void Dispose() => _console.Dispose();
 
-    private TestRunner BuildRunner(IEnumerable<RecordingCommand> specific, IEnumerable<RecordingCommand> defaults)
+    private TestRunner BuildRunner(IEnumerable<MockCommand> specific, IEnumerable<MockCommand> defaults)
     {
         var sp = new ServiceCollection().BuildServiceProvider();
         return new TestRunner(
@@ -29,8 +29,8 @@ public sealed class ParseCommandNameTests : IDisposable
     public void Single_token_returns_token_and_empty_args()
     {
         var runner = BuildRunner(
-            specific: new[] { new RecordingCommand("foo") },
-            defaults: Array.Empty<RecordingCommand>());
+            specific: new[] { new MockCommand("foo") },
+            defaults: Array.Empty<MockCommand>());
 
         var (name, args) = runner.ParseForTest("foo");
 
@@ -42,8 +42,8 @@ public sealed class ParseCommandNameTests : IDisposable
     public void Two_tokens_known_command_returns_compound_name()
     {
         var runner = BuildRunner(
-            specific: new[] { new RecordingCommand("agent list") },
-            defaults: Array.Empty<RecordingCommand>());
+            specific: new[] { new MockCommand("agent list") },
+            defaults: Array.Empty<MockCommand>());
 
         var (name, args) = runner.ParseForTest("agent list");
 
@@ -55,8 +55,8 @@ public sealed class ParseCommandNameTests : IDisposable
     public void Two_tokens_unknown_compound_falls_back_to_first_token()
     {
         var runner = BuildRunner(
-            specific: new[] { new RecordingCommand("agent") },
-            defaults: Array.Empty<RecordingCommand>());
+            specific: new[] { new MockCommand("agent") },
+            defaults: Array.Empty<MockCommand>());
 
         var (name, args) = runner.ParseForTest("agent xyz");
 
@@ -68,8 +68,8 @@ public sealed class ParseCommandNameTests : IDisposable
     public void Three_plus_tokens_known_compound_extracts_args()
     {
         var runner = BuildRunner(
-            specific: new[] { new RecordingCommand("agent list") },
-            defaults: Array.Empty<RecordingCommand>());
+            specific: new[] { new MockCommand("agent list") },
+            defaults: Array.Empty<MockCommand>());
 
         var (name, args) = runner.ParseForTest("agent list --json --verbose");
 
@@ -81,8 +81,8 @@ public sealed class ParseCommandNameTests : IDisposable
     public void Multiple_spaces_collapsed()
     {
         var runner = BuildRunner(
-            specific: new[] { new RecordingCommand("agent list") },
-            defaults: Array.Empty<RecordingCommand>());
+            specific: new[] { new MockCommand("agent list") },
+            defaults: Array.Empty<MockCommand>());
 
         var (name, args) = runner.ParseForTest("agent   list   --x");
 
@@ -94,8 +94,8 @@ public sealed class ParseCommandNameTests : IDisposable
     public void Case_insensitive_match_for_compound()
     {
         var runner = BuildRunner(
-            specific: new[] { new RecordingCommand("agent list") },
-            defaults: Array.Empty<RecordingCommand>());
+            specific: new[] { new MockCommand("agent list") },
+            defaults: Array.Empty<MockCommand>());
 
         var (name, args) = runner.ParseForTest("Agent LIST");
 

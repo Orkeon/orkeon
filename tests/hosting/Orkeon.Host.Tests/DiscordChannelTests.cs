@@ -203,7 +203,7 @@ public class DiscordChannelTests
     {
         // Thrown, not returned: a silent return left the daemon up, deaf, and reported healthy.
         var options = UnsetToken();
-        using var provider = new RecordingLoggerProvider();
+        using var provider = new MockLoggerProvider();
         using var loggers = LoggerFactory.Create(builder => builder.AddProvider(provider));
         await using var channel = new DiscordChannel(Options.Create(options), loggers.CreateLogger<DiscordChannel>());
 
@@ -340,7 +340,7 @@ public class DiscordChannelTests
     {
         // The acknowledgement is awaited by the runner: a throw here would fail a run over a greeting.
         await using var client = new DiscordSocketClient();
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
         var responder = new DiscordResponder(client, logger);
         var ct = TestContext.Current.CancellationToken;
 
@@ -356,9 +356,9 @@ public class DiscordChannelTests
     public async Task A_responder_needs_a_client_a_logger_and_a_message()
     {
         await using var client = new DiscordSocketClient();
-        var responder = new DiscordResponder(client, new RecordingLogger());
+        var responder = new DiscordResponder(client, new FakeLogger());
 
-        Assert.Throws<ArgumentNullException>(() => new DiscordResponder(null!, new RecordingLogger()));
+        Assert.Throws<ArgumentNullException>(() => new DiscordResponder(null!, new FakeLogger()));
         Assert.Throws<ArgumentNullException>(() => new DiscordResponder(client, null!));
         await Assert.ThrowsAsync<ArgumentNullException>(
             () => responder.CompleteAsync(null!, "done", TestContext.Current.CancellationToken));

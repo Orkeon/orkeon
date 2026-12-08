@@ -55,7 +55,7 @@ public sealed class ExecutionOrchestratorDeliverableTests : IDisposable
         IDeliverableResolverFactory? resolvers = null) =>
         new(
             logger ?? NullLogger<ExecutionOrchestrator>.Instance,
-            new ScriptedBasicLlmProvider(),
+            new FakeBasicLlmProvider(),
             _chatClient,
             Array.Empty<IBaseTool>(),
             new StubOutputValidationPipeline(),
@@ -74,7 +74,7 @@ public sealed class ExecutionOrchestratorDeliverableTests : IDisposable
     public async System.Threading.Tasks.Task ShouldMarkTheDeliverableMissing_WhenTheToolCallFileDoesNotExist()
     {
         var lines = new ConcurrentQueue<CategoryLogLine>();
-        var logger = new RecordingCategoryLogger("orchestrator", lines);
+        var logger = new MockCategoryLogger("orchestrator", lines);
 
         var result = await Orchestrator(Output(), logger)
             .ExecuteTaskCoreAsync(Agent(), Task(DeliverableSource.ToolCall), Context(), TestContext.Current.CancellationToken);
@@ -100,7 +100,7 @@ public sealed class ExecutionOrchestratorDeliverableTests : IDisposable
             .Build();
         task.SetDeliverable(new TaskDeliverable { Path = NotesPath, Source = DeliverableSource.ToolCall });
 
-        await Orchestrator(Output(), new RecordingCategoryLogger("orchestrator", lines))
+        await Orchestrator(Output(), new MockCategoryLogger("orchestrator", lines))
             .ExecuteTaskCoreAsync(Agent(), task, Context(), TestContext.Current.CancellationToken);
 
         var warning = Assert.Single(lines, line => line.Level == LogLevel.Warning);

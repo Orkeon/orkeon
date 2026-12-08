@@ -23,7 +23,7 @@ public sealed class ConsoleLlmDeltaSinkTests
     [Fact]
     public void Deltas_are_written_inline_and_the_turn_terminator_closes_the_line()
     {
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var sink = new ConsoleLlmDeltaSink(console);
 
         sink.OnDelta("Hel");
@@ -51,7 +51,7 @@ public sealed class ConsoleLlmDeltaSinkTests
     [Fact]
     public void The_foreground_turn_streams_as_it_arrives()
     {
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var turn = new ConsoleLlmDeltaSink(console).BeginTurn(null);
 
         turn.OnDelta("one\ntw");
@@ -65,7 +65,7 @@ public sealed class ConsoleLlmDeltaSinkTests
     [Fact]
     public void A_labelled_turn_writes_each_line_once_it_is_complete_and_the_rest_at_its_end()
     {
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var turn = new ConsoleLlmDeltaSink(console).BeginTurn("t1");
 
         turn.OnDelta("one\ntw");
@@ -81,7 +81,7 @@ public sealed class ConsoleLlmDeltaSinkTests
     [Fact]
     public void Two_turns_streaming_at_once_never_write_into_one_another()
     {
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var sink = new ConsoleLlmDeltaSink(console);
         var first = sink.BeginTurn("t1");
         var second = sink.BeginTurn("t2");
@@ -99,7 +99,7 @@ public sealed class ConsoleLlmDeltaSinkTests
     [Fact]
     public void A_background_line_waits_for_the_foreground_line_to_end()
     {
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var sink = new ConsoleLlmDeltaSink(console);
         var foreground = sink.BeginTurn(null);
         var background = sink.BeginTurn("t2");
@@ -119,7 +119,7 @@ public sealed class ConsoleLlmDeltaSinkTests
     [Fact]
     public void A_second_unlabelled_turn_writes_whole_lines_while_the_first_streams()
     {
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var sink = new ConsoleLlmDeltaSink(console);
         var first = sink.BeginTurn(null);
         var second = sink.BeginTurn(null);
@@ -136,7 +136,7 @@ public sealed class ConsoleLlmDeltaSinkTests
     [Fact]
     public void A_turn_under_a_command_instance_carries_its_ticket_and_the_label()
     {
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var sink = new ConsoleLlmDeltaSink(console);
         var instance = new CommandInstance("t2", "review", CommandInstanceKind.Async, "agent", "intent", Guid.NewGuid(), DateTimeOffset.UtcNow);
 
@@ -166,7 +166,7 @@ public sealed class ConsoleLlmDeltaSinkTests
     [Fact]
     public void A_turn_of_work_on_main_carries_no_ticket()
     {
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var sink = new ConsoleLlmDeltaSink(console);
         ProgressAmbient.CurrentInstance = new CommandInstance("t2", "talk", CommandInstanceKind.Async, "agent", "intent", Guid.NewGuid(), DateTimeOffset.UtcNow) { OnMain = true };
         ILlmDeltaSink turn;
@@ -349,7 +349,7 @@ public sealed class ConsoleLlmDeltaSinkTests
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
 
         var services = new ServiceCollection();
-        services.AddSingleton<IConsoleAdapter>(new ScriptedTestConsole());
+        services.AddSingleton<IConsoleAdapter>(new FakeTestConsole());
         services.AddLlmConsoleStreaming(configuration, enabledByDefault);
         return services.BuildServiceProvider();
     }

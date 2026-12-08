@@ -16,7 +16,7 @@ namespace Orkeon.Cli.Commands.Scripting.Tests.Runtime;
 public sealed class ScriptCommandOutcomeTests : IDisposable
 {
     private readonly string _tempDir;
-    private readonly ScriptedTestConsole _console = new();
+    private readonly FakeTestConsole _console = new();
 
     public ScriptCommandOutcomeTests()
     {

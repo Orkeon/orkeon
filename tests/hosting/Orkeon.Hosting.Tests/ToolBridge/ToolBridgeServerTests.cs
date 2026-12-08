@@ -317,7 +317,7 @@ public sealed class ToolBridgeServerTests
     public async Task ShouldLogTheRefusalWithoutTheToken_WhenARequestCarriesAWrongToken()
     {
         // Arrange
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
         var (server, address) = await BridgeLoopback.StartServerAsync([new FakeBridgeTool("firefox")], ["*"], logger: logger);
         await using var _ = server;
         using var client = Client(address, "a-wrong-token-that-must-not-show");
@@ -490,7 +490,7 @@ public sealed class ToolBridgeServerTests
     {
         // Arrange
         var clock = new Orkeon.Tests.Shared.Timing.ManualTimeProvider();
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
         var tool = new FakeBridgeTool("firefox") { IgnoresCancellation = true };
         var (server, address) = await BridgeLoopback.StartServerAsync([tool], ["*"], time: clock, logger: logger);
         await using var _ = server;
@@ -529,7 +529,7 @@ public sealed class ToolBridgeServerTests
     {
         // Arrange
         var clock = new Orkeon.Tests.Shared.Timing.ManualTimeProvider();
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
         var tool = new FakeBridgeTool("firefox");
         var (server, address) = await BridgeLoopback.StartServerAsync([tool], ["*"], time: clock, logger: logger);
         await using var _ = server;

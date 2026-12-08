@@ -67,7 +67,7 @@ public sealed class ConversationFilesTests : IDisposable
             {
                 if (work is not null)
                 {
-                    s.AddScoped<IAgentExecutionService>(_ => new ScriptedAgentExecutionService(
+                    s.AddScoped<IAgentExecutionService>(_ => new FakeAgentExecutionService(
                         ct => work(built!.Services.GetRequiredService<IFileSystemService>(), ct)));
                 }
 

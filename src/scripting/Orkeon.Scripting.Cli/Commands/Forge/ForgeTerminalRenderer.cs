@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 
+using Orkeon.Constants.Protocol;
 using Orkeon.Forge;
 using Orkeon.Forge.UseCases;
 
@@ -56,79 +57,79 @@ internal sealed class ForgeTerminalRenderer : TextWriter
     {
         switch (e.GetProperty("kind").GetString())
         {
-            case "session.started":
+            case ForgeEventKinds.SessionStarted:
                 _console.WriteLine($"● {Text(e, "slug")}  ({Text(e, "dir")})");
                 break;
 
-            case "stage.entered":
+            case ForgeEventKinds.StageEntered:
                 _console.WriteLine($"— {Text(e, "stage")} · cycle {e.GetProperty("iteration").GetInt32()} —");
                 break;
 
-            case "assistant.message":
+            case ForgeEventKinds.AssistantMessage:
                 _console.WriteLine();
                 _console.WriteLine(Text(e, "text"));
                 break;
 
-            case "brief.ready":
+            case ForgeEventKinds.BriefReady:
                 RenderBriefReady(e);
                 break;
 
-            case "folders.proposed":
+            case ForgeEventKinds.FoldersProposed:
                 RenderFoldersProposed(e);
                 break;
 
-            case "blueprint.ready":
+            case ForgeEventKinds.BlueprintReady:
                 _console.WriteLine("✔ Team plan proposed.");
                 break;
 
-            case "file.written":
+            case ForgeEventKinds.FileWritten:
                 _console.WriteLine($"  wrote {Text(e, "path")}");
                 break;
 
-            case "validation.result":
+            case ForgeEventKinds.ValidationResult:
                 RenderValidationResult(e);
                 break;
 
-            case "repair.started":
+            case ForgeEventKinds.RepairStarted:
                 _console.WriteLine($"↻ repair attempt {e.GetProperty("attempt").GetInt32()}");
                 break;
 
-            case "promoted":
+            case ForgeEventKinds.Promoted:
                 RenderPromoted(e);
                 break;
 
-            case "schedule.state":
+            case ForgeEventKinds.ScheduleState:
                 RenderScheduleState(e);
                 break;
 
-            case "session.renamed":
+            case ForgeEventKinds.SessionRenamed:
                 RenderSessionRenamed(e);
                 break;
 
-            case "team.renamed":
+            case ForgeEventKinds.TeamRenamed:
                 _console.WriteLine($"✔ renamed “{Text(e, "name")}”: {Text(e, "from")} → {Text(e, "path")}");
                 break;
 
-            case "warning":
+            case ForgeEventKinds.Warning:
                 _console.WriteLine($"⚠ [{Text(e, "code")}] {Text(e, "message")}");
                 break;
 
-            case "error":
+            case ForgeEventKinds.Error:
                 _console.WriteLine($"✖ [{Text(e, "code")}] {Text(e, "message")}");
                 if (Text(e, "command") is { Length: > 0 } command)
                     _console.WriteLine($"  by hand: {command}");
                 break;
 
-            case ForgeSystemOne.AnsweredKind:
+            case ForgeEventKinds.SystemOneAnswered:
                 RenderSystemOneAnswered(e);
                 break;
 
-            case "run.finished":
+            case ForgeEventKinds.RunFinished:
                 _console.WriteLine(e.GetRawText());
                 RenderSimulatedActions(e);
                 break;
 
-            case "session.finished":
+            case ForgeEventKinds.SessionFinished:
                 _console.WriteLine($"■ {Text(e, "status")} (exit {e.GetProperty("exitCode").GetInt32()})");
                 break;
 

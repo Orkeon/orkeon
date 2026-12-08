@@ -29,7 +29,7 @@ public sealed class ForgeTrialMemoryTests : IDisposable
     [Fact]
     public async Task A_trial_of_a_crew_with_memory_neither_stores_nor_recalls()
     {
-        var factory = new RecordingCrewFactory();
+        var factory = new MockCrewFactory();
         var services = new ServiceCollection();
         services.AddSingleton<ICrewDefinitionLoader>(new StubCrewDefinitionLoader());
         services.AddScoped<ICrewFactory>(_ => factory);
@@ -71,7 +71,7 @@ public sealed class ForgeTrialMemoryTests : IDisposable
     }
 
     /// <summary>Records the configuration each crew is created from.</summary>
-    private sealed class RecordingCrewFactory : ICrewFactory
+    private sealed class MockCrewFactory : ICrewFactory
     {
         public List<CrewConfiguration> Configurations { get; } = [];
 

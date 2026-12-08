@@ -40,7 +40,7 @@ public sealed class SequentialAsyncExecutionTests : IDisposable
     private readonly InMemoryAgentRepository _agents;
     private readonly MockMemoryScope _memoryScope = new();
     private readonly MockCrewExecutionHook _hook = new();
-    private readonly RecordingDomainEventDispatcher _events = new();
+    private readonly MockDomainEventDispatcher _events = new();
     private readonly ConcurrentDictionary<string, Func<CancellationToken, Task<TaskResult>>> _behaviours = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, SimpleExecutionContext> _contexts = new(StringComparer.Ordinal);
     private readonly ConcurrentQueue<string> _executed = new();

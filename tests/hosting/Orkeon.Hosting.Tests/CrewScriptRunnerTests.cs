@@ -47,7 +47,7 @@ public sealed class CrewScriptRunnerTests : IDisposable
     [Fact]
     public async Task ShouldRunTheScriptedCrewInProcess_WhenResolvedFromAddOrkeonScripting()
     {
-        var models = new RecordingLlmProviderFactory { Answer = "Final answer: the note." };
+        var models = new MockLlmProviderFactory { Answer = "Final answer: the note." };
         using var diagnostics = new StringWriter();
         var services = new ServiceCollection().AddOrkeonScripting(options =>
         {
@@ -85,7 +85,7 @@ public sealed class CrewScriptRunnerTests : IDisposable
     public async Task ShouldThrowOperationCanceled_WhenTheRunIsCancelledOnceTheCrewStarted()
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var models = new RecordingLlmProviderFactory
+        var models = new MockLlmProviderFactory
         {
             Responder = () =>
             {
@@ -105,7 +105,7 @@ public sealed class CrewScriptRunnerTests : IDisposable
     [Fact]
     public async Task ShouldReturnAFailedOutput_WhenTheCrewFailsWithoutBeingCancelled()
     {
-        var models = new RecordingLlmProviderFactory
+        var models = new MockLlmProviderFactory
         {
             Responder = () => throw new InvalidOperationException("the model is down"),
         };
@@ -129,7 +129,7 @@ public sealed class CrewScriptRunnerTests : IDisposable
             { "RaggableTree": { "Enabled": false },
               "Llm": { "Model": "second-model", "ApiKey": "sk-test" } }
             """, ct);
-        var models = new RecordingLlmProviderFactory { Answer = "Final answer: the note." };
+        var models = new MockLlmProviderFactory { Answer = "Final answer: the note." };
         var runner = RunnerOver(models);
 
         var outputs = await Task.WhenAll(
@@ -146,7 +146,7 @@ public sealed class CrewScriptRunnerTests : IDisposable
         Assert.True(other.ChatCalls.Count + other.GenerateCalls.Count > 0, "the second run never reached its model");
     }
 
-    private CrewScriptRunner RunnerOver(RecordingLlmProviderFactory models)
+    private CrewScriptRunner RunnerOver(MockLlmProviderFactory models)
     {
         var options = new CrewScriptRunnerOptions
         {

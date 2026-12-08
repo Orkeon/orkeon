@@ -55,7 +55,7 @@ public sealed class JsLlmFacadeSingleGateTests
         public bool ValidateInput(string input) => true;
     }
 
-    private sealed class ScriptedProvider : ILlmProvider
+    private sealed class FakeProvider : ILlmProvider
     {
         private int _i;
         private readonly LlmResponse[] _responses =
@@ -86,7 +86,7 @@ public sealed class JsLlmFacadeSingleGateTests
         var tool = new CountingTool();
         var pipeline = new ToolInvocationPipeline(permissionGate: gate);
         var facade = new JsLlmFacade(
-            engine, new ScriptedProvider(), CancellationToken.None, new IBaseTool[] { tool },
+            engine, new FakeProvider(), CancellationToken.None, new IBaseTool[] { tool },
             new JsLlmActGuards { PermissionGate = gate },
             new JsLlmObservability { ToolInvocation = pipeline, AgentName = "coder" });
 
@@ -104,7 +104,7 @@ public sealed class JsLlmFacadeSingleGateTests
         var tool = new CountingTool();
         var pipeline = new ToolInvocationPipeline(permissionGate: gate);
         var facade = new JsLlmFacade(
-            engine, new ScriptedProvider(), CancellationToken.None, new IBaseTool[] { tool },
+            engine, new FakeProvider(), CancellationToken.None, new IBaseTool[] { tool },
             new JsLlmActGuards { PermissionGate = gate },
             new JsLlmObservability { ToolInvocation = pipeline, AgentName = "coder" });
 
@@ -123,7 +123,7 @@ public sealed class JsLlmFacadeSingleGateTests
         var gate = new CountingGate { OnCheck = () => pausedWhileDeciding = clock.IsPaused };
         var tool = new CountingTool();
         var facade = new JsLlmFacade(
-            engine, new ScriptedProvider(), CancellationToken.None, new IBaseTool[] { tool },
+            engine, new FakeProvider(), CancellationToken.None, new IBaseTool[] { tool },
             new JsLlmActGuards { PermissionGate = gate },
             new JsLlmObservability { ToolInvocation = new ToolInvocationPipeline(permissionGate: gate), AgentName = "coder" });
 
@@ -144,7 +144,7 @@ public sealed class JsLlmFacadeSingleGateTests
         var gate = new CountingGate { OnCheck = () => time.Advance(TimeSpan.FromSeconds(90)) };
         var tool = new CountingTool();
         var facade = new JsLlmFacade(
-            engine, new ScriptedProvider(), CancellationToken.None, new IBaseTool[] { tool },
+            engine, new FakeProvider(), CancellationToken.None, new IBaseTool[] { tool },
             new JsLlmActGuards { PermissionGate = gate, Budget = budget },
             new JsLlmObservability { ToolInvocation = new ToolInvocationPipeline(permissionGate: gate), AgentName = "coder" });
 
@@ -185,7 +185,7 @@ public sealed class JsLlmFacadeSingleGateTests
         var gate = new ModePermissionGate(channel);
         var tool = new CountingTool();
         var facade = new JsLlmFacade(
-            engine, new ScriptedProvider(), CancellationToken.None, new IBaseTool[] { tool },
+            engine, new FakeProvider(), CancellationToken.None, new IBaseTool[] { tool },
             new JsLlmActGuards { PermissionGate = gate },
             new JsLlmObservability { ToolInvocation = new ToolInvocationPipeline(permissionGate: gate, options: new ToolInvocationPipelineOptions { ApprovalChannel = channel }), AgentName = "coder" });
         var options = await engine.EvaluateAsync(
@@ -208,7 +208,7 @@ public sealed class JsLlmFacadeSingleGateTests
         var gate = new CountingGate { Verdict = allowed ? PermissionVerdict.Allow() : PermissionVerdict.Deny("no writes") };
         var tool = new CountingTool();
         var facade = new JsLlmFacade(
-            engine, new ScriptedProvider(), CancellationToken.None, new IBaseTool[] { tool },
+            engine, new FakeProvider(), CancellationToken.None, new IBaseTool[] { tool },
             new JsLlmActGuards { PermissionGate = gate, Budget = budget },
             new JsLlmObservability { ToolInvocation = new ToolInvocationPipeline(permissionGate: gate), AgentName = "coder" });
 
@@ -226,7 +226,7 @@ public sealed class JsLlmFacadeSingleGateTests
         var gate = new CountingGate();
         var tool = new CountingTool();
         var facade = new JsLlmFacade(
-            engine, new ScriptedProvider(), CancellationToken.None, new IBaseTool[] { tool },
+            engine, new FakeProvider(), CancellationToken.None, new IBaseTool[] { tool },
             new JsLlmActGuards { PermissionGate = gate, Budget = budget },
             new JsLlmObservability { ToolInvocation = new ToolInvocationPipeline(permissionGate: gate), AgentName = "coder" });
 
@@ -243,7 +243,7 @@ public sealed class JsLlmFacadeSingleGateTests
         var tool = new CountingTool();
         var pipeline = new ToolInvocationPipeline();
         var facade = new JsLlmFacade(
-            engine, new ScriptedProvider(), CancellationToken.None, new IBaseTool[] { tool },
+            engine, new FakeProvider(), CancellationToken.None, new IBaseTool[] { tool },
             new JsLlmActGuards { PermissionGate = gate },
             new JsLlmObservability { ToolInvocation = pipeline, AgentName = "coder" });
 

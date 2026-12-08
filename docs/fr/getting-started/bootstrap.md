@@ -29,7 +29,8 @@ runners (`Orkeon.Hosting`, `RunnerHost`) et le DSL de scripting (`Orkeon.Scripti
 `orkeon` — c'est pourquoi l'hôte ci-dessous est câblé à la main. Le chargeur de plugins
 (`Orkeon.Plugins`, `IOrkeonPlugin`) en fait partie. Les
 opt-ins `Orkeon.Rag.Onnx`, `Orkeon.Tools.Embeddings.Local`,
-`Orkeon.Interop.AgentFramework` et `Orkeon.Hosting.Aspire` s'ajoutent de la même façon
+`Orkeon.Interop.AgentFramework`, `Orkeon.Interop.AgentCli`, `Orkeon.Hosting.Aspire`,
+`Orkeon.Cli.TerminalGui` et `Orkeon.Forge` s'ajoutent de la même façon
 quand vous en avez besoin. La liste complète est la
 [matrice de publication](../reference/publication-matrix.md).
 

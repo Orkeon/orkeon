@@ -24,7 +24,7 @@ public sealed class SequentialCrewVerbosityTests
     {
         var agent = DomainAgent.Create(AgentRole.From("writer"), AgentGoal.From("write"));
         Assert.False(agent.Verbose);
-        var seam = new RecordingVerbosityProcessStrategy(agent);
+        var seam = new MockVerbosityProcessStrategy(agent);
         var repo = new FakeCrewRepository();
         var orchestrator = new SequentialCrewOrchestrator(
             repo,
@@ -32,7 +32,7 @@ public sealed class SequentialCrewVerbosityTests
             new FakeCrewExecutionStateManager(),
             seam,
             new ExecutionPlanParser(),
-            new RecordingDomainEventDispatcher());
+            new MockDomainEventDispatcher());
 
         var crew = DomainCrew.Create("goal", ProcessType.Sequential, verbose: crewVerbose);
         crew.AddAgent(AgentId.Create());

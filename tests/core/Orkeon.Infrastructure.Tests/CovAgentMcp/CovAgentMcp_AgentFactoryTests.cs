@@ -23,8 +23,8 @@ public sealed class CovAgentMcp_AgentFactoryTests
 
     private sealed class TypedLogger<T> : ILogger<T>
     {
-        private readonly RecordingLogger _inner;
-        public TypedLogger(RecordingLogger inner) => _inner = inner;
+        private readonly FakeLogger _inner;
+        public TypedLogger(FakeLogger inner) => _inner = inner;
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => _inner.BeginScope(state);
         public bool IsEnabled(LogLevel logLevel) => _inner.IsEnabled(logLevel);
         public void Log<TState>(LogLevel l, EventId e, TState s, Exception? ex, Func<TState, Exception?, string> f)
@@ -85,9 +85,9 @@ public sealed class CovAgentMcp_AgentFactoryTests
     [Fact]
     public void CreateAgent_WithLoggerInfoDisabled_StillCreates()
     {
-        // RecordingLogger.IsEnabled always returns true; this exercises the
+        // FakeLogger.IsEnabled always returns true; this exercises the
         // logging branch with a real category logger instance.
-        using var loggerFactory = new RecordingLoggerFactory();
+        using var loggerFactory = new MockLoggerFactory();
         var factory = new AgentFactory(new TypedLogger<AgentFactory>(loggerFactory.Logger));
         var request = new AgentSpawnRequest(_role, _goal, _crewId);
 
@@ -102,7 +102,7 @@ public sealed class CovAgentMcp_AgentFactoryTests
     public void CreateAgent_WithNullRequestAndLogger_DoesNotLogError()
     {
         // Null guard fires before the try/catch, so no error is logged.
-        using var loggerFactory = new RecordingLoggerFactory();
+        using var loggerFactory = new MockLoggerFactory();
         var factory = new AgentFactory(new TypedLogger<AgentFactory>(loggerFactory.Logger));
 
         Assert.Throws<ArgumentNullException>(() => factory.CreateAgent(null!));

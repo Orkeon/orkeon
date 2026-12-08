@@ -19,8 +19,8 @@ public sealed class WebSearchDocumentRetrieverTests : IDisposable
 {
     private const string Endpoint = "https://searx.local/search";
 
-    private readonly ScriptedHttpHandler _handler = new();
-    private readonly RecordingLogger<WebSearchDocumentRetriever> _logger = new();
+    private readonly FakeHttpHandler _handler = new();
+    private readonly FakeLogger<WebSearchDocumentRetriever> _logger = new();
 
     public void Dispose() => _handler.Dispose();
 
@@ -309,7 +309,7 @@ public sealed class WebSearchDocumentRetrieverTests : IDisposable
     /// Hand-written double: routes requests by URL prefix, records request URLs,
     /// and can simulate a network-level timeout (no real network, no real clock).
     /// </summary>
-    private sealed class ScriptedHttpHandler : HttpMessageHandler
+    private sealed class FakeHttpHandler : HttpMessageHandler
     {
         private readonly List<(string Prefix, HttpStatusCode Status, string Body, bool Timeout)> _routes = [];
 

@@ -286,7 +286,7 @@ public class ExecutionOrchestratorAdditionalTests
         var logger = new TestLogger();
         var llmProvider = new TestLlmProvider();
         var rateLimiter = new TestRateLimiter();
-        var provider = new ScriptedFullLlmProvider();
+        var provider = new FakeFullLlmProvider();
         provider.EnqueueText("Task completed successfully");
         using var chatClient = new Orkeon.Infrastructure.LLMs.Adapters.LlmProviderToChatClientAdapter(
             Orkeon.Infrastructure.LLMs.RateLimitedLlmProvider.Wrap(provider, rateLimiter));
@@ -313,7 +313,7 @@ public class ExecutionOrchestratorAdditionalTests
         var llmProvider = new TestLlmProvider();
         var rateLimiter = new TestRateLimiter();
         rateLimiter.SetDenied("Quota exhausted for this provider");
-        var provider = new ScriptedFullLlmProvider();
+        var provider = new FakeFullLlmProvider();
         using var chatClient = new Orkeon.Infrastructure.LLMs.Adapters.LlmProviderToChatClientAdapter(
             Orkeon.Infrastructure.LLMs.RateLimitedLlmProvider.Wrap(provider, rateLimiter));
 
@@ -676,7 +676,7 @@ public class ExecutionOrchestratorAdditionalTests
         // not say which run it was metering. The validation round goes through the same
         // provider and the same scope — metered once, for the same crew.
         var sink = new MockLlmUsageSink();
-        var provider = new ScriptedFullLlmProvider();
+        var provider = new FakeFullLlmProvider();
         provider.Enqueue(new LlmResponse { Content = "Invalid JSON output", PromptTokens = 90, CompletionTokens = 10, TokensUsed = 100 });
         provider.Enqueue(new LlmResponse { Content = "{\"valid\": true}", PromptTokens = 90, CompletionTokens = 10, TokensUsed = 100 });
         var metered = Orkeon.Infrastructure.LLMs.MeteredLlmProvider.Wrap(provider, sink);

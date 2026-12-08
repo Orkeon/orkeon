@@ -156,7 +156,7 @@ public sealed class ForgeUsageSplitTests
     [Fact]
     public async Task A_counting_provider_is_taken_at_its_word_never_estimated_over()
     {
-        var counting = new ScriptedLlmProvider()
+        var counting = new FakeLlmProvider()
             .Answers("""{"score":0.9,"passing":true,"findings":[],"suggestions":[]}""");
 
         var judgement = await new LlmForgeJudge(counting).JudgeAsync(

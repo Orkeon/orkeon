@@ -491,7 +491,7 @@ public sealed class SpawnAgentScriptToolTests
     public async Task ShouldLogTheChildsTokensWithNoLimit_WhenTheParentSpentTokensBeforeTheSpawn()
     {
         // Arrange: a budget that caps spawns only; the root's turn spends 5,000 tokens before it spawns b.
-        using var loggers = new RecordingLoggerFactory();
+        using var loggers = new MockLoggerFactory();
         var provider = new FakeToolCallingLlmProvider(
             ScriptStep.Call("spawn_agent", Spawn("b")),
             ScriptStep.Answer("B-final"),

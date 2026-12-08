@@ -160,7 +160,7 @@ public sealed class CommandDispatchExclusiveLaunchTests : IDisposable
     {
         var service = NewService();
         var cmd = ChainHarness.Load(service, _tempDir, _crewsDir, "exclusive-async.cmd.ts", "exclusive-async");
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
 
         await cmd.ExecuteAsync(ChainHarness.Ctx("exclusive-async", "", console), CancellationToken.None);
         await ChainHarness.WaitUntil(() => console.Output.Contains("exclusive-done:", StringComparison.Ordinal) || console.Output.Contains("refused:", StringComparison.Ordinal));

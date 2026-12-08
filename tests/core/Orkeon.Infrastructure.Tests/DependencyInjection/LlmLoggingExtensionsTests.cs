@@ -76,7 +76,7 @@ public class LlmLoggingExtensionsTests
     public async Task AnExcludedClient_LeavesTheExchangeLog_WhileTheOthersStayInIt()
     {
         var services = NewServices();
-        var exchanges = new RecordingExchangeLogger();
+        var exchanges = new MockExchangeLogger();
         services.AddSingleton<ILlmExchangeLogger>(exchanges);
         services.AddLlmExchangeLogging("/logs");
         services.AddSingleton(new LlmExchangeLogExclusion("orkeon.drive"));
@@ -110,7 +110,7 @@ public class LlmLoggingExtensionsTests
             LlmLoggingExtensions.AddLlmExchangeLogging((IHttpClientBuilder)null!));
     }
 
-    private sealed class RecordingExchangeLogger : ILlmExchangeLogger
+    private sealed class MockExchangeLogger : ILlmExchangeLogger
     {
         private readonly List<LlmExchangeRecord> _records = [];
 

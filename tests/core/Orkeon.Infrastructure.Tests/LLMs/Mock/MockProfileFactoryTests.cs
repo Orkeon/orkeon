@@ -106,7 +106,7 @@ public sealed class MockProfileFactoryTests
     [Fact]
     public void Building_a_mock_provider_warns_once_naming_the_profile_and_the_file()
     {
-        using var loggers = new Orkeon.Tests.Shared.Doubles.RecordingLoggerFactory();
+        using var loggers = new Orkeon.Tests.Shared.Doubles.MockLoggerFactory();
         var factory = new LlmProviderFactory(
             new NoHttpClientFactory(),
             loggers,
@@ -124,7 +124,7 @@ public sealed class MockProfileFactoryTests
     [Fact]
     public void The_default_section_is_named_default_in_the_warning()
     {
-        using var loggers = new Orkeon.Tests.Shared.Doubles.RecordingLoggerFactory();
+        using var loggers = new Orkeon.Tests.Shared.Doubles.MockLoggerFactory();
         var factory = new LlmProviderFactory(new NoHttpClientFactory(), loggers, new FakeFileSystemService());
 
         factory.Create(LlmSettings.ReadDefault(Settings(("Llm:Provider", "mock"), ("Llm:Responses", "/llm-mock/a.jsonl"))));

@@ -12,9 +12,10 @@ namespace Orkeon.Forge;
 /// </summary>
 /// <remarks>
 /// Called from the forge's own thread, one event at a time and in <c>seq</c> order; an implementation
-/// returns quickly and does not throw for an event it does not handle.
+/// returns quickly and does not throw for an event it does not handle. <c>seq</c> is numbered per verb
+/// call: it starts at 1 on every call of a <see cref="ForgeWorkshop"/> verb, even on the same sink (#532).
 /// </remarks>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public interface IForgeEventSink
 {
     /// <summary>Receives one event, numbered and timed by the forge.</summary>
@@ -27,7 +28,7 @@ public interface IForgeEventSink
 /// <c>orkeon forge --events jsonl</c>, byte for byte (<see cref="RunEventWire.Serialize"/>), flushed
 /// after each line.
 /// </summary>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed class JsonLinesForgeEventSink : IForgeEventSink
 {
     private readonly TextWriter _output;

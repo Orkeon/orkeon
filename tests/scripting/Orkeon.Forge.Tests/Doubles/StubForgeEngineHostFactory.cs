@@ -18,6 +18,9 @@ internal sealed class StubForgeEngineHostFactory : IForgeEngineHostFactory
     /// <summary>The host application's own services, added to a built host before the forge's.</summary>
     public Action<Microsoft.Extensions.DependencyInjection.IServiceCollection>? HostServices;
 
+    /// <summary>Whether a built host says it has a language model.</summary>
+    public bool LanguageModel = true;
+
     /// <summary>The hosts built, in order.</summary>
     public readonly List<StubForgeEngineHost> Built = [];
 
@@ -37,7 +40,10 @@ internal sealed class StubForgeEngineHostFactory : IForgeEngineHostFactory
             {
                 HostServices?.Invoke(services);
                 request.AddForgeServices(services);
-            });
+            })
+            {
+                LanguageModel = LanguageModel,
+            };
             Built.Add(built);
             return built;
         }

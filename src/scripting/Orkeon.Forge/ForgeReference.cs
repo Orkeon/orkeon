@@ -45,13 +45,13 @@ internal sealed record ForgeReferenceTask(
 
 /// <summary>
 /// The use case a composition starts from: its sheet, and the structure of its crew —
-/// agents, tasks, process, tools — read from the crew file the tool embeds. The
+/// agents, tasks, process, tools — read from the crew file the catalogue carries. The
 /// composer gets that structure as a model, never the file: a backstory is the example's content,
 /// and the file's tools are the example's, not the forge's.
 /// <para>
 /// Both crew formats of the catalogue are read: the YAML crews through the loader's own DTOs, the
 /// TypeScript crews of the finance examples through the calls of their builders. A reader of those
-/// calls, not a JavaScript engine: the finance crews import a shared <c>_tools/</c> module the tool
+/// calls, not a JavaScript engine: the finance crews import a shared <c>_tools/</c> module the catalogue
 /// does not carry, so they cannot run here — and their structure is all that is wanted of them.
 /// <c>ForgeReferenceTests</c> reads every use case of the catalogue back into what its sheet declares.
 /// </para>
@@ -110,36 +110,46 @@ internal sealed partial class ForgeReference
     public IReadOnlyList<ForgeReferenceTask> Tasks { get; }
 
     /// <summary>
-    /// The use case <paramref name="id"/> names in the catalogue this build embeds. An unknown id
-    /// throws <see cref="KeyNotFoundException"/> with the message of <see cref="UseCases.UnknownUseCase"/> — the error of D-05, which the command
-    /// raises before it opens a session or boots a host, so no model is ever asked.
+    /// The use case <paramref name="id"/> names in <paramref name="catalog"/> — the workshop's
+    /// (<see cref="ForgeWorkshopOptions.UseCases"/>). An unknown id throws <see cref="KeyNotFoundException"/> with the
+    /// message of <see cref="UseCases.UnknownUseCase"/> — the error of D-05, which the workshop raises before it opens a
+    /// session or boots a host, so no model is ever asked.
     /// </summary>
-    public static ForgeReference Load(string id)
+    public static ForgeReference Load(UseCaseCatalog catalog, string id)
     {
+        ArgumentNullException.ThrowIfNull(catalog);
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
 
-        var catalog = UseCaseCatalog.Embedded;
         return Read(catalog.Get(id), catalog.ReadCrew(id));
     }
 
+    /// <summary><see cref="Load(UseCaseCatalog, string)"/> in the built-in catalogue (<see cref="UseCaseCatalog.Embedded"/>).</summary>
+    public static ForgeReference Load(string id) => Load(UseCaseCatalog.Embedded, id);
+
     /// <summary>
-    /// The reference a session recorded, when this build still carries it — what a resumed session
+    /// The reference a session recorded, when <paramref name="catalog"/> still carries it — what a resumed session
     /// composes with (D-01). Null without a record, and for an id the catalogue no longer carries:
     /// the session goes on without a model rather than not at all, its provenance kept as written.
     /// </summary>
-    public static ForgeReference? Recorded(ForgeReferenceRecord? record) =>
-        record is not null && UseCaseCatalog.Embedded.TryGet(record.Id, out _) ? Load(record.Id) : null;
+    public static ForgeReference? Recorded(UseCaseCatalog catalog, ForgeReferenceRecord? record)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        return record is not null && !string.IsNullOrWhiteSpace(record.Id) && catalog.TryGet(record.Id, out _)
+            ? Load(catalog, record.Id)
+            : null;
+    }
 
     /// <summary>
     /// <paramref name="record"/>, titled in <paramref name="language"/> — the brief's, which the
-    /// promotion knows (D-04). A record whose use case the catalogue no longer carries keeps the
-    /// title it has: provenance is history.
+    /// promotion knows (D-04) — from <paramref name="catalog"/>'s sheet. A record whose use case the catalogue no
+    /// longer carries keeps the title it has: provenance is history.
     /// </summary>
-    public static ForgeReferenceRecord Retitle(ForgeReferenceRecord record, string? language)
+    public static ForgeReferenceRecord Retitle(UseCaseCatalog catalog, ForgeReferenceRecord record, string? language)
     {
+        ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(record);
 
-        return UseCaseCatalog.Embedded.TryGet(record.Id, out var useCase)
+        return catalog.TryGet(record.Id, out var useCase)
             ? record with { Title = TitleOf(useCase, language) }
             : record;
     }

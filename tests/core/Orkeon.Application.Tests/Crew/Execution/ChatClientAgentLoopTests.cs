@@ -25,7 +25,7 @@ namespace Orkeon.Application.Tests.Crew.Execution;
 public class ChatClientAgentLoopTests
 {
     /// <summary>Scripted chat client recording every request with its options.</summary>
-    private sealed class ScriptedChatClient : IChatClient
+    private sealed class FakeChatClient : IChatClient
     {
         // A turn is either an answer or a failure the client throws (LLM-11).
         private readonly Queue<object> _responses = new();
@@ -93,11 +93,11 @@ public class ChatClientAgentLoopTests
     private static DomainTask BuildTask() =>
         DomainTask.Create(TaskDescription.From("Chat loop task"), ExpectedOutput.From("An answer"));
 
-    private static (ChatClientAgentLoop loop, ScriptedChatClient client) BuildLoop(params IBaseTool[] registeredTools)
+    private static (ChatClientAgentLoop loop, FakeChatClient client) BuildLoop(params IBaseTool[] registeredTools)
     {
         var logger = new SpyExecutionLogger();
-        var client = new ScriptedChatClient();
-        var gate = new LlmCallGate(logger, new ScriptedBasicLlmProvider());
+        var client = new FakeChatClient();
+        var gate = new LlmCallGate(logger, new FakeBasicLlmProvider());
         var composer = new ChatOptionsComposer(logger, registeredTools, new FakeFileSystemService(), ToolInvocationPipeline.Unguarded);
         var loop = new ChatClientAgentLoop(logger, client, gate, composer, new ChatToolDispatcher(logger, ToolInvocationPipeline.Unguarded));
         return (loop, client);
@@ -588,7 +588,7 @@ public class ChatClientAgentLoopTests
 
     // ── CH-25..CH-27: the iteration cap is flagged, the nudge asks what was not done, a budget note ──
 
-    private static List<string> UserTexts(ScriptedChatClient client, int request) =>
+    private static List<string> UserTexts(FakeChatClient client, int request) =>
         client.Requests[request].Messages.Where(m => m.Role == ChatRole.User).Select(m => m.Text).ToList();
 
     [Fact]

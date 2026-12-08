@@ -26,9 +26,9 @@ public sealed class CognitiveMemoryServiceTests : IDisposable
     private static readonly float[] EmbeddingStandard = [0.1f, 0.2f, 0.3f];
 
     private readonly InMemoryProvider _applicationStore = new();
-    private readonly RecordingMemoryProvider _application;
+    private readonly StubMemoryProvider _application;
     private readonly InMemoryProvider _declaredStore = new();
-    private readonly RecordingMemoryProvider _declared;
+    private readonly StubMemoryProvider _declared;
     private readonly CrewMemoryProviderRegistry _registry = new();
     private readonly MemoryService _memoryService;
     private readonly MockEmbeddingProvider _embeddingProvider = new();
@@ -38,8 +38,8 @@ public sealed class CognitiveMemoryServiceTests : IDisposable
 
     public CognitiveMemoryServiceTests()
     {
-        _application = new RecordingMemoryProvider(_applicationStore);
-        _declared = new RecordingMemoryProvider(_declaredStore);
+        _application = new StubMemoryProvider(_applicationStore);
+        _declared = new StubMemoryProvider(_declaredStore);
         _memoryService = new MemoryService(
             new StubMemoryProviderFactory(_application, new Dictionary<string, IMemoryProvider> { ["crewstore"] = _declared }),
             NullLogger<MemoryService>.Instance, _registry, _application);

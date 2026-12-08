@@ -21,7 +21,7 @@ public sealed class ContextWindowResolverTests
         int? profileWindow, string? model, int expectedTokens, string expectedSource)
     {
         // Arrange
-        var resolver = new ContextWindowResolver(150_000, new RecordingLogger());
+        var resolver = new ContextWindowResolver(150_000, new FakeLogger());
 
         // Act
         var window = resolver.Resolve("default", model, profileWindow);
@@ -35,7 +35,7 @@ public sealed class ContextWindowResolverTests
     public void ShouldFallBackOnTheSessionDefault_WhenTheSettingsSetNoWindow()
     {
         // Arrange
-        var resolver = new ContextWindowResolver(null, new RecordingLogger());
+        var resolver = new ContextWindowResolver(null, new FakeLogger());
 
         // Act
         var window = resolver.Resolve("default", "unknown-model", null);
@@ -49,7 +49,7 @@ public sealed class ContextWindowResolverTests
     public void ShouldWarnOncePerProfileNamingTheFigure_WhenTheWindowIsAssumed()
     {
         // Arrange
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
         var resolver = new ContextWindowResolver(150_000, logger);
 
         // Act

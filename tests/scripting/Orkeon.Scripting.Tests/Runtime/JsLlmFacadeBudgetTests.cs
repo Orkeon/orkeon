@@ -31,7 +31,7 @@ public sealed class JsLlmFacadeBudgetTests
     public async Task Act_with_toolCalls_budget_1_throws_at_second_iteration_gate()
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var tool = new RecordingTool("echo_tool");
+        var tool = new MockTool("echo_tool");
         // Single looping response: the model would call the tool forever.
         var provider = new SequencedProvider(new[]
         {
@@ -85,7 +85,7 @@ public sealed class JsLlmFacadeBudgetTests
     {
         // Arrange
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var tool = new RecordingTool("echo_tool");
+        var tool = new MockTool("echo_tool");
         var provider = ReadsThenWrapsUp(new LlmResponse { Content = "Here is what the reads found.", RawResponseBody = null, TokensUsed = 30 });
         var budget = new AgentExecutionBudget { MaxToolCalls = 10, MaxTokensConsumed = 100 };
         var facade = new JsLlmFacade(engine, provider, CancellationToken.None, new IBaseTool[] { tool }, new JsLlmActGuards { Budget = budget });
@@ -108,7 +108,7 @@ public sealed class JsLlmFacadeBudgetTests
     {
         // Arrange
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var tool = new RecordingTool("echo_tool");
+        var tool = new MockTool("echo_tool");
         var provider = ReadsThenWrapsUp(new LlmResponse { Content = "Summary.", RawResponseBody = null, TokensUsed = 30 });
         var budget = new AgentExecutionBudget { MaxToolCalls = 10, MaxTokensConsumed = 100 };
         var facade = new JsLlmFacade(engine, provider, CancellationToken.None, new IBaseTool[] { tool }, new JsLlmActGuards { Budget = budget });
@@ -134,7 +134,7 @@ public sealed class JsLlmFacadeBudgetTests
     {
         // Arrange: the wrap-up answers with some text and a tool call, which ToolMode.None forbids
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var tool = new RecordingTool("echo_tool");
+        var tool = new MockTool("echo_tool");
         var wrapUpBody = ToolCallBody("echo_tool", "{\"text\":\"c\"}").Replace("\"content\":\"\"", "\"content\":\"Partial summary.\"", StringComparison.Ordinal);
         var provider = ReadsThenWrapsUp(new LlmResponse { Content = "Partial summary.", RawResponseBody = wrapUpBody, TokensUsed = 30 });
         var budget = new AgentExecutionBudget { MaxToolCalls = 10, MaxTokensConsumed = 100 };
@@ -156,7 +156,7 @@ public sealed class JsLlmFacadeBudgetTests
     {
         // Arrange: the wrap-up call itself outlasts the wall time
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var tool = new RecordingTool("echo_tool");
+        var tool = new MockTool("echo_tool");
         var clock = new ManualTimeProvider();
         var provider = ReadsThenWrapsUp(new LlmResponse { Content = "Summary.", RawResponseBody = null, TokensUsed = 30 });
         provider.OnChat = call => { if (call == 3) clock.Advance(TimeSpan.FromMinutes(6)); };
@@ -181,7 +181,7 @@ public sealed class JsLlmFacadeBudgetTests
     {
         // Arrange: two iterations; the second call passes the budget and asks for a tool
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var tool = new RecordingTool("echo_tool");
+        var tool = new MockTool("echo_tool");
         var provider = ReadsThenWrapsUp(new LlmResponse { Content = "Summary.", RawResponseBody = null, TokensUsed = 30 });
         var budget = new AgentExecutionBudget { MaxToolCalls = 10, MaxTokensConsumed = 100 };
         var facade = new JsLlmFacade(engine, provider, CancellationToken.None, new IBaseTool[] { tool }, new JsLlmActGuards { Budget = budget });
@@ -205,7 +205,7 @@ public sealed class JsLlmFacadeBudgetTests
     {
         // Arrange: the first call passes the budget and asks for a tool
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var tool = new RecordingTool("echo_tool");
+        var tool = new MockTool("echo_tool");
         var provider = new SequencedProvider(new[]
         {
             new LlmResponse { Content = "", RawResponseBody = ToolCallBody("echo_tool", "{\"text\":\"a\"}"), TokensUsed = 200 },
@@ -230,7 +230,7 @@ public sealed class JsLlmFacadeBudgetTests
     {
         // Arrange
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var tool = new RecordingTool("echo_tool");
+        var tool = new MockTool("echo_tool");
         var provider = ReadsThenWrapsUp(new LlmResponse { Content = "never read", RawResponseBody = null });
         provider.FailOnCall = 3;
         var budget = new AgentExecutionBudget { MaxToolCalls = 10, MaxTokensConsumed = 100 };
@@ -251,7 +251,7 @@ public sealed class JsLlmFacadeBudgetTests
     {
         // Arrange
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var tool = new RecordingTool("echo_tool");
+        var tool = new MockTool("echo_tool");
         var provider = ReadsThenWrapsUp(new LlmResponse { Content = "", RawResponseBody = null, TokensUsed = 5 });
         var budget = new AgentExecutionBudget { MaxToolCalls = 10, MaxTokensConsumed = 100 };
         var facade = new JsLlmFacade(engine, provider, CancellationToken.None, new IBaseTool[] { tool }, new JsLlmActGuards { Budget = budget });
@@ -271,10 +271,10 @@ public sealed class JsLlmFacadeBudgetTests
     {
         // Arrange
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var tool = new RecordingTool("echo_tool");
+        var tool = new MockTool("echo_tool");
         var provider = ReadsThenWrapsUp(new LlmResponse { Content = "Summary.", RawResponseBody = null, TokensUsed = 30 });
         var budget = new AgentExecutionBudget { MaxToolCalls = 10, MaxTokensConsumed = 100 };
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
         var facade = new JsLlmFacade(
             engine, provider, CancellationToken.None, new IBaseTool[] { tool }, new JsLlmActGuards { Budget = budget },
             new JsLlmObservability { Logger = logger, AgentName = "reader" });
@@ -295,10 +295,10 @@ public sealed class JsLlmFacadeBudgetTests
     {
         // Arrange
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var tool = new RecordingTool("echo_tool");
+        var tool = new MockTool("echo_tool");
         var provider = ReadsThenWrapsUp(new LlmResponse { Content = "Summary.", RawResponseBody = null, TokensUsed = 30 });
         var budget = SpawnAgentScriptTool.Unbudgeted(new ManualTimeProvider());
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
         var facade = new JsLlmFacade(
             engine, provider, CancellationToken.None, new IBaseTool[] { tool }, new JsLlmActGuards { Budget = budget },
             new JsLlmObservability { Logger = logger, AgentName = "reader" });
@@ -339,7 +339,7 @@ public sealed class JsLlmFacadeBudgetTests
     public async Task Act_within_budget_completes_and_accounts_usage()
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var tool = new RecordingTool("echo_tool");
+        var tool = new MockTool("echo_tool");
         var provider = new SequencedProvider(new[]
         {
             new LlmResponse { Content = "", RawResponseBody = ToolCallBody("echo_tool", "{\"text\":\"hi\"}"), TokensUsed = 50 },
@@ -405,7 +405,7 @@ public sealed class JsLlmFacadeBudgetTests
     {
         // Arrange: N = 6 calls on a context of C = 20 000 tokens, each read adding 100 to it
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var tool = new RecordingTool("echo_tool");
+        var tool = new MockTool("echo_tool");
         var responses = new List<LlmResponse>();
         for (var i = 0; i < 5; i++)
             responses.Add(ReadCall("r" + i, 20_000 + (100 * i), 40));
@@ -433,7 +433,7 @@ public sealed class JsLlmFacadeBudgetTests
     {
         // Arrange: two reads, the second spending the sum (60 + 80 > 100) or the context (60 + 20 + 10 > 70)
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var tool = new RecordingTool("echo_tool");
+        var tool = new MockTool("echo_tool");
         var provider = new SequencedProvider(new[]
         {
             ReadCall("a", 50, 10),
@@ -489,7 +489,7 @@ public sealed class JsLlmFacadeBudgetTests
         using var smallEngine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
         var budget = new AgentExecutionBudget { MaxToolCalls = 10, MaxTokensConsumed = int.MaxValue, MaxContextTokens = int.MaxValue };
         var big = new JsLlmFacade(bigEngine, new SequencedProvider(new[] { ReadCall("a", 8_000, 10), FinalCall(8_300, 10) }),
-            CancellationToken.None, new IBaseTool[] { new RecordingTool("echo_tool") }, new JsLlmActGuards { Budget = budget });
+            CancellationToken.None, new IBaseTool[] { new MockTool("echo_tool") }, new JsLlmActGuards { Budget = budget });
         var small = new JsLlmFacade(smallEngine, new SequencedProvider(new[] { FinalCall(2_000, 10) }),
             CancellationToken.None, Array.Empty<IBaseTool>(), new JsLlmActGuards { Budget = budget });
 
@@ -622,9 +622,9 @@ public sealed class JsLlmFacadeBudgetTests
         Assert.Equal(3_000, previous);
     }
 
-    private sealed class RecordingTool : IBaseTool
+    private sealed class MockTool : IBaseTool
     {
-        public RecordingTool(string name) => Name = name;
+        public MockTool(string name) => Name = name;
         public string Name { get; }
         public string Description => "test tool";
         public ToolSchema Schema => new(Name, Description, new Dictionary<string, ParameterSchema>());

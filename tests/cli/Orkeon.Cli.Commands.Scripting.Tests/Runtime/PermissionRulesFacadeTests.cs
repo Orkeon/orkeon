@@ -23,7 +23,7 @@ namespace Orkeon.Cli.Commands.Scripting.Tests.Runtime;
 /// </summary>
 public sealed class PermissionRulesFacadeTests : IDisposable
 {
-    private readonly ScriptedTestConsole _console = new();
+    private readonly FakeTestConsole _console = new();
     private readonly ServiceProvider _services;
 
     public PermissionRulesFacadeTests()
@@ -182,7 +182,7 @@ public sealed class PermissionRulesFacadeTests : IDisposable
                     Services = new ScriptServiceLocator(DefaultScriptServiceWhitelist.Build().Build(), services),
                 });
             var (registry, _) = await loader.LoadAndRegisterAsync(Ct);
-            var output = new ScriptedTestConsole();
+            var output = new FakeTestConsole();
 
             await registry.ScriptCommands.Single(c => c.Name == "gate").ExecuteAsync(
                 new CommandContext { RawInput = "/gate", Args = [], Console = output, Scope = services }, Ct);

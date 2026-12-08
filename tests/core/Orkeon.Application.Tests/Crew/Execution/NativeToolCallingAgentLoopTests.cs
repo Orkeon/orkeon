@@ -40,13 +40,13 @@ public class NativeToolCallingAgentLoopTests
             TaskDescription.From("Native loop task"),
             ExpectedOutput.From("An answer"));
 
-    private static (NativeToolCallingAgentLoop loop, ScriptedFullLlmProvider provider, SpyExecutionLogger logger)
+    private static (NativeToolCallingAgentLoop loop, FakeFullLlmProvider provider, SpyExecutionLogger logger)
         BuildLoop(DomainAgent agent, IEnumerable<IBaseTool>? registeredTools = null)
     {
         var logger = new SpyExecutionLogger();
-        var provider = new ScriptedFullLlmProvider();
+        var provider = new FakeFullLlmProvider();
         var strategy = new FakeToolCallingStrategy(new OpenAiShapedToolCallParser());
-        var gate = new LlmCallGate(logger, new ScriptedBasicLlmProvider());
+        var gate = new LlmCallGate(logger, new FakeBasicLlmProvider());
         var loop = new NativeToolCallingAgentLoop(logger, provider, strategy, registeredTools, gate, ToolInvocationPipeline.Unguarded);
         _ = agent;
         return (loop, provider, logger);
@@ -305,10 +305,10 @@ public class NativeToolCallingAgentLoopTests
         var agent = BuildAgent(5, tool);
 
         var logger = new SpyExecutionLogger();
-        var provider = new ScriptedFullLlmProvider();
+        var provider = new FakeFullLlmProvider();
         // A parser that reads the Anthropic body shape.
         var strategy = new FakeToolCallingStrategy(new AnthropicShapedParser());
-        var gate = new LlmCallGate(logger, new ScriptedBasicLlmProvider());
+        var gate = new LlmCallGate(logger, new FakeBasicLlmProvider());
         var loop = new NativeToolCallingAgentLoop(logger, provider, strategy, [tool], gate, ToolInvocationPipeline.Unguarded);
 
         provider.Enqueue(new LlmResponse
@@ -487,7 +487,7 @@ public class NativeToolCallingAgentLoopTests
     public async System.Threading.Tasks.Task ShouldSerialiseApprovals_WhenConcurrentReadsNeedTheGate()
     {
         var probe = new ConcurrencyProbe(expected: 3);
-        var inner = new RecordingApprovalChannel();
+        var inner = new MockApprovalChannel();
         var gate = new Orkeon.Application.Services.Security.SerializingToolApprovalChannel(inner);
         var tools = new IBaseTool[]
         {

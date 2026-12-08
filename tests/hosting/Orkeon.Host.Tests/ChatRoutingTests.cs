@@ -41,13 +41,13 @@ public sealed class ChatRoutingTests
         var crews = new[] { Triage, Billing };
         var routes = ChatRoutes.From(Discord(new() { ["222"] = "billing" }), crews);
         var registry = new CrewHostRegistry(Options.Create(new OrkeonHostOptions { Crews = crews }));
-        var runner = new ScriptedRunner();
+        var runner = new FakeRunner();
         var gateway = new ChatGateway(
             runner, new ThreadIsRunRouter(routes), new AllowListChatAuthorizer(["trusted"]), registry,
             NullLogger<ChatGateway>.Instance);
 
-        await gateway.HandleAsync(Message("222", "thread-a"), new RecordingResponder(), TestContext.Current.CancellationToken);
-        await gateway.HandleAsync(Message("111", "thread-b"), new RecordingResponder(), TestContext.Current.CancellationToken);
+        await gateway.HandleAsync(Message("222", "thread-a"), new MockResponder(), TestContext.Current.CancellationToken);
+        await gateway.HandleAsync(Message("111", "thread-b"), new MockResponder(), TestContext.Current.CancellationToken);
 
         Assert.Equal(["billing:hello", "triage:hello"], runner.Ran);
     }
@@ -125,7 +125,7 @@ public sealed class ChatRoutingTests
             using var service = new ChatChannelService(
                 Options.Create(options),
                 Options.Create(new TeamsChannelOptions()),
-                new ScriptedRunner(),
+                new FakeRunner(),
                 new CrewHostRegistry(Options.Create(new OrkeonHostOptions { Crews = [Triage, Billing] })),
                 NullLoggerFactory.Instance,
                 NullLogger<ChatChannelService>.Instance,

@@ -17,7 +17,7 @@ using Orkeon.Tests.Shared.FileSystem;
 namespace Orkeon.Host.Tests;
 
 /// <summary>
-/// The runner itself, against the real composition — no <c>ScriptedRunner</c>. The review
+/// The runner itself, against the real composition — no <c>FakeRunner</c>. The review
 /// found the host's three most delicate behaviours (outcome mapping, slot release on a
 /// throwing callback, per-run state release) covered only by a double that simulated them:
 /// a test proving the double refuses without acking, not that the runner does.

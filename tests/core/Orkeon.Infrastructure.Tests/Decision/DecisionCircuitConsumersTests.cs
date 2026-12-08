@@ -35,7 +35,7 @@ namespace Orkeon.Infrastructure.Tests.Decision;
 /// </summary>
 public sealed class DecisionCircuitConsumersTests
 {
-    private static ServiceCollection Services(Dictionary<string, string?> settings, FakeDecisionModel? model, RecordingLoggerFactory? logs = null)
+    private static ServiceCollection Services(Dictionary<string, string?> settings, FakeDecisionModel? model, MockLoggerFactory? logs = null)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         var services = new ServiceCollection();
@@ -161,7 +161,7 @@ public sealed class DecisionCircuitConsumersTests
     public async Task ShouldLeaveTheJudgeOutWithOneWarning_WhenAFailOpenJudgeMeetsAnOffCircuit()
     {
         // Arrange
-        using var logs = new RecordingLoggerFactory();
+        using var logs = new MockLoggerFactory();
         var model = Model();
         var services = Services(Judge("Open"), model, logs);
         services.AddSingleton(DecisionCircuit.Off);

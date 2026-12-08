@@ -33,7 +33,7 @@ public sealed class CrewMemoryRecallTests : IDisposable
     private readonly CrewMemoryProviderRegistry _registry = new();
     private readonly MockEmbeddingProvider _embedder = new();
     private readonly MemoryService _memory;
-    private readonly RecordingLlm _llm = new();
+    private readonly MockLlm _llm = new();
     private readonly DomainAgent _analyst = new AgentBuilder().Role("Analyst").Goal("Watch the news").Build();
 
     public CrewMemoryRecallTests()
@@ -123,7 +123,7 @@ public sealed class CrewMemoryRecallTests : IDisposable
     }
 
     /// <summary>Records every prompt and answers with <see cref="Answer"/>.</summary>
-    private sealed class RecordingLlm : IBasicLlmProvider
+    private sealed class MockLlm : IBasicLlmProvider
     {
         public string Name => "recording";
 

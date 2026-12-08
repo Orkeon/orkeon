@@ -306,7 +306,7 @@ public sealed class SequentialProcessStrategyTests : IDisposable
     // ── LLM-11: a task whose dependency did not succeed does not run ─────────────────
 
     /// <summary>Records every hook callback, to see what a skipped task looks like on the wire.</summary>
-    private sealed class RecordingHook : Orkeon.Application.Crew.ICrewExecutionHook
+    private sealed class MockHook : Orkeon.Application.Crew.ICrewExecutionHook
     {
         public List<string> Started { get; } = [];
         public List<Orkeon.Application.Crew.TaskExecutionSnapshot> Completed { get; } = [];
@@ -367,7 +367,7 @@ public sealed class SequentialProcessStrategyTests : IDisposable
                 : new TaskResult(true, $"Task {id} executed", null, [], TimeSpan.FromSeconds(1));
         });
 
-        var hook = new RecordingHook();
+        var hook = new MockHook();
         var strategy = new SequentialProcessStrategy(
             new CrewStrategyDependencies(new MinimalTaskRepository(_tasks), new MinimalAgentRepository(_agents), _mockExecutionService, _mockMemoryScope),
             _delegationProvider, _logger, hook);

@@ -143,8 +143,8 @@ public sealed class ForgeFoldersTests : IDisposable
         await File.WriteAllTextAsync(Path.Combine(pdfs, "facture.pdf"), "%PDF facture", TestContext.Current.CancellationToken);
 
         var session = ForgeSession.Create(_workspace, "pdf");
-        var assistant = new ScriptedAssistant().SubmitsBrief(PdfBrief).SubmitsBlueprint(PdfBlueprint);
-        var channel = new ScriptedUserChannel().ConfirmsFolders(
+        var assistant = new FakeAssistant().SubmitsBrief(PdfBrief).SubmitsBlueprint(PdfBlueprint);
+        var channel = new FakeUserChannel().ConfirmsFolders(
         [
             Folder("/inpdf", "input", pdfs),
             Folder("/outmd", "output"),
@@ -288,7 +288,7 @@ public sealed class ForgeFoldersTests : IDisposable
     {
         var session = ForgeSession.Create(_workspace, "held");
 
-        await Engine(session, new BriefStage(new ScriptedAssistant().SubmitsBrief(ForgeDocuments.ValidBrief), new ScriptedUserChannel()))
+        await Engine(session, new BriefStage(new FakeAssistant().SubmitsBrief(ForgeDocuments.ValidBrief), new FakeUserChannel()))
             .RunAsync(stopBefore: ForgeState.Blueprint, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.True(Event("folders.proposed").GetProperty("defaults").GetBoolean());
@@ -313,7 +313,7 @@ public sealed class ForgeFoldersTests : IDisposable
     public async Task The_engine_waits_on_the_fill_step_and_the_brief_names_what_the_user_dropped()
     {
         var session = ForgeSession.Create(_workspace, "fill");
-        var channel = new ScriptedUserChannel
+        var channel = new FakeUserChannel
         {
             WhileFilling = held =>
             {
@@ -324,7 +324,7 @@ public sealed class ForgeFoldersTests : IDisposable
             },
         };
 
-        await Engine(session, new BriefStage(new ScriptedAssistant().SubmitsBrief(ForgeDocuments.ValidBrief), channel))
+        await Engine(session, new BriefStage(new FakeAssistant().SubmitsBrief(ForgeDocuments.ValidBrief), channel))
             .RunAsync(stopBefore: ForgeState.Blueprint, cancellationToken: TestContext.Current.CancellationToken);
 
         var wait = Assert.Single(channel.FillWaits);
@@ -345,16 +345,16 @@ public sealed class ForgeFoldersTests : IDisposable
     public async Task A_session_stopped_at_the_fill_step_asks_it_again_and_auto_never_waits()
     {
         var session = ForgeSession.Create(_workspace, "fill-resume");
-        var closing = new ScriptedUserChannel { ClosesAtFill = true };
+        var closing = new FakeUserChannel { ClosesAtFill = true };
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            Engine(session, new BriefStage(new ScriptedAssistant().SubmitsBrief(ForgeDocuments.ValidBrief), closing))
+            Engine(session, new BriefStage(new FakeAssistant().SubmitsBrief(ForgeDocuments.ValidBrief), closing))
                 .RunAsync(stopBefore: ForgeState.Blueprint, cancellationToken: TestContext.Current.CancellationToken));
         Assert.False(ForgeFolders.ListOf(session)!.Filled);
 
         Assert.True(ForgeSession.TryLoad(session.Directory, out var loaded, out var error), error);
         var resumed = loaded!;
-        var channel = new ScriptedUserChannel();
-        await Engine(resumed, new BriefStage(new ScriptedAssistant(), channel))
+        var channel = new FakeUserChannel();
+        await Engine(resumed, new BriefStage(new FakeAssistant(), channel))
             .RunAsync(stopBefore: ForgeState.Blueprint, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Single(channel.FillWaits);
@@ -362,8 +362,8 @@ public sealed class ForgeFoldersTests : IDisposable
         Assert.True(ForgeFolders.ListOf(resumed)!.Filled);
 
         var auto = ForgeSession.Create(_workspace, "fill-auto");
-        var unattended = new ScriptedUserChannel();
-        await Engine(auto, new BriefStage(new ScriptedAssistant().SubmitsBrief(ForgeDocuments.ValidBrief), unattended, autoConfirmFolders: true))
+        var unattended = new FakeUserChannel();
+        await Engine(auto, new BriefStage(new FakeAssistant().SubmitsBrief(ForgeDocuments.ValidBrief), unattended, autoConfirmFolders: true))
             .RunAsync(stopBefore: ForgeState.Blueprint, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Empty(unattended.FillWaits);
         Assert.True(ForgeFolders.ListOf(auto)!.Filled);
@@ -453,9 +453,9 @@ public sealed class ForgeFoldersTests : IDisposable
     public async Task A_confirmed_empty_list_is_honoured_over_what_the_plan_implies()
     {
         var session = ForgeSession.Create(_workspace, "mails");
-        var channel = new ScriptedUserChannel().ConfirmsFolders([]);
+        var channel = new FakeUserChannel().ConfirmsFolders([]);
 
-        await Engine(session, new BriefStage(new ScriptedAssistant().SubmitsBrief(ForgeDocuments.ValidBrief), channel))
+        await Engine(session, new BriefStage(new FakeAssistant().SubmitsBrief(ForgeDocuments.ValidBrief), channel))
             .RunAsync(stopBefore: ForgeState.Blueprint, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Empty(ForgeFolders.Confirmed(session)!);
@@ -468,9 +468,9 @@ public sealed class ForgeFoldersTests : IDisposable
     public async Task A_renamed_folder_is_the_one_the_brief_keeps()
     {
         var session = ForgeSession.Create(_workspace, "renamed");
-        var channel = new ScriptedUserChannel().ConfirmsFolders([Folder("/pdfs", "input"), Folder("/markdown", "output")]);
+        var channel = new FakeUserChannel().ConfirmsFolders([Folder("/pdfs", "input"), Folder("/markdown", "output")]);
 
-        await Engine(session, new BriefStage(new ScriptedAssistant().SubmitsBrief(PdfBrief), channel))
+        await Engine(session, new BriefStage(new FakeAssistant().SubmitsBrief(PdfBrief), channel))
             .RunAsync(stopBefore: ForgeState.Blueprint, cancellationToken: TestContext.Current.CancellationToken);
 
         var brief = session.TryLoadArtifact<ForgeBrief>(ForgeSession.BriefFileName)!;
@@ -482,12 +482,12 @@ public sealed class ForgeFoldersTests : IDisposable
     public async Task An_invalid_confirmation_is_said_and_the_folders_are_proposed_again()
     {
         var session = ForgeSession.Create(_workspace, "invalid");
-        var channel = new ScriptedUserChannel()
+        var channel = new FakeUserChannel()
             .ConfirmsFolders([Folder("/forge", "output")])
             .ConfirmsFolders([Folder("/inpdf", "input", Path.Combine(_workspace, "absent")), Folder("/outmd", "output")])
             .ConfirmsFolders([Folder("/outmd", "output")]);
 
-        await Engine(session, new BriefStage(new ScriptedAssistant().SubmitsBrief(PdfBrief), channel))
+        await Engine(session, new BriefStage(new FakeAssistant().SubmitsBrief(PdfBrief), channel))
             .RunAsync(stopBefore: ForgeState.Blueprint, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(3, channel.ProposedFolders.Count);
@@ -514,11 +514,11 @@ public sealed class ForgeFoldersTests : IDisposable
             new Orkeon.Infrastructure.Configuration.PathSecurityOptions { DefaultWorkspaceRoot = workingDirectory },
             Microsoft.Extensions.Logging.Abstractions.NullLogger<Orkeon.Infrastructure.Security.PathValidator>.Instance);
         var session = ForgeSession.Create(_workspace, "outside");
-        var channel = new ScriptedUserChannel()
+        var channel = new FakeUserChannel()
             .ConfirmsFolders([Folder("/inpdf", "input", outside), Folder("/outmd", "output")])
             .ConfirmsFolders([Folder("/inpdf", "input", inside), Folder("/outmd", "output")]);
 
-        await Engine(session, new BriefStage(new ScriptedAssistant().SubmitsBrief(PdfBrief), channel, trialPathValidator: validator))
+        await Engine(session, new BriefStage(new FakeAssistant().SubmitsBrief(PdfBrief), channel, trialPathValidator: validator))
             .RunAsync(stopBefore: ForgeState.Blueprint, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(2, channel.ProposedFolders.Count);
@@ -542,9 +542,9 @@ public sealed class ForgeFoldersTests : IDisposable
         // a resume then runs in a process that mounts and allows them from its start.
         var outside = Directory.CreateDirectory(Path.Combine(_workspace, "elsewhere", "pdfs")).FullName;
         var session = ForgeSession.Create(_workspace, "dry");
-        var channel = new ScriptedUserChannel().ConfirmsFolders([Folder("/inpdf", "input", outside), Folder("/outmd", "output")]);
+        var channel = new FakeUserChannel().ConfirmsFolders([Folder("/inpdf", "input", outside), Folder("/outmd", "output")]);
 
-        await Engine(session, new BriefStage(new ScriptedAssistant().SubmitsBrief(PdfBrief), channel))
+        await Engine(session, new BriefStage(new FakeAssistant().SubmitsBrief(PdfBrief), channel))
             .RunAsync(stopBefore: ForgeState.Blueprint, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.DoesNotContain(Events(), e => e.GetProperty("kind").GetString() == "error");
@@ -555,14 +555,14 @@ public sealed class ForgeFoldersTests : IDisposable
     public async Task A_session_stopped_at_the_folders_resumes_there_without_a_new_interview()
     {
         var session = ForgeSession.Create(_workspace, "stopped");
-        var closed = new ScriptedUserChannel().ConfirmsFolders(null);
+        var closed = new FakeUserChannel().ConfirmsFolders(null);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            Engine(session, new BriefStage(new ScriptedAssistant().SubmitsBrief(PdfBrief), closed))
+            Engine(session, new BriefStage(new FakeAssistant().SubmitsBrief(PdfBrief), closed))
                 .RunAsync(stopBefore: ForgeState.Blueprint, cancellationToken: TestContext.Current.CancellationToken));
         Assert.Null(ForgeFolders.Confirmed(session));
 
-        var silent = new ScriptedAssistant();
-        var channel = new ScriptedUserChannel();
+        var silent = new FakeAssistant();
+        var channel = new FakeUserChannel();
         Assert.True(ForgeSession.TryLoad(session.Directory, out var resumed, out _));
         await Engine(resumed!, new BriefStage(silent, channel)).RunAsync(resumed: true, stopBefore: ForgeState.Blueprint, cancellationToken: TestContext.Current.CancellationToken);
 
@@ -575,9 +575,9 @@ public sealed class ForgeFoldersTests : IDisposable
     public async Task Auto_takes_the_proposal_as_it_is()
     {
         var session = ForgeSession.Create(_workspace, "auto");
-        var channel = new ScriptedUserChannel().ConfirmsFolders(null);
+        var channel = new FakeUserChannel().ConfirmsFolders(null);
 
-        await Engine(session, new BriefStage(new ScriptedAssistant().SubmitsBrief(PdfBrief), channel, autoConfirmFolders: true))
+        await Engine(session, new BriefStage(new FakeAssistant().SubmitsBrief(PdfBrief), channel, autoConfirmFolders: true))
             .RunAsync(stopBefore: ForgeState.Blueprint, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Empty(channel.ProposedFolders);
@@ -818,6 +818,54 @@ public sealed class ForgeFoldersTests : IDisposable
         Assert.DoesNotContain(":/workspace:", launcher, StringComparison.Ordinal);
         var card = File.ReadAllText(Path.Combine(destination, "FORGE.md"));
         Assert.Contains("`inpdf/`", card, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// #533 point 1: a dangling link is an entry like any other on promotion - the team's own is kept, never moved
+    /// over, and one in the session's folder moves into the team as a link instead of aborting the move.
+    /// </summary>
+    [Fact]
+    public void Promotion_keeps_a_dangling_link_the_team_holds_and_moves_one_the_session_holds()
+    {
+        var session = ForgeSession.Create(_workspace, "promote");
+        Assert.True(ForgeBrief.TryParse(PdfBrief, out var brief, out _));
+        session.SaveArtifact(ForgeSession.BriefFileName, brief!);
+        Assert.True(ForgeBlueprint.TryParse(PdfBlueprint, out var blueprint, out _, []));
+        session.SaveArtifact(ForgeSession.BlueprintFileName, blueprint!);
+        IReadOnlyList<ForgeFolder> folders = [Folder("/inpdf", "input"), Folder("/outmd", "output")];
+        session.SaveArtifact(ForgeFolders.FileName, new ForgeFolderList { Folders = folders });
+        ForgeYamlRenderer.Render(ForgeBlueprintCompiler.Compile(blueprint!, folders), session.Directory);
+        session.SetState(ForgeState.Ready);
+        session.SetStatus(ForgeSessionStatus.Ready);
+        session.Save(Now);
+        var destination = Path.Combine(_workspace, "teams", "pdf");
+        ForgePromoter.Promote(
+            session, destination, schedule: null, settingsPath: null, copySettings: false, ForgePromotePlatform.Linux, Now);
+
+        // Since: the team holds a dangling link where the session's file would land, the session a dangling link too.
+        var held = ForgeFolders.SessionFolder(session, folders[0]);
+        Directory.CreateDirectory(held);
+        File.WriteAllText(Path.Combine(held, "kept.pdf"), "session's");
+        var teamLink = Path.Combine(destination, "inpdf", "kept.pdf");
+        Directory.CreateDirectory(Path.GetDirectoryName(teamLink)!);
+        try
+        {
+            File.CreateSymbolicLink(Path.Combine(held, "gone.pdf"), Path.Combine(_workspace, "nowhere.pdf"));
+            File.CreateSymbolicLink(teamLink, Path.Combine(_workspace, "elsewhere.pdf"));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            Assert.Skip("symbolic links cannot be created here");
+        }
+
+        session.Document.PromotedTo = destination;
+        Assert.True(ForgePromoter.Promote(
+            session, destination, schedule: null, settingsPath: null, copySettings: false, ForgePromotePlatform.Linux, Now).Updated);
+
+        Assert.Equal(Path.Combine(_workspace, "elsewhere.pdf"), new FileInfo(teamLink).LinkTarget);
+        Assert.Equal("session's", File.ReadAllText(Path.Combine(held, "kept.pdf")));
+        Assert.Equal(Path.Combine(_workspace, "nowhere.pdf"), new FileInfo(Path.Combine(destination, "inpdf", "gone.pdf")).LinkTarget);
+        Assert.Null(new FileInfo(Path.Combine(held, "gone.pdf")).LinkTarget);
     }
 
     [Fact]

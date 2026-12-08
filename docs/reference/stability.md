@@ -73,7 +73,8 @@ stays under the commitment above.
   It is versioned on its own, apart from the package versions.
 - **The forge event protocol** (`orkeon forge --events jsonl`), which Studio reads, is versioned the
   same way: its event kinds and their payloads, the constants of `Orkeon.Constants.Protocol.ForgeEventKinds`,
-  are not experimental. The `Orkeon.Forge` library that publishes them is (`ORKEXP011`); its
+  and the codes its `error` and `warning` events carry, the constants of
+  `Orkeon.Constants.Protocol.ForgeErrorCodes`, are not experimental. The `Orkeon.Forge` library that publishes them is (`ORKEXP011`); its
   `JsonLinesForgeEventSink` writes the same stream.
 
 ## Deprecation

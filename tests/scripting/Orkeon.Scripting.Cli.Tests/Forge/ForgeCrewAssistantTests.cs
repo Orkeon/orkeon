@@ -48,7 +48,7 @@ public sealed class ForgeCrewAssistantTests : IDisposable
     /// session than the fixture's.
     /// </summary>
     private ForgeCrewAssistant Build(
-        ScriptedLlmProvider provider,
+        FakeLlmProvider provider,
         ForgeReference? reference = null,
         IReadOnlyList<string>? crewTools = null,
         ForgeSession? session = null,
@@ -88,8 +88,8 @@ public sealed class ForgeCrewAssistantTests : IDisposable
     [Trait("BR", "CH-07")]
     public async Task ShouldLogNoScriptingWarning_WhenTheAssistantPackRuns()
     {
-        using var logs = new Orkeon.Tests.Shared.Doubles.RecordingLoggerFactory();
-        var provider = new ScriptedLlmProvider().Answers("Quel est votre besoin ?");
+        using var logs = new Orkeon.Tests.Shared.Doubles.MockLoggerFactory();
+        var provider = new FakeLlmProvider().Answers("Quel est votre besoin ?");
         var assistant = Build(provider, loggerFactory: logs);
 
         await assistant.NextAsync(
@@ -112,7 +112,7 @@ public sealed class ForgeCrewAssistantTests : IDisposable
     [Fact]
     public async Task The_reference_reaches_the_composer_in_the_blueprint_phase_only()
     {
-        var provider = new ScriptedLlmProvider().Answers("Quel est votre besoin ?").Answers("(no submission)");
+        var provider = new FakeLlmProvider().Answers("Quel est votre besoin ?").Answers("(no submission)");
         var assistant = Build(provider, ForgeReference.Load("03-email-pipeline"), crewTools: ["json_tool"]);
 
         await assistant.NextAsync(
@@ -158,7 +158,7 @@ public sealed class ForgeCrewAssistantTests : IDisposable
     [Fact]
     public async Task The_assistant_speaks_the_interface_language_until_the_brief_records_another()
     {
-        var provider = new ScriptedLlmProvider().Answers("What do you need?").Answers("(no submission)");
+        var provider = new FakeLlmProvider().Answers("What do you need?").Answers("(no submission)");
         var assistant = Build(provider, crewTools: ["json_tool"], language: "de");
 
         await assistant.NextAsync(
@@ -183,7 +183,7 @@ public sealed class ForgeCrewAssistantTests : IDisposable
     [Fact]
     public async Task Without_a_language_the_assistant_speaks_english()
     {
-        var provider = new ScriptedLlmProvider().Answers("(no submission)");
+        var provider = new FakeLlmProvider().Answers("(no submission)");
         var assistant = Build(provider);
 
         await assistant.NextAsync(
@@ -198,7 +198,7 @@ public sealed class ForgeCrewAssistantTests : IDisposable
     [Trait("BR", "BR-09")]
     public async Task ShouldStateThatInternalMessagingSendsNoMail_InTheDesignPrompt()
     {
-        var provider = new ScriptedLlmProvider().Answers("(no submission)");
+        var provider = new FakeLlmProvider().Answers("(no submission)");
         var assistant = Build(provider, crewTools: ["json_tool"]);
         Assert.True(ForgeBrief.TryParse(ForgeDocuments.ValidBrief, out var brief, out _));
 
@@ -221,7 +221,7 @@ public sealed class ForgeCrewAssistantTests : IDisposable
     [Fact]
     public async Task The_design_prompt_shows_the_catalogue_the_caller_built()
     {
-        var provider = new ScriptedLlmProvider().Answers("(no submission)");
+        var provider = new FakeLlmProvider().Answers("(no submission)");
         var assistant = Build(provider, crewTools: ["json_tool"], catalogue: [new ForgeToolInfo("given_tool", "The tool the caller built.")]);
         Assert.True(ForgeBrief.TryParse(ForgeDocuments.ValidBrief, out var brief, out _));
 
@@ -244,7 +244,7 @@ public sealed class ForgeCrewAssistantTests : IDisposable
     [InlineData("required")]
     public async Task The_design_prompt_of_a_decision_crew_names_the_processes_that_run_decision_tasks(string mode)
     {
-        var provider = new ScriptedLlmProvider().Answers("(no submission)");
+        var provider = new FakeLlmProvider().Answers("(no submission)");
         var assistant = Build(provider, session: ForgeSession.Create(_workspace, "process-" + mode, crewDecision: mode));
         Assert.True(ForgeBrief.TryParse(ForgeDocuments.ValidBrief, out var brief, out _));
 
@@ -260,7 +260,7 @@ public sealed class ForgeCrewAssistantTests : IDisposable
     [Fact]
     public async Task The_design_prompt_of_a_decision_crew_names_the_probability_use()
     {
-        var provider = new ScriptedLlmProvider().Answers("(no submission)");
+        var provider = new FakeLlmProvider().Answers("(no submission)");
         var assistant = Build(provider, session: ForgeSession.Create(_workspace, "probability", crewDecision: ForgeCrewDecision.Optional));
         Assert.True(ForgeBrief.TryParse(ForgeDocuments.ValidBrief, out var brief, out _));
 
@@ -279,7 +279,7 @@ public sealed class ForgeCrewAssistantTests : IDisposable
     [InlineData("required", "The crew needs System One")]
     public async Task The_design_prompt_states_the_rules_of_the_crew_decision_mode(string mode, string rule)
     {
-        var provider = new ScriptedLlmProvider().Answers("(no submission)");
+        var provider = new FakeLlmProvider().Answers("(no submission)");
         var assistant = Build(provider, session: ForgeSession.Create(_workspace, "tri-" + mode, crewDecision: mode));
         Assert.True(ForgeBrief.TryParse(ForgeDocuments.ValidBrief, out var brief, out _));
 
@@ -295,7 +295,7 @@ public sealed class ForgeCrewAssistantTests : IDisposable
     [Fact]
     public async Task The_design_prompt_names_the_process_hint_as_a_suggestion()
     {
-        var provider = new ScriptedLlmProvider().Answers("(no submission)");
+        var provider = new FakeLlmProvider().Answers("(no submission)");
         var assistant = Build(provider);
         Assert.True(ForgeBrief.TryParse(ForgeDocuments.ValidBrief, out var brief, out _));
 
@@ -311,7 +311,7 @@ public sealed class ForgeCrewAssistantTests : IDisposable
     [Fact]
     public async Task The_design_prompt_has_no_suggestion_without_a_process_hint()
     {
-        var provider = new ScriptedLlmProvider().Answers("(no submission)");
+        var provider = new FakeLlmProvider().Answers("(no submission)");
         var assistant = Build(provider);
         Assert.True(ForgeBrief.TryParse(ForgeDocuments.ValidBrief, out var brief, out _));
 
@@ -325,7 +325,7 @@ public sealed class ForgeCrewAssistantTests : IDisposable
 
     private async Task<string> PlanHeaderWith(IReadOnlyList<ForgeLargeFile>? large)
     {
-        var provider = new ScriptedLlmProvider().Answers("(no submission)");
+        var provider = new FakeLlmProvider().Answers("(no submission)");
         var assistant = Build(provider);
         Assert.True(ForgeBrief.TryParse(ForgeDocuments.ValidBrief, out var brief, out _));
         brief = brief! with
@@ -392,7 +392,7 @@ public sealed class ForgeCrewAssistantTests : IDisposable
     [Fact]
     public async Task ShouldPresentTheFilesOfAChangingFolderAsExamples_InTheDesignPrompt()
     {
-        var provider = new ScriptedLlmProvider().Answers("(no submission)");
+        var provider = new FakeLlmProvider().Answers("(no submission)");
         var assistant = Build(provider);
         Assert.True(ForgeBrief.TryParse(ForgeDocuments.ValidBrief, out var brief, out _));
         brief = brief! with
@@ -441,7 +441,7 @@ public sealed class ForgeCrewAssistantTests : IDisposable
     [Fact]
     public async Task ShouldStateTheLargeFileRuleBySize_WhenTheExamplesOfAChangingFolderHoldNoLargeFile()
     {
-        var provider = new ScriptedLlmProvider().Answers("(no submission)");
+        var provider = new FakeLlmProvider().Answers("(no submission)");
         var assistant = Build(provider);
         Assert.True(ForgeBrief.TryParse(ForgeDocuments.ValidBrief, out var brief, out _));
         brief = brief! with
@@ -472,7 +472,7 @@ public sealed class ForgeCrewAssistantTests : IDisposable
     [Fact]
     public async Task ShouldAskTheInterviewToFlagAFolderWhoseContentsChange()
     {
-        var provider = new ScriptedLlmProvider().Answers("(no submission)");
+        var provider = new FakeLlmProvider().Answers("(no submission)");
 
         await Build(provider).NextAsync(
             new ForgeAssistantRequest { Phase = ForgeAssistantPhase.Brief, UserMessage = "A report from a folder of documents." },
@@ -489,7 +489,7 @@ public sealed class ForgeCrewAssistantTests : IDisposable
     [Fact]
     public async Task ShouldNameWhatTheUserPutInAFolder_InTheDesignPrompt()
     {
-        var provider = new ScriptedLlmProvider().Answers("(no submission)");
+        var provider = new FakeLlmProvider().Answers("(no submission)");
         var assistant = Build(provider);
         Assert.True(ForgeBrief.TryParse(ForgeDocuments.ValidBrief, out var brief, out _));
         brief = brief! with
@@ -515,7 +515,7 @@ public sealed class ForgeCrewAssistantTests : IDisposable
     [Trait("BR", "CH-37")]
     public async Task ShouldNotSendTheExistingFileList_InTheDesignerInputs()
     {
-        var provider = new ScriptedLlmProvider().Answers("(no submission)");
+        var provider = new FakeLlmProvider().Answers("(no submission)");
         var assistant = Build(provider);
         Assert.True(ForgeBrief.TryParse(ForgeDocuments.ValidBrief, out var brief, out _));
         brief = brief! with
@@ -549,11 +549,11 @@ public sealed class ForgeCrewAssistantTests : IDisposable
         Assert.True(ForgeBrief.TryParse(ForgeDocuments.ValidBrief, out var brief, out _));
         var request = new ForgeAssistantRequest { Phase = ForgeAssistantPhase.Blueprint, Brief = brief };
 
-        var without = new ScriptedLlmProvider().Answers("(no submission)");
+        var without = new FakeLlmProvider().Answers("(no submission)");
         await Build(without, crewTools: ["json_tool", "file_write"])
             .NextAsync(request, spent: null, TestContext.Current.CancellationToken);
         // A session of its own: the first turn's answer joined the fixture session's transcript.
-        var with = new ScriptedLlmProvider().Answers("(no submission)");
+        var with = new FakeLlmProvider().Answers("(no submission)");
         await Build(with, ForgeReference.Load("03-email-pipeline"), crewTools: ["json_tool", "file_write"],
                 ForgeSession.Create(_workspace, "essai-reference"))
             .NextAsync(request, spent: null, TestContext.Current.CancellationToken);
@@ -573,7 +573,7 @@ public sealed class ForgeCrewAssistantTests : IDisposable
     [Fact]
     public async Task A_conversation_turn_comes_back_as_a_message_and_lands_in_the_transcript()
     {
-        var provider = new ScriptedLlmProvider().Answers("Bonjour ! Quel problème résolvons-nous ?");
+        var provider = new FakeLlmProvider().Answers("Bonjour ! Quel problème résolvons-nous ?");
         var assistant = Build(provider);
 
         var reply = await assistant.NextAsync(
@@ -605,7 +605,7 @@ public sealed class ForgeCrewAssistantTests : IDisposable
     [Fact]
     public async Task The_interview_asks_only_what_the_request_leaves_unsaid_and_never_how_often()
     {
-        var provider = new ScriptedLlmProvider().Answers("C'est clair.");
+        var provider = new FakeLlmProvider().Answers("C'est clair.");
         var assistant = Build(provider);
 
         await assistant.NextAsync(
@@ -623,7 +623,7 @@ public sealed class ForgeCrewAssistantTests : IDisposable
     [Fact]
     public async Task A_brief_submission_comes_back_as_the_validated_document()
     {
-        var provider = new ScriptedLlmProvider()
+        var provider = new FakeLlmProvider()
             .CallsTool("brief_submit", new
             {
                 goal = "Résumer les offres du fournisseur",
@@ -658,7 +658,7 @@ public sealed class ForgeCrewAssistantTests : IDisposable
         var json = ForgeDocuments.ValidBlueprint.Replace(
             "Rédiger le résumé\", \"expectedOutput", "Fill /output/template.md then write the summary\", \"expectedOutput", StringComparison.Ordinal);
         Assert.Contains("Fill /output/template.md", json, StringComparison.Ordinal);
-        var provider = new ScriptedLlmProvider()
+        var provider = new FakeLlmProvider()
             .CallsTool("blueprint_submit", JsonSerializer.Deserialize<JsonElement>(json))
             .Answers("Sent.");
         var assistant = Build(provider);
@@ -677,7 +677,7 @@ public sealed class ForgeCrewAssistantTests : IDisposable
     {
         Assert.True(ForgeBrief.TryParse(ForgeDocuments.ValidBrief, out var brief, out _));
 
-        var provider = new ScriptedLlmProvider().Answers("(thinking aloud, no submission)");
+        var provider = new FakeLlmProvider().Answers("(thinking aloud, no submission)");
         var assistant = Build(provider);
 
         var reply = await assistant.NextAsync(
@@ -731,7 +731,7 @@ public sealed class ForgeCrewAssistantTests : IDisposable
     [Fact]
     public async Task The_meter_reaches_the_wire_during_the_interview_and_not_only_at_its_end()
     {
-        var provider = new ScriptedLlmProvider()
+        var provider = new FakeLlmProvider()
             .Answers("Quel problème résolvons-nous ?")
             .CallsTool("brief_submit", new
             {
@@ -743,7 +743,7 @@ public sealed class ForgeCrewAssistantTests : IDisposable
         using var output = new StringWriter();
         var events = new ForgeEventWriter(output, new FakeOrkeonClock());
         var stage = new BriefStage(
-            Build(provider), new ScriptedUserChannel("vas-y"), initialNeed: "une veille fournisseur");
+            Build(provider), new FakeUserChannel("vas-y"), initialNeed: "une veille fournisseur");
 
         var outcome = await stage.RunAsync(_session, events, TestContext.Current.CancellationToken);
         Assert.Equal(ForgeTrigger.BriefSubmitted, outcome.Trigger);
@@ -779,7 +779,7 @@ public sealed class ForgeCrewAssistantTests : IDisposable
     [Fact]
     public async Task A_reply_still_being_written_already_moves_the_meter()
     {
-        var provider = new ScriptedLlmProvider()
+        var provider = new FakeLlmProvider()
             .Answers("Je regarde votre dossier avant de vous répondre, un instant.")
             .CallsTool("brief_submit", new
             {
@@ -790,7 +790,7 @@ public sealed class ForgeCrewAssistantTests : IDisposable
 
         using var output = new StringWriter();
         var stage = new BriefStage(
-            Build(provider), new ScriptedUserChannel("vas-y"), initialNeed: "une veille fournisseur");
+            Build(provider), new FakeUserChannel("vas-y"), initialNeed: "une veille fournisseur");
 
         await stage.RunAsync(
             _session, new ForgeEventWriter(output, new FakeOrkeonClock()), TestContext.Current.CancellationToken);

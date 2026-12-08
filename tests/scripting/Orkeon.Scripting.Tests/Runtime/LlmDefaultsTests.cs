@@ -37,7 +37,7 @@ public sealed class LlmDefaultsTests
         // GAP-12: llm.default_ says what an agent will really use — the host's provider, and the
         // model that provider is configured with. It used to report the platform default model
         // for a provider bound through DI, which `.llm(llm.default_)` then forced onto the host.
-        using var lf = new RecordingLoggerFactory();
+        using var lf = new MockLoggerFactory();
         var def = EvalWithProvider<JsLlmConfig>(lf, new StubLlmProvider("deepseek", "deepseek-v4-flash"), "llm.default_");
 
         Assert.Equal("deepseek", def.provider);
@@ -80,7 +80,7 @@ public sealed class LlmDefaultsTests
     [Fact]
     public void llm_default_without_a_host_provider_is_the_undefined_echo_and_warns()
     {
-        using var lf = new RecordingLoggerFactory();
+        using var lf = new MockLoggerFactory();
 
         var def = EvalWithProvider<JsLlmConfig>(lf, null, "llm.default_");
 
@@ -96,7 +96,7 @@ public sealed class LlmDefaultsTests
         // The host may bind UndefinedLlmProvider explicitly (lean-runtime path
         // without API key). That's not a real default — fall back to the warning
         // so the operator notices.
-        using var lf = new RecordingLoggerFactory();
+        using var lf = new MockLoggerFactory();
 
         var def = EvalWithProvider<JsLlmConfig>(lf, new UndefinedLlmProvider(), "llm.default_");
 

@@ -23,7 +23,7 @@ public sealed class ExecutionOrchestratorSkillsTests
 
     private readonly FakeDecisionModel _model = new();
     private readonly FakeAgentSkillsObserver _observer = new();
-    private readonly ScriptedBasicLlmProvider _llm = new();
+    private readonly FakeBasicLlmProvider _llm = new();
 
     private ExecutionOrchestrator Orchestrator(DecisionCircuit circuit)
     {

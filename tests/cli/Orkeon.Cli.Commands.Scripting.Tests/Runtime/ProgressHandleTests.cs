@@ -8,7 +8,7 @@ public sealed class ProgressHandleTests
     [Fact]
     public void Advance_increments_and_renders_with_total()
     {
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var sut = new ProgressHandle(console, "deploy", total: 3);
 
         sut.advance("validate");
@@ -23,7 +23,7 @@ public sealed class ProgressHandleTests
     [Fact]
     public void Advance_without_total_renders_without_denominator()
     {
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var sut = new ProgressHandle(console, "scan", total: null);
         sut.advance();
         sut.advance("found");
@@ -35,7 +35,7 @@ public sealed class ProgressHandleTests
     [Fact]
     public void Set_jumps_to_value()
     {
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var sut = new ProgressHandle(console, "task", total: 10);
         sut.set(7, "halfway-ish");
         Assert.Contains("[task] 7/10 — halfway-ish", console.Output);
@@ -44,7 +44,7 @@ public sealed class ProgressHandleTests
     [Fact]
     public void Done_emits_done_line_and_silences_further_calls()
     {
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var sut = new ProgressHandle(console, "deploy", total: 2);
         sut.done("OK");
         sut.advance("ignored"); // should be no-op after done
@@ -58,7 +58,7 @@ public sealed class ProgressHandleTests
     {
         // The console lines are the deterministic transcript surface; the broker is what
         // the TUI status line polls for the live bar.
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var broker = new Orkeon.Cli.Commands.Scripting.Progress.ProgressBroker();
         var sut = new ProgressHandle(console, "deploy", total: 4, broker);
 
@@ -77,7 +77,7 @@ public sealed class ProgressHandleTests
     [Fact]
     public void Without_a_broker_the_console_lines_are_the_whole_behavior()
     {
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var sut = new ProgressHandle(console, "scan", total: null);
         sut.advance();
         sut.done();

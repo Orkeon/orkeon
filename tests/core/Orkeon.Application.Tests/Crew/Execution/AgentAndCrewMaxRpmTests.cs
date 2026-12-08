@@ -176,7 +176,7 @@ public sealed class AgentAndCrewMaxRpmTests
 
     private static ExecutionOrchestrator Orchestrator(
         ClockedChatClient client, ManualTimeProvider clock, int? hostAgentLimit = null, ILogger<ExecutionOrchestrator>? logger = null) =>
-        new(logger ?? new LinesLogger(), new ScriptedBasicLlmProvider(), client, [Lookup], new FakeFileSystemService())
+        new(logger ?? new LinesLogger(), new FakeBasicLlmProvider(), client, [Lookup], new FakeFileSystemService())
         {
             TimeProvider = clock,
             AgentRequestsPerMinute = hostAgentLimit,
@@ -443,7 +443,7 @@ public sealed class AgentAndCrewMaxRpmTests
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.AddLogging();
         services.AddSingleton<IFileSystemService>(new FakeFileSystemService());
-        services.AddOrkeonLlmProvider(_ => new ScriptedFullLlmProvider());
+        services.AddOrkeonLlmProvider(_ => new FakeFullLlmProvider());
         services.AddOrkeonApplication();
         services.AddOrkeonInfrastructure();
         // The turns go to a client no entrance limited: a lease taken here would be the gate's.

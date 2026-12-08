@@ -92,7 +92,7 @@ tasks:
         await _transport.DisposeAsync();
     }
 
-    private static (YamlCrewDefinitionLoader Loader, CrewFactory Factory, MockToolRegistry Registry, RecordingLogger Log) Build(
+    private static (YamlCrewDefinitionLoader Loader, CrewFactory Factory, MockToolRegistry Registry, FakeLogger Log) Build(
         bool warnOnDeliverableTools = true)
     {
         var loader = new YamlCrewDefinitionLoader(
@@ -101,8 +101,8 @@ tasks:
         var registry = new MockToolRegistry();
         registry.AddTool("file_read", new MockTool("file_read"));
         registry.AddTool("file_write", new MockTool("file_write"));
-#pragma warning disable CA2000 // RecordingLoggerFactory holds nothing to dispose; its logger outlives this method.
-        var loggerFactory = new RecordingLoggerFactory();
+#pragma warning disable CA2000 // MockLoggerFactory holds nothing to dispose; its logger outlives this method.
+        var loggerFactory = new MockLoggerFactory();
 #pragma warning restore CA2000
         var factory = new CrewFactory(
             loader,
@@ -115,7 +115,7 @@ tasks:
         return (loader, factory, registry, loggerFactory.Logger);
     }
 
-    private static IReadOnlyList<string> DeliverableWarnings(RecordingLogger log) =>
+    private static IReadOnlyList<string> DeliverableWarnings(FakeLogger log) =>
         [.. log.Entries
             .Where(static entry => entry.Level == LogLevel.Warning && entry.Message.Contains("declares the deliverable", StringComparison.Ordinal))
             .Select(static entry => entry.Message)];

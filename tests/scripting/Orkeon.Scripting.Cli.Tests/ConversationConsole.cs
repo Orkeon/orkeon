@@ -17,7 +17,7 @@ internal sealed class ConversationConsole : IRunnerConsole, IDisposable
     private readonly InterruptHandlers _interrupts = new();
 
     /// <summary>The verb's standard input.</summary>
-    public ScriptedStandardInput Input { get; } = new();
+    public FakeStandardInput Input { get; } = new();
 
     TextWriter IRunnerConsole.Output => _out;
 

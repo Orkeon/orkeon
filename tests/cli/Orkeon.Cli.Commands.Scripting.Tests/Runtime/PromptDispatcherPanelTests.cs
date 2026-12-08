@@ -203,7 +203,7 @@ public sealed class PromptDispatcherPanelTests : IDisposable
     public async Task A_console_without_panels_shows_labels_and_answers_the_value()
     {
         // Arrange
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         console.EnqueueLine("1");
 
         // Act
@@ -218,7 +218,7 @@ public sealed class PromptDispatcherPanelTests : IDisposable
     public async Task A_console_without_panels_takes_a_label_for_an_answer()
     {
         // Arrange
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         console.EnqueueLine("bee");
 
         // Act
@@ -232,7 +232,7 @@ public sealed class PromptDispatcherPanelTests : IDisposable
     public async Task A_detailed_select_on_typed_lines_answers_the_control_it_opened_on()
     {
         // Arrange
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         console.EnqueueLine("0");
 
         // Act

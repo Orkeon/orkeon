@@ -1,17 +1,6 @@
-using Orkeon.Constants.Configuration;
-using Orkeon.Constants.FileSystem;
 using System.Globalization;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using Orkeon.Application.Crew.Execution;
-using Orkeon.Application.Interfaces.Ports;
-using Orkeon.Domain.FileSystem;
-using Orkeon.Domain.Tools;
-using Orkeon.Hosting;
-
 using Orkeon.Forge;
-using Orkeon.Forge.UseCases;
+using Orkeon.Hosting;
 
 namespace Orkeon.Scripting.Cli.Commands.Forge;
 
@@ -583,11 +572,12 @@ internal static class ForgeCommand
 
         // Disposing the renderer never touches the console output — it only wraps it.
         using var renderer = options.Events ? null : new ForgeTerminalRenderer(console.Output);
+        var notices = new ConsoleNotices(console.ErrorOutput);
         var conversation = new ForgeConversation
         {
             Events = new JsonLinesForgeEventSink(renderer ?? console.Output),
             User = options.Events ? new JsonLinesUserChannel(console.Input) : new TerminalUserChannel(console.Input, console.Output),
-            Notices = new ConsoleNotices(console.ErrorOutput),
+            Notices = notices,
             Terminal = options.Events ? null : console.Output,
         };
 
@@ -604,6 +594,7 @@ internal static class ForgeCommand
                     WithSettings = options.WithSettings,
                 },
                 conversation).ConfigureAwait(false);
+            await SayRefusalAsync(console, options, notices, outcome).ConfigureAwait(false);
         }
         else if (options.ScheduleDirectory is not null || options.UnscheduleDirectory is not null)
         {
@@ -612,19 +603,37 @@ internal static class ForgeCommand
                 : ForgeScheduleAction.Install;
             outcome = await workshop.ScheduleAsync(
                 Path.GetFullPath(options.ScheduleDirectory ?? options.UnscheduleDirectory!), action, conversation).ConfigureAwait(false);
+            await SayRefusalAsync(console, options, notices, outcome).ConfigureAwait(false);
         }
         else if (options.RenameDirectory is not null)
         {
             outcome = await workshop.RenameAsync(Path.GetFullPath(options.RenameDirectory), options.TeamName!, conversation)
                 .ConfigureAwait(false);
+            await SayRefusalAsync(console, options, notices, outcome).ConfigureAwait(false);
         }
         else if (options.ReopenDirectory is not null)
         {
             outcome = await workshop.ReopenAsync(Path.GetFullPath(options.ReopenDirectory), conversation).ConfigureAwait(false);
+            await SayRefusalAsync(console, options, notices, outcome).ConfigureAwait(false);
         }
         else
         {
-            outcome = await workshop.ComposeAsync(ComposeRequestOf(options), conversation).ConfigureAwait(false);
+            // `--read` is made absolute here, outside the library's guard: a path the system cannot spell (an embedded
+            // NUL) is the unexpected error it was in 1.5.0, exit 2, never an unhandled exception (#533).
+            ForgeComposeRequest request;
+            try
+            {
+                request = ComposeRequestOf(options);
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                await console.ErrorOutput.WriteLineAsync($"orkeon forge: {ex.Message}").ConfigureAwait(false);
+                return ForgeOutcome.ExitFailed;
+            }
+
+            outcome = await workshop.ComposeAsync(request, conversation).ConfigureAwait(false);
+            await SayRefusalAsync(console, options, notices, outcome).ConfigureAwait(false);
+            await UseCases.UnknownUseCaseHint.AfterComposeAsync(console.ErrorOutput, request, outcome).ConfigureAwait(false);
         }
 
         return outcome.ExitCode;
@@ -677,9 +686,50 @@ internal static class ForgeCommand
         return 0;
     }
 
+    /// <summary>
+    /// The refusal's sentence on stderr under <c>--events</c>, as 1.5.0 wrote it (#526): the library streams these
+    /// refusals as an <c>error</c> event alone, and a script or a client reading stderr would no longer see them. Only
+    /// the refusals 1.5.0 said as a notice whatever the output (<see cref="ForgeOutcome.SaidOutsideTheStream"/>: an
+    /// unknown or corrupt session, a request it cannot act on, no LLM, no esbuild...), once - not when a notice already
+    /// said it - and never on a terminal, where the refusal is the notice already.
+    /// </summary>
+    private static async Task SayRefusalAsync(
+        IRunnerConsole console, ForgeCommandOptions options, ConsoleNotices notices, ForgeOutcome outcome)
+    {
+        if (!options.Events
+            || outcome.ExitCode != ForgeOutcome.ExitRefused
+            || !outcome.SaidOutsideTheStream
+            || outcome.Message is not { Length: > 0 } message
+            || notices.HasSaid(message))
+        {
+            return;
+        }
+
+        await console.ErrorOutput.WriteLineAsync($"{Prefix}{message}").ConfigureAwait(false);
+    }
+
+    private const string Prefix = "orkeon forge: ";
+
     /// <summary>The forge's notices on stderr, each one line under the verb's prefix.</summary>
     private sealed class ConsoleNotices(TextWriter errorOutput) : IForgeNotices
     {
-        public void Notice(string message) => errorOutput.WriteLine($"orkeon forge: {message}");
+        private readonly List<string> _said = [];
+
+        public void Notice(string message)
+        {
+            lock (_said)
+                _said.Add(message);
+            errorOutput.WriteLine($"{Prefix}{message}");
+        }
+
+        /// <summary>
+        /// Whether a notice already said <paramref name="message"/> - as it is, or followed by its code, as the
+        /// decision and budget refusals say it.
+        /// </summary>
+        public bool HasSaid(string message)
+        {
+            lock (_said)
+                return _said.Exists(said => said.StartsWith(message, StringComparison.Ordinal));
+        }
     }
 }

@@ -73,7 +73,7 @@ public sealed class DecisionProfileCircuitOffTests
 
         public StubLlmProvider StrongProvider { get; } = new StubLlmProvider { Name = Strong }.RespondToChatWith(new LlmResponse { Content = Strong });
 
-        public RecordingLoggerFactory Logs { get; } = new();
+        public MockLoggerFactory Logs { get; } = new();
 
         public ServiceProvider Container { get; }
 

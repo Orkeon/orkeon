@@ -57,7 +57,7 @@ public sealed class WebToolsRedirectTests
         var services = new ServiceCollection();
         services.AddHttpClient();
         services.AddHttpClient(WebToolExtensions.HttpClientName)
-            .AddHttpMessageHandler(() => new RecordingHandler(recorded));
+            .AddHttpMessageHandler(() => new MockHandler(recorded));
         services.AddSingleton<IUrlValidator>(new AllowAllUrlValidator());
         services.AddSingleton(new HttpHeaderSanitizer());
         services.AddSingleton<IFileSystemService>(new FakeFileSystemService());
@@ -159,11 +159,11 @@ public sealed class WebToolsRedirectTests
     /// reaching the network, so the assertion is about the wiring, not about a
     /// reachable server.
     /// </summary>
-    private sealed class RecordingHandler : DelegatingHandler
+    private sealed class MockHandler : DelegatingHandler
     {
         private readonly List<Uri> _recorded;
 
-        public RecordingHandler(List<Uri> recorded) => _recorded = recorded;
+        public MockHandler(List<Uri> recorded) => _recorded = recorded;
 
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)

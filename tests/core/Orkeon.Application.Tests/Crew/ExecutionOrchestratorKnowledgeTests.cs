@@ -46,7 +46,7 @@ public class ExecutionOrchestratorKnowledgeTests
     // ── Test doubles ────────────────────────────────────────────────────────
 
     /// <summary>Records every prompt the orchestrator sends to the LLM.</summary>
-    private sealed class RecordingLlmProvider : IBasicLlmProvider
+    private sealed class MockLlmProvider : IBasicLlmProvider
     {
         public string Name => "recording";
         public List<string> ReceivedMessages { get; } = [];
@@ -65,7 +65,7 @@ public class ExecutionOrchestratorKnowledgeTests
     // ── Factories ───────────────────────────────────────────────────────────
 
     private static ExecutionOrchestrator CreateOrchestrator(
-        RecordingLlmProvider llmProvider,
+        MockLlmProvider llmProvider,
         IKnowledgeContextAugmenter? augmenter = null) =>
         new(NullLogger<ExecutionOrchestrator>.Instance, llmProvider)
         {
@@ -143,7 +143,7 @@ public class ExecutionOrchestratorKnowledgeTests
     [Fact]
     public async System.Threading.Tasks.Task ExecuteTask_AgentWithAttachments_InjectsBlockWithCitationsIntoThePrompt()
     {
-        var llm = new RecordingLlmProvider();
+        var llm = new MockLlmProvider();
         var augmenter = new FakeKnowledgeContextAugmenter { BlockToReturn = SampleBlock() };
         var orchestrator = CreateOrchestrator(llm, augmenter);
         var agent = CreateAgent(withKnowledge: true);
@@ -167,11 +167,11 @@ public class ExecutionOrchestratorKnowledgeTests
     {
         var agent = CreateAgent(withKnowledge: false);
 
-        var llmWithout = new RecordingLlmProvider();
+        var llmWithout = new MockLlmProvider();
         await CreateOrchestrator(llmWithout).ExecuteTaskCoreAsync(
             agent, CreateTask(), CreateContext(), TestContext.Current.CancellationToken);
 
-        var llmWith = new RecordingLlmProvider();
+        var llmWith = new MockLlmProvider();
         var augmenter = new FakeKnowledgeContextAugmenter { BlockToReturn = SampleBlock() };
         await CreateOrchestrator(llmWith, augmenter).ExecuteTaskCoreAsync(
             agent, CreateTask(), CreateContext(), TestContext.Current.CancellationToken);
@@ -185,11 +185,11 @@ public class ExecutionOrchestratorKnowledgeTests
     {
         var agent = CreateAgent(withKnowledge: true);
 
-        var llmBaseline = new RecordingLlmProvider();
+        var llmBaseline = new MockLlmProvider();
         await CreateOrchestrator(llmBaseline).ExecuteTaskCoreAsync(
             CreateAgent(withKnowledge: false), CreateTask(), CreateContext(), TestContext.Current.CancellationToken);
 
-        var llm = new RecordingLlmProvider();
+        var llm = new MockLlmProvider();
         await CreateOrchestrator(llm).ExecuteTaskCoreAsync(
             agent, CreateTask(), CreateContext(), TestContext.Current.CancellationToken);
 
@@ -202,11 +202,11 @@ public class ExecutionOrchestratorKnowledgeTests
     {
         var agent = CreateAgent(withKnowledge: true);
 
-        var llmWithout = new RecordingLlmProvider();
+        var llmWithout = new MockLlmProvider();
         await CreateOrchestrator(llmWithout).ExecuteTaskCoreAsync(
             agent, CreateTask(), CreateContext(), TestContext.Current.CancellationToken);
 
-        var llmWith = new RecordingLlmProvider();
+        var llmWith = new MockLlmProvider();
         var augmenter = new FakeKnowledgeContextAugmenter { BlockToReturn = null };
         await CreateOrchestrator(llmWith, augmenter).ExecuteTaskCoreAsync(
             agent, CreateTask(), CreateContext(), TestContext.Current.CancellationToken);
@@ -275,7 +275,7 @@ public class ExecutionOrchestratorKnowledgeTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddScoped<IBasicLlmProvider, RecordingLlmProvider>();
+        services.AddScoped<IBasicLlmProvider, MockLlmProvider>();
         services.AddSingleton<Orkeon.Domain.FileSystem.IFileSystemService>(
             new Orkeon.Tests.Shared.FileSystem.FakeFileSystemService());
         return services;

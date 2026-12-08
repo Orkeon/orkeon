@@ -17,7 +17,7 @@ namespace Orkeon.Host.Tests;
 public sealed class TeamsChannelTests : IAsyncLifetime
 {
     private readonly FakeBotConnector _microsoft = new();
-    private readonly RecordingLoggerProvider _logs = new();
+    private readonly MockLoggerProvider _logs = new();
     private readonly ConcurrentQueue<InboundMessage> _received = new();
     private readonly ConcurrentQueue<CommandInvocation> _commands = new();
     private readonly CancellationTokenSource _stop = new();
@@ -461,7 +461,7 @@ public sealed class TeamsChannelTests : IAsyncLifetime
     {
         HostedCrewOptions[] crews = [new() { Name = "triage", Path = "/crews/t" }, new() { Name = "billing", Path = "/crews/b" }];
         var options = _microsoft.Options() with { Routes = [new() { Channel = Activities.Room, Crew = "billing" }] };
-        var runner = new ScriptedRunner();
+        var runner = new FakeRunner();
         var authorizer = new AllowListChatAuthorizer(options.AllowedUserIds);
         var gateway = new ChatGateway(
             runner,

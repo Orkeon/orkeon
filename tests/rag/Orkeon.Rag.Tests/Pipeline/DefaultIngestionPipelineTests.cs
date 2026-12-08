@@ -199,7 +199,7 @@ public class DefaultIngestionPipelineTests
         // metadata endpoint reaches the loader as an ordinary source. It must never
         // be fetched, and the report must say why (D9-09).
         var harness = new Harness();
-        using var handler = new RecordingHttpMessageHandler();
+        using var handler = new MockHttpMessageHandler();
         using var http = new HttpClient(handler);
         var validator = new StubUrlValidator(
             url => !url.Host.StartsWith("169.254", StringComparison.Ordinal),

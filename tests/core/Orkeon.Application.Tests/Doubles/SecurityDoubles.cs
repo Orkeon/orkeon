@@ -83,11 +83,11 @@ internal sealed class MockAuditLogger : IAuditLogger
 /// the real <c>ToolInvocationPipeline</c> behind it — the per-loop tests prove a loop goes
 /// through the port, and see what it feeds back.
 /// </summary>
-internal sealed class RecordingToolInvocationPipeline : IToolInvocationPipeline
+internal sealed class MockToolInvocationPipeline : IToolInvocationPipeline
 {
     private readonly IToolInvocationPipeline _inner;
 
-    public RecordingToolInvocationPipeline(IToolInvocationPipeline inner) => _inner = inner;
+    public MockToolInvocationPipeline(IToolInvocationPipeline inner) => _inner = inner;
 
     public List<ToolInvocation> Invocations { get; } = [];
 

@@ -337,12 +337,13 @@ internal sealed class SystemdUserScheduleAdapter(IForgeOsCommands commands, stri
     {
         ArgumentNullException.ThrowIfNull(target);
 
-        // The units, read from the team folder's schedule/ - a team file, through the forge's file system.
-        var units = new List<(string Name, string Text)>();
+        // The units, read from the team folder's schedule/ - a team file, through the forge's file system - and
+        // installed byte for byte, as 1.5.0 copied them (#533).
+        var units = new List<(string Name, byte[] Bytes)>();
         try
         {
             foreach (var unit in target.Names)
-                units.Add((unit, target.Files.ReadAllText(Path.Combine(target.ScheduleDirectory, unit))));
+                units.Add((unit, target.Files.ReadAllBytes(Path.Combine(target.ScheduleDirectory, unit))));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FileAccessDeniedException)
         {
@@ -371,15 +372,15 @@ internal sealed class SystemdUserScheduleAdapter(IForgeOsCommands commands, stri
 
     /// <summary>Writes the units into the user's unit directory, noting the ones that were not there before.</summary>
     [SuppressVfsCompliance("OUT-OF-SCOPE: writes systemd user units into the operating system's own unit directory, outside every folder of the forge.")]
-    private void WriteUnits(List<(string Name, string Text)> units, List<string> created)
+    private void WriteUnits(List<(string Name, byte[] Bytes)> units, List<string> created)
     {
         Directory.CreateDirectory(UnitDirectory);
-        foreach (var (unit, text) in units)
+        foreach (var (unit, bytes) in units)
         {
             var installed = Path.Combine(UnitDirectory, unit);
             if (!File.Exists(installed))
                 created.Add(installed);
-            File.WriteAllText(installed, text);
+            File.WriteAllBytes(installed, bytes);
         }
     }
 

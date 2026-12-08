@@ -16,7 +16,7 @@ namespace Orkeon.Infrastructure.Tests.MCP;
 /// <summary>FWK-03: the MCP HTTP client is named once, kept out of the LLM exchange log, and follows no redirect.</summary>
 public sealed class McpHttpClientExclusionTests
 {
-    private sealed class RecordingExchangeLogger : ILlmExchangeLogger
+    private sealed class MockExchangeLogger : ILlmExchangeLogger
     {
         private readonly List<LlmExchangeRecord> _records = [];
 
@@ -33,7 +33,7 @@ public sealed class McpHttpClientExclusionTests
         }
     }
 
-    private static ServiceCollection Services(RecordingExchangeLogger exchanges)
+    private static ServiceCollection Services(MockExchangeLogger exchanges)
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -61,7 +61,7 @@ public sealed class McpHttpClientExclusionTests
     [Fact]
     public async Task ShouldWriteNoExchangeLogLine_WhenAnMcpRequestCarriesAnAuthorizationHeader()
     {
-        var exchanges = new RecordingExchangeLogger();
+        var exchanges = new MockExchangeLogger();
 
         await SendAuthorizedRequestAsync(Services(exchanges));
 
@@ -71,7 +71,7 @@ public sealed class McpHttpClientExclusionTests
     [Fact]
     public async Task ShouldWriteAnExchangeLogLine_WhenTheExclusionIsRemoved()
     {
-        var exchanges = new RecordingExchangeLogger();
+        var exchanges = new MockExchangeLogger();
         var services = Services(exchanges);
         services.RemoveAll<LlmExchangeLogExclusion>();
 

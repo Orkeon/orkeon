@@ -18,7 +18,7 @@ public sealed class CrewFileFoldersTests : IDisposable
     private const string Output = "files:\n  - path: /output\n    download: true\n";
 
     private readonly HostApiHarness _harness = new();
-    private readonly RecordingLoggerProvider _logs = new();
+    private readonly MockLoggerProvider _logs = new();
     private readonly List<IDisposable> _held = [];
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

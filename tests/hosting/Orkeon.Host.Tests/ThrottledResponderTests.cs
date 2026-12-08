@@ -20,9 +20,9 @@ public class ThrottledResponderTests
         ReceivedAt = DateTimeOffset.UnixEpoch,
     };
 
-    private static (ThrottledResponder Responder, RecordingResponder Inner, ManualClock Time) Build()
+    private static (ThrottledResponder Responder, MockResponder Inner, ManualClock Time) Build()
     {
-        var inner = new RecordingResponder();
+        var inner = new MockResponder();
         var time = new ManualClock();
         return (new ThrottledResponder(inner, TimeSpan.FromSeconds(2), time), inner, time);
     }

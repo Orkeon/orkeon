@@ -11,7 +11,7 @@ namespace Orkeon.Forge;
 /// the one list every consumer reads — the blueprint prompt, the deliverable check, the trial
 /// bench's mounts, the promoted team's launcher and the team sidecar.
 /// </summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record ForgeFolder
 {
     /// <summary>The virtual root, absolute and one segment: <c>/inpdf</c>.</summary>
@@ -581,7 +581,7 @@ internal static class ForgeFolders
 }
 
 /// <summary>A large file of a held folder: its relative path and its size in bytes.</summary>
-[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental)]
+[System.Diagnostics.CodeAnalysis.Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record ForgeLargeFile
 {
     /// <summary>The file's path, relative to its folder.</summary>

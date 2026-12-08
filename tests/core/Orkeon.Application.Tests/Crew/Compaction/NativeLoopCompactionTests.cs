@@ -25,14 +25,14 @@ public sealed class NativeLoopCompactionTests
     // 2,000 tokens: 1,000 held for the output, a trigger at 750.
     private static readonly ContextWindow SmallWindow = new(2_000, ContextWindowSources.Table);
 
-    private sealed record NativeRun(ScriptedFullLlmProvider Provider, FakeCompactionObserver Observer);
+    private sealed record NativeRun(FakeFullLlmProvider Provider, FakeCompactionObserver Observer);
 
     /// <summary>25 reads of 100 tokens each, then an answer, on <paramref name="options"/>; no compaction at all when null.</summary>
     private static async System.Threading.Tasks.Task<NativeRun> RunTwentyFiveReadsAsync(
         ContextCompactionOptions? options, ILlmProvider? summaryProvider = null, ContextWindow? window = null, int resultChars = 400)
     {
         var logger = new SpyExecutionLogger();
-        var provider = new ScriptedFullLlmProvider();
+        var provider = new FakeFullLlmProvider();
         for (var turn = 1; turn <= 25; turn++)
             provider.EnqueueOpenAiToolCall($"call-{turn}", ToolName, "{}");
         provider.EnqueueText("done");
@@ -51,7 +51,7 @@ public sealed class NativeLoopCompactionTests
         var tool = new SpyTool(ToolName, result: new string('x', resultChars));
         var loop = new NativeToolCallingAgentLoop(logger, provider,
             new FakeToolCallingStrategy(new OpenAiShapedToolCallParser()), [tool],
-            new LlmCallGate(logger, new ScriptedBasicLlmProvider()), ToolInvocationPipeline.Unguarded,
+            new LlmCallGate(logger, new FakeBasicLlmProvider()), ToolInvocationPipeline.Unguarded,
             new NativeToolCallingAgentLoop.NativeToolCallingLoopOptions(Compaction: compaction));
         DomainAgent agent = new AgentBuilder().Role("Reader").Goal("Read the pages").MaxIterations(30).WithTool(tool).Build();
         var task = DomainTask.Create(TaskDescription.From("Read every page"), ExpectedOutput.From("A digest"));
@@ -69,7 +69,7 @@ public sealed class NativeLoopCompactionTests
     public async System.Threading.Tasks.Task ShouldShowTheImageAfterACompaction_AndNeverToTheSummary()
     {
         var logger = new SpyExecutionLogger();
-        var provider = new ScriptedFullLlmProvider
+        var provider = new FakeFullLlmProvider
         {
             BaseConfig = LlmConfig.Create("gpt-4o"), Capabilities = LlmProviderCapabilities.Unknown with { Vision = true },
         };
@@ -95,7 +95,7 @@ public sealed class NativeLoopCompactionTests
         var tool = new SpyTool(ToolName, result: new string('x', 4_000));
         var loop = new NativeToolCallingAgentLoop(logger, shown,
             new FakeToolCallingStrategy(new OpenAiShapedToolCallParser()), [tool],
-            new LlmCallGate(logger, new ScriptedBasicLlmProvider()), ToolInvocationPipeline.Unguarded,
+            new LlmCallGate(logger, new FakeBasicLlmProvider()), ToolInvocationPipeline.Unguarded,
             new NativeToolCallingAgentLoop.NativeToolCallingLoopOptions(Compaction: compaction));
         DomainAgent agent = new AgentBuilder().Role("Reader").Goal("Read the pages").MaxIterations(10).WithTool(tool).Build();
         var task = DomainTask.Create(TaskDescription.From("Read every page"), ExpectedOutput.From("A digest"));
@@ -125,7 +125,7 @@ public sealed class NativeLoopCompactionTests
     {
         // Arrange: 1,000 tokens a tool result against a 10,000-token window; the summary answers in 50 tokens.
         var logger = new SpyExecutionLogger();
-        var provider = new ScriptedFullLlmProvider();
+        var provider = new FakeFullLlmProvider();
         for (var turn = 1; turn <= 5; turn++)
             provider.EnqueueOpenAiToolCall($"call-{turn}", ToolName, "{}");
         provider.Enqueue(new LlmResponse { Content = "The agent read five pages.", TokensUsed = 50 });
@@ -143,7 +143,7 @@ public sealed class NativeLoopCompactionTests
         var tool = new SpyTool(ToolName, result: new string('x', 4_000));
         var loop = new NativeToolCallingAgentLoop(logger, provider,
             new FakeToolCallingStrategy(new OpenAiShapedToolCallParser()), [tool],
-            new LlmCallGate(logger, new ScriptedBasicLlmProvider()), ToolInvocationPipeline.Unguarded,
+            new LlmCallGate(logger, new FakeBasicLlmProvider()), ToolInvocationPipeline.Unguarded,
             new NativeToolCallingAgentLoop.NativeToolCallingLoopOptions(Compaction: compaction));
         DomainAgent agent = new AgentBuilder().Role("Reader").Goal("Read the pages").MaxIterations(10).WithTool(tool).Build();
         var task = DomainTask.Create(TaskDescription.From("Read every page"), ExpectedOutput.From("A digest"));
@@ -172,7 +172,7 @@ public sealed class NativeLoopCompactionTests
         // Arrange: the provider counts 100 prompt tokens a call; past 40 messages the trim runs after every turn,
         // and the estimate must still hold the turn added since the last call.
         var logger = new SpyExecutionLogger();
-        var provider = new ScriptedFullLlmProvider();
+        var provider = new FakeFullLlmProvider();
         for (var turn = 1; turn <= 25; turn++)
             provider.EnqueueOpenAiToolCall($"call-{turn}", ToolName, "{}", promptTokens: 100);
         provider.EnqueueText("done");
@@ -187,7 +187,7 @@ public sealed class NativeLoopCompactionTests
         var tool = new SpyTool(ToolName, result: new string('x', 20));
         var loop = new NativeToolCallingAgentLoop(logger, provider,
             new FakeToolCallingStrategy(new OpenAiShapedToolCallParser()), [tool],
-            new LlmCallGate(logger, new ScriptedBasicLlmProvider()), ToolInvocationPipeline.Unguarded,
+            new LlmCallGate(logger, new FakeBasicLlmProvider()), ToolInvocationPipeline.Unguarded,
             new NativeToolCallingAgentLoop.NativeToolCallingLoopOptions(Compaction: compaction));
         DomainAgent agent = new AgentBuilder().Role("Reader").Goal("Read the pages").MaxIterations(30).WithTool(tool).Build();
         var task = DomainTask.Create(TaskDescription.From("Read every page"), ExpectedOutput.From("A digest"));
@@ -210,7 +210,7 @@ public sealed class NativeLoopCompactionTests
     {
         // Arrange: six reads of 1,000 tokens each against a 10,000-token window; every result offered is dropped.
         var logger = new SpyExecutionLogger();
-        var provider = new ScriptedFullLlmProvider();
+        var provider = new FakeFullLlmProvider();
         for (var turn = 1; turn <= 6; turn++)
             provider.EnqueueOpenAiToolCall($"call-{turn}", ToolName, $"{{\"page\":{turn}}}");
         provider.EnqueueText("done");
@@ -229,12 +229,12 @@ public sealed class NativeLoopCompactionTests
             Windows = new FakeContextWindowResolver(new ContextWindow(10_000, ContextWindowSources.Table)),
             Logger = logger,
             Observer = new FakeCompactionObserver(),
-            Stages = [new ToolResultPruningStage(services, new ToolResultPruningOptions { Enabled = true }, null, null, new RecordingLogger())],
+            Stages = [new ToolResultPruningStage(services, new ToolResultPruningOptions { Enabled = true }, null, null, new FakeLogger())],
         }.For(LlmProfiles.Default, baseConfig: null);
         var tool = new SpyTool(ToolName, result: new string('x', 4_000)) { Access = ToolAccess.Read };
         var loop = new NativeToolCallingAgentLoop(logger, provider,
             new FakeToolCallingStrategy(new OpenAiShapedToolCallParser()), [tool],
-            new LlmCallGate(logger, new ScriptedBasicLlmProvider()), ToolInvocationPipeline.Unguarded,
+            new LlmCallGate(logger, new FakeBasicLlmProvider()), ToolInvocationPipeline.Unguarded,
             new NativeToolCallingAgentLoop.NativeToolCallingLoopOptions(Compaction: compaction));
         DomainAgent agent = new AgentBuilder().Role("Reader").Goal("Read the pages").MaxIterations(10).WithTool(tool).Build();
         var task = DomainTask.Create(TaskDescription.From("Read every page"), ExpectedOutput.From("A digest"));
@@ -256,7 +256,7 @@ public sealed class NativeLoopCompactionTests
     {
         // Arrange: the same six reads and a host that prunes, in a run of a decision.mode: none crew.
         var logger = new SpyExecutionLogger();
-        var provider = new ScriptedFullLlmProvider();
+        var provider = new FakeFullLlmProvider();
         for (var turn = 1; turn <= 6; turn++)
             provider.EnqueueOpenAiToolCall($"call-{turn}", ToolName, $"{{\"page\":{turn}}}");
         provider.EnqueueText("done");
@@ -275,12 +275,12 @@ public sealed class NativeLoopCompactionTests
             Windows = new FakeContextWindowResolver(new ContextWindow(10_000, ContextWindowSources.Table)),
             Logger = logger,
             Observer = new FakeCompactionObserver(),
-            Stages = [new ToolResultPruningStage(services, new ToolResultPruningOptions { Enabled = true }, null, null, new RecordingLogger())],
+            Stages = [new ToolResultPruningStage(services, new ToolResultPruningOptions { Enabled = true }, null, null, new FakeLogger())],
         }.For(LlmProfiles.Default, baseConfig: null);
         var tool = new SpyTool(ToolName, result: new string('x', 4_000)) { Access = ToolAccess.Read };
         var loop = new NativeToolCallingAgentLoop(logger, provider,
             new FakeToolCallingStrategy(new OpenAiShapedToolCallParser()), [tool],
-            new LlmCallGate(logger, new ScriptedBasicLlmProvider()), ToolInvocationPipeline.Unguarded,
+            new LlmCallGate(logger, new FakeBasicLlmProvider()), ToolInvocationPipeline.Unguarded,
             new NativeToolCallingAgentLoop.NativeToolCallingLoopOptions(Compaction: compaction));
         DomainAgent agent = new AgentBuilder().Role("Reader").Goal("Read the pages").MaxIterations(10).WithTool(tool).Build();
         var task = DomainTask.Create(TaskDescription.From("Read every page"), ExpectedOutput.From("A digest"));
@@ -317,7 +317,7 @@ public sealed class NativeLoopCompactionTests
     public async System.Threading.Tasks.Task ShouldRevertToTheTrimAndSaySo_WhenThreeSummariesFailInARow()
     {
         // Arrange: the summary profile fails every call it is asked.
-        var summariser = new ScriptedFullLlmProvider();
+        var summariser = new FakeFullLlmProvider();
         for (var call = 0; call < 3; call++)
         {
             summariser.Enqueue(new LlmResponse

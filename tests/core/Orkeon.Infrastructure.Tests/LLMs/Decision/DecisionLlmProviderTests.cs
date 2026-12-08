@@ -103,7 +103,7 @@ public class DecisionLlmProviderTests
     [InlineData(true, "Decision profile triage: stage verify decided Escalate strong (weak answer)")]
     public async Task ShouldLogTheTargetOnlyWhenTheVerdictHasOne(bool escalate, string expected)
     {
-        var logger = new RecordingLogger();
+        var logger = new FakeLogger();
         var stage = escalate
             ? new StubDecisionStage { Name = "verify", OnResponse = _ => DecisionVerdict.Escalate("strong", "weak answer") }
             : new StubDecisionStage { Name = "guard", OnRequest = _ => DecisionVerdict.Block("prompt injection") };

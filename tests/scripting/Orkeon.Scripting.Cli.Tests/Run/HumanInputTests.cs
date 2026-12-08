@@ -8,7 +8,7 @@ using Orkeon.Scripting.Cli.Tests.Forge;
 namespace Orkeon.Scripting.Cli.Tests.Run;
 
 /// <summary>Scripted answers, so a mid-run dialogue can be driven without a process.</summary>
-internal sealed class ScriptedAnswerChannel : IAnswerChannel
+internal sealed class FakeAnswerChannel : IAnswerChannel
 {
     private readonly Queue<string?> _answers = new();
 
@@ -16,7 +16,7 @@ internal sealed class ScriptedAnswerChannel : IAnswerChannel
     public List<string> Waited { get; } = [];
 
     /// <summary>Queues one answer.</summary>
-    public ScriptedAnswerChannel Answers(string value)
+    public FakeAnswerChannel Answers(string value)
     {
         _answers.Enqueue(value);
         return this;
@@ -56,7 +56,7 @@ public sealed class HumanInputTests : IDisposable
     [Fact]
     public async Task A_question_reaches_the_stream_and_the_answer_comes_back()
     {
-        var channel = new ScriptedAnswerChannel().Answers("exemple.fr");
+        var channel = new FakeAnswerChannel().Answers("exemple.fr");
         var context = HumanInputContext.CreateTextInput(
             AgentId.Create(), TaskId.Create(), "Quel fournisseur ?");
 
@@ -86,7 +86,7 @@ public sealed class HumanInputTests : IDisposable
         var context = HumanInputContext.CreateConfirmationInput(
             AgentId.Create(), TaskId.Create(), "Publier le rapport ?");
 
-        var approved = await Provider(new ScriptedAnswerChannel())
+        var approved = await Provider(new FakeAnswerChannel())
             .GetConfirmationAsync(context, TestContext.Current.CancellationToken);
 
         Assert.False(approved);
@@ -101,7 +101,7 @@ public sealed class HumanInputTests : IDisposable
     [InlineData("n'importe quoi", false)]
     public async Task A_confirmation_reads_the_answer_it_was_given(string answer, bool expected)
     {
-        var approved = await Provider(new ScriptedAnswerChannel().Answers(answer))
+        var approved = await Provider(new FakeAnswerChannel().Answers(answer))
             .GetConfirmationAsync(
                 HumanInputContext.CreateConfirmationInput(AgentId.Create(), TaskId.Create(), "Publier ?"),
                 TestContext.Current.CancellationToken);
@@ -115,7 +115,7 @@ public sealed class HumanInputTests : IDisposable
         var context = HumanInputContext.CreateChoiceInput(
             AgentId.Create(), TaskId.Create(), "Quel format ?", ["markdown", "pdf"]);
 
-        var chosen = await Provider(new ScriptedAnswerChannel().Answers("pdf"))
+        var chosen = await Provider(new FakeAnswerChannel().Answers("pdf"))
             .GetChoiceAsync(context, TestContext.Current.CancellationToken);
         Assert.Equal("pdf", chosen);
 
@@ -124,7 +124,7 @@ public sealed class HumanInputTests : IDisposable
 
         // An answer outside the offered set falls back to the first option rather than
         // passing a value the caller never advertised.
-        var stray = await Provider(new ScriptedAnswerChannel().Answers("docx"))
+        var stray = await Provider(new FakeAnswerChannel().Answers("docx"))
             .GetChoiceAsync(context, TestContext.Current.CancellationToken);
         Assert.Equal("markdown", stray);
     }
@@ -145,7 +145,7 @@ public sealed class HumanInputTests : IDisposable
     public async Task A_form_nobody_replies_to_was_answered_by_nobody()
     {
         // #519: silence on the stream is not a person leaving every question open.
-        var form = await AsPort(new ScriptedAnswerChannel())
+        var form = await AsPort(new FakeAnswerChannel())
             .GetFormAsync(FormContext(), TestContext.Current.CancellationToken);
 
         Assert.True(form.WasDefault);
@@ -156,7 +156,7 @@ public sealed class HumanInputTests : IDisposable
     [Fact]
     public async Task A_form_submitted_empty_was_answered()
     {
-        var form = await AsPort(new ScriptedAnswerChannel().Answers("(no answer)").Answers(""))
+        var form = await AsPort(new FakeAnswerChannel().Answers("(no answer)").Answers(""))
             .GetFormAsync(FormContext(), TestContext.Current.CancellationToken);
 
         Assert.False(form.WasDefault);
@@ -166,7 +166,7 @@ public sealed class HumanInputTests : IDisposable
     [Fact]
     public async Task A_form_replied_to_keeps_its_answers()
     {
-        var form = await AsPort(new ScriptedAnswerChannel().Answers("postgres").Answers("core, cli"))
+        var form = await AsPort(new FakeAnswerChannel().Answers("postgres").Answers("core, cli"))
             .GetFormAsync(FormContext(), TestContext.Current.CancellationToken);
 
         Assert.False(form.WasDefault);
@@ -177,7 +177,7 @@ public sealed class HumanInputTests : IDisposable
     [Fact]
     public async Task A_form_whose_free_text_gets_no_reply_keeps_the_options_checked()
     {
-        var form = await AsPort(new ScriptedAnswerChannel().Answers("postgres").Answers("core, Other..."))
+        var form = await AsPort(new FakeAnswerChannel().Answers("postgres").Answers("core, Other..."))
             .GetFormAsync(FormContext(), TestContext.Current.CancellationToken);
 
         Assert.False(form.WasDefault);
@@ -191,7 +191,7 @@ public sealed class HumanInputTests : IDisposable
     {
         var context = FormContext(defaultValue: null);
 
-        var form = await AsPort(new ScriptedAnswerChannel())
+        var form = await AsPort(new FakeAnswerChannel())
             .GetFormAsync(context, TestContext.Current.CancellationToken);
 
         Assert.True(form.WasDefault);
@@ -210,7 +210,7 @@ public sealed class HumanInputTests : IDisposable
     [Trait("BR", "RT-08")]
     public async Task ShouldCarryRecommendedAndMulti_WhenJsonLinesAsksMultiChoice()
     {
-        await Provider(new ScriptedAnswerChannel().Answers("pdf"))
+        await Provider(new FakeAnswerChannel().Answers("pdf"))
             .GetMultiChoiceAsync(MultiContext(), TestContext.Current.CancellationToken);
 
         var e = LastEvent();
@@ -222,7 +222,7 @@ public sealed class HumanInputTests : IDisposable
     [Trait("BR", "RT-08")]
     public async Task ShouldReturnList_WhenJsonArrayAnswersMulti()
     {
-        var chosen = await Provider(new ScriptedAnswerChannel().Answers("""["markdown","html"]"""))
+        var chosen = await Provider(new FakeAnswerChannel().Answers("""["markdown","html"]"""))
             .GetMultiChoiceAsync(MultiContext(), TestContext.Current.CancellationToken);
 
         Assert.Equal(["markdown", "html"], chosen);
@@ -232,7 +232,7 @@ public sealed class HumanInputTests : IDisposable
     [Trait("BR", "RT-08")]
     public async Task ShouldReturnList_WhenCommaSeparatedAnswersMulti()
     {
-        var chosen = await Provider(new ScriptedAnswerChannel().Answers("markdown, pdf"))
+        var chosen = await Provider(new FakeAnswerChannel().Answers("markdown, pdf"))
             .GetMultiChoiceAsync(MultiContext(), TestContext.Current.CancellationToken);
 
         Assert.Equal(["markdown", "pdf"], chosen);
@@ -242,7 +242,7 @@ public sealed class HumanInputTests : IDisposable
     [Trait("BR", "RT-08")]
     public async Task ShouldReturnList_WhenBracketedAnswerIsNotJson()
     {
-        var chosen = await Provider(new ScriptedAnswerChannel().Answers("[markdown, pdf]"))
+        var chosen = await Provider(new FakeAnswerChannel().Answers("[markdown, pdf]"))
             .GetMultiChoiceAsync(MultiContext(), TestContext.Current.CancellationToken);
 
         Assert.Equal(["markdown", "pdf"], chosen);
@@ -252,7 +252,7 @@ public sealed class HumanInputTests : IDisposable
     [Trait("BR", "RT-08")]
     public async Task ShouldReturnList_WhenBracketedAnswerHasQuotesButIsNotJson()
     {
-        var chosen = await Provider(new ScriptedAnswerChannel().Answers("['markdown', 'pdf']"))
+        var chosen = await Provider(new FakeAnswerChannel().Answers("['markdown', 'pdf']"))
             .GetMultiChoiceAsync(MultiContext(), TestContext.Current.CancellationToken);
 
         Assert.Equal(["markdown", "pdf"], chosen);

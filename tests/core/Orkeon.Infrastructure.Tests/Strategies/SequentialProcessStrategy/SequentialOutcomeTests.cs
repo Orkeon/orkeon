@@ -28,7 +28,7 @@ public sealed class SequentialOutcomeTests : IDisposable
     private readonly List<TaskId> _ran = [];
     private readonly Dictionary<TaskId, SimpleExecutionContext> _contexts = [];
     private readonly HashSet<TaskId> _failing = [];
-    private readonly RecordingHook _hook = new();
+    private readonly MockHook _hook = new();
 
     public SequentialOutcomeTests()
     {
@@ -242,7 +242,7 @@ public sealed class SequentialOutcomeTests : IDisposable
         return (builder.Build(), strategy);
     }
 
-    private sealed class RecordingHook : ICrewExecutionHook
+    private sealed class MockHook : ICrewExecutionHook
     {
         public List<TaskExecutionSnapshot> Tasks { get; } = [];
 

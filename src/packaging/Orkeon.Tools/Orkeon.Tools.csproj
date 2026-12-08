@@ -26,9 +26,12 @@
   </ItemGroup>
 
   <!-- The one real nuspec dependency: the framework package that carries the core
-       assemblies these tools compile against. -->
+       assemblies these tools compile against. OrkeonExactVersion="true": the tool families use
+       internals of Orkeon.Tools.Abstractions, Orkeon.Constants.Configuration, Orkeon.Analysis and
+       Orkeon.Rag (InternalsVisibleTo), so the nuspec pins `Orkeon` at [version]
+       (src/Directory.Build.targets, #534). -->
   <ItemGroup>
-    <ProjectReference Include="..\Orkeon\Orkeon.csproj" />
+    <ProjectReference Include="..\Orkeon\Orkeon.csproj" OrkeonExactVersion="true" />
   </ItemGroup>
 
   <!-- Embedded tool families (IsPackable=false individually). -->

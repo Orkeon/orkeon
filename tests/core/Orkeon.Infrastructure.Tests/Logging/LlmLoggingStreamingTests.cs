@@ -24,7 +24,7 @@ public sealed class LlmLoggingStreamingTests
     public async Task ShouldHandTheFirstChunkOver_BeforeTheLoggedStreamEnds()
     {
         var token = TestContext.Current.CancellationToken;
-        var logger = new RecordingExchangeLogger();
+        var logger = new MockExchangeLogger();
         var gated = new GatedStream(Encoding.UTF8.GetBytes(Chunk1), Encoding.UTF8.GetBytes(Chunk2));
         using var invoker = CreateInvoker(logger, null, gated);
         using var request = CreateRequest();
@@ -63,7 +63,7 @@ public sealed class LlmLoggingStreamingTests
     [Trait("BR", "BR-15")]
     public async Task ShouldLogTheRebuiltAnswer_WhenAStreamedCallEnds()
     {
-        var logger = new RecordingExchangeLogger();
+        var logger = new MockExchangeLogger();
         var gated = new GatedStream(Encoding.UTF8.GetBytes(Chunk1), Encoding.UTF8.GetBytes(Chunk2));
         gated.Release();
         using var invoker = CreateInvoker(logger, null, gated);
@@ -86,7 +86,7 @@ public sealed class LlmLoggingStreamingTests
     [Trait("BR", "BR-15")]
     public async Task ShouldLogTheCapturedText_WhenAStreamIsCutShort()
     {
-        var logger = new RecordingExchangeLogger();
+        var logger = new MockExchangeLogger();
         var gated = new GatedStream(Encoding.UTF8.GetBytes(Chunk1), Encoding.UTF8.GetBytes(Chunk2));
         using var invoker = CreateInvoker(logger, null, gated);
         using var request = CreateRequest();
@@ -124,7 +124,7 @@ public sealed class LlmLoggingStreamingTests
     [Trait("BR", "BR-15")]
     public async Task ShouldStillSkipStreamedExchanges_WhenLogStreamingExchangesIsOff()
     {
-        var logger = new RecordingExchangeLogger();
+        var logger = new MockExchangeLogger();
         var gated = new GatedStream(Encoding.UTF8.GetBytes(Chunk1), Encoding.UTF8.GetBytes(Chunk2));
         gated.Release();
         using var invoker = CreateInvoker(logger, new LlmLoggingOptions { LogStreamingExchanges = false }, gated);
@@ -150,7 +150,7 @@ public sealed class LlmLoggingStreamingTests
             """data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"Paris\"}"}}]},"finish_reason":"tool_calls"}]}""",
             """data: {"choices":[],"usage":{"total_tokens":4242,"prompt_tokens":3131,"completion_tokens":1111}}""",
             "data: [DONE]") + "\n\n";
-        var logger = new RecordingExchangeLogger();
+        var logger = new MockExchangeLogger();
         using var inner = new MockHttpMessageHandler();
         inner.SetResponseFactory(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
@@ -313,7 +313,7 @@ public sealed class LlmLoggingStreamingTests
                 .. usageJsons.Select(usageJson => "data: {\"choices\":[],\"usage\":" + usageJson + "}"),
                 "data: [DONE]",
             ]) + "\n\n";
-        var logger = new RecordingExchangeLogger();
+        var logger = new MockExchangeLogger();
         using var inner = new MockHttpMessageHandler();
         inner.SetResponseFactory(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
@@ -355,7 +355,7 @@ public sealed class LlmLoggingStreamingTests
             """data: {"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":7}}""",
             """data: {"type":"message_stop"}""",
             "") + "\n";
-        var logger = new RecordingExchangeLogger();
+        var logger = new MockExchangeLogger();
         using var inner = new MockHttpMessageHandler();
         inner.SetResponseFactory(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
@@ -395,7 +395,7 @@ public sealed class LlmLoggingStreamingTests
             Content = new StringContent(RequestJson, Encoding.UTF8, "application/json"),
         };
 
-    private static HttpMessageInvoker CreateInvoker(RecordingExchangeLogger logger, LlmLoggingOptions? options, GatedStream body)
+    private static HttpMessageInvoker CreateInvoker(MockExchangeLogger logger, LlmLoggingOptions? options, GatedStream body)
     {
 #pragma warning disable CA2000 // Owned by the invoker, which the caller disposes.
         return new HttpMessageInvoker(
@@ -461,7 +461,7 @@ public sealed class LlmLoggingStreamingTests
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
-    private sealed class RecordingExchangeLogger : ILlmExchangeLogger
+    private sealed class MockExchangeLogger : ILlmExchangeLogger
     {
         private readonly List<LlmExchangeRecord> _records = [];
 

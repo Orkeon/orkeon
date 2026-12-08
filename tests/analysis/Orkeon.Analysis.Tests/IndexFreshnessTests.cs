@@ -94,7 +94,7 @@ public class IndexInvalidationTests
 
 public class IndexFreshnessServiceTests
 {
-    private sealed class RecordingGitDiff : IGitDiffProvider
+    private sealed class MockGitDiff : IGitDiffProvider
     {
         public int WorkingTreeCalls;
         public IReadOnlyList<string> WorkingTreeChanges { get; set; } = [];
@@ -127,7 +127,7 @@ public class IndexFreshnessServiceTests
     public async Task No_index_means_no_work_and_no_git_probe()
     {
         var store = new InMemoryRaggableStore([], [], new FakeFileSystemService());
-        var git = new RecordingGitDiff();
+        var git = new MockGitDiff();
         using var service = new IndexFreshnessService(
             store, () => throw new InvalidOperationException("engine must not be built"),
             new FakeFileSystemService(), git);
@@ -142,7 +142,7 @@ public class IndexFreshnessServiceTests
         // Without the debounce every search in a burst pays a `git status` subprocess.
         // A clean probe is trusted for the window; a hooked write bypasses it (below).
         var store = new InMemoryRaggableStore([Root("/workspace")], [], new FakeFileSystemService());
-        var git = new RecordingGitDiff();
+        var git = new MockGitDiff();
         using var service = new IndexFreshnessService(
             store, () => throw new InvalidOperationException("nothing changed — engine must not run"),
             new FakeFileSystemService(), git);

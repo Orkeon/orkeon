@@ -63,4 +63,33 @@
              Condition="'@(_OrkeonTsPruned)' != ''"
              Text="PruneUnusedTreeSitterGrammars: dropped @(_OrkeonTsPruned->Count()) unused tree-sitter native libraries from the publish output." />
   </Target>
+
+  <!-- Exact nuspec ranges for the packages whose internals a package uses (#534).
+
+       A package that reaches internals of another package (InternalsVisibleTo) breaks at run time
+       (TypeLoadException, MissingMethodException) when a consumer pairs it with another version of
+       that package, and NuGet writes a ProjectReference as a minimum range (`version="x"`). A
+       ProjectReference marked OrkeonExactVersion="true" is written `version="[x]"` instead: pack
+       reads the version of each referenced project from the ProjectVersion metadata of the items
+       _GetProjectReferenceVersions returns (NuGet.Build.Tasks.Pack.targets) and parses it as a
+       version range, so the brackets go through as they are. Every Orkeon package ships at the one
+       version of src/Directory.Build.props, so the pin costs a consumer nothing but upgrading those
+       packages together. scripts/check-package-closure.py refuses a cross-package InternalsVisibleTo
+       whose reference is not marked, and, on a tag, a packed range that is not exact. -->
+  <Target Name="OrkeonPinExactProjectReferenceVersions"
+          AfterTargets="_GetProjectReferenceVersions"
+          Condition="'@(ProjectReference->WithMetadataValue('OrkeonExactVersion', 'true'))' != ''">
+    <ItemGroup>
+      <_OrkeonExactReference Include="@(ProjectReference->WithMetadataValue('OrkeonExactVersion', 'true')->'%(FullPath)')" />
+      <_OrkeonNotExactVersioned Include="@(_ProjectReferencesWithVersions)" Exclude="@(_OrkeonExactReference)" />
+      <_OrkeonExactVersioned Include="@(_ProjectReferencesWithVersions)" Exclude="@(_OrkeonNotExactVersioned)" />
+      <_OrkeonExactUnmatched Include="@(_OrkeonExactReference)" Exclude="@(_OrkeonExactVersioned)" />
+    </ItemGroup>
+    <Error Condition="'@(_OrkeonExactUnmatched)' != ''"
+           Text="OrkeonExactVersion: no nuspec dependency was computed for @(_OrkeonExactUnmatched): an exact-version ProjectReference must be a nuspec dependency (no PrivateAssets=&quot;all&quot;) (#534)." />
+    <ItemGroup>
+      <_ProjectReferencesWithVersions Remove="@(_OrkeonExactVersioned)" />
+      <_ProjectReferencesWithVersions Include="@(_OrkeonExactVersioned)" ProjectVersion="[%(_OrkeonExactVersioned.ProjectVersion)]" />
+    </ItemGroup>
+  </Target>
 </Project>

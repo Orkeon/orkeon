@@ -17,8 +17,8 @@ public sealed class EndOfRunTests : IDisposable
 
     private readonly HostApiHarness _harness = new();
     private readonly List<IHost> _hosts = [];
-    private readonly ScriptedRunner _runner = new();
-    private readonly RecordingResponder _responder = new();
+    private readonly FakeRunner _runner = new();
+    private readonly MockResponder _responder = new();
     private readonly ThreadIsRunRouter _router = new("support");
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

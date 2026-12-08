@@ -21,7 +21,7 @@ public sealed class ChatReceptionTests : IDisposable
 
     private readonly HostApiHarness _harness = new();
     private readonly List<IHost> _hosts = [];
-    private readonly RecordingLoggerProvider _logs = new();
+    private readonly MockLoggerProvider _logs = new();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -38,7 +38,7 @@ public sealed class ChatReceptionTests : IDisposable
     }
 
     private sealed record Bench(
-        ChatGateway Gateway, PreparingRunner Runner, RecordingResponder Responder, CrewHostRegistry Registry, RecordingLoggerProvider Logs)
+        ChatGateway Gateway, PreparingRunner Runner, MockResponder Responder, CrewHostRegistry Registry, MockLoggerProvider Logs)
     {
         public int Worked { get; set; }
 
@@ -67,7 +67,7 @@ public sealed class ChatReceptionTests : IDisposable
             {
                 if (executes)
                 {
-                    s.AddScoped<IAgentExecutionService>(_ => new ScriptedAgentExecutionService(_ =>
+                    s.AddScoped<IAgentExecutionService>(_ => new FakeAgentExecutionService(_ =>
                     {
                         bench!.Worked++;
                         return Task.FromResult("done");
@@ -82,7 +82,7 @@ public sealed class ChatReceptionTests : IDisposable
             new ChatGateway(
                 runner, new ThreadIsRunRouter("support"), new AllowListChatAuthorizer(["alice"]), registry,
                 NullLogger<ChatGateway>.Instance, host.Services.GetRequiredService<ConversationFiles>()),
-            runner, new RecordingResponder(), registry, _logs);
+            runner, new MockResponder(), registry, _logs);
         return bench;
     }
 
@@ -326,7 +326,7 @@ public sealed class ChatReceptionTests : IDisposable
         }
 
         var other = Message("go", Held(), File("1", "a.txt", 60)) with { ConversationId = "1002" };
-        var responders = new[] { new RecordingResponder(), new RecordingResponder() };
+        var responders = new[] { new MockResponder(), new MockResponder() };
         var runs = Task.WhenAll(
             bench.Gateway.HandleAsync(Message("go", Held(), File("1", "a.txt", 60)), responders[0], Ct),
             bench.Gateway.HandleAsync(other, responders[1], Ct));

@@ -51,7 +51,7 @@ public sealed class HostLlmProfileStartupLinesTests : IDisposable
             }
             """);
 
-        using var logs = new RecordingLoggerProvider();
+        using var logs = new MockLoggerProvider();
         var original = Console.Error;
         using var stderr = new StringWriter();
         Console.SetError(stderr);

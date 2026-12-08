@@ -213,7 +213,7 @@ public class IncrementalReindexEngineTests
                 }
             }
 
-            var store = new RecordingVectorStore();
+            var store = new MockVectorStore();
             var fs = TestFixtures.CreateFs(dir);
             using var parserPool = new Analysis.TreeSitter.TreeSitterParserPool();
             var engine = new IncrementalReindexEngine(
@@ -923,7 +923,7 @@ public class IncrementalReindexEngineTests
         }
     }
 
-    private sealed class RecordingVectorStore : IVectorStoreProvider
+    private sealed class MockVectorStore : IVectorStoreProvider
     {
         public ConcurrentBag<string> DeletedIds { get; } = [];
         public ConcurrentBag<VectorDocument> IndexedDocuments { get; } = [];

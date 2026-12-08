@@ -621,7 +621,7 @@ public sealed class ResiliencePoliciesTests : IDisposable
     [Trait("BR", "RT-13")]
     public async Task ShouldNotifyObserverWithWindow_WhenWaitScheduled()
     {
-        var observer = new Doubles.RecordingLlmRetryObserver();
+        var observer = new Doubles.MockLlmRetryObserver();
         var policy = ResiliencePolicies.GetLlmApiPolicy(
             _logger, maxRetryAttempts: 3, baseDelay: TimeSpan.FromMilliseconds(1),
             onRetry: (attempt, wait, reason) => observer.OnRetryScheduled(new Orkeon.Application.Interfaces.Ports.LlmRetryEvent
@@ -650,7 +650,7 @@ public sealed class ResiliencePoliciesTests : IDisposable
     public async Task ShouldNotWaitForWindow_WhenA503WithoutHeaderFollowsA429WithRetryAfter()
     {
         var delays = new List<TimeSpan>();
-        var observer = new Doubles.RecordingLlmRetryObserver();
+        var observer = new Doubles.MockLlmRetryObserver();
         var policy = ResiliencePolicies.GetLlmApiPolicy(
             _logger, maxRetryAttempts: 3, baseDelay: TimeSpan.FromMilliseconds(1),
             onRetry: (attempt, wait, reason) => observer.OnRetryScheduled(new Orkeon.Application.Interfaces.Ports.LlmRetryEvent

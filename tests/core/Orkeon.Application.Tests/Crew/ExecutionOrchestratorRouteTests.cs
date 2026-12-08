@@ -22,9 +22,9 @@ namespace Orkeon.Application.Tests.Crew;
 /// <summary>A task of an agent on <c>llm.profile: auto</c> runs on the profile System One picks at its start (#434).</summary>
 public sealed class ExecutionOrchestratorRouteTests : IDisposable
 {
-    private readonly ScriptedFullLlmProvider _default = new();
-    private readonly ScriptedFullLlmProvider _small = new();
-    private readonly ScriptedFullLlmProvider _large = new();
+    private readonly FakeFullLlmProvider _default = new();
+    private readonly FakeFullLlmProvider _small = new();
+    private readonly FakeFullLlmProvider _large = new();
     private readonly LlmProviderToChatClientAdapter _defaultClient;
     private readonly LlmProviderToChatClientAdapter _smallClient;
     private readonly LlmProviderToChatClientAdapter _largeClient;

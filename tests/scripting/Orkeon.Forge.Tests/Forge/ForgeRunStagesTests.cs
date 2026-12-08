@@ -39,8 +39,8 @@ public sealed class ForgeRunStagesTests : IDisposable
     private IReadOnlyList<string> Kinds() => [.. Events().Select(e => e.GetProperty("kind").GetString()!)];
 
     private static IForgeStageRunner[] FullRunners(
-        ScriptedAssistant assistant,
-        ScriptedUserChannel channel,
+        FakeAssistant assistant,
+        FakeUserChannel channel,
         FakeTestBench bench,
         FakeJudge judge,
         bool auto = false,
@@ -55,7 +55,7 @@ public sealed class ForgeRunStagesTests : IDisposable
         new VerdictStage(auto, channel, ForgeDocuments.KnownTools),
     ];
 
-    private static ScriptedAssistant HappyAssistant() => new ScriptedAssistant()
+    private static FakeAssistant HappyAssistant() => new FakeAssistant()
         .SubmitsBrief(ForgeDocuments.ValidBrief)
         .SubmitsBlueprint(ForgeDocuments.ValidBlueprint);
 
@@ -74,7 +74,7 @@ public sealed class ForgeRunStagesTests : IDisposable
     {
         var bench = new FakeTestBench().SucceedsWithMail(MorningSummary);
         var judge = new FakeJudge().Approves();
-        var channel = new ScriptedUserChannel().Decides("accept");
+        var channel = new FakeUserChannel().Decides("accept");
         var session = ForgeSession.Create(_workspace, "veille");
 
         await Engine(session, FullRunners(HappyAssistant(), channel, bench, judge))
@@ -92,8 +92,8 @@ public sealed class ForgeRunStagesTests : IDisposable
     [Trait("BR", "BR-03")]
     public async Task ShouldListTheSimulatedActionsInTheJudgePrompt()
     {
-        var withMail = new ScriptedLlmProvider().Answers("not json").Answers("not json");
-        var without = new ScriptedLlmProvider().Answers("not json").Answers("not json");
+        var withMail = new FakeLlmProvider().Answers("not json").Answers("not json");
+        var without = new FakeLlmProvider().Answers("not json").Answers("not json");
         Assert.True(ForgeBrief.TryParse(ForgeDocuments.ValidBrief, out var brief, out _));
         var ct = TestContext.Current.CancellationToken;
 
@@ -115,7 +115,7 @@ public sealed class ForgeRunStagesTests : IDisposable
     [Trait("BR", "BR-09")]
     public async Task ShouldTellTheJudgeToFailMailSentThroughInternalMessaging()
     {
-        var provider = new ScriptedLlmProvider().Answers("not json").Answers("not json");
+        var provider = new FakeLlmProvider().Answers("not json").Answers("not json");
         var ticket = ForgeBrief.TryParse(ForgeDocuments.ValidBrief, out var brief, out _);
         Assert.True(ticket);
 
@@ -134,7 +134,7 @@ public sealed class ForgeRunStagesTests : IDisposable
     {
         var bench = new FakeTestBench().SucceedsWithMail(MorningSummary);
         var judge = new FakeJudge().Approves();
-        var channel = new ScriptedUserChannel().Decides("accept");
+        var channel = new FakeUserChannel().Decides("accept");
         var session = ForgeSession.Create(_workspace, "veille");
 
         await Engine(session, FullRunners(HappyAssistant(), channel, bench, judge))
@@ -163,7 +163,7 @@ public sealed class ForgeRunStagesTests : IDisposable
 
         // Interactive mode arbitrates even a passing verdict (remediation v2): the user
         // may still amend an agent before adopting — accepting costs one click.
-        var channel = new ScriptedUserChannel().Decides("accept");
+        var channel = new FakeUserChannel().Decides("accept");
         var result = await Engine(session, FullRunners(HappyAssistant(), channel, bench, judge))
             .RunAsync(cancellationToken: TestContext.Current.CancellationToken);
 
@@ -201,7 +201,7 @@ public sealed class ForgeRunStagesTests : IDisposable
         // — distinct from the session-cumulative cost.updated meter.
         var bench = new FakeTestBench().Succeeds(tokens: 12_840, cacheHit: 7_980, cacheMiss: 4_020);
         var judge = new FakeJudge().Approves();
-        var channel = new ScriptedUserChannel().Decides("accept");
+        var channel = new FakeUserChannel().Decides("accept");
         var session = ForgeSession.Create(_workspace, "veille");
 
         await Engine(session, FullRunners(HappyAssistant(), channel, bench, judge))
@@ -225,7 +225,7 @@ public sealed class ForgeRunStagesTests : IDisposable
     {
         var bench = new FakeTestBench().Succeeds(tokens: 500);
         var judge = new FakeJudge().Approves();
-        var channel = new ScriptedUserChannel().Decides("accept");
+        var channel = new FakeUserChannel().Decides("accept");
         var session = ForgeSession.Create(_workspace, "veille");
 
         await Engine(session, FullRunners(HappyAssistant(), channel, bench, judge))
@@ -243,7 +243,7 @@ public sealed class ForgeRunStagesTests : IDisposable
         var judge = new FakeJudge().Rejects().Approves();
         var session = ForgeSession.Create(_workspace, "veille");
 
-        var result = await Engine(session, FullRunners(assistant, new ScriptedUserChannel(), bench, judge, auto: true))
+        var result = await Engine(session, FullRunners(assistant, new FakeUserChannel(), bench, judge, auto: true))
             .RunAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(ForgeEngineOutcome.Ready, result.Outcome);
@@ -263,7 +263,7 @@ public sealed class ForgeRunStagesTests : IDisposable
     {
         var bench = new FakeTestBench().Succeeds();
         var judge = new FakeJudge().Rejects();
-        var channel = new ScriptedUserChannel().Decides("accept");
+        var channel = new FakeUserChannel().Decides("accept");
         var session = ForgeSession.Create(_workspace, "veille");
 
         var result = await Engine(session, FullRunners(HappyAssistant(), channel, bench, judge))
@@ -278,7 +278,7 @@ public sealed class ForgeRunStagesTests : IDisposable
     {
         var bench = new FakeTestBench().Succeeds();
         var judge = new FakeJudge().Rejects();
-        var channel = new ScriptedUserChannel().Decides("abort");
+        var channel = new FakeUserChannel().Decides("abort");
         var session = ForgeSession.Create(_workspace, "veille");
 
         var result = await Engine(session, FullRunners(HappyAssistant(), channel, bench, judge))
@@ -294,14 +294,14 @@ public sealed class ForgeRunStagesTests : IDisposable
         // No promised deliverable here: a mechanically clean run must pass on its own.
         var noDeliverable = ForgeDocuments.ValidBlueprint
             .Replace(", \"deliverable\": \"/output/resume.md\"", "", StringComparison.Ordinal);
-        var assistant = new ScriptedAssistant()
+        var assistant = new FakeAssistant()
             .SubmitsBrief(ForgeDocuments.ValidBrief)
             .SubmitsBlueprint(noDeliverable);
         var bench = new FakeTestBench().Succeeds();
         var judge = new FakeJudge();   // never queues anything: unavailable
         var session = ForgeSession.Create(_workspace, "veille");
 
-        var result = await Engine(session, FullRunners(assistant, new ScriptedUserChannel().Decides("accept"), bench, judge))
+        var result = await Engine(session, FullRunners(assistant, new FakeUserChannel().Decides("accept"), bench, judge))
             .RunAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Mechanically clean run → passing, at the threshold, announced as deterministic.
@@ -316,7 +316,7 @@ public sealed class ForgeRunStagesTests : IDisposable
     {
         var bench = new FakeTestBench().Fails();
         var judge = new FakeJudge().Approves();   // must not be consulted
-        var channel = new ScriptedUserChannel().Decides("abort");
+        var channel = new FakeUserChannel().Decides("abort");
         var session = ForgeSession.Create(_workspace, "veille");
 
         var result = await Engine(session, FullRunners(HappyAssistant(), channel, bench, judge))
@@ -341,7 +341,7 @@ public sealed class ForgeRunStagesTests : IDisposable
         var bench = new FakeTestBench().Succeeds().Succeeds();
         var judge = new FakeJudge().Approves().Approves();
         var assistant = HappyAssistant();
-        var channel = new ScriptedUserChannel()
+        var channel = new FakeUserChannel()
             .Decides("edit").Edits(edited)
             .Decides("accept");
         var session = ForgeSession.Create(_workspace, "veille");
@@ -375,7 +375,7 @@ public sealed class ForgeRunStagesTests : IDisposable
             .Replace("\"web_scrape\"", "\"telepathy\"", StringComparison.Ordinal);
         var bench = new FakeTestBench().Succeeds();
         var judge = new FakeJudge().Approves();
-        var channel = new ScriptedUserChannel()
+        var channel = new FakeUserChannel()
             .Decides("edit").Edits(badTool)
             .Decides("accept");
         var session = ForgeSession.Create(_workspace, "veille");
@@ -409,7 +409,7 @@ public sealed class ForgeRunStagesTests : IDisposable
             .Replace("\"veille-fournisseur\"", "\"veille-matinale\"", StringComparison.Ordinal);
         var bench = new FakeTestBench().Succeeds();
         var judge = new FakeJudge().Approves();
-        var channel = new ScriptedUserChannel()
+        var channel = new FakeUserChannel()
             .Decides("edit").Edits(edited)
             .Decides("accept");
         var session = ForgeSession.Create(_workspace, "veille", budget: new ForgeBudget { MaxIterations = 1 });
@@ -436,7 +436,7 @@ public sealed class ForgeRunStagesTests : IDisposable
             .Replace("\"veille-fournisseur\"", "\"veille-matinale\"", StringComparison.Ordinal);
         var bench = new FakeTestBench().Succeeds().Succeeds();
         var judge = new FakeJudge().Approves().Approves();
-        var channel = new ScriptedUserChannel()
+        var channel = new FakeUserChannel()
             .Decides("edit").Edits(edited)
             .Decides("accept");
         var session = ForgeSession.Create(_workspace, "veille");
@@ -457,7 +457,7 @@ public sealed class ForgeRunStagesTests : IDisposable
         var assistant = HappyAssistant();
         var bench = new FakeTestBench().Succeeds().Succeeds();
         var judge = new FakeJudge().Approves().Approves();
-        var channel = new ScriptedUserChannel().Decides("retry").Decides("accept");
+        var channel = new FakeUserChannel().Decides("retry").Decides("accept");
         var session = ForgeSession.Create(_workspace, "veille");
 
         var result = await Engine(session, FullRunners(assistant, channel, bench, judge))
@@ -475,7 +475,7 @@ public sealed class ForgeRunStagesTests : IDisposable
     {
         var bench = new FakeTestBench().Succeeds();
         var judge = new FakeJudge().Approves();
-        var channel = new ScriptedUserChannel().Decides("retry").Decides("accept");
+        var channel = new FakeUserChannel().Decides("retry").Decides("accept");
         var session = ForgeSession.Create(_workspace, "veille", budget: new ForgeBudget { MaxIterations = 1 });
 
         var result = await Engine(session, FullRunners(HappyAssistant(), channel, bench, judge))
@@ -505,7 +505,7 @@ public sealed class ForgeRunStagesTests : IDisposable
         session.SetState(ForgeState.Verdict);
         session.Save();
 
-        var channel = new ScriptedUserChannel().Decides("accept");
+        var channel = new FakeUserChannel().Decides("accept");
         var result = await Engine(
                 session,
                 new VerdictStage(auto: false, channel, ForgeDocuments.KnownTools, recallVerdict: true))
@@ -525,7 +525,7 @@ public sealed class ForgeRunStagesTests : IDisposable
         // The valid blueprint promises /output/resume.md; the fake bench writes nothing.
         var bench = new FakeTestBench().Succeeds();
         var judge = new FakeJudge();   // degraded: the mechanical finding must decide alone
-        var channel = new ScriptedUserChannel().Decides("abort");
+        var channel = new FakeUserChannel().Decides("abort");
         var session = ForgeSession.Create(_workspace, "veille");
 
         await Engine(session, FullRunners(HappyAssistant(), channel, bench, judge))
@@ -544,7 +544,7 @@ public sealed class ForgeRunStagesTests : IDisposable
         var bench = new FakeTestBench();
         var session = ForgeSession.Create(_workspace, "veille");
 
-        var result = await Engine(session, FullRunners(HappyAssistant(), new ScriptedUserChannel(), bench, new FakeJudge()))
+        var result = await Engine(session, FullRunners(HappyAssistant(), new FakeUserChannel(), bench, new FakeJudge()))
             .RunAsync(stopBefore: ForgeState.Test, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(ForgeEngineOutcome.Paused, result.Outcome);
@@ -605,7 +605,7 @@ public class LlmForgeJudgeTests
     [Fact]
     public async Task A_clean_json_response_becomes_the_verdict()
     {
-        var provider = new ScriptedLlmProvider()
+        var provider = new FakeLlmProvider()
             .Answers("""{ "score": 0.8, "findings": [], "suggestions": [] }""");
 
         var judgement = await new LlmForgeJudge(provider)
@@ -615,7 +615,7 @@ public class LlmForgeJudgeTests
         Assert.NotNull(verdict);
         Assert.True(verdict!.Passing);
         Assert.Equal(ForgeVerdict.JudgeLlm, verdict.Judge);
-        Assert.Equal(120, judgement.Usage.TotalTokens);   // the ScriptedLlmProvider's per-answer usage
+        Assert.Equal(120, judgement.Usage.TotalTokens);   // the FakeLlmProvider's per-answer usage
 
         // The criteria travelled in the judge's body, by id and in the user's words.
         var messages = Assert.Single(provider.Chats);
@@ -626,7 +626,7 @@ public class LlmForgeJudgeTests
     [Fact]
     public async Task One_garbage_response_earns_a_retry_with_the_parse_error()
     {
-        var provider = new ScriptedLlmProvider()
+        var provider = new FakeLlmProvider()
             .Answers("great output, 10/10")
             .Answers("""{ "score": 0.75 }""");
 
@@ -642,7 +642,7 @@ public class LlmForgeJudgeTests
     [Fact]
     public async Task Two_garbage_responses_make_the_judge_unavailable_never_a_fake_score()
     {
-        var provider = new ScriptedLlmProvider().Answers("meh").Answers("still meh");
+        var provider = new FakeLlmProvider().Answers("meh").Answers("still meh");
 
         var judgement = await new LlmForgeJudge(provider)
             .JudgeAsync(Brief(), "le résumé", [], TestContext.Current.CancellationToken);
@@ -666,7 +666,7 @@ public class LlmForgeJudgeTests
     [Fact]
     public async Task The_judge_names_no_model_on_a_provider_that_declares_no_configuration()
     {
-        var provider = new ScriptedLlmProvider()
+        var provider = new FakeLlmProvider()
             .Answers("""{"score":0.9,"passing":true,"findings":[],"suggestions":[]}""");
 
         await new LlmForgeJudge(provider).JudgeAsync(Brief(), "le résumé", [], TestContext.Current.CancellationToken);

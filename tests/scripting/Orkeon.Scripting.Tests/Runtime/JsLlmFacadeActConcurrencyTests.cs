@@ -30,7 +30,7 @@ public sealed class JsLlmFacadeActConcurrencyTests
         }
     }
 
-    private sealed class ScriptedTool(string name, ToolAccess access, List<string> log, Func<string, Task> body, int resultChars = 0, Action<string>? ended = null) : IBaseTool
+    private sealed class FakeTool(string name, ToolAccess access, List<string> log, Func<string, Task> body, int resultChars = 0, Action<string>? ended = null) : IBaseTool
     {
         private int _active;
         public int MaxActive;
@@ -119,7 +119,7 @@ public sealed class JsLlmFacadeActConcurrencyTests
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
         var log = new List<string>();
         var rendezvous = new Rendezvous(3);
-        var tool = new ScriptedTool("file_read", ToolAccess.Read, log, _ => rendezvous.ArriveAsync());
+        var tool = new FakeTool("file_read", ToolAccess.Read, log, _ => rendezvous.ArriveAsync());
         var provider = new FakeMultiCallLlmProvider(("file_read", "a"), ("file_read", "b"), ("file_read", "c"));
         var facade = new JsLlmFacade(engine, provider, CancellationToken.None, new IBaseTool[] { tool }, new JsLlmActGuards());
 
@@ -158,7 +158,7 @@ public sealed class JsLlmFacadeActConcurrencyTests
         };
         // The reads complete in reverse order: c first, then b, then a.
         var next = new Dictionary<string, string?> { ["a"] = "b", ["b"] = "c", ["c"] = null };
-        var tool = new ScriptedTool("file_read", ToolAccess.Read, log, async path =>
+        var tool = new FakeTool("file_read", ToolAccess.Read, log, async path =>
         {
             await rendezvous.ArriveAsync().ConfigureAwait(false);
             // Released once the dependency's end is recorded in the log, never before.
@@ -193,7 +193,7 @@ public sealed class JsLlmFacadeActConcurrencyTests
         var seenByLaterReads = new List<bool>();
         var before = new Rendezvous(2);
         var after = new Rendezvous(2);
-        var read = new ScriptedTool("file_read", ToolAccess.Read, log, async path =>
+        var read = new FakeTool("file_read", ToolAccess.Read, log, async path =>
         {
             if (path is "a" or "b")
             {
@@ -203,7 +203,7 @@ public sealed class JsLlmFacadeActConcurrencyTests
             lock (seenByLaterReads) seenByLaterReads.Add(written);
             await after.ArriveAsync().ConfigureAwait(false);
         });
-        var write = new ScriptedTool("file_write", ToolAccess.Edit, log, async _ =>
+        var write = new FakeTool("file_write", ToolAccess.Edit, log, async _ =>
         {
             await Task.Delay(20).ConfigureAwait(false);
             written = true;
@@ -236,7 +236,7 @@ public sealed class JsLlmFacadeActConcurrencyTests
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
         var log = new List<string>();
-        var tool = new ScriptedTool("file_read", ToolAccess.Read, log, _ => Task.CompletedTask);
+        var tool = new FakeTool("file_read", ToolAccess.Read, log, _ => Task.CompletedTask);
         var provider = new FakeMultiCallLlmProvider(("file_read", "a"), ("file_read", "b"), ("file_read", "c"));
         var gate = new StubFaultingPermissionGate(["a", "c"]);
         var facade = new JsLlmFacade(
@@ -262,7 +262,7 @@ public sealed class JsLlmFacadeActConcurrencyTests
         async Task<string> RunAsync(int limit)
         {
             using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-            var tool = new ScriptedTool("big_read", ToolAccess.Read, new List<string>(), _ => Task.CompletedTask, payload);
+            var tool = new FakeTool("big_read", ToolAccess.Read, new List<string>(), _ => Task.CompletedTask, payload);
             var provider = new FakeMultiCallLlmProvider(("big_read", "a"));
             var limits = new ToolResultLimitsOptions();
             limits.Limits["big_read"] = limit;
@@ -293,7 +293,7 @@ public sealed class JsLlmFacadeActConcurrencyTests
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
         var log = new List<string>();
         var pair = new Rendezvous(2);
-        var tool = new ScriptedTool("file_read", ToolAccess.Read, log, _ => pair.ArriveAsync());
+        var tool = new FakeTool("file_read", ToolAccess.Read, log, _ => pair.ArriveAsync());
         var provider = new FakeMultiCallLlmProvider(
             ("file_read", "a"), ("file_read", "b"), ("file_read", "c"),
             ("file_read", "d"), ("file_read", "e"), ("file_read", "f"));

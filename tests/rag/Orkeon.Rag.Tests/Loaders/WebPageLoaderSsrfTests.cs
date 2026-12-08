@@ -15,7 +15,7 @@ public sealed class WebPageLoaderSsrfTests : IDisposable
 {
     private const string MetadataUrl = "http://169.254.169.254/latest/meta-data/";
 
-    private readonly RecordingHttpMessageHandler _handler = new();
+    private readonly MockHttpMessageHandler _handler = new();
     private readonly HttpClient _httpClient;
 
     public WebPageLoaderSsrfTests() => _httpClient = new HttpClient(_handler);

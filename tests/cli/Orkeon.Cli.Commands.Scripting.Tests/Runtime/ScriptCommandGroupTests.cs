@@ -13,7 +13,7 @@ namespace Orkeon.Cli.Commands.Scripting.Tests.Runtime;
 public sealed class ScriptCommandGroupTests : IDisposable
 {
     private readonly string _tempDir = Path.Combine(Path.GetTempPath(), "orkeon-script-group-" + Guid.NewGuid().ToString("N"));
-    private readonly ScriptedTestConsole _console = new();
+    private readonly FakeTestConsole _console = new();
 
     public void Dispose()
     {

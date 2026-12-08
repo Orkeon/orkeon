@@ -161,7 +161,7 @@ public sealed class LineEditorTests
     {
         // Width 6: "abcdefghij" must render as "abcdef" on row 0 and "ghij" on row 1, while the
         // returned (logical) line stays a single unwrapped string — no \n injected by wrapping.
-        var rec = new RecordingConsole(width: 6, Cat(Type("abcdefghij"), Enter));
+        var rec = new MockConsole(width: 6, Cat(Type("abcdefghij"), Enter));
         var editor = new LineEditor(rec);
 
         Assert.Equal("abcdefghij", editor.ReadLine());
@@ -173,7 +173,7 @@ public sealed class LineEditorTests
     {
         // Anchor at column 3 (as if "ab>" was already printed). Width 6 ⇒ row 0 holds only 3 chars
         // ("xyz") before the wrap, then "wv" on row 1.
-        var rec = new RecordingConsole(width: 6, Cat(Type("xyzwv"), Enter)) { CursorLeft = 3 };
+        var rec = new MockConsole(width: 6, Cat(Type("xyzwv"), Enter)) { CursorLeft = 3 };
         var editor = new LineEditor(rec);
 
         Assert.Equal("xyzwv", editor.ReadLine());
@@ -206,11 +206,11 @@ public sealed class LineEditorTests
     /// (Left, Top, Text), tracking cursor moves via <see cref="SetCursor"/>. Lets wrap tests assert on
     /// the visual rows the editor laid out.
     /// </summary>
-    private sealed class RecordingConsole : ILineEditorConsole
+    private sealed class MockConsole : ILineEditorConsole
     {
         private readonly Queue<ConsoleKeyInfo> _keys;
 
-        public RecordingConsole(int width, IEnumerable<ConsoleKeyInfo> keys)
+        public MockConsole(int width, IEnumerable<ConsoleKeyInfo> keys)
         {
             Width = width;
             _keys = new Queue<ConsoleKeyInfo>(keys);

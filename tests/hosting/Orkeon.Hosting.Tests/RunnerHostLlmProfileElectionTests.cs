@@ -19,7 +19,7 @@ namespace Orkeon.Hosting.Tests;
 /// offered by name. An id the settings do not define refuses the run, listing the profiles they
 /// do, as a crew naming an unknown profile fails its load.
 /// <para>
-/// The providers are <see cref="RecordingLlmProviderFactory"/>'s stubs: one per configuration
+/// The providers are <see cref="MockLlmProviderFactory"/>'s stubs: one per configuration
 /// built, named after its model, so a test reads which one a call reached. The variables these
 /// tests set carry a unique name (<c>ORKEON_TEST_&lt;guid&gt;</c>): the suites run in parallel.
 /// </para>
@@ -71,10 +71,10 @@ public sealed class RunnerHostLlmProfileElectionTests : IDisposable
         return path;
     }
 
-    private (IHost Host, RecordingLlmProviderFactory Providers, CapturingLoggerProvider Logs) Build(string? llmProfile, string? settingsJson = null)
+    private (IHost Host, MockLlmProviderFactory Providers, CapturingLoggerProvider Logs) Build(string? llmProfile, string? settingsJson = null)
     {
         var settingsPath = WriteSettings(settingsJson ?? Settings());
-        var providers = new RecordingLlmProviderFactory();
+        var providers = new MockLlmProviderFactory();
         var logs = new CapturingLoggerProvider();
         var original = Console.Error;
         using var muted = new StringWriter();
@@ -259,7 +259,7 @@ public sealed class RunnerHostLlmProfileElectionTests : IDisposable
                 agent: "worker"
             """, TestContext.Current.CancellationToken);
 
-        var providers = new RecordingLlmProviderFactory();
+        var providers = new MockLlmProviderFactory();
         var (exit, stderr) = await RunAsync(new TestOptions
         {
             ConfigPath = crew,
@@ -279,7 +279,7 @@ public sealed class RunnerHostLlmProfileElectionTests : IDisposable
         var crew = Path.Combine(_root, "crew.yaml");
         await File.WriteAllTextAsync(crew, "name: x\ngoal: g\n", TestContext.Current.CancellationToken);
 
-        var providers = new RecordingLlmProviderFactory();
+        var providers = new MockLlmProviderFactory();
         var (exit, stderr) = await RunAsync(new TestOptions
         {
             ConfigPath = crew,
@@ -293,7 +293,7 @@ public sealed class RunnerHostLlmProfileElectionTests : IDisposable
         Assert.Empty(providers.Built);
     }
 
-    private static async Task<(int Exit, string Stderr)> RunAsync(RunnerOptionsBase options, RecordingLlmProviderFactory providers)
+    private static async Task<(int Exit, string Stderr)> RunAsync(RunnerOptionsBase options, MockLlmProviderFactory providers)
     {
         var originalOut = Console.Out;
         var originalError = Console.Error;

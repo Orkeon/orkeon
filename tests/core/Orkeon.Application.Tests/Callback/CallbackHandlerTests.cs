@@ -27,7 +27,7 @@ public class CallbackHandlerTests
             TimeSpan.FromSeconds(2), StepsExecuted: 3, Stamp);
 
     /// <summary>Records the hook names it receives, in order.</summary>
-    private sealed class RecordingHandler : BaseCallbackHandler
+    private sealed class MockHandler : BaseCallbackHandler
     {
         public List<string> Hooks { get; } = [];
 
@@ -71,8 +71,8 @@ public class CallbackHandlerTests
     [Fact]
     public async System.Threading.Tasks.Task TheComposite_FansEveryHookOut_ToAllHandlersInOrder()
     {
-        var first = new RecordingHandler();
-        var second = new RecordingHandler();
+        var first = new MockHandler();
+        var second = new MockHandler();
         var composite = new CompositeCallbackHandler(first, second);
         var ct = TestContext.Current.CancellationToken;
 
@@ -88,7 +88,7 @@ public class CallbackHandlerTests
     [Fact]
     public async System.Threading.Tasks.Task TheComposite_AcceptsAnEnumerable_AndAnEmptyHandlerList()
     {
-        var handler = new RecordingHandler();
+        var handler = new MockHandler();
         var composite = new CompositeCallbackHandler(new List<ICallbackHandler> { handler });
         var empty = new CompositeCallbackHandler();
         var ct = TestContext.Current.CancellationToken;

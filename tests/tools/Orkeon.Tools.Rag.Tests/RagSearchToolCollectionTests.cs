@@ -16,7 +16,7 @@ public class RagSearchToolCollectionTests
     public async Task CallAsync_routes_to_raggable_store_when_collection_matches()
     {
         var pipeline = new FakeRagPipeline();
-        var store = new RecordingRaggableStore(
+        var store = new MockRaggableStore(
             [new SearchHit { Fqn = "pkg.Foo", Score = 0.91 }]);
 
         using var tool = new RagSearchTool(pipeline, store);
@@ -44,7 +44,7 @@ public class RagSearchToolCollectionTests
         {
             Answer = new RagAnswer { Text = "pipeline answer" },
         };
-        var store = new RecordingRaggableStore([]);
+        var store = new MockRaggableStore([]);
 
         using var tool = new RagSearchTool(pipeline, store);
 
@@ -125,7 +125,7 @@ public class RagSearchToolCollectionTests
     public async Task CallAsync_formats_summary_or_signature_of_code_hits()
     {
         var pipeline = new FakeRagPipeline();
-        var store = new RecordingRaggableStore(
+        var store = new MockRaggableStore(
             [
                 new SearchHit { Fqn = "pkg.A", Score = 0.9, SummaryShort = "class A" },
                 new SearchHit { Fqn = "pkg.B", Score = 0.7, Signature = "func B()" },

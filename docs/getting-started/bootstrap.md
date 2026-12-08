@@ -26,8 +26,8 @@ the RAG and RaggableTree (`Orkeon.Analysis`) engines, `Orkeon.Tools.Abstractions
 (`Orkeon.Plugins`, `IOrkeonPlugin`) is in it. The runner host (`Orkeon.Hosting`, `RunnerHost`)
 and the scripting DSL (`Orkeon.Scripting`) are **not**: they ship in the opt-in `Orkeon.Scripting`
 package and in the `orkeon` CLI — which is why the host below is wired by hand. The opt-ins `Orkeon.Rag.Onnx`,
-`Orkeon.Tools.Embeddings.Local`, `Orkeon.Interop.AgentFramework` and
-`Orkeon.Hosting.Aspire` are added the same way when you need them. The full lineup is the
+`Orkeon.Tools.Embeddings.Local`, `Orkeon.Interop.AgentFramework`, `Orkeon.Interop.AgentCli`,
+`Orkeon.Hosting.Aspire`, `Orkeon.Cli.TerminalGui` and `Orkeon.Forge` are added the same way when you need them. The full lineup is the
 [publication matrix](../reference/publication-matrix.md).
 
 ### Starting from a template

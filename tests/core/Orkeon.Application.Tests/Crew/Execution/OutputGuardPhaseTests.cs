@@ -57,7 +57,7 @@ public class OutputGuardPhaseTests
 
     private static readonly StreamingChatClient Client = new();
 
-    private sealed class RecordingSink : ILlmDeltaSink
+    private sealed class MockSink : ILlmDeltaSink
     {
         public List<string> Calls { get; } = [];
 
@@ -84,7 +84,7 @@ public class OutputGuardPhaseTests
         new(CrewId.From(Guid.NewGuid()), [], NullMemoryScope.Instance, []);
 
     private static ExecutionOrchestrator Orchestrator(IGuardianPipeline guardian, ILlmDeltaSink? sink) =>
-        new(NullLogger<ExecutionOrchestrator>.Instance, new ScriptedBasicLlmProvider(), Client, [], new FakeFileSystemService())
+        new(NullLogger<ExecutionOrchestrator>.Instance, new FakeBasicLlmProvider(), Client, [], new FakeFileSystemService())
         {
             Guardian = guardian,
             DeltaSink = sink,
@@ -114,7 +114,7 @@ public class OutputGuardPhaseTests
     [Fact]
     public async System.Threading.Tasks.Task ABlockedOutput_EmitsNoLlmDelta_AndRendersNothing()
     {
-        var sink = new RecordingSink();
+        var sink = new MockSink();
 
         var (result, deltas) = await RunStreamedAsync(Orchestrator(Guardian(blocking: true), sink));
 
@@ -126,7 +126,7 @@ public class OutputGuardPhaseTests
     [Fact]
     public async System.Threading.Tasks.Task AnAllowedOutput_EmitsEveryDelta_InOrder_AfterTheJudgement()
     {
-        var sink = new RecordingSink();
+        var sink = new MockSink();
 
         var (result, deltas) = await RunStreamedAsync(Orchestrator(Guardian(blocking: false), sink));
 
@@ -138,7 +138,7 @@ public class OutputGuardPhaseTests
     [Fact]
     public async System.Threading.Tasks.Task WithoutAGuardedOutputPhase_TheDeltasStreamAsTheyArrive()
     {
-        var sink = new RecordingSink();
+        var sink = new MockSink();
         var guardian = new FakeGuardianPipeline();
 
         var (_, deltas) = await RunStreamedAsync(Orchestrator(guardian, sink));

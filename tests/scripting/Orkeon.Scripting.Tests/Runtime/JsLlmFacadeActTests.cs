@@ -31,7 +31,7 @@ public sealed class JsLlmFacadeActTests
     public async Task Act_executes_tool_then_returns_final_answer()
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var tool = new RecordingTool("echo_tool");
+        var tool = new MockTool("echo_tool");
         var provider = new SequencedProvider(new[]
         {
             // turn 1: ask to call echo_tool
@@ -75,7 +75,7 @@ public sealed class JsLlmFacadeActTests
             new LlmResponse { Content = "", RawResponseBody = ToolCallBody(toolName, "{}") },
             new LlmResponse { Content = "done", RawResponseBody = null },
         });
-        var facade = new JsLlmFacade(engine, provider, CancellationToken.None, new IBaseTool[] { new RecordingTool(toolName) });
+        var facade = new JsLlmFacade(engine, provider, CancellationToken.None, new IBaseTool[] { new MockTool(toolName) });
 
         // Act
         await facade.ActAsync(engine, "call it", null);
@@ -120,8 +120,8 @@ public sealed class JsLlmFacadeActTests
     public async Task Act_runs_every_tool_use_block_of_an_Anthropic_turn_and_replays_them_in_the_tool_role()
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var echo = new RecordingTool("echo_tool");
-        var other = new RecordingTool("other_tool");
+        var echo = new MockTool("echo_tool");
+        var other = new MockTool("other_tool");
         var provider = new SequencedProvider(new[]
         {
             new LlmResponse { Content = "Reading both.", RawResponseBody = AnthropicTwoCallsBody },
@@ -151,8 +151,8 @@ public sealed class JsLlmFacadeActTests
     public async Task Act_runs_every_tool_call_of_an_OpenAI_turn_and_answers_each_by_its_id()
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var echo = new RecordingTool("echo_tool");
-        var other = new RecordingTool("other_tool");
+        var echo = new MockTool("echo_tool");
+        var other = new MockTool("other_tool");
         var provider = new SequencedProvider(new[]
         {
             new LlmResponse { Content = "", RawResponseBody = OpenAiCallsBody(("c1", "echo_tool"), ("c2", "other_tool")) },
@@ -233,7 +233,7 @@ public sealed class JsLlmFacadeActTests
                 Metadata = new Dictionary<string, object> { ["error"] = "HTTP 401: invalid key" },
             },
         });
-        var facade = new JsLlmFacade(engine, provider, CancellationToken.None, new IBaseTool[] { new RecordingTool("echo_tool") });
+        var facade = new JsLlmFacade(engine, provider, CancellationToken.None, new IBaseTool[] { new MockTool("echo_tool") });
 
         var result = await facade.ActAsync(engine, "hello", null);
 
@@ -244,7 +244,7 @@ public sealed class JsLlmFacadeActTests
     public async Task Act_treats_a_tool_call_it_cannot_read_as_no_call()
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var tool = new RecordingTool("echo_tool");
+        var tool = new MockTool("echo_tool");
         var provider = new SequencedProvider(new[]
         {
             // A tool call without its function: unreadable, so the turn is the final answer.
@@ -291,9 +291,9 @@ public sealed class JsLlmFacadeActTests
         }
     }
 
-    private sealed class RecordingTool : IBaseTool
+    private sealed class MockTool : IBaseTool
     {
-        public RecordingTool(string name) => Name = name;
+        public MockTool(string name) => Name = name;
         public string Name { get; }
         public string Description => "test tool";
         public ToolSchema Schema => new(Name, Description, new Dictionary<string, ParameterSchema>());

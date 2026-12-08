@@ -186,9 +186,9 @@ public sealed class ForgeReferenceTests
     [Fact]
     public void A_recorded_reference_is_found_again_and_a_vanished_one_is_none()
     {
-        Assert.Equal(EmailPipeline, ForgeReference.Recorded(new ForgeReferenceRecord { Id = EmailPipeline })!.Id);
-        Assert.Null(ForgeReference.Recorded(new ForgeReferenceRecord { Id = "99-gone", Title = "Gone" }));
-        Assert.Null(ForgeReference.Recorded(null));
+        Assert.Equal(EmailPipeline, ForgeReference.Recorded(UseCaseCatalog.Embedded, new ForgeReferenceRecord { Id = EmailPipeline })!.Id);
+        Assert.Null(ForgeReference.Recorded(UseCaseCatalog.Embedded, new ForgeReferenceRecord { Id = "99-gone", Title = "Gone" }));
+        Assert.Null(ForgeReference.Recorded(UseCaseCatalog.Embedded, null));
     }
 
     /// <summary>
@@ -199,11 +199,11 @@ public sealed class ForgeReferenceTests
     public void A_record_takes_the_title_of_the_briefs_language_unless_the_catalogue_lost_its_case()
     {
         var english = new ForgeReferenceRecord { Id = EmailPipeline, Title = "Email triage and replies" };
-        Assert.Equal("Tri et réponse aux e-mails", ForgeReference.Retitle(english, "fr").Title);
-        Assert.Equal("Email triage and replies", ForgeReference.Retitle(english, null).Title);
+        Assert.Equal("Tri et réponse aux e-mails", ForgeReference.Retitle(UseCaseCatalog.Embedded, english, "fr").Title);
+        Assert.Equal("Email triage and replies", ForgeReference.Retitle(UseCaseCatalog.Embedded, english, null).Title);
 
         var gone = new ForgeReferenceRecord { Id = "99-gone", Title = "Gone" };
-        Assert.Equal(gone, ForgeReference.Retitle(gone, "fr"));
+        Assert.Equal(gone, ForgeReference.Retitle(UseCaseCatalog.Embedded, gone, "fr"));
     }
 
     private static UseCase Sheet(string id) => new()

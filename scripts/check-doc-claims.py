@@ -233,6 +233,11 @@ def gt_tool_families() -> int:
                           read("src/packaging/Orkeon.Tools/Orkeon.Tools.csproj")))
 
 
+def gt_opt_in_wrappers() -> int:
+    """Opt-in wrapper packages beside `Orkeon`, `Orkeon.Tools` and `Orkeon.Templates`: *.Package.csproj under src/packaging."""
+    return sum(1 for p in git_files(ROOT / "src/packaging", (".csproj",)) if p.name.endswith(".Package.csproj"))
+
+
 def surface() -> list[tuple[str, object, str]]:
     """Every number the front page shows, with the rule that produced it."""
     facts, theories = gt_test_methods()
@@ -256,6 +261,7 @@ def surface() -> list[tuple[str, object, str]]:
          "Orkeon.Constants.* ProjectReferences of src/packaging/Orkeon/Orkeon.csproj"),
         ("tool_families", gt_tool_families(),
          "Orkeon.Tools.<family> ProjectReferences of src/packaging/Orkeon.Tools/Orkeon.Tools.csproj"),
+        ("opt_in_wrappers", gt_opt_in_wrappers(), "*.Package.csproj under src/packaging"),
         ("test_facts", facts, "lines starting with [Fact under tests/**/*.cs"),
         ("test_theories", theories, "lines starting with [Theory under tests/**/*.cs"),
     ]
@@ -665,6 +671,9 @@ def check_docs_counts(tools: int, src_projects: int, test_projects: int) -> None
     expect_counts(pages, rf"\b{NUM}\s+familles\s+d['\u2019]outils", families, "Orkeon.Tools families")
     expect_counts(pages, rf"\b{NUM}\s+(?:projects|projets)?\s*`Orkeon\.Tools\.<(?:family|famille)>`",
                   families, "Orkeon.Tools families")
+    wrappers = {gt_opt_in_wrappers()}
+    expect_counts(pages, rf"\b{NUM}\s+(?:opt-in\s+wrappers|enveloppes\s+optionnelles)", wrappers,
+                  "opt-in wrapper packages")
 
 
 def main(argv: list[str]) -> int:

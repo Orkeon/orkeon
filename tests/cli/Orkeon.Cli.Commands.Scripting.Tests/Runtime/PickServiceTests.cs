@@ -72,7 +72,7 @@ public sealed class PickServiceTests
                 Microsoft.Extensions.Options.Options.Create(new ScriptCommandLoaderOptions { Directories = ["/workspace/cmd"], EsbuildTranspile = false }),
                 new ScriptCommandLoaderDependencies { Services = Locator(services) });
             var (registry, _) = await loader.LoadAndRegisterAsync(Ct);
-            var output = new ScriptedTestConsole();
+            var output = new FakeTestConsole();
 
             try
             {
@@ -152,7 +152,7 @@ public sealed class PickServiceTests
             await using var services = collection.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
 
             var (registry, _) = await services.GetRequiredService<ScriptCommandLoader>().LoadAndRegisterAsync(Ct);
-            var output = new ScriptedTestConsole();
+            var output = new FakeTestConsole();
             await registry.ScriptCommands.Single(c => c.Name == "choose").ExecuteAsync(
                 new CommandContext { RawInput = "/choose", Args = [], Console = output, Scope = services }, Ct);
 

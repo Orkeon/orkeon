@@ -126,7 +126,7 @@ public sealed class CognitiveMemoryKickoffTests
     [Fact]
     public async Task A_second_run_logs_the_composite_scores_of_what_it_recalls()
     {
-        using var loggers = new RecordingLoggerFactory();
+        using var loggers = new MockLoggerFactory();
         await using var container = Host(LexicalEmbedder(), Settings(consolidate: false), loggers: loggers);
 
         var first = await RunAsync(container);

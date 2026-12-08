@@ -53,8 +53,8 @@ public sealed class JsLlmFacadeUsageMeteringTests
     public async Task A_complete_call_is_metered_once_for_the_contexts_crew_and_agent()
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var sink = new RecordingUsageSink();
-        var provider = new ScriptedProvider(WithUsage("ok", 100, 20));
+        var sink = new MockUsageSink();
+        var provider = new FakeProvider(WithUsage("ok", 100, 20));
         var facade = Facade(engine, provider, sink);
 
         await facade.CompleteAsync("hello", null);
@@ -74,8 +74,8 @@ public sealed class JsLlmFacadeUsageMeteringTests
     public async Task Chat_extract_and_decide_are_each_metered_under_their_own_name()
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var sink = new RecordingUsageSink();
-        var provider = new ScriptedProvider(WithUsage("chatted", 10, 1), WithUsage("{\"a\":1}", 10, 2), WithUsage("yes", 10, 3));
+        var sink = new MockUsageSink();
+        var provider = new FakeProvider(WithUsage("chatted", 10, 1), WithUsage("{\"a\":1}", 10, 2), WithUsage("yes", 10, 3));
         var facade = Facade(engine, provider, sink);
 
         await facade.ChatAsync(Evaluate(engine, "([{ role: \"user\", content: \"hi\" }])"), null);
@@ -93,8 +93,8 @@ public sealed class JsLlmFacadeUsageMeteringTests
         // Two iterations — a tool call, then the final answer — are two calls: two events,
         // no more.
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var sink = new RecordingUsageSink();
-        var provider = new ScriptedProvider(WithUsage("", 50, 5, raw: ToolCallBody("probe_tool")), WithUsage("final", 60, 6));
+        var sink = new MockUsageSink();
+        var provider = new FakeProvider(WithUsage("", 50, 5, raw: ToolCallBody("probe_tool")), WithUsage("final", 60, 6));
         var facade = Facade(engine, provider, sink, [new EchoTool("probe_tool")]);
 
         var result = await facade.ActAsync(engine, "go", null);
@@ -112,7 +112,7 @@ public sealed class JsLlmFacadeUsageMeteringTests
         // With a delta sink the act loop streams: the metered stream reports its final
         // response, and nothing else reports the turn a second time.
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var sink = new RecordingUsageSink();
+        var sink = new MockUsageSink();
         var provider = new OneTurnStreamingProvider(WithUsage("streamed final", 200, 30));
         var facade = Facade(engine, provider, sink, deltas: new NullDeltaSink());
 
@@ -130,9 +130,9 @@ public sealed class JsLlmFacadeUsageMeteringTests
     public async Task A_stream_is_metered_once_under_the_stream_name_on_either_path()
     {
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var sink = new RecordingUsageSink();
+        var sink = new MockUsageSink();
         var streaming = Facade(engine, new OneTurnStreamingProvider(WithUsage("streamed", 5, 7)), sink);
-        var buffered = Facade(engine, new ScriptedProvider(WithUsage("buffered", 5, 7)), sink);
+        var buffered = Facade(engine, new FakeProvider(WithUsage("buffered", 5, 7)), sink);
 
         await foreach (var _ in streaming.StreamChunks("p", null)) { }
         await foreach (var _ in buffered.StreamChunks("p", null)) { }
@@ -152,8 +152,8 @@ public sealed class JsLlmFacadeUsageMeteringTests
         // The tokens were paid before the parse failed: the meter counts the call, not the
         // outcome.
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var sink = new RecordingUsageSink();
-        var facade = Facade(engine, new ScriptedProvider(WithUsage("this is not JSON", 80, 8)), sink);
+        var sink = new MockUsageSink();
+        var facade = Facade(engine, new FakeProvider(WithUsage("this is not JSON", 80, 8)), sink);
 
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => facade.ExtractAsync("shape this", Jint.Native.JsValue.Undefined, null));
@@ -169,8 +169,8 @@ public sealed class JsLlmFacadeUsageMeteringTests
         // The facade names the operation, the crew and the agent it knows; the task comes from
         // the scope the host opened around the script.
         using var engine = new Engine(options => options.Constraints.PromiseTimeout = HangGuards.EnginePromise);
-        var sink = new RecordingUsageSink();
-        var facade = Facade(engine, new ScriptedProvider(WithUsage("ok", 1, 1)), sink);
+        var sink = new MockUsageSink();
+        var facade = Facade(engine, new FakeProvider(WithUsage("ok", 1, 1)), sink);
 
         using (LlmUsageScope.Begin(LlmUsageOperations.Agent, taskId: "task-9"))
             await facade.CompleteAsync("hello", null);
@@ -182,7 +182,7 @@ public sealed class JsLlmFacadeUsageMeteringTests
 
     // ── doubles ──────────────────────────────────────────────────────────────
 
-    private sealed class RecordingUsageSink : ILlmUsageSink
+    private sealed class MockUsageSink : ILlmUsageSink
     {
         public List<CostUsageEvent> Events { get; } = new();
         public void Record(CostUsageEvent usage) => Events.Add(usage);
@@ -195,12 +195,12 @@ public sealed class JsLlmFacadeUsageMeteringTests
     }
 
     /// <summary>Replays scripted responses on every surface (Generate and Chat share the queue) and counts the calls.</summary>
-    private sealed class ScriptedProvider : ILlmProvider
+    private sealed class FakeProvider : ILlmProvider
     {
         private readonly LlmResponse[] _responses;
         private int _i;
 
-        public ScriptedProvider(params LlmResponse[] responses) => _responses = responses;
+        public FakeProvider(params LlmResponse[] responses) => _responses = responses;
 
         public int Calls => _i;
 

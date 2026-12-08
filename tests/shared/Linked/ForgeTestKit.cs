@@ -93,7 +93,7 @@ internal sealed class FakeJudge : IForgeJudge
 }
 
 /// <summary>Scripted <see cref="IForgeAssistant"/>: a queue of replies, and every request kept.</summary>
-internal sealed class ScriptedAssistant : IForgeAssistant
+internal sealed class FakeAssistant : IForgeAssistant
 {
     private readonly Queue<ForgeAssistantReply> _replies = new();
 
@@ -103,7 +103,7 @@ internal sealed class ScriptedAssistant : IForgeAssistant
     /// <summary>Queues a conversation turn.</summary>
     /// <param name="message">What the assistant says.</param>
     /// <param name="usage">What the turn cost; default is a free turn.</param>
-    public ScriptedAssistant Says(string message, ForgeUsageSnapshot usage = default)
+    public FakeAssistant Says(string message, ForgeUsageSnapshot usage = default)
     {
         _replies.Enqueue(new ForgeAssistantReply { Message = message, Usage = usage });
         return this;
@@ -112,14 +112,14 @@ internal sealed class ScriptedAssistant : IForgeAssistant
     /// <summary>Queues a <c>brief_submit</c>.</summary>
     /// <param name="json">The submitted brief.</param>
     /// <param name="usage">What the turn cost; default is a free turn.</param>
-    public ScriptedAssistant SubmitsBrief(string json, ForgeUsageSnapshot usage = default)
+    public FakeAssistant SubmitsBrief(string json, ForgeUsageSnapshot usage = default)
     {
         _replies.Enqueue(new ForgeAssistantReply { BriefJson = json, Usage = usage });
         return this;
     }
 
     /// <summary>Queues a <c>blueprint_submit</c>.</summary>
-    public ScriptedAssistant SubmitsBlueprint(string json)
+    public FakeAssistant SubmitsBlueprint(string json)
     {
         _replies.Enqueue(new ForgeAssistantReply { BlueprintJson = json });
         return this;
@@ -154,21 +154,21 @@ internal sealed class ScriptedAssistant : IForgeAssistant
 }
 
 /// <summary>Scripted <see cref="IForgeUserChannel"/>: queued messages, decisions and blueprints, then EOF.</summary>
-internal sealed class ScriptedUserChannel(params string[] messages) : IForgeUserChannel
+internal sealed class FakeUserChannel(params string[] messages) : IForgeUserChannel
 {
     private readonly Queue<string> _messages = new(messages);
     private readonly Queue<string> _decisions = new();
     private readonly Queue<string> _blueprints = new();
 
     /// <summary>Queues an arbitration answer.</summary>
-    public ScriptedUserChannel Decides(string decision)
+    public FakeUserChannel Decides(string decision)
     {
         _decisions.Enqueue(decision);
         return this;
     }
 
     /// <summary>Queues the blueprint an <c>edit</c> decision will hand back.</summary>
-    public ScriptedUserChannel Edits(string blueprintJson)
+    public FakeUserChannel Edits(string blueprintJson)
     {
         _blueprints.Enqueue(blueprintJson);
         return this;
@@ -195,7 +195,7 @@ internal sealed class ScriptedUserChannel(params string[] messages) : IForgeUser
     /// Queues the folder list the next <c>folders.proposed</c> is answered with; null closes
     /// the channel there. Without one queued, the proposal is confirmed as it is.
     /// </summary>
-    public ScriptedUserChannel ConfirmsFolders(IReadOnlyList<ForgeFolder>? folders)
+    public FakeUserChannel ConfirmsFolders(IReadOnlyList<ForgeFolder>? folders)
     {
         _folders.Enqueue(folders);
         return this;

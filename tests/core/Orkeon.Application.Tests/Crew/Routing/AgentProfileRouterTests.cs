@@ -18,7 +18,7 @@ public sealed class AgentProfileRouterTests
     private const string Request = "Rename the variable x to count in parser.cs.";
 
     private readonly FakeDecisionModel _model = new();
-    private readonly RecordingLogger _logger = new();
+    private readonly FakeLogger _logger = new();
 
     private AgentProfileRouter Router(DecisionCircuit? circuit = null, bool withModel = true, params string[] ladder)
     {

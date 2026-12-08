@@ -443,7 +443,7 @@ public sealed class FinalMessageResolverTests : IDisposable
     // ── SONAR-14: inline FQN validation, access denial, resolve-time unwrap ──
 
     /// <summary>Scripted validator: returns a fixed result or throws.</summary>
-    private sealed class ScriptedFqnValidator : IInlineFqnValidator
+    private sealed class FakeFqnValidator : IInlineFqnValidator
     {
         public InlineFqnValidationResult Result { get; set; } = new();
         public Exception? ExceptionToThrow { get; set; }
@@ -471,7 +471,7 @@ public sealed class FinalMessageResolverTests : IDisposable
     [Fact]
     public async System.Threading.Tasks.Task FqnValidatorOutcomes_DecorateThePersistedResult()
     {
-        var validator = new ScriptedFqnValidator
+        var validator = new FakeFqnValidator
         {
             Result = new InlineFqnValidationResult
             {
@@ -503,7 +503,7 @@ public sealed class FinalMessageResolverTests : IDisposable
     public async System.Threading.Tasks.Task FqnValidator_AllClean_LeavesTheDecorationsNull()
     {
         var resolver = new FinalMessageResolver(
-            _fs, NullLogger<FinalMessageResolver>.Instance, new ScriptedFqnValidator());
+            _fs, NullLogger<FinalMessageResolver>.Instance, new FakeFqnValidator());
         var task = BuildTask("/output/clean.md");
 
         var result = await resolver.ResolveAsync(task, "# Clean\n\nBody.", CancellationToken.None);
@@ -517,7 +517,7 @@ public sealed class FinalMessageResolverTests : IDisposable
     [Fact]
     public async System.Threading.Tasks.Task FqnValidatorFault_IsSwallowed_TheDeliverableStaysPersisted()
     {
-        var validator = new ScriptedFqnValidator
+        var validator = new FakeFqnValidator
         {
             ExceptionToThrow = new InvalidOperationException("store offline"),
         };
@@ -535,7 +535,7 @@ public sealed class FinalMessageResolverTests : IDisposable
     [Fact]
     public async System.Threading.Tasks.Task FqnValidatorCancellation_Propagates()
     {
-        var validator = new ScriptedFqnValidator
+        var validator = new FakeFqnValidator
         {
             ExceptionToThrow = new OperationCanceledException(),
         };

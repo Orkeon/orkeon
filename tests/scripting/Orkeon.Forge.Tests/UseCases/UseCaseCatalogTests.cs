@@ -15,6 +15,9 @@ public sealed class UseCaseCatalogTests
 {
     private static readonly UseCaseCatalog Embedded = UseCaseCatalog.Embedded;
 
+    private static readonly JsonSerializerOptions RelaxedJson =
+        new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
     [Fact]
     public void The_embedded_catalog_is_the_repository_manifest()
     {
@@ -110,6 +113,54 @@ public sealed class UseCaseCatalogTests
         Assert.False(Embedded.TryGet("99-no-such-example", out _));
     }
 
+    /// <summary>#536: the shared catalogue and its sheets cannot be changed by a cast, for one host or for all.</summary>
+    [Fact]
+    public void The_catalogue_and_its_sheets_are_immutable()
+    {
+        Assert.False(Embedded.UseCases is IList<UseCase> { IsReadOnly: false });
+        Assert.False(Embedded.Languages is IList<string> { IsReadOnly: false });
+        foreach (var useCase in Embedded.UseCases)
+        {
+            foreach (var list in (IReadOnlyList<string>[])[useCase.Tools, useCase.Tags, useCase.Mounts, useCase.RequiresKeys])
+                Assert.False(list is IList<string> { IsReadOnly: false }, useCase.Id);
+            foreach (var texts in (IReadOnlyDictionary<string, string>[])[useCase.Title, useCase.Problem])
+                Assert.False(texts is IDictionary<string, string> { IsReadOnly: false }, useCase.Id);
+        }
+    }
+
+    [Fact]
+    public void A_sheet_built_from_mutable_lists_keeps_its_own_copy()
+    {
+        var tags = new List<string> { "email" };
+        var useCase = new UseCase { Id = "x", Category = "c", Format = "yaml", Process = "sequential", Tags = tags };
+
+        tags.Add("changed");
+
+        Assert.Equal(["email"], useCase.Tags);
+    }
+
+    /// <summary>#536: a host writing its own manifest gets a clear error for a duplicate id and a missing importable.</summary>
+    [Fact]
+    public void A_manifest_naming_an_id_twice_is_refused()
+    {
+        var sheet = """{ "id": "01-a", "category": "c", "format": "yaml", "process": "sequential", "importable": true }""";
+        var manifest = $$"""{ "languages": ["en"], "useCases": [{{sheet}}, {{sheet}}] }""";
+
+        var error = Assert.Throws<InvalidDataException>(() => UseCaseCatalog.Parse(manifest, new FakeUseCaseFileSource()));
+
+        Assert.Contains("'01-a' twice", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_sheet_without_importable_is_refused()
+    {
+        var manifest = """{ "languages": ["en"], "useCases": [{ "id": "01-a", "category": "c", "format": "yaml", "process": "sequential" }] }""";
+
+        var error = Assert.Throws<JsonException>(() => UseCaseCatalog.Parse(manifest, new FakeUseCaseFileSource()));
+
+        Assert.Contains("importable", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_title_falls_back_to_another_language_when_the_asked_one_is_empty()
     {
@@ -135,6 +186,38 @@ public sealed class UseCaseCatalogTests
         Assert.Contains("daily-mail-digest", crew, StringComparison.Ordinal);
         Assert.Equal(["01-enterprise/01-daily-mail-digest/config.yaml"], files.Opened);
         Assert.Equal(["config.yaml", "data/inbox.eml"], catalog.FilesOf(UseCaseFixtures.MailDigest).Select(f => f.Path));
+    }
+
+    /// <summary>
+    /// #536: a sheet's texts keep the manifest's order on every run - a hash-ordered dictionary would change it from one
+    /// process to the next - and a cast to a mutable interface finds nothing to change.
+    /// </summary>
+    [Fact]
+    public void ShouldKeepTheManifestOrderOfTheTexts_AndStayImmutableAgainstACast()
+    {
+        const string sheet = """
+            {
+              "id": "09-order", "category": "01-enterprise", "format": "yaml", "process": "sequential", "importable": true,
+              "title": { "zh-Hans": "顺序", "fr": "Ordre", "en": "Order", "de": "Reihenfolge", "es": "Orden" },
+              "problem": { "es": "Uno", "de": "Eins", "zh-Hans": "一", "en": "One", "fr": "Un" }
+            }
+            """;
+
+        var useCase = JsonSerializer.Deserialize<UseCase>(sheet)!;
+
+        Assert.Equal(["zh-Hans", "fr", "en", "de", "es"], useCase.Title.Keys);
+        Assert.Equal(["es", "de", "zh-Hans", "en", "fr"], useCase.Problem.Select(text => text.Key));
+        Assert.Equal(["顺序", "Ordre", "Order", "Reihenfolge", "Orden"], useCase.Title.Values);
+        Assert.Equal("Order", useCase.Title["en"]);
+        // The JSON written back says the languages in the same order.
+        var written = JsonSerializer.Serialize(useCase.Title, RelaxedJson);
+        Assert.Equal("""{"zh-Hans":"顺序","fr":"Ordre","en":"Order","de":"Reihenfolge","es":"Orden"}""", written);
+        // With no text in the asked language, nor in English or French, the first written one in the manifest's order is taken.
+        Assert.Equal("顺序", (useCase with { Title = new Dictionary<string, string> { ["zh-Hans"] = "顺序", ["de"] = "Reihenfolge" } }).TitleIn("es"));
+
+        Assert.False(useCase.Title is IDictionary<string, string>);
+        Assert.False(useCase.Title is ICollection<KeyValuePair<string, string>>);
+        Assert.False(useCase.Problem is System.Collections.IDictionary);
     }
 
     private static string RepoPath(params string[] parts)

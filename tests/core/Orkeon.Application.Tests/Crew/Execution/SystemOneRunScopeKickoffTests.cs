@@ -46,11 +46,11 @@ public sealed class SystemOneRunScopeKickoffTests
     {
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
-        services.AddSingleton<ILoggerFactory>(_ => new RecordingCategoryLoggerFactory(lines));
+        services.AddSingleton<ILoggerFactory>(_ => new MockCategoryLoggerFactory(lines));
         services.AddLogging();
         services.AddSingleton<IFileSystemService>(new FakeFileSystemService()
             .AddMount("/output", FileAccessRights.Read | FileAccessRights.Write | FileAccessRights.Create));
-        services.AddOrkeonLlmProvider(_ => new ScriptedFullLlmProvider());
+        services.AddOrkeonLlmProvider(_ => new FakeFullLlmProvider());
         services.AddOrkeonApplication();
         services.AddOrkeonInfrastructure();
         if (seam is not null)
@@ -135,7 +135,7 @@ public sealed class SystemOneRunScopeKickoffTests
     private static async System.Threading.Tasks.Task ReadSixPagesAsync(FakeDecisionModel model, CancellationToken cancellationToken)
     {
         var logger = new SpyExecutionLogger();
-        var provider = new ScriptedFullLlmProvider();
+        var provider = new FakeFullLlmProvider();
         for (var turn = 1; turn <= 6; turn++)
             provider.EnqueueOpenAiToolCall($"call-{turn}", ToolName, $"{{\"page\":{turn}}}");
         provider.EnqueueText("done");
@@ -146,12 +146,12 @@ public sealed class SystemOneRunScopeKickoffTests
             Windows = new FakeContextWindowResolver(new ContextWindow(10_000, ContextWindowSources.Table)),
             Logger = logger,
             Observer = new FakeCompactionObserver(),
-            Stages = [new ToolResultPruningStage(services, new ToolResultPruningOptions { Enabled = true }, null, null, new RecordingLogger())],
+            Stages = [new ToolResultPruningStage(services, new ToolResultPruningOptions { Enabled = true }, null, null, new FakeLogger())],
         }.For(LlmProfiles.Default, baseConfig: null);
         var tool = new SpyTool(ToolName, result: new string('x', 4_000)) { Access = ToolAccess.Read };
         var loop = new NativeToolCallingAgentLoop(logger, provider,
             new FakeToolCallingStrategy(new OpenAiShapedToolCallParser()), [tool],
-            new LlmCallGate(logger, new ScriptedBasicLlmProvider()), ToolInvocationPipeline.Unguarded,
+            new LlmCallGate(logger, new FakeBasicLlmProvider()), ToolInvocationPipeline.Unguarded,
             new NativeToolCallingAgentLoop.NativeToolCallingLoopOptions(Compaction: compaction));
         DomainAgent agent = new AgentBuilder().Role("Reader").Goal("Read the pages").MaxIterations(10).WithTool(tool).Build();
         var task = DomainTask.Create(TaskDescription.From("Read every page"), ExpectedOutput.From("A digest"));

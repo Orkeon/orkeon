@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace Orkeon.Forge;
 
 /// <summary>What a session's budget allows and what it has spent (#526).</summary>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record ForgeBudgetSnapshot
 {
     /// <summary>The iteration ceiling.</summary>
@@ -42,7 +42,7 @@ public sealed record ForgeBudgetSnapshot
 /// A session as it stands (#526): where the cycle is, the conversation so far, the brief, the draft crew, the budget
 /// and the last verdict. The documents are the session's own JSON, as the events carry them.
 /// </summary>
-[Experimental(ForgeDiagnostics.Experimental)]
+[Experimental(ForgeDiagnostics.Experimental, UrlFormat = ForgeDiagnostics.ExperimentalUrl)]
 public sealed record ForgeSessionSnapshot
 {
     /// <summary>The session as the workshop lists it.</summary>

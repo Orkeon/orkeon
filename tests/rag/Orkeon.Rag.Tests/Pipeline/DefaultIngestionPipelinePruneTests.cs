@@ -17,7 +17,7 @@ public class DefaultIngestionPipelinePruneTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private sealed class RecordingDocumentStore : IDocumentStore
+    private sealed class MockDocumentStore : IDocumentStore
     {
         public List<string> DeletedSources { get; } = [];
 
@@ -45,7 +45,7 @@ public class DefaultIngestionPipelinePruneTests
     {
         public FakeFileSystemService Fs { get; } = new FakeFileSystemService().AddMount("/kb").AddMount("/output");
 
-        public RecordingDocumentStore Store { get; } = new();
+        public MockDocumentStore Store { get; } = new();
 
         public InMemoryIngestionManifestStore Manifests { get; } = new();
 

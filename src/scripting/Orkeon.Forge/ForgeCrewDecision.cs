@@ -28,13 +28,13 @@ internal static class ForgeCrewDecision
     /// The warning a legacy session's resume, or the reopen of a crew that declares no mode, emits when it derives
     /// the mode from its plan.
     /// </summary>
-    public const string DerivedWarning = "FORGE-DECISION-MODE-DERIVED";
+    public const string DerivedWarning = ForgeErrorCodes.DecisionModeDerived;
 
     /// <summary>The warning an optional trial emits when its on pass cannot run.</summary>
-    public const string PassSkippedWarning = "FORGE-DECISION-PASS-SKIPPED";
+    public const string PassSkippedWarning = ForgeErrorCodes.DecisionPassSkipped;
 
     /// <summary>The refusal of a required crew's trial when the host's decision circuit is off.</summary>
-    public const string UnavailableCode = "FORGE-DECISION-UNAVAILABLE";
+    public const string UnavailableCode = ForgeErrorCodes.DecisionUnavailable;
 
     /// <summary>The finding an optional trial adds when it ran without its on pass.</summary>
     public const string PassOnSkippedFinding = "F-PASS-ON-SKIPPED";

@@ -68,7 +68,7 @@ public sealed class BudgetRefusalExitTests
     {
         using var client = new RefusedChatClient(wrapped);
         var orchestrator = new ExecutionOrchestrator(
-            NullLogger<ExecutionOrchestrator>.Instance, new ScriptedBasicLlmProvider(), client, [Lookup], new FakeFileSystemService());
+            NullLogger<ExecutionOrchestrator>.Instance, new FakeBasicLlmProvider(), client, [Lookup], new FakeFileSystemService());
 
         var result = await orchestrator.ExecuteTaskCoreAsync(Agent(), NewTask(), Context(), Ct)
             .WaitAsync(Polling.DefaultTimeout, Ct);

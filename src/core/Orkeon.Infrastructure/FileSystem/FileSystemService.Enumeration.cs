@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text;
 using Microsoft.Extensions.FileSystemGlobbing;
+using Microsoft.Extensions.Logging;
 using Orkeon.Domain.FileSystem;
 
 namespace Orkeon.Infrastructure.FileSystem;
@@ -66,7 +67,10 @@ public sealed partial class FileSystemService
             if (scope is not null && !ResolveAndValidate(virtualPath, FileAccessRights.Read).IsAllowed)
                 continue;
 
-            yield return BuildEntry(physicalEntry, virtualPath);
+            // An entry gone between the listing and its metadata is skipped, never the end of the
+            // enumeration: a folder others write to keeps the rest of its listing (#533).
+            if (TryBuildEntry(physicalEntry, virtualPath) is { } entry)
+                yield return entry;
         }
 
         await Task.CompletedTask.ConfigureAwait(false);
@@ -183,12 +187,98 @@ public sealed partial class FileSystemService
             var srcStream = new FileStream(srcPhysical, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize, useAsync: true);
             await using var __srcStream = srcStream.ConfigureAwait(false);
 
-            var dstStream = new FileStream(dstPhysical, overwrite ? FileMode.Create : FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize, useAsync: true);
+            var dstStream = new FileStream(dstPhysical, DestinationOptions(srcStream, overwrite, bufferSize));
             await using var __dstStream = dstStream.ConfigureAwait(false);
 #pragma warning restore S2930
 
+            // The copy keeps the source's Unix mode, as File.Copy does (#528): a settings file kept
+            // owner-only stays owner-only, an executable stays executable. The mode is created with
+            // the file and applied again on the open handle, before any byte is written, so an
+            // overwritten destination takes the source's mode too and the umask cannot widen it.
+            if (!OperatingSystem.IsWindows())
+                TryApplyMode(dstStream, CopiedMode(srcStream), dstVirtualPath);
+
             await srcStream.CopyToAsync(dstStream, bufferSize, ct).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// The permission bits a copy carries over: read, write and execute for the owner, the group and the others,
+    /// never the set-user-id, set-group-id or sticky bit. That is what File.Copy hands its destination on Unix
+    /// (measured on .NET 10: a 4740 source gives a 0740 copy), and a copy that granted the copier's identity to
+    /// whoever runs the file would be a privilege the source never gave.
+    /// </summary>
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    private static UnixFileMode CopiedMode(FileStream source) =>
+        File.GetUnixFileMode(source.SafeFileHandle) & PermissionBits;
+
+    /// <summary>Owner, group and others' read, write and execute bits (0777).</summary>
+    private const UnixFileMode PermissionBits =
+        UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+        | UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute
+        | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
+
+    /// <summary>
+    /// Applies <paramref name="mode"/> to the open destination. A file system or an owner that refuses the change
+    /// (EPERM or EACCES on a file another user owns in a shared folder, ENOTSUP on a FAT, exFAT or CIFS volume) leaves
+    /// the mode the file has and the copy goes on, as File.Copy goes on there: the bytes matter more than the mode, and
+    /// a new file was already created with the source's mode, so only an overwritten one keeps its own. That is said
+    /// as a warning on the service's logger, under the destination's virtual path and with the reason's physical paths
+    /// redacted. Any other failure (EIO, a volume gone read-only) is no refused mode change: it fails the copy.
+    /// </summary>
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    private void TryApplyMode(FileStream destination, UnixFileMode mode, string dstVirtualPath)
+    {
+        try
+        {
+            File.SetUnixFileMode(destination.SafeFileHandle, mode);
+        }
+        catch (Exception ex) when (IsModeChangeRefused(ex))
+        {
+            // the mode the destination has stands
+            LogCopyModeNotApplied(dstVirtualPath, mode, RedactPhysicalPaths(ex.Message));
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="exception"/> is a mode change the file system or the owner refused: EPERM and EACCES
+    /// (an <see cref="UnauthorizedAccessException"/>), or ENOTSUP / EOPNOTSUPP, which .NET raises as an
+    /// <see cref="IOException"/> carrying the errno as its HResult (95 on Linux, 45 and 102 on macOS and BSD).
+    /// </summary>
+    internal static bool IsModeChangeRefused(Exception exception) => exception switch
+    {
+        UnauthorizedAccessException => true,
+        IOException io when io.GetType() == typeof(IOException) => OperatingSystem.IsLinux()
+            ? io.HResult == ErrnoNotSupportedLinux
+            : io.HResult is ErrnoNotSupportedBsd or ErrnoOperationNotSupportedBsd,
+        _ => false,
+    };
+
+    private const int ErrnoNotSupportedLinux = 95;
+    private const int ErrnoNotSupportedBsd = 45;
+    private const int ErrnoOperationNotSupportedBsd = 102;
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "The copy to '{VirtualPath}' keeps the destination's own mode: applying {Mode} was refused ({Reason})")]
+    private partial void LogCopyModeNotApplied(string virtualPath, UnixFileMode mode, string reason);
+
+    /// <summary>
+    /// The options of a copy's destination stream: created with the source's Unix mode where there is one, so the
+    /// new file is never readable more widely than the source, even before its mode is applied again.
+    /// </summary>
+    private static FileStreamOptions DestinationOptions(FileStream source, bool overwrite, int bufferSize)
+    {
+        var options = new FileStreamOptions
+        {
+            Mode = overwrite ? FileMode.Create : FileMode.CreateNew,
+            Access = FileAccess.Write,
+            Share = FileShare.None,
+            BufferSize = bufferSize,
+            Options = FileOptions.Asynchronous,
+        };
+        if (!OperatingSystem.IsWindows())
+            options.UnixCreateMode = CopiedMode(source);
+        return options;
     }
 
     /// <inheritdoc />
@@ -521,6 +611,22 @@ public sealed partial class FileSystemService
         }
 
         return matcher;
+    }
+
+    /// <summary>
+    /// <see cref="BuildEntry"/>, or null when the entry vanished since it was listed or its metadata may not be read:
+    /// that entry is skipped, never the end of the enumeration (#533).
+    /// </summary>
+    internal static VirtualFileEntry? TryBuildEntry(string physicalPath, string virtualPath)
+    {
+        try
+        {
+            return BuildEntry(physicalPath, virtualPath);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     private static VirtualFileEntry BuildEntry(string physicalPath, string virtualPath)

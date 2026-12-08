@@ -58,7 +58,7 @@ public sealed class RichContextIntegrationTests : IDisposable
         CopyFixture("prompt-script.cmd.ts");
         var scriptRegistry = await LoadRegistryAsync();
         var defaults = new DefaultCommandRegistry(new HelpCommand(), new ExitCommand(), new ClearCommand());
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var services = new ServiceCollection().AddSingleton(defaults).BuildServiceProvider();
         var runner = new TestRunner(defaults, scriptRegistry, console, services);
 
@@ -81,7 +81,7 @@ public sealed class RichContextIntegrationTests : IDisposable
         CopyFixture("cancellation-script.cmd.ts");
         var scriptRegistry = await LoadRegistryAsync();
         var defaults = new DefaultCommandRegistry(new HelpCommand(), new ExitCommand(), new ClearCommand());
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         var services = new ServiceCollection().AddSingleton(defaults).BuildServiceProvider();
         var runner = new TestRunner(defaults, scriptRegistry, console, services);
 
@@ -122,7 +122,7 @@ public sealed class RichContextIntegrationTests : IDisposable
     {
         CopyFixture("pending-approvals.cmd.ts");
         var ct = TestContext.Current.CancellationToken;
-        using var channel = new ConsoleToolApprovalChannel(() => new ScriptedTestConsole(), () => ("t1", "dev-batches"));
+        using var channel = new ConsoleToolApprovalChannel(() => new FakeTestConsole(), () => ("t1", "dev-batches"));
         using var services = new ServiceCollection()
             .AddSingleton<IToolApprovalWatch>(channel)
             .BuildServiceProvider();
@@ -145,7 +145,7 @@ public sealed class RichContextIntegrationTests : IDisposable
             Mode = "default",
             Reason = "tool 'shell_command' requires approval (mode 'default').",
         }, ct);
-        var waiting = new ScriptedTestConsole();
+        var waiting = new FakeTestConsole();
         await command.ExecuteAsync(new CommandContext { RawInput = "/pending", Args = [], Console = waiting, Scope = services }, ct);
 
         Assert.Contains("approvals:1", waiting.Output, StringComparison.Ordinal);
@@ -155,7 +155,7 @@ public sealed class RichContextIntegrationTests : IDisposable
 
         Assert.True(channel.TryConsume("y"));
         Assert.Equal(ToolApprovalDecision.AllowOnce, await decision);
-        var answered = new ScriptedTestConsole();
+        var answered = new FakeTestConsole();
         await command.ExecuteAsync(new CommandContext { RawInput = "/pending", Args = [], Console = answered, Scope = services }, ct);
 
         Assert.Contains("approvals:0", answered.Output, StringComparison.Ordinal);
@@ -182,7 +182,7 @@ public sealed class RichContextIntegrationTests : IDisposable
         var (registry, _) = await loader.LoadAndRegisterAsync(ct);
         var command = registry.ScriptCommands.Single(c => c.Name == "runtime-version");
 
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         await command.ExecuteAsync(new CommandContext { RawInput = "/runtime-version", Args = [], Console = console, Scope = services }, ct);
 
         Assert.Contains("version:1.0.0-rc.6+3ac6aa64", console.Output, StringComparison.Ordinal);
@@ -229,7 +229,7 @@ public sealed class RichContextIntegrationTests : IDisposable
         var (registry, _) = await loader.LoadAndRegisterAsync(ct);
         var command = registry.ScriptCommands.Single(c => c.Name == "usage");
 
-        var console = new ScriptedTestConsole();
+        var console = new FakeTestConsole();
         await command.ExecuteAsync(new CommandContext { RawInput = "/usage", Args = [], Console = console, Scope = services }, ct);
 
         Assert.Contains("total 1015 tokens, 2 calls (1 unpriced), $0.0125", console.Output, StringComparison.Ordinal);
