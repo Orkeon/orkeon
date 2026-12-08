@@ -86,6 +86,13 @@ public sealed partial class FileSystemService : IFileSystemService
 
     /// <inheritdoc />
     public PathValidationResult ResolveAndValidate(string virtualPath, FileAccessRights requiredRight)
+        => ResolveAndValidate(virtualPath, requiredRight, listing: false);
+
+    /// <summary>
+    /// The check itself. <paramref name="listing"/> is set by an enumeration filtering its entries: an entry it
+    /// leaves out was asked for by no one, so its denial is logged at Debug, not as the warning an attempt gets.
+    /// </summary>
+    private PathValidationResult ResolveAndValidate(string virtualPath, FileAccessRights requiredRight, bool listing)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(virtualPath);
 
@@ -97,7 +104,10 @@ public sealed partial class FileSystemService : IFileSystemService
         var scope = EnforcedScope;
         if (scope is not null && requiredRight != FileAccessRights.None && !scope.Allows(virtualPath, requiredRight))
         {
-            LogAccessDeniedByScope(virtualPath, requiredRight);
+            if (listing)
+                LogEntryLeftOutOfListing(virtualPath);
+            else
+                LogAccessDeniedByScope(virtualPath, requiredRight);
             return PathValidationResult.Denied(scope.DescribeDenial(virtualPath, requiredRight));
         }
 
@@ -109,7 +119,10 @@ public sealed partial class FileSystemService : IFileSystemService
         }
         catch (FileAccessDeniedException ex)
         {
-            LogAccessDeniedByRegistry(virtualPath, requiredRight);
+            if (listing)
+                LogEntryLeftOutOfListing(virtualPath);
+            else
+                LogAccessDeniedByRegistry(virtualPath, requiredRight);
             // Under a scope, a refusal that would list the mounts names the scope instead: the agent
             // must not learn of a mount its scope leaves out.
             if (scope is not null && ex.NamesMounts)
@@ -119,10 +132,15 @@ public sealed partial class FileSystemService : IFileSystemService
         }
 
         // Step 3: Defense-in-depth — run through IPathValidator
-        var pathValidation = _pathValidator.ValidatePath(physicalPath, requiredRight);
+        var pathValidation = listing && _pathValidator is Security.PathValidator quiet
+            ? quiet.ValidateForListing(physicalPath, requiredRight)
+            : _pathValidator.ValidatePath(physicalPath, requiredRight);
         if (!pathValidation.IsAllowed)
         {
-            LogAccessDeniedByPathValidator(virtualPath);
+            if (listing)
+                LogEntryLeftOutOfListing(virtualPath);
+            else
+                LogAccessDeniedByPathValidator(virtualPath);
             var safeReason = RedactPhysicalPaths(pathValidation.DenialReason ?? "Path validation failed");
             return PathValidationResult.Denied(safeReason);
         }
@@ -204,6 +222,10 @@ public sealed partial class FileSystemService : IFileSystemService
     [LoggerMessage(Level = LogLevel.Warning,
         Message = "Access denied by the agent's file-system scope for virtual path '{VirtualPath}' requiring {RequiredRight}")]
     private partial void LogAccessDeniedByScope(string virtualPath, FileAccessRights requiredRight);
+
+    [LoggerMessage(Level = LogLevel.Debug,
+        Message = "Entry '{VirtualPath}' left out of a listing: the agent may not read it")]
+    private partial void LogEntryLeftOutOfListing(string virtualPath);
 
     [LoggerMessage(Level = LogLevel.Debug,
         Message = "Access granted for virtual path '{VirtualPath}'")]

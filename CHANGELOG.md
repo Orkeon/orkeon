@@ -132,6 +132,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   logger, under the virtual path; any other failure of the mode change (EIO, a volume gone read-only) now fails the
   copy instead of being swallowed (#528)
 
+### Fixed — a listing under a file-system scope no longer warns per entry it leaves out
+
+- An agent with a file-system scope that listed a folder got two warnings in the log for every entry the listing
+  left out (`Path validation denied: … has blocked extension '.dll'`, `Access denied by path validator …`):
+  hundreds of lines over a built project, for files nobody asked for. The listing answers what it did; an entry it
+  leaves out is now one Debug line. A read, a write or any other access the agent attempts is still refused with
+  its warnings.
+
 ### Changed — clean-ups after the move to `Orkeon.Forge`
 
 - `orkeon forge rephrase` keeps no code of its own around the library: its test-only entry points and its
