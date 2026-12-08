@@ -64,7 +64,7 @@ public sealed partial class FileSystemService
                 continue;
             // Under a scope each entry gets the full check a read would: the scope's entries and the
             // mount's own sub-path overrides (a folder the mount withholds is not listed either).
-            if (scope is not null && !ResolveAndValidate(virtualPath, FileAccessRights.Read).IsAllowed)
+            if (scope is not null && !ResolveAndValidate(virtualPath, FileAccessRights.Read, listing: true).IsAllowed)
                 continue;
 
             // An entry gone between the listing and its metadata is skipped, never the end of the

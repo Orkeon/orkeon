@@ -1,9 +1,12 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Orkeon.Domain.Execution;
 using Orkeon.Domain.FileSystem;
 using Orkeon.Infrastructure.Configuration;
 using Orkeon.Infrastructure.FileSystem;
 using Orkeon.Infrastructure.Security;
+
+using Orkeon.Tests.Shared.Doubles;
 
 namespace Orkeon.Infrastructure.Tests.FileSystem;
 
@@ -185,5 +188,39 @@ public sealed class FileSystemServiceAgentScopeTests : IDisposable
         await using var run = AgentRunScope.Begin("id", "writer", null, Scope());
 
         Assert.True(_service.ResolveAndValidate("/workspace/other/b.txt", FileAccessRights.Write).IsAllowed);
+    }
+
+    /// <summary>
+    /// A listing under a scope leaves out what the agent may not read - a blocked extension - without a warning
+    /// per entry: nobody asked for these files. A read of one still warns.
+    /// </summary>
+    [Fact]
+    public async Task ShouldLeaveEntriesOutOfAListingWithoutAWarning_WhenTheAgentMayNotReadThem()
+    {
+        await File.WriteAllTextAsync(Path.Combine(_tempDir, "project", "built.dll"), "binary", Ct);
+        using var logs = new MockLoggerFactory();
+        var validator = new PathValidator(
+            new PathSecurityOptions { DefaultWorkspaceRoot = _tempDir }, logs.CreateLogger<PathValidator>());
+        var service = new FileSystemService(_registry, validator, logs.CreateLogger<FileSystemService>());
+        var scope = AgentFileSystemScope.Resolve(
+            "writer", [new FileSystemScopeEntry("/workspace/project", null)], service.GetAvailableMounts());
+        await using var run = AgentRunScope.Begin("id", "writer", null, scope);
+        using var call = AgentRunScope.EnterToolCall();
+
+        var listed = new List<string>();
+        await foreach (var entry in service.EnumerateFilesAsync(
+            "/workspace/project", new VirtualEnumerationOptions { Recursive = true }, Ct))
+        {
+            listed.Add(entry.VirtualPath);
+        }
+
+        Assert.Contains("/workspace/project/a.txt", listed);
+        Assert.DoesNotContain("/workspace/project/built.dll", listed);
+        Assert.DoesNotContain(logs.Logger.Entries, e => e.Level >= LogLevel.Warning);
+        Assert.Contains(logs.Logger.Entries, e => e.Level == LogLevel.Debug
+            && e.Message.Contains("'/workspace/project/built.dll' left out of a listing", StringComparison.Ordinal));
+
+        Assert.False(service.ResolveAndValidate("/workspace/project/built.dll", FileAccessRights.Read).IsAllowed);
+        Assert.Equal(2, logs.Logger.Entries.Count(e => e.Level == LogLevel.Warning));
     }
 }

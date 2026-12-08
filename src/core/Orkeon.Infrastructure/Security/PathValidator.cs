@@ -13,7 +13,11 @@ namespace Orkeon.Infrastructure.Security;
 public partial class PathValidator : IPathValidator
 {
     private readonly PathSecurityOptions _options;
-    private readonly ILogger<PathValidator> _logger;
+    private readonly ILogger _logger;
+
+    // Set while ValidateForListing runs on this thread: validation is synchronous, so the flag never crosses an await.
+    [ThreadStatic]
+    private static bool t_listing;
 
     /// <summary>
     /// Built-in blocked file extensions (dangerous executables and scripts).
@@ -52,7 +56,7 @@ public partial class PathValidator : IPathValidator
     {
         _options = options?.Value ?? new PathSecurityOptions();
         ArgumentNullException.ThrowIfNull(logger);
-        _logger = logger;
+        _logger = new ListingAwareLogger(logger);
     }
 
     /// <summary>
@@ -62,7 +66,45 @@ public partial class PathValidator : IPathValidator
     {
         _options = options ?? new PathSecurityOptions();
         ArgumentNullException.ThrowIfNull(logger);
-        _logger = logger;
+        _logger = new ListingAwareLogger(logger);
+    }
+
+    /// <summary>
+    /// <see cref="ValidatePath(string, FileAccessRights, string?)"/> for an entry a listing is about to show: the
+    /// answer is the same, but a denial is no attempt of anyone's - the entry is only left out - so it is logged at
+    /// Debug, never as a warning per file of a build folder.
+    /// </summary>
+    internal PathValidationResult ValidateForListing(string requestedPath, FileAccessRights requiredRight)
+    {
+        var before = t_listing;
+        t_listing = true;
+        try
+        {
+            return ValidatePath(requestedPath, requiredRight);
+        }
+        finally
+        {
+            t_listing = before;
+        }
+    }
+
+    /// <summary>Passes every entry on, a warning written during <see cref="ValidateForListing"/> as Debug.</summary>
+    private sealed class ListingAwareLogger(ILogger inner) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => inner.BeginScope(state);
+
+        public bool IsEnabled(LogLevel logLevel) => inner.IsEnabled(Demote(logLevel));
+
+        public void Log<TState>(
+            LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            var level = Demote(logLevel);
+            if (inner.IsEnabled(level))
+                inner.Log(level, eventId, state, exception, formatter);
+        }
+
+        private static LogLevel Demote(LogLevel logLevel) =>
+            t_listing && logLevel == LogLevel.Warning ? LogLevel.Debug : logLevel;
     }
 
     /// <inheritdoc />
