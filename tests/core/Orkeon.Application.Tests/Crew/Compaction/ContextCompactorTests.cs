@@ -19,6 +19,7 @@ public sealed class ContextCompactorTests
 
     private readonly FakeCompactionObserver _observer = new();
     private readonly List<string> _transcripts = [];
+    private readonly FakeLogger _logger = new();
 
     private ContextCompactor Compactor(int keepRecentTurns) => new(new ContextCompactorSetup
     {
@@ -29,7 +30,7 @@ public sealed class ContextCompactorTests
         TaskId = "t1",
         AgentRole = "Reader",
         Observer = _observer,
-        Logger = new FakeLogger(),
+        Logger = _logger,
     }, (_, transcript, _) =>
     {
         _transcripts.Add(transcript);
@@ -143,6 +144,67 @@ public sealed class ContextCompactorTests
         Assert.Empty(_transcripts);
         Assert.Empty(_observer.Notices);
         Assert.Equal(4, messages.Count);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task ShouldNameThePromptAndTheWindowSetting_WhenTheSystemPromptAloneIsOverTheTrigger()
+    {
+        // Arrange: a system prompt of 6,000 tokens alone passes the 5,000 trigger, whatever the turns hold.
+        List<ChatMessage> messages = [new(ChatRole.System, new string('s', 24_000)), new(ChatRole.User, "Read every page")];
+        for (var call = 1; call <= 3; call++)
+            AddTurn(messages, call);
+        var view = new ChatConversationView(messages);
+
+        // Act
+        await Compactor(keepRecentTurns: 1).BeforeCallAsync(view, TestContext.Current.CancellationToken);
+
+        // Assert: the summary still replaces the older turns, and the failure says why no summary will do.
+        Assert.Single(_transcripts);
+        Assert.Equal(AgentCompactionOutcomes.Failed, Assert.Single(_observer.Notices).Outcome);
+        Assert.StartsWith("[Context compacted", messages[2].Text, StringComparison.Ordinal);
+        var line = Assert.Single(_logger.Entries).Message;
+        Assert.Contains("the system prompt, the task and the tool definitions alone hold", line, StringComparison.Ordinal);
+        Assert.Contains("5000-token trigger of a 10000-token window", line, StringComparison.Ordinal);
+        Assert.Contains("ContextWindowTokens", line, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task ShouldNameTheFirstCallsCount_WhenTheToolDefinitionsTakeItOverTheTrigger()
+    {
+        // Arrange: a short system prompt, but the provider counted 6,000 tokens on the first call (the tool definitions).
+        var messages = Start();
+        var view = new ChatConversationView(messages);
+        var compactor = Compactor(keepRecentTurns: 1);
+        compactor.Observe(6_000, view);
+        for (var call = 1; call <= 3; call++)
+            AddTurn(messages, call);
+
+        // Act
+        await compactor.BeforeCallAsync(view, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Single(_transcripts);
+        Assert.Contains("alone hold 6000 tokens", Assert.Single(_logger.Entries).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task ShouldNotBlameThePrompt_WhenALaterCallsOverheadAloneKeepsItOverTheTrigger()
+    {
+        // Arrange: the first call counted little; a later one counted far more than the messages hold, as a drifting tokenizer does.
+        var messages = Start();
+        var view = new ChatConversationView(messages);
+        var compactor = Compactor(keepRecentTurns: 1);
+        compactor.Observe(100, view);
+        for (var call = 1; call <= 3; call++)
+            AddTurn(messages, call);
+        compactor.Observe(9_000, view);
+
+        // Act
+        await compactor.BeforeCallAsync(view, TestContext.Current.CancellationToken);
+
+        // Assert: a failure, whose reason does not name a setting that is not the cause.
+        Assert.Equal(AgentCompactionOutcomes.Failed, Assert.Single(_observer.Notices).Outcome);
+        Assert.DoesNotContain("ContextWindowTokens", Assert.Single(_logger.Entries).Message, StringComparison.Ordinal);
     }
 
     [Fact]

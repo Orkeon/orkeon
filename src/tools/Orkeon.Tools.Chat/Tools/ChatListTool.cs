@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.Logging;
 using Orkeon.Domain.Attributes;
 using Orkeon.Domain.Tools;
@@ -14,7 +15,7 @@ namespace Orkeon.Tools.Chat.Tools;
 /// <summary>Lists the places an account may use.</summary>
 [ToolContract("chat_list",
     Name = "chat_list",
-    Description = "List the places of a chat account that the operator allowed: its teams, the channels of a team, or its chats (one-to-one, group, meeting), with the `place` to pass to chat_read and chat_send. Chats need the Read right; teams and channels the Read or the Send right.",
+    Description = "List the places of a chat account that the operator allowed: its teams, the channels of a team, or its chats (one-to-one, group, meeting), with the `place` to pass to chat_read and chat_send (a team is not one: list its channels with `team`). `left_out` counts what the allowed places leave out, so an empty list with `left_out` is not an empty account. Chats need the Read right; teams and channels the Read or the Send right.",
     Category = "Chat")]
 internal sealed class ChatListTool : ToolBase<ChatListRequest, ChatListResponse>
 {
@@ -66,19 +67,23 @@ internal sealed class ChatListTool : ToolBase<ChatListRequest, ChatListResponse>
         var scope = kind == Channels ? $"{kind}:{request.Team!.Trim()}" : kind;
         var cursor = ChatCursor.Decode(request.Cursor, scope, limit);
         string? next = null;
-        IReadOnlyList<ChatPlaceDto> all;
+        Listed listed;
         if (kind == Chats)
         {
             var page = await session.Provider.ListChatsAsync(cursor.Top, cursor.Page, cancellationToken).ConfigureAwait(false);
             next = page.Next;
-            all = await ChatPlacesAsync(session, page.Items, cancellationToken).ConfigureAwait(false);
+            listed = await ChatPlacesAsync(session, page.Items, cancellationToken).ConfigureAwait(false);
         }
         else
         {
-            all = kind == Teams
+            listed = kind == Teams
                 ? await TeamPlacesAsync(session, read, send, cancellationToken).ConfigureAwait(false)
                 : await ChannelPlacesAsync(session, request.Team!.Trim(), read, send, cancellationToken).ConfigureAwait(false);
         }
+
+        var all = listed.Places;
+        // Said once per list read from the service, on its first page here, so the pages add up.
+        var leftOut = cursor.Offset == 0 ? listed.LeftOut : 0;
 
         var rest = all.Skip(cursor.Offset).Take(limit).ToList();
         var aside = read.Problems.Concat(send.Problems).Distinct(StringComparer.Ordinal).ToList();
@@ -88,6 +93,8 @@ internal sealed class ChatListTool : ToolBase<ChatListRequest, ChatListResponse>
             Notice = ChatContentScreen.UntrustedNotice,
             NextCursor = (cursor with { Page = next ?? cursor.Page, Offset = all.Count }).Encode(),
             SetAside = aside.Count == 0 ? null : aside,
+            LeftOut = leftOut == 0 ? null : leftOut,
+            Note = leftOut == 0 ? null : LeftOutNote(session, leftOut),
         };
         var kept = rest.Take(ChatToolHelpers.Fit(rest, envelope, ChatToolHelpers.ResultBudget(Name))).ToList();
         var shown = cursor.Offset + kept.Count;
@@ -107,6 +114,17 @@ internal sealed class ChatListTool : ToolBase<ChatListRequest, ChatListResponse>
         return next is null ? null : new ChatCursor(scope, cursor.Top, next, 0).Encode();
     }
 
+    // What the service listed and the allowed places leave out is said, never passed off as an empty account.
+    private static string LeftOutNote(ChatSession session, int leftOut)
+    {
+        var settings = new[] { PlaceUse.Read, PlaceUse.Send }
+            .Where(use => session.Account.Grants(use == PlaceUse.Read ? ChatRights.Read : ChatRights.Send))
+            .Select(session.Gate.Setting);
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"{leftOut} more exist that chat account '{session.Account.Name}' may not use: they are outside its allowed places. An operator adds one under {string.Join(" or ", settings)}.");
+    }
+
     private static string Kind(ChatListRequest? request)
     {
         var kind = request?.Kind?.Trim();
@@ -115,31 +133,33 @@ internal sealed class ChatListTool : ToolBase<ChatListRequest, ChatListResponse>
         return string.IsNullOrWhiteSpace(request?.Team) ? Teams : Channels;
     }
 
-    private async Task<IReadOnlyList<ChatPlaceDto>> TeamPlacesAsync(
+    private async Task<Listed> TeamPlacesAsync(
         ChatSession session, PlaceRules read, PlaceRules send, CancellationToken cancellationToken)
     {
         var teams = await session.Provider.ListTeamsAsync(cancellationToken).ConfigureAwait(false);
-        return teams
+        var places = teams
             .Where(team => read.ShowsTeam(team.Id) || send.ShowsTeam(team.Id))
             .Select(team => Place($"team:{team.Id}", team.Id, "team", team.Name, read.ShowsTeam(team.Id), send.ShowsTeam(team.Id)))
             .ToList();
+        return new Listed(places, teams.Count - places.Count);
     }
 
-    private async Task<IReadOnlyList<ChatPlaceDto>> ChannelPlacesAsync(
+    private async Task<Listed> ChannelPlacesAsync(
         ChatSession session, string team, PlaceRules read, PlaceRules send, CancellationToken cancellationToken)
     {
         var id = await session.Gate.TeamIdAsync(team, cancellationToken).ConfigureAwait(false);
         if (!read.ShowsTeam(id) && !send.ShowsTeam(id))
             throw new ChatToolException(ChatErrorCode.PlaceNotAllowed, $"No channel of team '{team}' is among the allowed places of chat account '{session.Account.Name}'.");
         var channels = await session.Provider.ListChannelsAsync(id, cancellationToken).ConfigureAwait(false);
-        return channels
+        var places = channels
             .Where(channel => read.AllowsChannel(id, channel.Id) || send.AllowsChannel(id, channel.Id))
             .Select(channel => Place(
                 $"team:{id}/channel:{channel.Id}", channel.Id, "channel", channel.Name, read.AllowsChannel(id, channel.Id), send.AllowsChannel(id, channel.Id)))
             .ToList();
+        return new Listed(places, channels.Count - places.Count);
     }
 
-    private async Task<IReadOnlyList<ChatPlaceDto>> ChatPlacesAsync(
+    private async Task<Listed> ChatPlacesAsync(
         ChatSession session, IReadOnlyList<ChatConversation> chats, CancellationToken cancellationToken)
     {
         // An application is a member of nothing: every name is someone else's.
@@ -164,8 +184,11 @@ internal sealed class ChatListTool : ToolBase<ChatListRequest, ChatListResponse>
             });
         }
 
-        return places;
+        return new Listed(places, chats.Count - places.Count);
     }
+
+    // The places kept, and how many the service listed that the allowed places leave out.
+    private sealed record Listed(IReadOnlyList<ChatPlaceDto> Places, int LeftOut);
 
     private ChatPlaceDto Place(string place, string id, string kind, string? name, bool canRead, bool canSend) => new()
     {

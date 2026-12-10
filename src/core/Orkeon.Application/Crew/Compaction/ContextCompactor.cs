@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using Orkeon.Application.Interfaces.Ports;
@@ -48,7 +49,8 @@ internal sealed record ContextCompactorSetup
 /// conversation with one summary. After each call the loop reports the prompt tokens the provider
 /// counted (<see cref="Observe"/>): what they hold beyond the messages (the tool definitions, the
 /// framing) is kept as the overhead every recount of the messages adds. Three failures in a row open the breaker: the loop then trims
-/// its conversation as it did before compaction (<see cref="ReplacesTrim"/> turns false).
+/// its conversation as it did before compaction (<see cref="ReplacesTrim"/> turns false). A failure names the system prompt, the
+/// task and the tool definitions, as the first call counted them, when they are alone at or over the trigger.
 /// </summary>
 internal sealed class ContextCompactor
 {
@@ -63,6 +65,7 @@ internal sealed class ContextCompactor
     private int? _lastPromptTokens;
     private int _messagesAtLastCall;
     private int _overheadTokens;
+    private int? _fixedPromptTokens;
     private int _consecutiveFailures;
     private bool _reverted;
 
@@ -107,7 +110,12 @@ internal sealed class ContextCompactor
         _lastPromptTokens = promptTokens is > 0 ? promptTokens : null;
         _messagesAtLastCall = conversation.Count;
         if (_lastPromptTokens is { } reported)
+        {
             _overheadTokens = Math.Max(0, reported - Count(conversation, 0));
+            // The first call holds the system prompt, the task and the tool definitions alone: what no summary replaces, as the provider counts it.
+            if (conversation.Count <= 2)
+                _fixedPromptTokens = reported;
+        }
     }
 
     /// <summary>The estimated prompt of a call over <paramref name="conversation"/> as it stands.</summary>
@@ -176,12 +184,25 @@ internal sealed class ContextCompactor
         var kept = conversation.Count - 1;
 
         if (after >= TriggerTokens)
-            return summary.TokensUsed + Failed(before, after, kept, summary.TokensUsed, "the conversation is still at or over the trigger after it");
+            return summary.TokensUsed + Failed(before, after, kept, summary.TokensUsed, StillOverTrigger(conversation));
 
         _consecutiveFailures = 0;
         CompactionLog.LogCompacted(_setup.Logger, _setup.AgentRole, _setup.TaskId, replaced, before, after, _setup.Window.Tokens);
         Notify(AgentCompactionOutcomes.Compacted, before, after, kept, summary.TokensUsed);
         return summary.TokensUsed;
+    }
+
+    // Why a summary left the conversation at or over the trigger. What no summary replaces (the system prompt, the task,
+    // the tool definitions) may alone reach it: the reason then names the figures and the setting, since no later summary
+    // will do better. The overhead of a later call is not read for this: it also holds the tokenizer's drift.
+    private string StillOverTrigger(ConversationView conversation)
+    {
+        var fixedTokens = _fixedPromptTokens ?? Count(conversation, 0, 2);
+        return fixedTokens < TriggerTokens
+            ? "the conversation is still at or over the trigger after it"
+            : string.Create(
+                CultureInfo.InvariantCulture,
+                $"the conversation is still at or over the trigger after it, and no summary can bring it under: the system prompt, the task and the tool definitions alone hold {fixedTokens} tokens, at or over the {TriggerTokens}-token trigger of a {_setup.Window.Tokens}-token window. Shorten the agent's prompt or its tools, or set the model's real window (ContextWindowTokens)");
     }
 
     // Returns 0 so a failure path adds nothing beside the summary's own tokens.

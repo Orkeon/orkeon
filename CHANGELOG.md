@@ -132,6 +132,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   logger, under the virtual path; any other failure of the mode change (EIO, a volume gone read-only) now fails the
   copy instead of being swallowed (#528)
 
+### Fixed — what the Teams campaign found in the chat tools and in compaction
+
+- `chat_list` returned an empty list when the allowed places left every place out (an account allowed teams alone,
+  asked for its chats), which an agent read as "no chat". The result now carries `left_out`, the number of places
+  the service listed that the allowed places leave out, and `note`, the setting an operator opens; both are said
+  once per list, and absent when nothing is left out.
+- `team:<team>` in a call is refused as before, and the refusal says why: the form names every channel of a team,
+  which an allowed place may and a call may not. `chat_list` says a team's `place` is not one a call takes.
+- `chat_read` says that a channel is read as its root messages, that `replies` counts what is under one (a bot's
+  progress notes included) and that a second call with `message_id` reads it.
+- A compaction that fails because the system prompt, the task and the tool definitions are alone at or over the
+  trigger says so: its warning names the figures and `ContextWindowTokens`, the setting to correct, where it said
+  only `the conversation is still at or over the trigger after it`. What the loop does is unchanged: the summary
+  still shortens the conversation, and the third failure in a row opens the breaker.
+- Documented: the folders open to download bound the path, not the content. An agent that reads a file and holds a
+  tool that writes can copy it to `/outbox` and send the copy (security, "Honest limits"; limitations).
+
 ### Fixed — a listing under a file-system scope no longer warns per entry it leaves out
 
 - An agent with a file-system scope that listed a folder got two warnings in the log for every entry the listing

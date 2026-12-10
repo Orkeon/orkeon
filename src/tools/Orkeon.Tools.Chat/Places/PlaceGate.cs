@@ -93,6 +93,10 @@ internal sealed class PlaceGate : IDisposable
                 if (string.Equals(person.Id, (await _provider.GetSelfAsync(cancellationToken).ConfigureAwait(false)).Id, StringComparison.OrdinalIgnoreCase))
                     throw new ChatToolException(ChatErrorCode.NotSupportedByAccount, $"'{place.Text}' is the account itself, which has no one-to-one chat with itself.");
                 return AllowsPerson(rules, person) ? new ChatTarget { Person = person } : throw Refuse(place, use, rules);
+            case PlaceForm.Team:
+                throw new ChatToolException(
+                    ChatErrorCode.InvalidRequest,
+                    $"'{place.Text}' names every channel of a team: an allowed place may, a call names one place. Write team:<team>/channel:<channel> (chat_list with `team` lists the channels), chat:<id> or user:<address>.");
             default:
                 throw new ChatToolException(
                     ChatErrorCode.InvalidRequest,
@@ -253,7 +257,8 @@ internal sealed class PlaceGate : IDisposable
             $"'{place.Text}' is not a place chat account '{_account.Name}' may {(use == PlaceUse.Read ? "read" : "post in")}. An operator adds it under {Setting(use)}.{aside}");
     }
 
-    private string Setting(PlaceUse use) => $"{ChatDefaults.SectionName}:Accounts:{_account.Name}:{use}:AllowedPlaces";
+    /// <summary>The setting an operator opens a place under, for <paramref name="use"/>.</summary>
+    public string Setting(PlaceUse use) => $"{ChatDefaults.SectionName}:Accounts:{_account.Name}:{use}:AllowedPlaces";
 
     private static string Single(List<string> ids, string what) => ids.Count == 1
         ? ids[0]

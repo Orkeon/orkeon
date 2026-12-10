@@ -2089,7 +2089,7 @@ message or several, with its tool results: a call is never kept apart from its r
 message among the older turns (the soft-budget steering) stays, right after the summary. When the
 `KeepRecentTurns` turns are all there is, or alone come over the trigger, fewer are kept: the most
 whose messages come under the trigger, else the last turn alone; a call over the trigger with one turn alone waits for a later
-turn, and counts as no failure. The window is the profile's
+turn, and counts as no failure. When the system prompt, the task and the tool definitions, as the first call counted them, are alone at or over the trigger, no summary can bring the conversation under it: each summary still shortens the conversation and counts as a failure, whose warning names the figures and `ContextWindowTokens`, the setting to correct. The window is the profile's
 `ContextWindowTokens` for the profile's own model (an agent whose `llm.model` names another model
 reads that model's documented window, else the assumed figure), else the model's documented one, else
 [`Orkeon:Cli:Session:ContextWindowTokens`](#orkeonclisession) (200000 by default), with one warning

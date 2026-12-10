@@ -234,7 +234,8 @@ internal sealed partial class ChatChannelService : BackgroundService
 
     /// <summary>
     /// One registered command, end to end: authorize, then act, then word the answer. The
-    /// reply goes back ephemerally to the invoker alone.
+    /// channel delivers the reply: to the invoker alone on Discord, in the thread on Teams,
+    /// which has no ephemeral message.
     /// </summary>
     internal static async Task<CommandReply> HandleCommandAsync(
         ChatGateway gateway, IChatAuthorizer authorizer, CommandInvocation invocation, CancellationToken ct, ChatFileCommands? files = null)

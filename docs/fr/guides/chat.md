@@ -373,6 +373,14 @@ await tools.chatSend({ place: page.place, text: "**Summary**\n\nNothing is block
 
 - `chat_list` prend `kind` (`teams`, `channels`, `chats`) et `team` ; `chat_read` prend `place`,
   `message_id` (les réponses d'un message de canal), `since` (inclus) et `until` (exclu).
+- **`chat_list` dit ce qu'il écarte.** `left_out` compte les lieux que le service a listés et que les
+  lieux autorisés écartent, une fois par liste (pour les conversations, une fois par page que rend le
+  service), et `note` nomme le réglage qu'un opérateur ouvre : un `places` vide avec `left_out` n'est pas
+  un compte vide. Le `place` d'une équipe est la forme d'un lieu autorisé, qu'aucun
+  appel ne prend : listez ses canaux avec `team`.
+- **Un canal se lit par ses messages racines.** `replies` compte ce qui est sous une racine, les notes
+  d'avancement d'un bot comprises, et rien de cela n'est dans le résultat : un second appel le lit, avec
+  l'`id` de la racine en `message_id`.
 - **Pages.** `limit` vaut 20 par défaut et 50 au plus ; `next_cursor` reprend après le dernier élément
   et est lié à son lieu et, pour `chat_read`, à `since` et `until`. `chat_read` lit jusqu'à cinq pages Graph par appel : une page peut être vide
   et porter encore un curseur.

@@ -2160,7 +2160,7 @@ message ou plusieurs, avec ses résultats d'outils : un appel n'est jamais gard�
 Un message système parmi les tours anciens (le pilotage du budget souple) reste, juste après le
 résumé. Quand les `KeepRecentTurns` tours sont tout ce qu'il y a, ou dépassent seuls le seuil, moins sont gardés : le plus grand
 nombre dont les messages passent sous le seuil, sinon le dernier tour seul ; un appel au-delà du
-seuil avec un seul tour attend un tour plus tard, et ne compte pas comme un échec. La fenêtre est le
+seuil avec un seul tour attend un tour plus tard, et ne compte pas comme un échec. Quand le prompt système, la tâche et les définitions d'outils, tels que le premier appel les a comptés, sont seuls au seuil ou au-dessus, aucun résumé ne peut ramener la conversation dessous : chaque résumé raccourcit encore la conversation et compte comme un échec, dont l'avertissement nomme les chiffres et `ContextWindowTokens`, le réglage à corriger. La fenêtre est le
 `ContextWindowTokens` du profil pour le modèle propre du profil (un agent dont `llm.model` nomme un
 autre modèle lit la fenêtre documentée de ce modèle, sinon le chiffre supposé), sinon celle que
 documente le modèle, sinon
