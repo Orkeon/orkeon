@@ -178,7 +178,7 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.13, )",
-          "Orkeon.Cli.Abstractions": "[1.0.0-rc.7, )"
+          "Orkeon.Cli.Abstractions": "[1.5.0, )"
         }
       },
       "orkeon.cli.abstractions": {
@@ -194,7 +194,7 @@
           "Microsoft.Extensions.DependencyInjection": "[10.0.13, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.13, )",
           "Microsoft.NET.Test.Sdk": "[18.11.0, )",
-          "Orkeon.Cli.Abstractions": "[1.0.0-rc.7, )",
+          "Orkeon.Cli.Abstractions": "[1.5.0, )",
           "xunit.v3": "[4.0.2, )"
         }
       },

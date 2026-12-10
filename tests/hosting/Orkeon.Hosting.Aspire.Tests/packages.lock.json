@@ -545,7 +545,7 @@
         "dependencies": {
           "Aspire.Hosting": "[13.6.5, )",
           "MessagePack": "[3.1.12, )",
-          "Orkeon.Constants.FileSystem": "[1.0.0-rc.7, )"
+          "Orkeon.Constants.FileSystem": "[1.5.0, )"
         }
       },
       "Aspire.Hosting": {
