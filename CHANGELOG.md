@@ -157,6 +157,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   leaves out is now one Debug line. A read, a write or any other access the agent attempts is still refused with
   its warnings.
 
+### Security — Microsoft.Bcl.Cryptography pinned to 10.0.16
+
+A .NET denial-of-service advisory published on 2026-12-10, GHSA-jhxf-6qff-p2jg (high), covers
+`Microsoft.Bcl.Cryptography` 10.0.0 to 10.0.15. The package is not referenced by Orkeon: it comes
+with `Microsoft.IdentityModel.Tokens`, which asks for 10.0.2. It is now pinned to 10.0.16 through a
+direct reference in `Orkeon.Infrastructure` and in the `Orkeon` package, the two projects that root
+it; lock files and third-party notices follow.
+
 ### Changed — clean-ups after the move to `Orkeon.Forge`
 
 - `orkeon forge rephrase` keeps no code of its own around the library: its test-only entry points and its
