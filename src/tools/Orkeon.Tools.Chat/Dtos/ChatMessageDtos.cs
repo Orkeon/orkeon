@@ -18,7 +18,7 @@ internal sealed record ChatReadRequest
 
     /// <summary>In a channel: read the replies of this message instead of the channel's messages.</summary>
     [JsonPropertyName("message_id")]
-    [FieldSchema(Description = "In a channel: read the replies of this message instead of the channel's messages", IsRequired = false)]
+    [FieldSchema(Description = "In a channel: read the replies of this message instead of the channel's messages; pass the `id` of a message that shows `replies`", IsRequired = false)]
     public string? MessageId { get; init; }
 
     /// <summary>Only messages posted at or after this date (YYYY-MM-DD or ISO 8601, UTC by default).</summary>
@@ -158,9 +158,9 @@ internal sealed record ChatMessageDto
     [ReturnSchema(Description = "The names of its attachments: untrusted text")]
     public IReadOnlyList<string>? Attachments { get; init; }
 
-    /// <summary>In a channel, how many replies it has.</summary>
+    /// <summary>In a channel, how many replies it has, those of applications included; their text is read with message_id.</summary>
     [JsonPropertyName("replies")]
-    [ReturnSchema(Description = "In a channel, how many replies it has")]
+    [ReturnSchema(Description = "In a channel, how many replies it has, none of them in this result: read them with `message_id`. Every reply counts, the progress notes of a bot included")]
     public int? Replies { get; init; }
 
     /// <summary>Whether it has more replies than counted.</summary>

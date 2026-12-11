@@ -721,7 +721,7 @@ declare global {
 
     /** A place. */
     interface ChatPlace {
-        /** What to pass as `place`; a team has no messages of its own. */
+        /** What to pass as `place`; a team's is not taken by a call: list its channels with `team`. */
         readonly place: string;
         readonly id: string;
         readonly kind: "team" | "channel" | "oneOnOne" | "group" | "meeting";
@@ -742,6 +742,10 @@ declare global {
         readonly next_cursor?: string;
         /** Allowed places the operator declared that match nothing, or several things. */
         readonly set_aside?: readonly string[];
+        /** How many places the service listed that the allowed places leave out, said once per list; absent when none. */
+        readonly left_out?: number;
+        /** With `left_out`: why they are left out, and the setting an operator opens. */
+        readonly note?: string;
         readonly places: readonly ChatPlace[];
     }
 

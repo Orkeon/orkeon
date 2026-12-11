@@ -42,7 +42,10 @@ public sealed class ChatListingToolsTests
     {
         using var fixture = Listing([], []);
 
-        Assert.Empty(ToolResults.Objects(await fixture.ResultAsync("chat_list"), "places"));
+        var result = await fixture.ResultAsync("chat_list");
+
+        Assert.Empty(ToolResults.Objects(result, "places"));
+        Assert.Equal(2, Convert.ToInt32(result["left_out"], System.Globalization.CultureInfo.InvariantCulture));
         Assert.Contains("is among the allowed places", await fixture.ErrorAsync("chat_list", ("team", "Platform")), StringComparison.Ordinal);
     }
 
@@ -71,6 +74,63 @@ public sealed class ChatListingToolsTests
         Assert.Equal("rejected", places[0]["screening"]);
         Assert.Equal(["Ada"], ToolResults.Strings(places[1], "members"));
         Assert.Null(places[1].GetValueOrDefault("screening"));
+    }
+
+    [Fact]
+    public async Task Should_say_the_chats_it_leaves_out_when_the_allowed_places_name_teams_alone()
+    {
+        using var fixture = Listing(["team:Platform"], []);
+        fixture.Graph.Get("me/chats", Samples.List(Samples.GroupChat, Samples.DirectChat));
+
+        var result = await fixture.ResultAsync("chat_list", ("kind", "chats"));
+
+        Assert.Empty(ToolResults.Objects(result, "places"));
+        Assert.Equal(2, Convert.ToInt32(result["left_out"], System.Globalization.CultureInfo.InvariantCulture));
+        var note = (string)result["note"]!;
+        Assert.Contains("outside its allowed places", note, StringComparison.Ordinal);
+        Assert.Contains("Accounts:work:Read:AllowedPlaces", note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Should_say_what_is_left_out_once_so_that_the_pages_add_up()
+    {
+        using var fixture = Listing(["chat:" + Samples.Group, "user:ada@example.org"], []);
+        var chats = Samples.List(
+            Samples.GroupChat,
+            Samples.DirectChat,
+            Samples.Chat(Samples.GuestDirect, "oneOnOne", null, (Samples.Self, "Me"), (Samples.Guest, "Gus")));
+        fixture.Graph.Get("me/chats", chats).Get("me/chats", chats);
+
+        var first = await fixture.ResultAsync("chat_list", ("kind", "chats"), ("limit", 1));
+        var second = await fixture.ResultAsync("chat_list", ("kind", "chats"), ("limit", 1), ("cursor", first["next_cursor"]));
+
+        Assert.Equal(1, Convert.ToInt32(first["left_out"], System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Single(ToolResults.Objects(second, "places"));
+        Assert.Null(second.GetValueOrDefault("left_out"));
+        Assert.Null(second.GetValueOrDefault("note"));
+    }
+
+    [Fact]
+    public async Task Should_say_nothing_is_left_out_when_every_place_is_allowed()
+    {
+        using var fixture = Listing(["*"], []);
+
+        var result = await fixture.ResultAsync("chat_list");
+
+        Assert.Equal(2, ToolResults.Objects(result, "places").Count);
+        Assert.Null(result.GetValueOrDefault("left_out"));
+        Assert.Null(result.GetValueOrDefault("note"));
+    }
+
+    [Fact]
+    public async Task Should_say_why_a_team_is_not_a_place_of_a_call()
+    {
+        using var fixture = Listing(["team:Platform"], []);
+
+        var error = await fixture.ErrorAsync("chat_members", ("place", "team:Platform"));
+
+        Assert.Contains("names every channel of a team", error, StringComparison.Ordinal);
+        Assert.Contains("team:<team>/channel:<channel>", error, StringComparison.Ordinal);
     }
 
     [Fact]

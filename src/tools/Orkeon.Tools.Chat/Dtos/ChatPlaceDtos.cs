@@ -35,9 +35,9 @@ internal sealed record ChatListRequest
 /// <summary>A place.</summary>
 internal sealed record ChatPlaceDto
 {
-    /// <summary>What to pass as place (a team has no messages of its own: list its channels).</summary>
+    /// <summary>What to pass as place; a team's is not taken by a call: list its channels.</summary>
     [JsonPropertyName("place")]
-    [ReturnSchema(Description = "What to pass as `place` (a team has no messages of its own: list its channels)")]
+    [ReturnSchema(Description = "What to pass as `place`; a team's is not taken by a call, since it names every channel of the team: list its channels with `team`")]
     public string Place { get; init; } = "";
 
     /// <summary>Its id.</summary>
@@ -103,6 +103,16 @@ internal sealed record ChatListResponse
     [JsonPropertyName("set_aside")]
     [ReturnSchema(Description = "Allowed places the operator declared that match nothing, or several things")]
     public IReadOnlyList<string>? SetAside { get; init; }
+
+    /// <summary>How many places the service listed that the allowed places leave out, said once per list read from it; absent when none.</summary>
+    [JsonPropertyName("left_out")]
+    [ReturnSchema(Description = "How many places the service listed that the operator's allowed places leave out: they exist and are in no page. Said once, on the first page of a list (for chats, of each page the service returns), so the pages add up; absent when none")]
+    public int? LeftOut { get; init; }
+
+    /// <summary>With left_out: why they are left out, and the setting an operator opens.</summary>
+    [JsonPropertyName("note")]
+    [ReturnSchema(Description = "With `left_out`: why they are left out, and the setting an operator opens")]
+    public string? Note { get; init; }
 
     /// <summary>The places the account may use.</summary>
     [JsonPropertyName("places")]

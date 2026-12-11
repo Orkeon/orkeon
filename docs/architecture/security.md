@@ -421,7 +421,7 @@ person has an agent write there another may have it read. The mounts bind the fi
 the received files of every conversation. The host warns at start about the first two only;
 [confine the shell](#shell-confinement), and give a crew that takes files none of the others, or run it on a host of its
 own. Nothing caps what a run writes in `/outbox` while it runs: the limits are checked when a file arrives and when the next
-run starts, so the disk needs a quota of its own. A file is neither scanned for malware nor decoded: its extension is what
+run starts, so the disk needs a quota of its own. The download rule follows the path, not the content: an agent that may read a folder and write in `/outbox` can copy a file there and send the copy, since nothing records where a content came from. A folder mounted `ro` and not declared `download` is kept from leaving only when the crew holds no tool that writes (`file_write`, a shell), and the consent card of Teams is answered by the person who asked: it guards nothing against them. A file is neither scanned for malware nor decoded: its extension is what
 its sender wrote. The path rule of Teams' addresses is inferred, Microsoft documenting none, and neither channel is
 verified against the real service in CI. The rest is in [the limits](../reference/limitations.md).
 

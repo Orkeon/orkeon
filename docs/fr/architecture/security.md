@@ -458,7 +458,7 @@ pas un processus : un `shell_command` non confiné, du code exécuté avec `Allo
 processus du fournisseur `agent-cli` lisent les fichiers reçus de toutes les conversations. L'hôte n'avertit au démarrage que
 des deux premiers ; [confinez le shell](#confinement-du-shell), et ne donnez aucun des autres à une crew qui prend des fichiers, ou
 faites-la tourner sur un hôte à elle. Rien ne plafonne ce qu'un run écrit dans `/outbox` pendant qu'il tourne : les limites
-sont vérifiées quand un fichier arrive et quand le run suivant démarre ; le disque a besoin de son propre quota. Un fichier
+sont vérifiées quand un fichier arrive et quand le run suivant démarre ; le disque a besoin de son propre quota. La règle de téléchargement suit le chemin, pas le contenu : un agent qui peut lire un dossier et écrire dans `/outbox` peut y copier un fichier et envoyer la copie, puisque rien ne retient d'où vient un contenu. Un dossier monté en `ro` et non déclaré `download` n'est empêché de sortir que si la crew ne tient aucun outil qui écrit (`file_write`, un shell), et la carte de consentement de Teams est répondue par la personne qui a demandé : elle ne garde rien contre elle. Un fichier
 n'est ni analysé contre les logiciels malveillants ni décodé : son extension est ce que son expéditeur a écrit. La règle des
 chemins des adresses de Teams est déduite, Microsoft n'en documentant aucune, et aucun des deux canaux n'est vérifié contre
 le vrai service en CI. Le reste est dans [les limites](../reference/limitations.md).
