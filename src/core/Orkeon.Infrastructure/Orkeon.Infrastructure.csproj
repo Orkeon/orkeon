@@ -115,6 +115,8 @@
     <PackageReference Include="Microsoft.IdentityModel.Tokens" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" />
     <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" />
+    <!-- Security pin (NU1903 / GHSA-jhxf-6qff-p2jg): IdentityModel.Tokens asks for a vulnerable version. See Directory.Packages.props. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
   </ItemGroup>
   <ItemGroup>
     <!-- ADR-002: Accepted architectural exception — tool abstractions shared kernel (see docs/adr/ADR-002-tool-abstractions-shared-kernel.md) -->

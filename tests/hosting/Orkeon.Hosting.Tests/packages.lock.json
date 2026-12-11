@@ -105,11 +105,6 @@
         "resolved": "10.0.3",
         "contentHash": "TV62UsrJZPX6gbt3c4WrtXh7bmaDIcMqf9uft1cc4L6gJXOU07hDGEh+bFQh/L2Az0R1WVOkiT66lFqS6G2NmA=="
       },
-      "Microsoft.Bcl.Cryptography": {
-        "type": "Transitive",
-        "resolved": "10.0.2",
-        "contentHash": "LG9Yll3B5aNpxv0+D47g6LiOiKBIlodhcHdQwcYzo8VeexFLGqx5ymetmA2aBRyo9cCcWsQWrFsdbsr8LvmWDw=="
-      },
       "Microsoft.CodeAnalysis.Common": {
         "type": "Transitive",
         "resolved": "5.9.0",
@@ -615,10 +610,10 @@
           "Markdig": "[1.5.0, )",
           "Microsoft.Data.Sqlite": "[10.0.13, )",
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.13, )",
-          "Orkeon.Analysis.Abstractions": "[1.4.0, )",
-          "Orkeon.Constants.FileSystem": "[1.4.0, )",
-          "Orkeon.Constants.Llm": "[1.4.0, )",
-          "Orkeon.Domain": "[1.4.0, )",
+          "Orkeon.Analysis.Abstractions": "[1.5.0, )",
+          "Orkeon.Constants.FileSystem": "[1.5.0, )",
+          "Orkeon.Constants.Llm": "[1.5.0, )",
+          "Orkeon.Domain": "[1.5.0, )",
           "SQLitePCLRaw.lib.e_sqlite3": "[3.53.3, )",
           "TreeSitter.DotNet": "[1.3.0, )",
           "YamlDotNet": "[18.1.0, )"
@@ -627,7 +622,7 @@
       "orkeon.analysis.abstractions": {
         "type": "Project",
         "dependencies": {
-          "Orkeon.Domain": "[1.4.0, )",
+          "Orkeon.Domain": "[1.5.0, )",
           "TreeSitter.DotNet": "[1.3.0, )"
         }
       },
@@ -638,10 +633,10 @@
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.13, )",
           "Microsoft.Extensions.Hosting.Abstractions": "[10.0.13, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.13, )",
-          "Orkeon.Analysis.Abstractions": "[1.4.0, )",
-          "Orkeon.Constants.Protocol": "[1.4.0, )",
-          "Orkeon.Domain": "[1.4.0, )",
-          "Orkeon.Rag.Abstractions": "[1.4.0, )"
+          "Orkeon.Analysis.Abstractions": "[1.5.0, )",
+          "Orkeon.Constants.Protocol": "[1.5.0, )",
+          "Orkeon.Domain": "[1.5.0, )",
+          "Orkeon.Rag.Abstractions": "[1.5.0, )"
         }
       },
       "orkeon.cli.abstractions": {
@@ -657,11 +652,11 @@
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.13, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.13, )",
           "Microsoft.Extensions.Options": "[10.0.13, )",
-          "Orkeon.Application": "[1.4.0, )",
-          "Orkeon.Cli.Abstractions": "[1.4.0, )",
-          "Orkeon.Domain": "[1.4.0, )",
-          "Orkeon.Infrastructure": "[1.4.0, )",
-          "Orkeon.Scripting": "[1.4.0, )"
+          "Orkeon.Application": "[1.5.0, )",
+          "Orkeon.Cli.Abstractions": "[1.5.0, )",
+          "Orkeon.Domain": "[1.5.0, )",
+          "Orkeon.Infrastructure": "[1.5.0, )",
+          "Orkeon.Scripting": "[1.5.0, )"
         }
       },
       "orkeon.constants.cli": {
@@ -684,7 +679,7 @@
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.13, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.13, )",
-          "Orkeon.Constants.Llm": "[1.4.0, )",
+          "Orkeon.Constants.Llm": "[1.5.0, )",
           "Ulid": "[1.4.1, )"
         }
       },
@@ -693,28 +688,28 @@
         "dependencies": {
           "CommandLineParser": "[2.9.1, )",
           "Microsoft.Extensions.Hosting": "[10.0.13, )",
-          "Orkeon.Analysis": "[1.4.0, )",
-          "Orkeon.Application": "[1.4.0, )",
-          "Orkeon.Constants.Cli": "[1.4.0, )",
-          "Orkeon.Constants.Configuration": "[1.4.0, )",
-          "Orkeon.Constants.FileSystem": "[1.4.0, )",
-          "Orkeon.Constants.Protocol": "[1.4.0, )",
-          "Orkeon.Domain": "[1.4.0, )",
-          "Orkeon.Infrastructure": "[1.4.0, )",
-          "Orkeon.Rag": "[1.4.0, )",
-          "Orkeon.Scripting": "[1.4.0, )",
-          "Orkeon.Tools.Abstractions": "[1.4.0, )",
-          "Orkeon.Tools.Analysis": "[1.4.0, )",
-          "Orkeon.Tools.Chat": "[1.4.0, )",
-          "Orkeon.Tools.Code": "[1.4.0, )",
-          "Orkeon.Tools.Data": "[1.4.0, )",
-          "Orkeon.Tools.Drive": "[1.4.0, )",
-          "Orkeon.Tools.Email": "[1.4.0, )",
-          "Orkeon.Tools.Embeddings.Local": "[1.4.0, )",
-          "Orkeon.Tools.EventHub": "[1.4.0, )",
-          "Orkeon.Tools.FileSystem": "[1.4.0, )",
-          "Orkeon.Tools.Rag": "[1.4.0, )",
-          "Orkeon.Tools.Web": "[1.4.0, )"
+          "Orkeon.Analysis": "[1.5.0, )",
+          "Orkeon.Application": "[1.5.0, )",
+          "Orkeon.Constants.Cli": "[1.5.0, )",
+          "Orkeon.Constants.Configuration": "[1.5.0, )",
+          "Orkeon.Constants.FileSystem": "[1.5.0, )",
+          "Orkeon.Constants.Protocol": "[1.5.0, )",
+          "Orkeon.Domain": "[1.5.0, )",
+          "Orkeon.Infrastructure": "[1.5.0, )",
+          "Orkeon.Rag": "[1.5.0, )",
+          "Orkeon.Scripting": "[1.5.0, )",
+          "Orkeon.Tools.Abstractions": "[1.5.0, )",
+          "Orkeon.Tools.Analysis": "[1.5.0, )",
+          "Orkeon.Tools.Chat": "[1.5.0, )",
+          "Orkeon.Tools.Code": "[1.5.0, )",
+          "Orkeon.Tools.Data": "[1.5.0, )",
+          "Orkeon.Tools.Drive": "[1.5.0, )",
+          "Orkeon.Tools.Email": "[1.5.0, )",
+          "Orkeon.Tools.Embeddings.Local": "[1.5.0, )",
+          "Orkeon.Tools.EventHub": "[1.5.0, )",
+          "Orkeon.Tools.FileSystem": "[1.5.0, )",
+          "Orkeon.Tools.Rag": "[1.5.0, )",
+          "Orkeon.Tools.Web": "[1.5.0, )"
         }
       },
       "orkeon.infrastructure": {
@@ -727,6 +722,7 @@
           "CsvHelper": "[33.1.0, )",
           "HtmlAgilityPack": "[1.13.1, )",
           "Markdig": "[1.5.0, )",
+          "Microsoft.Bcl.Cryptography": "[10.0.16, )",
           "Microsoft.CodeAnalysis.CSharp.Scripting": "[5.9.0, )",
           "Microsoft.Data.Sqlite": "[10.0.13, )",
           "Microsoft.Extensions.AI": "[10.11.0, )",
@@ -746,16 +742,16 @@
           "OpenTelemetry.Extensions.Hosting": "[1.20.1, )",
           "OpenTelemetry.Instrumentation.Http": "[1.20.1, )",
           "OpenTelemetry.Instrumentation.Runtime": "[1.20.1, )",
-          "Orkeon.Analysis": "[1.4.0, )",
-          "Orkeon.Analysis.Abstractions": "[1.4.0, )",
-          "Orkeon.Application": "[1.4.0, )",
-          "Orkeon.Constants.Configuration": "[1.4.0, )",
-          "Orkeon.Constants.FileSystem": "[1.4.0, )",
-          "Orkeon.Constants.Llm": "[1.4.0, )",
-          "Orkeon.Domain": "[1.4.0, )",
-          "Orkeon.Rag": "[1.4.0, )",
-          "Orkeon.Rag.Abstractions": "[1.4.0, )",
-          "Orkeon.Tools.Abstractions": "[1.4.0, )",
+          "Orkeon.Analysis": "[1.5.0, )",
+          "Orkeon.Analysis.Abstractions": "[1.5.0, )",
+          "Orkeon.Application": "[1.5.0, )",
+          "Orkeon.Constants.Configuration": "[1.5.0, )",
+          "Orkeon.Constants.FileSystem": "[1.5.0, )",
+          "Orkeon.Constants.Llm": "[1.5.0, )",
+          "Orkeon.Domain": "[1.5.0, )",
+          "Orkeon.Rag": "[1.5.0, )",
+          "Orkeon.Rag.Abstractions": "[1.5.0, )",
+          "Orkeon.Tools.Abstractions": "[1.5.0, )",
           "Polly": "[8.8.0, )",
           "SQLitePCLRaw.lib.e_sqlite3": "[3.53.3, )",
           "StackExchange.Redis": "[3.4.20, )",
@@ -770,7 +766,7 @@
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.13, )",
           "Microsoft.Extensions.Options.ConfigurationExtensions": "[10.0.13, )",
-          "Orkeon.Domain": "[1.4.0, )"
+          "Orkeon.Domain": "[1.5.0, )"
         }
       },
       "orkeon.rag": {
@@ -782,11 +778,11 @@
           "Microsoft.Extensions.Http": "[10.0.13, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.13, )",
           "Microsoft.Extensions.Options.ConfigurationExtensions": "[10.0.13, )",
-          "Orkeon.Analysis.Abstractions": "[1.4.0, )",
-          "Orkeon.Application": "[1.4.0, )",
-          "Orkeon.Constants.Configuration": "[1.4.0, )",
-          "Orkeon.Domain": "[1.4.0, )",
-          "Orkeon.Rag.Abstractions": "[1.4.0, )",
+          "Orkeon.Analysis.Abstractions": "[1.5.0, )",
+          "Orkeon.Application": "[1.5.0, )",
+          "Orkeon.Constants.Configuration": "[1.5.0, )",
+          "Orkeon.Domain": "[1.5.0, )",
+          "Orkeon.Rag.Abstractions": "[1.5.0, )",
           "PdfPig": "[0.1.16, )",
           "YamlDotNet": "[18.1.0, )"
         }
@@ -794,7 +790,7 @@
       "orkeon.rag.abstractions": {
         "type": "Project",
         "dependencies": {
-          "Orkeon.Domain": "[1.4.0, )"
+          "Orkeon.Domain": "[1.5.0, )"
         }
       },
       "orkeon.scripting": {
@@ -805,18 +801,18 @@
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.13, )",
           "Microsoft.Extensions.Options": "[10.0.13, )",
           "Microsoft.Extensions.Options.ConfigurationExtensions": "[10.0.13, )",
-          "Orkeon.Application": "[1.4.0, )",
-          "Orkeon.Domain": "[1.4.0, )",
-          "Orkeon.Infrastructure": "[1.4.0, )",
-          "Orkeon.Rag.Abstractions": "[1.4.0, )"
+          "Orkeon.Application": "[1.5.0, )",
+          "Orkeon.Domain": "[1.5.0, )",
+          "Orkeon.Infrastructure": "[1.5.0, )",
+          "Orkeon.Rag.Abstractions": "[1.5.0, )"
         }
       },
       "orkeon.tests.shared": {
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.13, )",
-          "Orkeon.Domain": "[1.4.0, )",
-          "Orkeon.Rag.Abstractions": "[1.4.0, )",
+          "Orkeon.Domain": "[1.5.0, )",
+          "Orkeon.Rag.Abstractions": "[1.5.0, )",
           "xunit.v3.assert": "[4.0.2, )",
           "xunit.v3.extensibility.core": "[4.0.2, )"
         }
@@ -825,7 +821,7 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.Http": "[10.0.13, )",
-          "Orkeon.Domain": "[1.4.0, )",
+          "Orkeon.Domain": "[1.5.0, )",
           "YamlDotNet": "[18.1.0, )"
         }
       },
@@ -833,9 +829,9 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.13, )",
-          "Orkeon.Analysis": "[1.4.0, )",
-          "Orkeon.Analysis.Abstractions": "[1.4.0, )",
-          "Orkeon.Tools.Abstractions": "[1.4.0, )"
+          "Orkeon.Analysis": "[1.5.0, )",
+          "Orkeon.Analysis.Abstractions": "[1.5.0, )",
+          "Orkeon.Tools.Abstractions": "[1.5.0, )"
         }
       },
       "orkeon.tools.chat": {
@@ -847,17 +843,17 @@
           "Microsoft.Extensions.Http": "[10.0.13, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.13, )",
           "Microsoft.Extensions.Options.ConfigurationExtensions": "[10.0.13, )",
-          "Orkeon.Constants.Configuration": "[1.4.0, )",
-          "Orkeon.Domain": "[1.4.0, )",
-          "Orkeon.Rag": "[1.4.0, )",
-          "Orkeon.Tools.Abstractions": "[1.4.0, )"
+          "Orkeon.Constants.Configuration": "[1.5.0, )",
+          "Orkeon.Domain": "[1.5.0, )",
+          "Orkeon.Rag": "[1.5.0, )",
+          "Orkeon.Tools.Abstractions": "[1.5.0, )"
         }
       },
       "orkeon.tools.code": {
         "type": "Project",
         "dependencies": {
           "Microsoft.CodeAnalysis.CSharp.Scripting": "[5.9.0, )",
-          "Orkeon.Tools.Abstractions": "[1.4.0, )"
+          "Orkeon.Tools.Abstractions": "[1.5.0, )"
         }
       },
       "orkeon.tools.data": {
@@ -873,9 +869,9 @@
           "MySqlConnector": "[2.6.2, )",
           "Neo4j.Driver": "[6.4.0, )",
           "Npgsql": "[10.0.3, )",
-          "Orkeon.Rag": "[1.4.0, )",
-          "Orkeon.Rag.Abstractions": "[1.4.0, )",
-          "Orkeon.Tools.Abstractions": "[1.4.0, )",
+          "Orkeon.Rag": "[1.5.0, )",
+          "Orkeon.Rag.Abstractions": "[1.5.0, )",
+          "Orkeon.Tools.Abstractions": "[1.5.0, )",
           "PdfPig": "[0.1.16, )",
           "SQLitePCLRaw.lib.e_sqlite3": "[3.53.3, )",
           "SharpCompress": "[0.50.7, )",
@@ -890,10 +886,10 @@
           "Microsoft.Extensions.Http": "[10.0.13, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.13, )",
           "Microsoft.Extensions.Options.ConfigurationExtensions": "[10.0.13, )",
-          "Orkeon.Constants.Configuration": "[1.4.0, )",
-          "Orkeon.Domain": "[1.4.0, )",
-          "Orkeon.Rag": "[1.4.0, )",
-          "Orkeon.Tools.Abstractions": "[1.4.0, )"
+          "Orkeon.Constants.Configuration": "[1.5.0, )",
+          "Orkeon.Domain": "[1.5.0, )",
+          "Orkeon.Rag": "[1.5.0, )",
+          "Orkeon.Tools.Abstractions": "[1.5.0, )"
         }
       },
       "orkeon.tools.email": {
@@ -906,10 +902,10 @@
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.13, )",
           "Microsoft.Extensions.Options.ConfigurationExtensions": "[10.0.13, )",
           "MimeKit": "[4.18.2, )",
-          "Orkeon.Constants.Configuration": "[1.4.0, )",
-          "Orkeon.Domain": "[1.4.0, )",
-          "Orkeon.Rag": "[1.4.0, )",
-          "Orkeon.Tools.Abstractions": "[1.4.0, )",
+          "Orkeon.Constants.Configuration": "[1.5.0, )",
+          "Orkeon.Domain": "[1.5.0, )",
+          "Orkeon.Rag": "[1.5.0, )",
+          "Orkeon.Tools.Abstractions": "[1.5.0, )",
           "System.Security.Cryptography.Pkcs": "[10.0.13, )"
         }
       },
@@ -919,37 +915,37 @@
           "Microsoft.Extensions.AI.Abstractions": "[10.11.0, )",
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.13, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.13, )",
-          "Orkeon.Analysis.Abstractions": "[1.4.0, )",
-          "Orkeon.Domain": "[1.4.0, )",
-          "Orkeon.Tools.Abstractions": "[1.4.0, )",
+          "Orkeon.Analysis.Abstractions": "[1.5.0, )",
+          "Orkeon.Domain": "[1.5.0, )",
+          "Orkeon.Tools.Abstractions": "[1.5.0, )",
           "SmartComponents.LocalEmbeddings": "[0.1.0-preview10148, )"
         }
       },
       "orkeon.tools.eventhub": {
         "type": "Project",
         "dependencies": {
-          "Orkeon.Application": "[1.4.0, )",
-          "Orkeon.Domain": "[1.4.0, )",
-          "Orkeon.Tools.Abstractions": "[1.4.0, )"
+          "Orkeon.Application": "[1.5.0, )",
+          "Orkeon.Domain": "[1.5.0, )",
+          "Orkeon.Tools.Abstractions": "[1.5.0, )"
         }
       },
       "orkeon.tools.filesystem": {
         "type": "Project",
         "dependencies": {
-          "Orkeon.Analysis.Abstractions": "[1.4.0, )",
-          "Orkeon.Rag": "[1.4.0, )",
-          "Orkeon.Rag.Abstractions": "[1.4.0, )",
-          "Orkeon.Tools.Abstractions": "[1.4.0, )"
+          "Orkeon.Analysis.Abstractions": "[1.5.0, )",
+          "Orkeon.Rag": "[1.5.0, )",
+          "Orkeon.Rag.Abstractions": "[1.5.0, )",
+          "Orkeon.Tools.Abstractions": "[1.5.0, )"
         }
       },
       "orkeon.tools.rag": {
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.13, )",
-          "Orkeon.Analysis.Abstractions": "[1.4.0, )",
-          "Orkeon.Rag": "[1.4.0, )",
-          "Orkeon.Rag.Abstractions": "[1.4.0, )",
-          "Orkeon.Tools.Abstractions": "[1.4.0, )"
+          "Orkeon.Analysis.Abstractions": "[1.5.0, )",
+          "Orkeon.Rag": "[1.5.0, )",
+          "Orkeon.Rag.Abstractions": "[1.5.0, )",
+          "Orkeon.Tools.Abstractions": "[1.5.0, )"
         }
       },
       "orkeon.tools.web": {
@@ -957,12 +953,12 @@
         "dependencies": {
           "AngleSharp": "[1.8.5, )",
           "HtmlAgilityPack": "[1.13.1, )",
-          "Orkeon.Analysis": "[1.4.0, )",
-          "Orkeon.Application": "[1.4.0, )",
-          "Orkeon.Constants.Llm": "[1.4.0, )",
-          "Orkeon.Rag": "[1.4.0, )",
-          "Orkeon.Rag.Abstractions": "[1.4.0, )",
-          "Orkeon.Tools.Abstractions": "[1.4.0, )"
+          "Orkeon.Analysis": "[1.5.0, )",
+          "Orkeon.Application": "[1.5.0, )",
+          "Orkeon.Constants.Llm": "[1.5.0, )",
+          "Orkeon.Rag": "[1.5.0, )",
+          "Orkeon.Rag.Abstractions": "[1.5.0, )",
+          "Orkeon.Tools.Abstractions": "[1.5.0, )"
         }
       },
       "AngleSharp": {
@@ -1080,6 +1076,12 @@
         "requested": "[1.5.0, )",
         "resolved": "1.5.0",
         "contentHash": "oEm6N4PYFPUZiJ5e89993AE6hfC8EWRGD5M8nyoSJbwD4GgW818mjlQCk++SdTV4godaN50Ybcmm4j2Dp76oIQ=="
+      },
+      "Microsoft.Bcl.Cryptography": {
+        "type": "CentralTransitive",
+        "requested": "[10.0.16, )",
+        "resolved": "10.0.16",
+        "contentHash": "RwBTKBhOWE9vu8iX9RQPoEooRSaBwGdQMK+fRRjzan21cmjstnitC5d31xmxzdtXnpxXSFVhw1GZFOIo7NTHkA=="
       },
       "Microsoft.CodeAnalysis.Analyzers": {
         "type": "CentralTransitive",
