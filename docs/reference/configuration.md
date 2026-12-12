@@ -222,7 +222,7 @@ closed list, and what it means.
 | [Service host and A2A](#service-host-and-a2a) | [`A2A`](#a2a), [`A2A:Security`](#a2asecurity), [`A2A:Security:AzureAD`](#a2asecurityazuread), [`A2A:Security:Oidc`](#a2asecurityoidc), [`Orkeon:Host`](#orkeonhost), [`Orkeon:Host:Discord`](#orkeonhostdiscord), [`Orkeon:Host:Teams`](#orkeonhostteams) | 86 |
 | [Observability](#observability) | [`Logging`](#logging), [`Orkeon:Monitoring`](#orkeonmonitoring), [`Telemetry`](#telemetry) | 8 |
 
-92 sections, 637 keys. Read by no shipped binary, only by a host written in C# (5): [`TokenBudget`](#tokenbudget), [`ToolRateLimiting`](#toolratelimiting), [`Orkeon:VectorSearch`](#orkeonvectorsearch), [`Orkeon:Dlp`](#orkeondlp), [`Orkeon:Monitoring`](#orkeonmonitoring).
+92 sections, 639 keys. Read by no shipped binary, only by a host written in C# (5): [`TokenBudget`](#tokenbudget), [`ToolRateLimiting`](#toolratelimiting), [`Orkeon:VectorSearch`](#orkeonvectorsearch), [`Orkeon:Dlp`](#orkeondlp), [`Orkeon:Monitoring`](#orkeonmonitoring).
 <!-- /settings-index -->
 
 How to read a table:
@@ -2515,7 +2515,7 @@ The daemon (`Orkeon.Host`):
 | `Api:Enabled` | boolean | `false` | Serves the API. Off, the host listens on no port for it. |
 | `Api:IdempotencyMaxKeys` | integer | `10000` | The most idempotency keys held in memory; the oldest finished ones go first. |
 | `Api:IdempotencyTtl` | duration | `"1.00:00:00"` | How long an idempotency key is remembered. After it, the same key starts a new run. |
-| `Api:MaxEventStreams` | integer | `64` | The most event streams (`GET /runs/{id}/events`) served at once. Beyond it a stream is refused with a 503 `too_many_streams` and a `Retry-After`: each stream holds a connection and polls the history. |
+| `Api:MaxEventStreams` | integer | `64` | The most event streams served at once: the per-run streams (`GET /runs/{id}/events`) and the host-wide `GET /events` share one budget. Beyond it a stream is refused with a 503 `too_many_streams` and a `Retry-After`: each stream holds a connection, and a per-run stream polls the history. |
 | `Api:Prefix` | string | `"http://localhost:5190/"` | The `HttpListener` prefix: scheme, host, port and a closing slash. A host the loopback does not contain (`http://+:5190/`) requires an authentication scheme or mutual TLS under `Security`. |
 | `Api:ReadinessCacheTtl` | duration | `"00:00:03"` | How long a `/readyz` answer is reused before the checks run again. Readiness reaches the state store and the history: a probe loop or a hostile client must not turn each request into that work. Zero runs the checks every time. |
 | `Api:ReadinessTags` | list of string | `[]` | Health-check tags added to readiness besides `ready`. `llm` adds the LLM provider check, which reaches an external service: left out by default, so a provider outage does not take the daemon out of rotation. |

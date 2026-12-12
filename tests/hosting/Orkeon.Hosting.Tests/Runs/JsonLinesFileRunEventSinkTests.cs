@@ -110,6 +110,35 @@ public sealed class JsonLinesFileRunEventSinkTests : IDisposable
 
     [Fact]
     [Trait("BR", "FWK-08")]
+    public async Task ShouldKeepTheFirstStartOfARunResumedUnderItsId_FromTheIndexAndFromItsFileAlike()
+    {
+        var options = Options();
+        var first = PublisherOf("run-r", options);
+        first.Emit(RunEventKinds.RunStarted, new { target = "crew.yaml" });
+        var startedAt = _time.GetUtcNow();
+        first.Emit(RunEventKinds.RunFinished, new { success = false });
+
+        _time.Advance(TimeSpan.FromMinutes(10));
+        var resumed = PublisherOf("run-r", options);
+        resumed.Emit(RunEventKinds.RunStarted, new { target = "crew.yaml" });
+        _time.Advance(TimeSpan.FromMinutes(1));
+        resumed.Emit(RunEventKinds.RunFinished, new { success = true });
+
+        var indexed = await Reader(options).GetAsync("run-r", Ct);
+        Assert.NotNull(indexed);
+        Assert.Equal(RunStatus.Succeeded, indexed.Status);
+        Assert.Equal(startedAt, indexed.StartedAt);
+        Assert.Equal(_time.GetUtcNow(), indexed.FinishedAt);
+
+        // The index lost: the run is summarised from its own file, with the same start.
+        File.Delete(Path.Combine(_root, JsonLinesFileRunEventSink.IndexFile));
+        var summarised = await Reader(options).GetAsync("run-r", Ct);
+        Assert.NotNull(summarised);
+        Assert.Equal(startedAt, summarised.StartedAt);
+    }
+
+    [Fact]
+    [Trait("BR", "FWK-08")]
     public async Task ShouldListNewestFirst_FilteredByCrewAndLimited()
     {
         var options = Options();

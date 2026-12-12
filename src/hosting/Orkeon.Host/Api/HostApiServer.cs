@@ -531,7 +531,11 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
             return;
         }
 
-        var runs = await _history.ListAsync(new RunQuery { CrewKey = query["crew"], Limit = limit, Status = status }, ct).ConfigureAwait(false);
+        // A hosted crew is named ignoring case, as /crews and POST /runs name it, and its runs carry the hosted name; a name
+        // no hosted crew has is kept as given: it may be the crew key another process records in the same history.
+        var crew = query["crew"];
+        var crewKey = string.IsNullOrEmpty(crew) ? null : _registry.Find(crew)?.Name ?? crew;
+        var runs = await _history.ListAsync(new RunQuery { CrewKey = crewKey, Limit = limit, Status = status }, ct).ConfigureAwait(false);
         await WriteAsync(context, 200, new RunListDto { Runs = [.. runs.Select(RunDto.From)] }).ConfigureAwait(false);
     }
 

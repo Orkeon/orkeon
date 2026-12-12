@@ -62,15 +62,16 @@ internal sealed partial class HostApiServer
             return;
         }
 
-        if (_registry.Find(crew) is null)
-        {
-            await WriteAsync(context, 404, new ApiErrorDto { Error = "unknown_crew", Message = $"No hosted crew named '{crew}': the run's crew is no longer hosted." }).ConfigureAwait(false);
-            return;
-        }
-
+        // The origin first: a run the API would never resume says so, whether or not its crew is still hosted.
         if (!string.Equals(started["origin"]?.ToString(), CrewRunner.ApiOrigin, StringComparison.Ordinal))
         {
             await WriteNotResumableAsync(context, "Only a run the API started is resumed through the API: this one came from a chat channel or A2A, or was recorded before the host kept the origin.").ConfigureAwait(false);
+            return;
+        }
+
+        if (_registry.Find(crew) is null)
+        {
+            await WriteAsync(context, 404, new ApiErrorDto { Error = "unknown_crew", Message = $"No hosted crew named '{crew}': the run's crew is no longer hosted." }).ConfigureAwait(false);
             return;
         }
 

@@ -9,10 +9,13 @@ using Orkeon.Hosting.Runs;
 namespace Orkeon.Host;
 
 /// <summary>
-/// The run history of one hosted run (FWK-08): when <c>Orkeon:RunHistory</c> is on (it is, by default, in the daemon),
-/// the run gets its own <see cref="RunEventPublisher"/> over the history, opens the run's identity
-/// (<see cref="IRunScope"/>, the id the checkpoint session carries) before <c>run.started</c>, and the strategies'
-/// task events reach it through <see cref="RunEventObserver"/>. One instance per run scope.
+/// The run history of one hosted run (FWK-08) and its share of the host-wide stream (#545): when <c>Orkeon:RunHistory</c>
+/// is on (it is, by default, in the daemon) or the host publishes <c>GET /events</c> (the daemon always does), the run gets
+/// its own <see cref="RunEventPublisher"/>, opens the run's identity (<see cref="IRunScope"/>, the id the checkpoint
+/// session carries) before <c>run.started</c>, and the strategies' task events reach it through
+/// <see cref="RunEventObserver"/>, which also counts what <c>run.finished</c> reports. With the history off the publisher
+/// feeds the stream alone, which drops every kind but the run's status at once, and the agent loops' events are not
+/// written. One instance per run scope.
 /// <para>
 /// The identity is the run's <see cref="ExecutionId"/>, and it is the daemon's own run id too (FWK-14): the registry mints
 /// the id as an <see cref="ExecutionId"/> and <see cref="Begin"/> adopts it, so the history, the checkpoints, the A2A task
@@ -46,10 +49,11 @@ internal sealed class HostRunRecording
     public bool IsActive => _publisher is not null;
 
     /// <summary>
-    /// The run's publisher once <see cref="Begin"/> opened a recording, else null: the agent loops' observers write to it
-    /// (agent.compacted, agent.skills, agent.route, agent.effort, agent.pruned) through a <see cref="DeferredRunEventSink"/>.
+    /// The run's publisher once <see cref="Begin"/> opened a recording over the history, else null: the agent loops' observers
+    /// write to it (agent.compacted, agent.skills, agent.route, agent.effort, agent.pruned) through a
+    /// <see cref="DeferredRunEventSink"/>. Null with the history off: the host-wide stream carries none of these kinds.
     /// </summary>
-    public IRunEventSink? Events => _publisher;
+    public IRunEventSink? Events => _history is null ? null : _publisher;
 
     /// <summary>Records that the run's crew completed (or not); read when the recording ends.</summary>
     public bool Succeeded { get; set; }
@@ -97,10 +101,11 @@ internal sealed class HostRunRecording
         // the events name the run by the id the host API returned, never by one the orchestrator would mint.
         var executionId = ExecutionId.From(hostRunId);
         var identity = _runScope.Enter(new RunScope(executionId, crewName));
-        // The host-wide stream (#545) reads the run's events behind the history's redaction, history or not.
+        // The host-wide stream (#545), history or not, written to before the history: a resumed run's frames continue the
+        // sequence the history held before this run.started, which the stream's sink reads then. It redacts what it hands on.
         IRunEventSink[] sinks = [
+            .. _hostEvents is null ? [] : new[] { _hostEvents.SinkFor(hostRunId, crewName, _history?.Reader) },
             .. _history is null ? [] : new[] { _history.Sink },
-            .. _hostEvents is null ? [] : new IRunEventSink[] { new Orkeon.Infrastructure.Runs.RedactingRunEventSink(_hostEvents.SinkFor(hostRunId, crewName)) },
         ];
         if (sinks.Length == 0)
             return identity;

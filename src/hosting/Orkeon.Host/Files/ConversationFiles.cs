@@ -94,7 +94,8 @@ internal sealed partial class ConversationFiles : IDisposable
 
     /// <summary>
     /// Opens a run: its folders exist, and retention leaves them alone until the result is disposed. A run that belongs to
-    /// no conversation gets two empty folders, deleted when it ends.
+    /// no conversation gets two folders of its own, deleted when it ends, but kept when it ends suspended: its resume,
+    /// under the same run id, reopens them as they were (#546).
     /// </summary>
     /// <exception cref="ConversationPreparationException">The files already exceed what the settings allow.</exception>
     public async Task<ConversationRun> OpenRunAsync(HostedConversation? conversation, string runId, CancellationToken ct)
@@ -333,8 +334,10 @@ internal sealed partial class ConversationFiles : IDisposable
                 else if (total.Bytes > _options.MaxConversationBytes)
                     LogOverLimit(reference.Channel, total.Bytes, _options.MaxConversationBytes);
             }
-            else
+            else if (!suspended)
             {
+                // A run that suspended keeps its folders for its resume (#546), which reopens them under the same name;
+                // retention deletes them once they are older than it, as anything a run left behind.
                 await InHostNamespaceAsync(held.Name, crew: null, (fs, token) => DeleteAllAsync(held.Name, fs, token), CancellationToken.None).ConfigureAwait(false);
             }
         }

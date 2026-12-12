@@ -219,7 +219,7 @@
       "section": "Orkeon:Host",
       "type": "integer",
       "default": 64,
-      "description": "The most event streams (`GET /runs/{id}/events`) served at once. Beyond it a stream is refused with a 503 `too_many_streams` and a `Retry-After`: each stream holds a connection and polls the history."
+      "description": "The most event streams served at once: the per-run streams (`GET /runs/{id}/events`) and the host-wide `GET /events` share one budget. Beyond it a stream is refused with a 503 `too_many_streams` and a `Retry-After`: each stream holds a connection, and a per-run stream polls the history."
     },
     {
       "path": "Orkeon:Host:Api:Prefix",

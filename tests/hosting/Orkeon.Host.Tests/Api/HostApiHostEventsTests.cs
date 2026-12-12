@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Orkeon.Application.Interfaces.Ports;
 using Orkeon.Application.Interfaces.Services;
+using Orkeon.Application.Runs;
 using Orkeon.Constants.Protocol;
 using Orkeon.Host.Tests.Doubles;
 using Orkeon.Tests.Shared.Timing;
@@ -293,5 +294,161 @@ public sealed class HostApiHostEventsTests : IDisposable
         Assert.Empty((await HostApiHarness.Daemon.JsonAsync(running))["runs"]!.AsArray());
         Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
         Assert.Equal("invalid_request", (await HostApiHarness.Daemon.JsonAsync(unknown))["error"]!.GetValue<string>());
+    }
+
+    private static void Suspending(Dictionary<string, object?> root, string store = "Jsonl")
+    {
+        var orkeon = (Dictionary<string, object?>)root["Orkeon"]!;
+        orkeon["Checkpointing"] = new { Enabled = true, Store = "memory" };
+        orkeon["HumanInput"] = new { Pause = "Suspend" };
+        orkeon["RunHistory"] = new { Store = store };
+    }
+
+    [Theory]
+    [InlineData("Jsonl")]
+    [InlineData("Sqlite")]
+    [Trait("BR", "#545")]
+    public async Task A_resumed_run_streams_the_seq_and_the_resumed_flag_the_history_stores(string store)
+    {
+        var gate = new FormGate();
+        await using var daemon = await _harness.StartAsync(
+            new HeldLlmProvider("unused"),
+            configure: (root, _) => Suspending(root, store),
+            services: s => s.AddScoped<IAgentExecutionService>(sp => new FormAgentExecutionService(sp.GetRequiredService<IHumanInputProvider>(), gate, ["Which colour?"])));
+        using var stream = await HostStream.OpenAsync(daemon);
+
+        using var accepted = await daemon.StartRunAsync();
+        var runId = await RunIdAsync(accepted);
+        var first = await stream.UntilAsync(f => Is(f, runId, RunEventKinds.RunFinished));
+        await Polling.WaitUntilAsync(() => daemon.Registry.Running.All(r => r.Id != runId), TimeSpan.FromSeconds(60));
+        using (var posted = await daemon.PostAsync($"/runs/{runId}/input", new { answer = "green" }))
+            Assert.Equal(HttpStatusCode.Accepted, posted.StatusCode);
+        using (var resumed = await daemon.PostAsync($"/runs/{runId}/resume", null))
+            Assert.Equal(HttpStatusCode.Accepted, resumed.StatusCode);
+        var second = await stream.UntilAsync(f => Is(f, runId, RunEventKinds.RunFinished));
+        await daemon.WaitForStatusAsync(runId, "succeeded");
+        var stored = await daemon.Host.Services.GetRequiredService<IRunHistoryReader>().ReadEventsAsync(runId, 1, Ct);
+
+        var frames = first.Concat(second).Where(f => Run(f) == runId).ToList();
+        var seqs = frames.Select(f => f["event"]!["seq"]!.GetValue<int>()).ToList();
+        Assert.Equal(seqs.Order().Distinct(), seqs);
+        var starts = frames.Where(f => Kind(f) == RunEventKinds.RunStarted).ToList();
+        Assert.Equal(2, starts.Count);
+        Assert.Null(starts[0]["event"]!["resumed"]);
+        Assert.True(starts[1]["event"]!["resumed"]!.GetValue<bool>());
+        // Each frame carries the seq the history stored for the same event.
+        Assert.All(frames, f =>
+        {
+            var seq = f["event"]!["seq"]!.GetValue<int>();
+            Assert.Contains(stored, e => e.Seq == seq && e.Kind == Kind(f));
+        });
+    }
+
+    [Fact]
+    [Trait("BR", "#545")]
+    public async Task The_streams_run_started_carries_the_status_and_not_the_callers_input_nor_its_idempotency()
+    {
+        await using var daemon = await _harness.StartAsync(new HeldLlmProvider("the answer"));
+        using var stream = await HostStream.OpenAsync(daemon);
+
+        using var accepted = await daemon.StartRunAsync(prompt: "The secret plan", idempotencyKey: "key-1", variables: new { city = "Lyon" });
+        var runId = await RunIdAsync(accepted);
+        var frames = await stream.UntilAsync(f => Is(f, runId, RunEventKinds.RunFinished));
+        await daemon.WaitForStatusAsync(runId, "succeeded");
+        var stored = (await daemon.Host.Services.GetRequiredService<IRunHistoryReader>().ReadEventsAsync(runId, 1, Ct))
+            .First(e => e.Kind == RunEventKinds.RunStarted);
+
+        var started = frames.First(f => Is(f, runId, RunEventKinds.RunStarted))["event"]!.AsObject();
+        Assert.Equal("support", started["target"]!.GetValue<string>());
+        Assert.Equal("api", started["origin"]!.GetValue<string>());
+        Assert.Equal(runId, started["hostRunId"]!.GetValue<string>());
+        foreach (var hidden in new[] { "input", "inputKept", "idempotencyKey", "requestHash" })
+            Assert.False(started.ContainsKey(hidden), hidden);
+        Assert.DoesNotContain("Lyon", started.ToJsonString(), StringComparison.Ordinal);
+        // The history keeps the whole event.
+        Assert.NotNull(stored.Payload?["input"]);
+        Assert.Equal("key-1", stored.Payload?["idempotencyKey"]?.GetValue<string>());
+    }
+
+    [Fact]
+    [Trait("BR", "#545")]
+    public async Task Crew_is_matched_ignoring_case_on_events_and_runs_and_an_unknown_one_is_refused_on_events()
+    {
+        await using var daemon = await _harness.StartAsync(new HeldLlmProvider("the answer"));
+        using var stream = await HostStream.OpenAsync(daemon, "/events?crew=SUPPORT");
+        using var unknown = await daemon.GetAsync("/events?crew=nobody");
+
+        using var accepted = await daemon.StartRunAsync();
+        var runId = await RunIdAsync(accepted);
+        var frames = await stream.UntilAsync(f => Is(f, runId, RunEventKinds.RunFinished));
+        await daemon.WaitForStatusAsync(runId, "succeeded");
+        using var listed = await daemon.GetAsync("/runs?crew=Support");
+        using var elsewhere = await daemon.GetAsync("/runs?crew=nobody");
+
+        Assert.All(frames, f => Assert.Equal("support", f["crew"]!.GetValue<string>()));
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        Assert.Equal("unknown_crew", (await HostApiHarness.Daemon.JsonAsync(unknown))["error"]!.GetValue<string>());
+        Assert.Contains((await HostApiHarness.Daemon.JsonAsync(listed))["runs"]!.AsArray(), r => r!["run_id"]!.GetValue<string>() == runId);
+        Assert.Equal(HttpStatusCode.OK, elsewhere.StatusCode);
+        Assert.Empty((await HostApiHarness.Daemon.JsonAsync(elsewhere))["runs"]!.AsArray());
+    }
+
+    [Fact]
+    [Trait("BR", "#545")]
+    public async Task A_client_that_stops_reading_without_closing_has_its_stream_ended_and_its_slot_freed()
+    {
+        await using var daemon = await _harness.StartAsync(
+            new HeldLlmProvider("unused"),
+            configure: (root, api) =>
+            {
+                LongRunTimeout(root);
+                api["MaxEventStreams"] = 1;
+            });
+        // Opened and never read: once the socket buffers are full, the server's write blocks.
+        using var stalled = await daemon.SendAsync(HttpMethod.Get, "/events", null);
+        Assert.Equal(HttpStatusCode.OK, stalled.StatusCode);
+        var hub = daemon.Host.Services.GetRequiredService<HostEventHub>();
+        await Polling.WaitUntilAsync(() => hub.SubscriberCount == 1, TimeSpan.FromSeconds(60));
+        var bulky = new JsonObject { ["prompt"] = new string('x', 16 * 1024) };
+
+        // Far more than the socket buffers and the stream's queue hold together.
+        for (var seq = 1; seq <= 2 * HostEventHub.SubscriberCapacity; seq++)
+            hub.Publish(new HostRunEvent("run-1", "support", new RunEvent { Kind = RunEventKinds.InputNeeded, Seq = seq, Payload = (JsonObject)bulky.DeepClone() }));
+
+        HttpResponseMessage? again = null;
+        await Polling.WaitUntilAsync(async () =>
+        {
+            var response = await daemon.GetAsync("/events");
+            if (response.StatusCode == HttpStatusCode.OK)
+            {
+                again = response;
+                return true;
+            }
+
+            response.Dispose();
+            return false;
+        }, TimeSpan.FromSeconds(60));
+
+        using (again)
+            Assert.Equal(HttpStatusCode.OK, again!.StatusCode);
+    }
+
+    [Fact]
+    [Trait("BR", "#545")]
+    public async Task With_the_history_off_a_run_still_reports_its_progress_and_streams_its_status_numbered_from_one()
+    {
+        await using var daemon = await _harness.StartAsync(
+            new HeldLlmProvider("the answer"),
+            configure: (root, _) => ((Dictionary<string, object?>)root["Orkeon"]!)["RunHistory"] = new { Enabled = false });
+        using var stream = await HostStream.OpenAsync(daemon);
+        var progress = new System.Collections.Concurrent.ConcurrentQueue<string>();
+
+        var ran = await daemon.Host.Services.GetRequiredService<ICrewRunner>().RunAsync("support", "What changed?", "test", onProgress: progress.Enqueue);
+        var frames = await stream.UntilAsync(f => Is(f, ran.RunId!, RunEventKinds.RunFinished));
+
+        Assert.Equal(HostedRunOutcome.Completed, ran.Outcome);
+        Assert.Contains(progress, p => p.Contains("step 1 done", StringComparison.Ordinal));
+        Assert.Equal([RunEventKinds.RunStarted, RunEventKinds.RunFinished], frames.Select(Kind));
+        Assert.Equal(1, frames[0]["event"]!["seq"]!.GetValue<int>());
     }
 }

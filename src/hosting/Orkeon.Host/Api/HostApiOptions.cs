@@ -56,8 +56,9 @@ internal sealed record HostApiOptions
     public TimeSpan ReadinessCacheTtl { get; init; } = TimeSpan.FromSeconds(3);
 
     /// <summary>
-    /// The most event streams (<c>GET /runs/{id}/events</c>) served at once. Beyond it a stream is refused with a 503
-    /// <c>too_many_streams</c> and a <c>Retry-After</c>: each stream holds a connection and polls the history.
+    /// The most event streams served at once: the per-run streams (<c>GET /runs/{id}/events</c>) and the host-wide
+    /// <c>GET /events</c> share one budget. Beyond it a stream is refused with a 503 <c>too_many_streams</c> and a
+    /// <c>Retry-After</c>: each stream holds a connection, and a per-run stream polls the history.
     /// </summary>
     public int MaxEventStreams { get; init; } = 64;
 
