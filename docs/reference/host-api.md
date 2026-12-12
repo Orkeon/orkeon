@@ -115,6 +115,22 @@ Answers the question a run waits on (needs `Orkeon:Checkpointing:Enabled`). Body
 
 The run's events, from the history, then live until `run.finished`. With `Accept: text/event-stream` it is SSE: `id: <seq>`, `event: <kind>`, `data: <the event, in the wire form of the run event bus>`. Otherwise it is NDJSON (`application/x-ndjson`), one event per line. `?from=<seq>` starts at that seq (inclusive); the `Last-Event-ID` header, which an SSE client sends when it reconnects, resumes **after** the seq it names and wins over `from`. `seq` increases strictly within a run, across a `--resume` too. While a run is quiet the stream writes a keep-alive frame every `SseKeepAliveInterval` (an SSE comment `: keep-alive`, a blank line in NDJSON): the write is what notices a client that went away, so an abandoned stream ends instead of living as long as the run. A client that disconnects ends its stream quietly (logged at Debug). Beyond `MaxEventStreams` streams at once, the answer is `503 too_many_streams`.
 
+### `GET /crews`
+
+Lists the crews the host serves, so a client can offer the names `POST /runs` and `GET /runs?crew=` take.
+
+```json
+{ "crews": [ { "name": "support", "description": "Answers support questions", "max_concurrent_runs": 4, "running": 1 } ] }
+```
+
+- `name`: the crew name `POST /runs` and `GET /runs?crew=` take.
+- `description`: `Orkeon:Host:Crews[].Description` from the configuration, absent when none is configured. It is never read from the crew definition: the route loads no crew.
+- `max_concurrent_runs`: the crew's `Profile.MaxConcurrentRuns`.
+- `running`: the runs of that crew in flight in this process, whatever started them (API, chat channel, A2A). It is the count the admission compares with the limit: `running == max_concurrent_runs` means the next `POST /runs` answers `429 at_limit`.
+- Order: the order of `Orkeon:Host:Crews`. `Path` and `Mounts` are never exposed (they are physical server paths).
+
+The route has the same authentication as the `/runs` routes (`401` without a credential when a scheme is configured), and the browser guard (`421`, `415`) applies as on every route. It does not read the run history: it works with `Orkeon:RunHistory:Enabled` off (no `501`) and while the host stops. Any other method on `/crews`, and any `/crews/{name}`, answers `405 method_not_allowed`. An unknown path still answers `404` without a credential.
+
 ## Idempotency
 
 `idempotency_key` (1 to 255 characters) makes `POST /runs` safe to replay.

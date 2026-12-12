@@ -176,3 +176,31 @@ internal sealed record ProbeCheckDto
     [JsonPropertyName("status")]
     public required string Status { get; init; }
 }
+
+/// <summary>The answer of <c>GET /crews</c>.</summary>
+internal sealed record CrewListDto
+{
+    /// <summary>The hosted crews, in the order of <c>Orkeon:Host:Crews</c>.</summary>
+    [JsonPropertyName("crews")]
+    public required IReadOnlyList<CrewDto> Crews { get; init; }
+}
+
+/// <summary>One hosted crew. Its path and its mounts, physical paths of the server, are never exposed.</summary>
+internal sealed record CrewDto
+{
+    /// <summary>The name <c>POST /runs</c> and <c>GET /runs?crew=</c> take.</summary>
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+
+    /// <summary>The description of the configuration; absent when it gives none.</summary>
+    [JsonPropertyName("description")]
+    public string? Description { get; init; }
+
+    /// <summary>The crew's concurrency limit.</summary>
+    [JsonPropertyName("max_concurrent_runs")]
+    public required int MaxConcurrentRuns { get; init; }
+
+    /// <summary>The runs of the crew in flight in this process, whatever started them.</summary>
+    [JsonPropertyName("running")]
+    public required int Running { get; init; }
+}

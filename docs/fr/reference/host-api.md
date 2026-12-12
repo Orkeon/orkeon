@@ -115,6 +115,22 @@ Répond à la question qu'un run attend (demande `Orkeon:Checkpointing:Enabled`)
 
 Les événements du run, depuis l'historique, puis en direct jusqu'à `run.finished`. Avec `Accept: text/event-stream` c'est du SSE : `id: <seq>`, `event: <kind>`, `data: <l'événement, dans la forme fil du bus d'événements de run>`. Sinon c'est du NDJSON (`application/x-ndjson`), un événement par ligne. `?from=<seq>` démarre à ce seq (inclus) ; l'en-tête `Last-Event-ID`, qu'un client SSE envoie en se reconnectant, reprend **après** le seq qu'il nomme et l'emporte sur `from`. `seq` croît strictement dans un run, y compris à travers un `--resume`. Tant qu'un run est silencieux, le flux écrit une trame de maintien toutes les `SseKeepAliveInterval` (un commentaire SSE `: keep-alive`, une ligne vide en NDJSON) : c'est l'écriture qui remarque un client parti, si bien qu'un flux abandonné s'achève au lieu de durer autant que le run. Un client qui se déconnecte achève son flux sans bruit (journal au niveau Debug). Au-delà de `MaxEventStreams` flux à la fois, la réponse est `503 too_many_streams`.
 
+### `GET /crews`
+
+Liste les crews que le host sert, pour qu'un client puisse proposer les noms que prennent `POST /runs` et `GET /runs?crew=`.
+
+```json
+{ "crews": [ { "name": "support", "description": "Answers support questions", "max_concurrent_runs": 4, "running": 1 } ] }
+```
+
+- `name` : le nom de crew que prennent `POST /runs` et `GET /runs?crew=`.
+- `description` : `Orkeon:Host:Crews[].Description` de la configuration, absent quand aucune n'est configurée. Elle n'est jamais lue dans la définition de la crew : la route ne charge aucune crew.
+- `max_concurrent_runs` : le `Profile.MaxConcurrentRuns` de la crew.
+- `running` : les runs de cette crew en cours dans ce processus, quelle que soit leur origine (API, canal de chat, A2A). C'est le compte que l'admission compare à la limite : `running == max_concurrent_runs` signifie que le prochain `POST /runs` répond `429 at_limit`.
+- Ordre : celui de `Orkeon:Host:Crews`. `Path` et `Mounts` ne sont jamais exposés (ce sont des chemins physiques du serveur).
+
+La route a la même authentification que les routes `/runs` (`401` sans identifiants quand un schéma est configuré), et la garde navigateur (`421`, `415`) s'applique comme sur toute route. Elle ne lit pas l'historique de runs : elle fonctionne avec `Orkeon:RunHistory:Enabled` désactivé (pas de `501`) et pendant l'arrêt du host. Toute autre méthode sur `/crews`, et tout `/crews/{name}`, répond `405 method_not_allowed`. Un chemin inconnu répond toujours `404` sans identifiants.
+
 ## Idempotence
 
 `idempotency_key` (de 1 à 255 caractères) rend `POST /runs` rejouable sans risque.

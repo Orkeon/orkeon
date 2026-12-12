@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — `GET /crews` on the host API (#544)
+
+- `GET /crews` lists the crews the host serves: `name`, `description` (from `Orkeon:Host:Crews[].Description`, absent when none), `max_concurrent_runs` and `running` (runs in flight in this process). Same authentication as `/runs`; works with the run history off. See [the host API](docs/reference/host-api.md).
+
 ### Added — `Orkeon.Forge`, the forge and the use-case gallery as a library (#526)
 
 - A new package, `Orkeon.Forge` (experimental, diagnostic `ORKEXP011`; depends on `Orkeon`, `Orkeon.Scripting`

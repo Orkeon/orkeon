@@ -287,7 +287,7 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
             return;
         }
 
-        if (segments is not ["runs", ..])
+        if (segments is not (["runs", ..] or ["crews", ..]))
         {
             await WriteAsync(context, 404, new ApiErrorDto { Error = "not_found", Message = "No such route." }).ConfigureAwait(false);
             return;
@@ -303,6 +303,9 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
 
         switch (segments, method)
         {
+            case (["crews"], "GET"):
+                await ListCrewsAsync(context).ConfigureAwait(false);
+                break;
             case (["runs"], "POST"):
                 await StartRunAsync(context, ct).ConfigureAwait(false);
                 break;
