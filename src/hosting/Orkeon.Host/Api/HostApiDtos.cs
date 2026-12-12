@@ -128,9 +128,35 @@ internal sealed record InputAcceptedDto
     [JsonPropertyName("request_id")]
     public required string RequestId { get; init; }
 
-    /// <summary><c>delivered</c> (the run was holding and goes on) or <c>recorded</c> (the run is suspended: resume it with <c>orkeon run --resume</c>).</summary>
+    /// <summary>
+    /// <c>delivered</c> (the run was holding and goes on), <c>already_answered</c> (the same answer given again),
+    /// <c>recorded</c> (the run is suspended: resume it with <c>POST /runs/{id}/resume</c> or <c>orkeon run --resume</c>) or,
+    /// under <c>Orkeon:Host:Api:ResumeOnAnswer</c>, <c>resuming</c> (the answer is recorded and the run was resumed).
+    /// </summary>
     [JsonPropertyName("status")]
     public required string Status { get; init; }
+
+    /// <summary>
+    /// Under <c>Orkeon:Host:Api:ResumeOnAnswer</c>, why the recorded answer did not resume the run (#551); absent otherwise.
+    /// </summary>
+    [JsonPropertyName("resume")]
+    public ResumeRefusedDto? Resume { get; init; }
+}
+
+/// <summary>The resume a recorded answer attempted and was refused: what <c>POST /runs/{id}/resume</c> would have answered.</summary>
+internal sealed record ResumeRefusedDto
+{
+    /// <summary>The error code of <c>POST /runs/{id}/resume</c>: <c>input_required</c>, <c>run_not_resumable</c>, <c>at_limit</c>...</summary>
+    [JsonPropertyName("error")]
+    public required string Error { get; init; }
+
+    /// <summary>What to tell the caller; never a path, an endpoint or a credential.</summary>
+    [JsonPropertyName("message")]
+    public required string Message { get; init; }
+
+    /// <summary>The seconds of the <c>Retry-After</c> the route would have sent, when it sends one.</summary>
+    [JsonPropertyName("retry_after")]
+    public int? RetryAfter { get; init; }
 }
 
 /// <summary>The answer of <c>GET /runs</c>.</summary>

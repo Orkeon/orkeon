@@ -243,6 +243,13 @@
       "description": "Health-check tags added to readiness besides `ready`. `llm` adds the LLM provider check, which reaches an external service: left out by default, so a provider outage does not take the daemon out of rotation."
     },
     {
+      "path": "Orkeon:Host:Api:ResumeOnAnswer",
+      "section": "Orkeon:Host",
+      "type": "boolean",
+      "default": false,
+      "description": "Whether `POST /runs/{id}/input` resumes a suspended run as soon as it records its answer (issue #551). Off by default: the answer is recorded and the resume is a second request, `POST /runs/{id}/resume`. On, the answer of `/input` reads `resuming`, or `recorded` with the refusal of the resume; the record stands either way."
+    },
+    {
       "path": "Orkeon:Host:Api:Security:AllowedAuthSchemes",
       "section": "Orkeon:Host",
       "type": "list of string",

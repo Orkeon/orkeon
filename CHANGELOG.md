@@ -33,6 +33,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   still settling in the registry just after `run.finished`; retry) and `503 resume_check_timed_out` with
   `Retry-After` (the resume check outlived the run deadline; the run is still suspended, retry).
 
+### Added — `orkeon-host` resumes a run on its answer (#551)
+
+- `orkeon-host`: `Orkeon:Host:Api:ResumeOnAnswer` (`false` by default; off, nothing changes). On, `POST /runs/{id}/input`
+  attempts the resume of `POST /runs/{id}/resume` when it records an answer: `202 {"status": "resuming"}` once the
+  resume is admitted, or `202 {"status": "recorded", "resume": {"error", "message", "retry_after"}}` when it is
+  refused (the answer stays recorded, the client resumes later). `200 delivered` and `200 already_answered` start
+  nothing (#551).
+
 ### Fixed — the `seq` of a resumed run (#546)
 
 - A resume in the same daemon restarted `seq` at 1: the SQLite history overwrote the first half of the run's

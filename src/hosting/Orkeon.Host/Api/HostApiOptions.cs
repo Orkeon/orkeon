@@ -68,6 +68,13 @@ internal sealed record HostApiOptions
     /// </summary>
     public HostApiCorsOptions Cors { get; init; } = new();
 
+    /// <summary>
+    /// Whether <c>POST /runs/{id}/input</c> resumes a suspended run as soon as it records its answer (issue #551). Off by
+    /// default: the answer is recorded and the resume is a second request, <c>POST /runs/{id}/resume</c>. On, the answer of
+    /// <c>/input</c> reads <c>resuming</c>, or <c>recorded</c> with the refusal of the resume; the record stands either way.
+    /// </summary>
+    public bool ResumeOnAnswer { get; init; }
+
     /// <summary>Whether the prefix names only the loopback interface.</summary>
     public bool ListensOnLoopbackOnly
     {
