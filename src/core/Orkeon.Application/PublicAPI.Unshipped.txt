@@ -1,1 +1,3 @@
 #nullable enable
+[ORKEXP007]Orkeon.Application.Runs.RunQuery.Status.get -> Orkeon.Application.Runs.RunStatus?
+[ORKEXP007]Orkeon.Application.Runs.RunQuery.Status.init -> void

@@ -277,6 +277,7 @@ internal sealed class JsonLinesRunHistoryReader : IRunHistoryReader
         [
             .. runs
                 .Where(run => query.CrewKey is null || string.Equals(run.CrewKey, query.CrewKey, StringComparison.Ordinal))
+                .Where(run => query.Status is null || run.Status == query.Status)
                 .OrderByDescending(run => run.StartedAt)
                 .ThenByDescending(run => run.RunId, StringComparer.Ordinal)
                 .Take(query.Limit > 0 ? query.Limit : int.MaxValue),

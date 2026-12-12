@@ -27,7 +27,7 @@
 | `ReadinessTags` | `[]` | Health-check tags added to readiness. `llm` adds the LLM provider check (see below). |
 | `SseKeepAliveInterval` | `00:00:15` | How long a quiet event stream waits before it writes a keep-alive frame. |
 | `ReadinessCacheTtl` | `00:00:03` | How long a `/readyz` answer is reused before the checks run again (`00:00:00`: every request runs them). |
-| `MaxEventStreams` | `64` | The most event streams served at once; the next one is refused with `503 too_many_streams` and a `Retry-After`. |
+| `MaxEventStreams` | `64` | The most event streams (per-run and `GET /events`) served at once; the next one is refused with `503 too_many_streams` and a `Retry-After`. |
 | `IdempotencyTtl` | `24:00:00` | How long an idempotency key is remembered. |
 | `IdempotencyMaxKeys` | `10000` | The most keys held in memory. |
 
@@ -105,7 +105,7 @@ The id of a run is the one the daemon mints when it admits the run (a ULID, an `
 
 ### `GET /runs`, `GET /runs/{id}`, `POST /runs/{id}/cancel`
 
-`GET /runs?crew=&limit=` lists the recorded runs, newest first (`limit` 1 to 500, 50 by default); `GET /runs/{id}` reads one: `run_id`, `crew`, `status` (`running`, `succeeded`, `failed`, `orphaned`, `waiting_for_input`), `started_at`, `finished_at`, `error`, and `pending_input` (`request_id`, `kind`, `prompt`, `choices?`) while the run holds or stopped on a question. `POST /runs/{id}/cancel` answers `202` and stops a running run (the run then reads `failed`: its `run.finished` carries exit code 130), `409 run_not_running` for a run that is over, `404 unknown_run` for an id nobody knows. A `required` crew refused because the decision circuit is off ends on a `run.finished` with exit code 69. The reading routes read the run history: with `Orkeon:RunHistory:Enabled` off they answer `501 run_history_disabled` (the daemon enables it by default).
+`GET /runs?crew=&status=&limit=` lists the recorded runs, newest first (`limit` 1 to 500, 50 by default; `status` is one of `running`, `succeeded`, `failed`, `orphaned`, `waiting_for_input`, anything else answers `400 invalid_request`; the filter applies before `limit`, so you get the `limit` newest runs in that status; `orphaned` is the status as read, so `status=running` does not list a killed run); `GET /runs/{id}` reads one: `run_id`, `crew`, `status` (`running`, `succeeded`, `failed`, `orphaned`, `waiting_for_input`), `started_at`, `finished_at`, `error`, and `pending_input` (`request_id`, `kind`, `prompt`, `choices?`) while the run holds or stopped on a question. `POST /runs/{id}/cancel` answers `202` and stops a running run (the run then reads `failed`: its `run.finished` carries exit code 130), `409 run_not_running` for a run that is over, `404 unknown_run` for an id nobody knows. A `required` crew refused because the decision circuit is off ends on a `run.finished` with exit code 69. The reading routes read the run history: with `Orkeon:RunHistory:Enabled` off they answer `501 run_history_disabled` (the daemon enables it by default).
 
 ### `POST /runs/{id}/input`
 
@@ -130,6 +130,19 @@ Lists the crews the host serves, so a client can offer the names `POST /runs` an
 - Order: the order of `Orkeon:Host:Crews`. `Path` and `Mounts` are never exposed (they are physical server paths).
 
 The route has the same authentication as the `/runs` routes (`401` without a credential when a scheme is configured), and the browser guard (`421`, `415`) applies as on every route. It does not read the run history: it works with `Orkeon:RunHistory:Enabled` off (no `501`) and while the host stops. Any other method on `/crews`, and any `/crews/{name}`, answers `405 method_not_allowed`. An unknown path still answers `404` without a credential.
+
+### `GET /events`
+
+One stream for the whole host: the run-status events of every run this daemon runs, so a client that watches many runs holds one connection instead of one per run. It carries only `run.started`, `run.finished`, `input.needed` and `input.given`; task, tool, LLM and cost events stay on `GET /runs/{id}/events`. The format is the per-run stream's: with `Accept: text/event-stream` it is SSE (`event: <kind>`, `data: <json>`, and **no** `id:` line), otherwise NDJSON (`application/x-ndjson`), one JSON object per line. The same keep-alive frame is written every `SseKeepAliveInterval` (`: keep-alive` in SSE, an empty line in NDJSON), and a first one as soon as the client connects: it sends the response headers, and a client that has them is subscribed. Unlike a run's stream it does not end with a run: it lives until the client leaves (which ends it quietly) or the host stops.
+
+Each frame is `{"run_id": "...", "crew": "support", "event": { ... }}`, where `event` is the wire form of the run event, unchanged, as on the per-run stream (`v`, `seq`, `ts`, `kind`, `crewId`, `agentId`, `correlationId`, `causationId`, then the properties of the payload). The payload goes through the same redaction as the history. `?crew=<hosted name>` narrows the stream to one hosted crew.
+
+- **Source.** An in-process observer that the daemon's own runs publish to: the runs started by `POST /runs`, the chat channels, A2A and the like. A run another process records in the same history (`orkeon run`) never appears on it. It does not read the history, so it works with `Orkeon:RunHistory:Enabled` off.
+- **Authorization.** As the `/runs` routes: behind the authenticator (`401` without the credential when a scheme is configured), and the browser guard applies.
+- **Cap.** It counts in `MaxEventStreams` with the per-run streams; beyond it the answer is `503 too_many_streams` with a `Retry-After`.
+- **Live only.** There is no replay and no `Last-Event-ID` or cursor (`seq` is per run). A client that was disconnected reconciles from the reading routes. After it connects, or reconnects: **open the stream first**, then read `GET /runs?status=running` and `GET /runs?status=waiting_for_input` (and `GET /runs/{id}` for a `pending_input`) to catch up on what changed while it was away. Opening the stream before reading lets nothing fall between the two.
+- **A slow client.** Each stream has a bounded buffer of 1024 frames. A stream that falls that far behind is ended by the host: the client reconnects and reconciles as above.
+- **`orphaned`.** A run found `orphaned` (its process gone without a `run.finished`) is never announced on the stream: `orphaned` is seen on `GET /runs` only.
 
 ## Idempotency
 

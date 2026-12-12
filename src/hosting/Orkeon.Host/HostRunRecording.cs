@@ -28,12 +28,14 @@ internal sealed class HostRunRecording
     private readonly IRunScope _runScope;
     private readonly TimeProvider _time;
     private readonly ILogger<HostRunRecording> _logger;
+    private readonly HostEventHub? _hostEvents;
     private RunEventPublisher? _publisher;
     private RunEventObserver? _observer;
 
-    /// <summary>Resolved per run scope; the history is null when it is not enabled.</summary>
-    public HostRunRecording(IRunScope runScope, ILogger<HostRunRecording> logger, ConfiguredRunHistory? history = null, TimeProvider? time = null)
+    /// <summary>Resolved per run scope; the history is null when it is not enabled, the host-wide stream's source when the host has none.</summary>
+    public HostRunRecording(IRunScope runScope, ILogger<HostRunRecording> logger, ConfiguredRunHistory? history = null, TimeProvider? time = null, HostEventHub? hostEvents = null)
     {
+        _hostEvents = hostEvents;
         _runScope = runScope ?? throw new ArgumentNullException(nameof(runScope));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _history = history;
@@ -77,7 +79,7 @@ internal sealed class HostRunRecording
 
     /// <summary>
     /// Opens the recording of a run: the run's identity, then <c>run.started</c>. Disposing the result writes
-    /// <c>run.finished</c> and closes the identity. Without a history only the identity is opened.
+    /// <c>run.finished</c> and closes the identity. Without a history nor a host-wide stream only the identity is opened.
     /// </summary>
     /// <param name="crewName">The hosted crew.</param>
     /// <param name="hostRunId">The daemon's own id of the run, which is the run's <see cref="ExecutionId"/>.</param>
@@ -89,10 +91,15 @@ internal sealed class HostRunRecording
         // the events name the run by the id the host API returned, never by one the orchestrator would mint.
         var executionId = ExecutionId.From(hostRunId);
         var identity = _runScope.Enter(new RunScope(executionId, crewName));
-        if (_history is null)
+        // The host-wide stream (#545) reads the run's events behind the history's redaction, history or not.
+        IRunEventSink[] sinks = [
+            .. _history is null ? [] : new[] { _history.Sink },
+            .. _hostEvents is null ? [] : new IRunEventSink[] { new Orkeon.Infrastructure.Runs.RedactingRunEventSink(_hostEvents.SinkFor(hostRunId, crewName)) },
+        ];
+        if (sinks.Length == 0)
             return identity;
 
-        _publisher = new RunEventPublisher([_history.Sink], _time, _runScope, executionId.ToString(), _logger);
+        _publisher = new RunEventPublisher(sinks, _time, _runScope, executionId.ToString(), _logger);
         _publisher.Emit(RunEventKinds.RunStarted, new
         {
             target = crewName,

@@ -157,10 +157,27 @@ public sealed class SqliteRunEventSink : IRunEventSink, IRunHistoryReader, IDisp
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            return await SummariesAsync(
-                "WHERE ($crew IS NULL OR crew_key = $crew) ORDER BY started_at DESC, run_id DESC LIMIT $limit",
+            // Succeeded, Failed and WaitingForInput are exact in the stored column. Running and Orphaned both
+            // read from a stored running row: the liveness step decides, so they are filtered after it and the
+            // limit is applied last, never in SQL.
+            var stored = query.Status switch
+            {
+                RunStatus.Succeeded => "succeeded",
+                RunStatus.Failed => "failed",
+                RunStatus.WaitingForInput => RunFinishedStatuses.WaitingForInput,
+                _ => null,
+            };
+            var liveness = query.Status is RunStatus.Running or RunStatus.Orphaned;
+            var max = query.Limit > 0 ? query.Limit : int.MaxValue;
+            var found = await SummariesAsync(
+                "WHERE ($crew IS NULL OR crew_key = $crew)"
+                + (stored is not null ? " AND status = $status" : "")
+                + (liveness ? " AND status NOT IN ('succeeded', 'failed', $waiting)" : "")
+                + " ORDER BY started_at DESC, run_id DESC"
+                + (liveness ? "" : " LIMIT $limit"),
                 ct,
-                ("$crew", query.CrewKey), ("$limit", query.Limit > 0 ? query.Limit : int.MaxValue)).ConfigureAwait(false);
+                [("$crew", query.CrewKey), ("$limit", max), ("$status", stored), ("$waiting", RunFinishedStatuses.WaitingForInput)]).ConfigureAwait(false);
+            return liveness ? [.. found.Where(run => run.Status == query.Status).Take(max)] : found;
         }
         finally
         {

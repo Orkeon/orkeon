@@ -27,7 +27,7 @@
 | `ReadinessTags` | `[]` | Tags de health checks ajoutés à la disponibilité. `llm` ajoute le contrôle du fournisseur LLM (voir plus bas). |
 | `SseKeepAliveInterval` | `00:00:15` | Combien de temps un flux d'événements silencieux attend avant d'écrire une trame de maintien. |
 | `ReadinessCacheTtl` | `00:00:03` | Combien de temps une réponse de `/readyz` est réutilisée avant que les contrôles ne tournent de nouveau (`00:00:00` : chaque requête les lance). |
-| `MaxEventStreams` | `64` | Le plus de flux d'événements servis à la fois ; le suivant est refusé par `503 too_many_streams` et un `Retry-After`. |
+| `MaxEventStreams` | `64` | Le plus de flux d'événements (par run et `GET /events`) servis à la fois ; le suivant est refusé par `503 too_many_streams` et un `Retry-After`. |
 | `IdempotencyTtl` | `24:00:00` | Combien de temps une clé d'idempotence est retenue. |
 | `IdempotencyMaxKeys` | `10000` | Le plus de clés tenues en mémoire. |
 
@@ -105,7 +105,7 @@ L'id d'un run est celui que le daemon frappe quand il admet le run (une ULID, un
 
 ### `GET /runs`, `GET /runs/{id}`, `POST /runs/{id}/cancel`
 
-`GET /runs?crew=&limit=` liste les runs enregistrés, du plus récent au plus ancien (`limit` de 1 à 500, 50 par défaut) ; `GET /runs/{id}` en lit un : `run_id`, `crew`, `status` (`running`, `succeeded`, `failed`, `orphaned`, `waiting_for_input`), `started_at`, `finished_at`, `error`, et `pending_input` (`request_id`, `kind`, `prompt`, `choices?`) tant que le run attend une question ou s'est arrêté dessus. `POST /runs/{id}/cancel` répond `202` et arrête un run en cours (le run se lit alors `failed` : son `run.finished` porte le code de sortie 130), `409 run_not_running` pour un run terminé, `404 unknown_run` pour un id inconnu. Une crew `required` refusée parce que le circuit de décision est coupé finit sur un `run.finished` au code de sortie 69. Les routes de lecture lisent l'historique de runs : avec `Orkeon:RunHistory:Enabled` désactivé elles répondent `501 run_history_disabled` (le daemon l'active par défaut).
+`GET /runs?crew=&status=&limit=` liste les runs enregistrés, du plus récent au plus ancien (`limit` de 1 à 500, 50 par défaut ; `status` vaut `running`, `succeeded`, `failed`, `orphaned` ou `waiting_for_input`, toute autre valeur répond `400 invalid_request` ; le filtre s'applique avant `limit`, on obtient donc les `limit` runs les plus récents dans cet état ; `orphaned` est l'état tel que lu, si bien que `status=running` ne liste pas un run tué) ; `GET /runs/{id}` en lit un : `run_id`, `crew`, `status` (`running`, `succeeded`, `failed`, `orphaned`, `waiting_for_input`), `started_at`, `finished_at`, `error`, et `pending_input` (`request_id`, `kind`, `prompt`, `choices?`) tant que le run attend une question ou s'est arrêté dessus. `POST /runs/{id}/cancel` répond `202` et arrête un run en cours (le run se lit alors `failed` : son `run.finished` porte le code de sortie 130), `409 run_not_running` pour un run terminé, `404 unknown_run` pour un id inconnu. Une crew `required` refusée parce que le circuit de décision est coupé finit sur un `run.finished` au code de sortie 69. Les routes de lecture lisent l'historique de runs : avec `Orkeon:RunHistory:Enabled` désactivé elles répondent `501 run_history_disabled` (le daemon l'active par défaut).
 
 ### `POST /runs/{id}/input`
 
@@ -130,6 +130,19 @@ Liste les crews que le host sert, pour qu'un client puisse proposer les noms que
 - Ordre : celui de `Orkeon:Host:Crews`. `Path` et `Mounts` ne sont jamais exposés (ce sont des chemins physiques du serveur).
 
 La route a la même authentification que les routes `/runs` (`401` sans identifiants quand un schéma est configuré), et la garde navigateur (`421`, `415`) s'applique comme sur toute route. Elle ne lit pas l'historique de runs : elle fonctionne avec `Orkeon:RunHistory:Enabled` désactivé (pas de `501`) et pendant l'arrêt du host. Toute autre méthode sur `/crews`, et tout `/crews/{name}`, répond `405 method_not_allowed`. Un chemin inconnu répond toujours `404` sans identifiants.
+
+### `GET /events`
+
+Un seul flux pour tout le host : les événements d'état des runs de ce daemon, de sorte qu'un client qui suit plusieurs runs tient une connexion au lieu d'une par run. Il ne porte que `run.started`, `run.finished`, `input.needed` et `input.given` ; les événements de tâche, d'outil, de LLM et de coût restent sur `GET /runs/{id}/events`. Le format est celui du flux d'un run : avec `Accept: text/event-stream` c'est du SSE (`event: <kind>`, `data: <json>`, et **pas** de ligne `id:`), sinon du NDJSON (`application/x-ndjson`), un objet JSON par ligne. Le même battement est écrit toutes les `SseKeepAliveInterval` (`: keep-alive` en SSE, une ligne vide en NDJSON), et un premier dès la connexion : il envoie les en-têtes de la réponse, et un client qui les a reçus est abonné. À la différence du flux d'un run, il ne se termine pas avec un run : il vit jusqu'à ce que le client parte (il se termine alors sans bruit) ou que le host s'arrête.
+
+Chaque trame est `{"run_id": "...", "crew": "support", "event": { ... }}`, où `event` est la forme fil de l'événement de run, inchangée, comme sur le flux par run (`v`, `seq`, `ts`, `kind`, `crewId`, `agentId`, `correlationId`, `causationId`, puis les propriétés du payload). Le payload passe par la même rédaction que l'historique. `?crew=<nom hébergé>` limite le flux à un crew hébergé.
+
+- **Source.** Un observateur en processus auquel publient les runs du daemon lui-même : ceux que démarrent `POST /runs`, les canaux de chat, A2A et ainsi de suite. Un run qu'un autre processus enregistre dans le même historique (`orkeon run`) n'y apparaît jamais. Il ne lit pas l'historique : il fonctionne avec `Orkeon:RunHistory:Enabled` à `false`.
+- **Autorisation.** Comme les routes `/runs` : derrière l'authentificateur (`401` sans le justificatif quand un schéma est configuré), et la garde navigateur s'applique.
+- **Plafond.** Il compte dans `MaxEventStreams` avec les flux par run ; au-delà, la réponse est `503 too_many_streams` avec un `Retry-After`.
+- **En direct seulement.** Pas de rejeu, ni `Last-Event-ID` ni curseur (`seq` est propre à un run). Un client qui a été déconnecté se remet à jour par les routes de lecture. Après s'être connecté, ou reconnecté : **ouvrir le flux d'abord**, puis lire `GET /runs?status=running` et `GET /runs?status=waiting_for_input` (et `GET /runs/{id}` pour un `pending_input`) pour rattraper ce qui a changé pendant son absence. Ouvrir le flux avant de lire ne laisse rien tomber entre les deux.
+- **Un client lent.** Chaque flux a un tampon borné de 1024 trames. Un flux qui prend ce retard est terminé par le host : le client se reconnecte et se remet à jour comme ci-dessus.
+- **`orphaned`.** Un run trouvé `orphaned` (son processus a disparu sans `run.finished`) n'est jamais annoncé sur le flux : `orphaned` ne se voit que sur `GET /runs`.
 
 ## Idempotence
 

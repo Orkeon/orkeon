@@ -96,6 +96,8 @@ internal static class HostServiceRegistration
         // The run history (FWK-08): a recorded run puts the strategies' task events in front of the progress hook
         // (which keeps receiving every callback); an unrecorded run gets the progress hook alone.
         services.AddScoped<HostRunRecording>();
+        // The source of the host API's host-wide stream, GET /events (#545): each recorded run publishes its status events to it.
+        services.AddSingleton<HostEventHub>();
 
         // A question a hosted run puts to a human is held for its answer (POST /runs/{id}/input), 30 minutes unless the
         // settings say otherwise, then the run suspends with the question persisted (FWK-23).
