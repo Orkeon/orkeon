@@ -1,5 +1,6 @@
 using System.Buffers.Text;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
@@ -139,8 +140,7 @@ internal sealed partial class ObscuraEngine : IBrowserEngine
         ArgumentNullException.ThrowIfNull(profile);
         var executable = LocateOnHost() ?? throw BrowserHost.Missing(DisplayName, _options);
         await CheckVersionAsync(executable, cancellationToken).ConfigureAwait(false);
-        if (!_options.Headless && _logger is not null)
-            LogAlwaysHeadless(_logger);
+        var headless = BrowserHost.ResolveHeadless(this, _options, _readEnvironment, _logger);
 
         var folder = ChromiumProfile.Create(ResolveRoot(_options.ProfileRoot));
         var readyFile = Path.Combine(folder.Directory, ReadyFileName);
@@ -159,11 +159,11 @@ internal sealed partial class ObscuraEngine : IBrowserEngine
             {
                 using var bounded = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 bounded.CancelAfter(startup);
-                return await ObscuraTransport.ConnectAsync(endpoint, token, commandTimeout, bounded.Token).ConfigureAwait(false);
+                return await ObscuraTransport.ConnectAsync(endpoint, token, commandTimeout, _logger, bounded.Token).ConfigureAwait(false);
             },
             RemoveProfileAsync = folder.RemoveAsync,
             Profile = profile,
-            Headless = true,
+            Headless = headless,
             Startup = startup,
 
             // Obscura answers Browser.close and keeps serving: there is nothing to wait for.
@@ -196,7 +196,7 @@ internal sealed partial class ObscuraEngine : IBrowserEngine
 
     /// <summary>Waits for the ready file Obscura writes, atomically, once it listens.</summary>
     [SuppressVfsCompliance("OUT-OF-SCOPE: the ready file of the browser process, in its own folder on the host, outside every mount.")]
-    private static async Task<Uri> WaitForReadyFileAsync(string readyFile, CancellationToken cancellationToken)
+    internal static async Task<Uri> WaitForReadyFileAsync(string readyFile, CancellationToken cancellationToken)
     {
         while (true)
         {
@@ -209,7 +209,13 @@ internal sealed partial class ObscuraEngine : IBrowserEngine
                 }
                 catch (IOException)
                 {
+                    // Being written: read again at the next poll.
                     json = string.Empty;
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    // Said without the path: it is the host's, which no answer names.
+                    throw new FirefoxException("Obscura's ready file could not be read: access to it was refused.", ex);
                 }
 
                 if (ReadEndpoint(json) is { } endpoint)
@@ -222,7 +228,13 @@ internal sealed partial class ObscuraEngine : IBrowserEngine
         }
     }
 
-    /// <summary>What <c>obscura --version</c> prints, or <c>null</c> when it cannot be run.</summary>
+    /// <summary>
+    /// What <c>obscura --version</c> prints, or <c>null</c> when it does not say it within the startup
+    /// timeout. Its error stream is read to the end beside its output, so a program that writes there
+    /// cannot block on a full pipe; a program still running when the read ends - timed out, or the caller
+    /// gave up - is killed.
+    /// </summary>
+    [SuppressMessage("Design", "CA1031", Justification = "Best-effort end of a child that may have exited meanwhile.")]
     private async Task<string?> ReadVersionAsync(string executable, CancellationToken cancellationToken)
     {
         var startInfo = new ProcessStartInfo(executable)
@@ -249,21 +261,30 @@ internal sealed partial class ObscuraEngine : IBrowserEngine
         bounded.CancelAfter(TimeSpan.FromSeconds(_options.StartupTimeoutSeconds));
         try
         {
+            var errors = process.StandardError.ReadToEndAsync(bounded.Token);
             var output = await process.StandardOutput.ReadToEndAsync(bounded.Token).ConfigureAwait(false);
+            await errors.ConfigureAwait(false);
             await process.WaitForExitAsync(bounded.Token).ConfigureAwait(false);
             return output;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            process.Kill(entireProcessTree: true);
             return null;
+        }
+        finally
+        {
+            try
+            {
+                if (!process.HasExited)
+                    process.Kill(entireProcessTree: true);
+            }
+            catch (Exception)
+            {
+                // Gone meanwhile.
+            }
         }
     }
 
     [GeneratedRegex(@"^\s*obscura\s+v?(\d+\.\d+\.\d+)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.Multiline)]
     private static partial Regex VersionPattern();
-
-    [LoggerMessage(Level = LogLevel.Information,
-        Message = "The browser tool starts Obscura headless: it has no window, Headless false is ignored.")]
-    private static partial void LogAlwaysHeadless(ILogger logger);
 }

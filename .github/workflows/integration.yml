@@ -365,7 +365,8 @@ jobs:
           exit $rc
 
   # The browser tool on the Obscura engine (a headless engine driven over CDP). The release archive
-  # is pinned by version and checked against the published SHA256SUMS before it is extracted. Only
+  # is pinned by version and by its sha256, written here (taken from the release's SHA256SUMS when the
+  # version was verified): a SHA256SUMS fetched from the same release would pass a replaced asset. Only
   # the rendering build is used, never a -stealth or -no-render archive. Obscura has no named
   # profile: the two tests that need one skip, so a floor on the number of tests that succeeded
   # keeps a green night from meaning that no browser was started. This job does not latch the
@@ -375,6 +376,8 @@ jobs:
     timeout-minutes: 30
     env:
       OBSCURA_VERSION: 0.2.9
+      # sha256 of obscura-x86_64-linux.tar.gz of OBSCURA_VERSION: change both together.
+      OBSCURA_SHA256: c96b3997f6a9993b113d3f680d4c0799583dace51bc6329803b34d9ec9c71b25
       SUITE: ObscuraToolIntegrationTests
       MIN_SUCCEEDED: '6'
     steps:
@@ -396,8 +399,7 @@ jobs:
           dl="$RUNNER_TEMP/obscura-download"
           mkdir -p "$dir" "$dl"
           curl -fsSL -o "$dl/obscura-x86_64-linux.tar.gz" "$base/obscura-x86_64-linux.tar.gz"
-          curl -fsSL -o "$dl/SHA256SUMS" "$base/SHA256SUMS"
-          (cd "$dl" && grep ' obscura-x86_64-linux.tar.gz$' SHA256SUMS | sha256sum -c -)
+          echo "${OBSCURA_SHA256}  $dl/obscura-x86_64-linux.tar.gz" | sha256sum -c -
           tar -xzf "$dl/obscura-x86_64-linux.tar.gz" -C "$dir"
           test -x "$dir/obscura"
           echo "ORKEON_TEST_BROWSER_OBSCURA=$dir/obscura" >> "$GITHUB_ENV"

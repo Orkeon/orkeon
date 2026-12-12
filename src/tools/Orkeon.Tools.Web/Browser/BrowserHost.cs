@@ -67,14 +67,31 @@ internal static partial class BrowserHost
             : $"{displayName} was not found at '{options.ExecutablePath}' ({options.Section}:{nameof(FirefoxToolOptions.ExecutablePath)}).");
     }
 
-    /// <summary>Whether the browser starts without a window on this host; a fallback for want of a display is logged.</summary>
+    /// <summary>
+    /// Whether <paramref name="engine"/>'s browser starts without a window on this host. An engine that has
+    /// no window (<see cref="BrowserEngineCapabilities.HeadlessOnly"/>) always does, and a <c>Headless</c>
+    /// left false is logged as ignored; otherwise a fallback for want of a display is logged.
+    /// </summary>
     public static bool ResolveHeadless(
-        FirefoxToolOptions options, string displayName, Func<string, string?> readEnvironment, ILogger? logger)
+        IBrowserEngine engine, FirefoxToolOptions options, Func<string, string?> readEnvironment, ILogger? logger) =>
+        ResolveHeadless(engine, options, OperatingSystem.IsLinux() || OperatingSystem.IsFreeBSD(), readEnvironment, logger);
+
+    /// <inheritdoc cref="ResolveHeadless(IBrowserEngine, FirefoxToolOptions, Func{string, string?}, ILogger?)"/>
+    internal static bool ResolveHeadless(
+        IBrowserEngine engine, FirefoxToolOptions options, bool needsDisplay, Func<string, string?> readEnvironment, ILogger? logger)
     {
+        ArgumentNullException.ThrowIfNull(engine);
         ArgumentNullException.ThrowIfNull(options);
-        var headless = ResolveHeadless(options.Headless, OperatingSystem.IsLinux() || OperatingSystem.IsFreeBSD(), readEnvironment);
+        if (engine.Capabilities.HeadlessOnly)
+        {
+            if (!options.Headless && logger is not null)
+                LogAlwaysHeadless(logger, engine.DisplayName);
+            return true;
+        }
+
+        var headless = ResolveHeadless(options.Headless, needsDisplay, readEnvironment);
         if (headless && !options.Headless && logger is not null)
-            LogHeadlessFallback(logger, displayName);
+            LogHeadlessFallback(logger, engine.DisplayName);
         return headless;
     }
 
@@ -143,7 +160,7 @@ internal static partial class BrowserHost
             using (var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
             {
                 var published = launch.AwaitEndpointAsync is { } awaitEndpoint
-                    ? PublishAsync(awaitEndpoint, announced, waiting.Token)
+                    ? PublishAsync(launch.DisplayName, awaitEndpoint, announced, waiting.Token)
                     : Task.CompletedTask;
                 try
                 {
@@ -178,9 +195,14 @@ internal static partial class BrowserHost
         }
     }
 
-    /// <summary>Hands the endpoint the program published to the start; a failure to read it fails the start.</summary>
-    private static async Task PublishAsync(
-        Func<CancellationToken, Task<Uri>> awaitEndpoint, TaskCompletionSource<Uri> announced, CancellationToken cancellationToken)
+    /// <summary>
+    /// Hands the endpoint the program published to the start; a failure to read it fails the start, as a
+    /// <see cref="FirefoxException"/> - never this task, which the start awaits last and which would replace
+    /// the start's own error.
+    /// </summary>
+    [SuppressMessage("Design", "CA1031", Justification = "Whatever reading the endpoint raised fails the start with a FirefoxException.")]
+    internal static async Task PublishAsync(
+        string displayName, Func<CancellationToken, Task<Uri>> awaitEndpoint, TaskCompletionSource<Uri> announced, CancellationToken cancellationToken)
     {
         try
         {
@@ -193,6 +215,12 @@ internal static partial class BrowserHost
         catch (FirefoxException ex)
         {
             announced.TrySetException(ex);
+        }
+        catch (Exception ex)
+        {
+            // Its message may carry a physical path: only its kind is said.
+            announced.TrySetException(new FirefoxException(
+                $"The address {displayName} published could not be read ({ex.GetType().Name}).", ex));
         }
     }
 
@@ -340,6 +368,10 @@ internal static partial class BrowserHost
     [LoggerMessage(Level = LogLevel.Warning,
         Message = "The browser tool starts {Engine} headless: this machine has no display (neither DISPLAY nor WAYLAND_DISPLAY is set).")]
     private static partial void LogHeadlessFallback(ILogger logger, string engine);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "The browser tool starts {Engine} headless: it has no window, Headless false is ignored.")]
+    private static partial void LogAlwaysHeadless(ILogger logger, string engine);
 
     private sealed class Child(Process process, BrowserLaunch launch, IBiDiTransport transport) : IBrowserProcess
     {

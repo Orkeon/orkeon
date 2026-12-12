@@ -22,6 +22,9 @@ internal sealed class FakeCdpPeer : IBiDiTransport
 
     public bool Disposed { get; private set; }
 
+    /// <summary>When set, every command sent from now on throws it, as a channel that broke does.</summary>
+    public Exception? SendFailure { get; set; }
+
     public IReadOnlyList<CdpCommand> Commands
     {
         get
@@ -37,6 +40,8 @@ internal sealed class FakeCdpPeer : IBiDiTransport
     public Task SendAsync(string message, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (SendFailure is { } failure)
+            return Task.FromException(failure);
         var envelope = JsonNode.Parse(message)!.AsObject();
         var method = envelope["method"]!.GetValue<string>();
         var parameters = envelope["params"]!.DeepClone().AsObject();
@@ -63,8 +68,11 @@ internal sealed class FakeCdpPeer : IBiDiTransport
         {
             return await _incoming.Reader.ReadAsync(cancellationToken);
         }
-        catch (ChannelClosedException)
+        catch (ChannelClosedException closed)
         {
+            // Closed: the end of the channel. Failed: the error the channel broke with.
+            if (closed.InnerException is { } failure)
+                throw failure;
             return null;
         }
     }
@@ -83,6 +91,9 @@ internal sealed class FakeCdpPeer : IBiDiTransport
 
     /// <summary>The browser closes the channel.</summary>
     public void Close() => _incoming.Writer.TryComplete();
+
+    /// <summary>The channel breaks: the next receive throws <paramref name="failure"/>.</summary>
+    public void Fail(Exception failure) => _incoming.Writer.TryComplete(failure);
 
     public ValueTask DisposeAsync()
     {

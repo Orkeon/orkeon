@@ -1,3 +1,4 @@
+using Orkeon.Tests.Shared.Timing;
 using Orkeon.Tools.Web.Browser;
 using Orkeon.Tools.Web.Firefox;
 using Orkeon.Tools.Web.Obscura;
@@ -221,5 +222,100 @@ public sealed class ObscuraEngineTests
         Assert.True(second.Length >= 43);
         Assert.NotEqual(first, second);
         Assert.All(first, c => Assert.True(char.IsAsciiLetterOrDigit(c) || c is '-' or '_'));
+    }
+
+    [Fact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public async Task Should_ReadTheVersion_When_ObscuraWritesMuchOnItsErrorStream()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The stand-in for obscura is a shell script.");
+        using var folder = new TempFolder();
+        // More than a pipe holds on the error stream before the version: a stream nobody reads blocks the program.
+        var script = folder.Script("chatty", "head -c 300000 /dev/zero | tr '\\0' 'e' >&2\necho 'obscura 0.2.9'\n");
+        var engine = new ObscuraEngine(new FirefoxToolOptions { StartupTimeoutSeconds = (int)HangGuards.ProcessStart.TotalSeconds });
+
+        await engine.CheckVersionAsync(script, Ct);
+    }
+
+    [Fact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public async Task Should_KillObscura_When_TheCallerGivesUpReadingItsVersion()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The stand-in for obscura is a shell script.");
+        using var folder = new TempFolder();
+        var pidFile = Path.Combine(folder.Path, "pid");
+        var script = folder.Script("silent", $"echo $$ > '{pidFile}'\nexec sleep 300\n");
+        var engine = new ObscuraEngine(new FirefoxToolOptions { StartupTimeoutSeconds = (int)HangGuards.ProcessStart.TotalSeconds });
+        using var giveUp = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+
+        var reading = engine.CheckVersionAsync(script, giveUp.Token);
+        await Polling.WaitUntilAsync(() => File.Exists(pidFile) && File.ReadAllText(pidFile).Trim().Length > 0);
+        var pid = int.Parse((await File.ReadAllTextAsync(pidFile, Ct)).Trim(), System.Globalization.CultureInfo.InvariantCulture);
+        await giveUp.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reading);
+        await Polling.WaitUntilAsync(() => !IsRunning(pid));
+    }
+
+    [Fact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public async Task Should_RefuseTheStart_WithoutThePath_When_TheReadyFileCannotBeRead()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Access is taken away with a Unix file mode.");
+        using var folder = new TempFolder();
+        var readyFile = Path.Combine(folder.Path, ObscuraEngine.ReadyFileName);
+        await File.WriteAllTextAsync(readyFile, """{"pid":1,"host":"127.0.0.1","port":9222,"websocket_path":"/devtools/browser"}""", Ct);
+        File.SetUnixFileMode(readyFile, UnixFileMode.None);
+        Assert.SkipWhen(CanRead(readyFile), "This user reads a file whatever its mode (root).");
+
+        var refused = await Assert.ThrowsAsync<FirefoxException>(
+            () => ObscuraEngine.WaitForReadyFileAsync(readyFile, Ct).WaitAsync(Polling.DefaultTimeout, Ct));
+
+        Assert.Contains("access", refused.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(folder.Path, refused.Message, StringComparison.Ordinal);
+    }
+
+    private static bool IsRunning(int pid)
+    {
+        try
+        {
+            using var process = System.Diagnostics.Process.GetProcessById(pid);
+            return !process.HasExited;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    private static bool CanRead(string path)
+    {
+        try
+        {
+            File.ReadAllText(path);
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>A folder of the test's own under the system's temp folder, removed at the end.</summary>
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    private sealed class TempFolder : IDisposable
+    {
+        public string Path { get; } = Directory.CreateTempSubdirectory("orkeon-obscura-test-").FullName;
+
+        /// <summary>An executable shell script named <paramref name="name"/> running <paramref name="body"/>.</summary>
+        public string Script(string name, string body)
+        {
+            var file = System.IO.Path.Combine(Path, name);
+            File.WriteAllText(file, "#!/bin/sh\n" + body);
+            File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            return file;
+        }
+
+        public void Dispose() => Directory.Delete(Path, recursive: true);
     }
 }

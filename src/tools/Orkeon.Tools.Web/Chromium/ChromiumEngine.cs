@@ -82,7 +82,7 @@ internal sealed class ChromiumEngine : IBrowserEngine
     {
         ArgumentNullException.ThrowIfNull(profile);
         var executable = LocateOnHost() ?? throw BrowserHost.Missing(DisplayName, _options);
-        var headless = BrowserHost.ResolveHeadless(_options, DisplayName, _readEnvironment, _logger);
+        var headless = BrowserHost.ResolveHeadless(this, _options, _readEnvironment, _logger);
         var folder = profile.IsDisposable
             ? ChromiumProfile.Create(ChromiumProfile.ResolveRoot(_variant, _options.ProfileRoot))
             : ChromiumProfile.Open(DisplayName, profile.Name, UserDataFolders());

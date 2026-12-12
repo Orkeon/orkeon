@@ -122,7 +122,11 @@ experimental: verified on Obscura 0.2.9, and an older version is refused by name
   `chromium-bidi` mapper of the Chromium engines cannot run on it (no `Target.exposeDevToolsProtocol`). The engine
   translates the session's BiDi commands to CDP itself, as the Safari engine translates them to classic WebDriver.
 - **Boxes**: Obscura raises no dialog event, so the engine replaces `alert`, `confirm` and `prompt` in each page to
-  record what they said (`confirm` answers false, `prompt` null). The limits are in [Known limitations](../reference/limitations.md).
+  record what they said (`confirm` answers false, `prompt` null). The record is kept out of the page's reach, but the page's
+  own scripts share its realm: it is reported as the page's text, bounded (16 dialogs per action, 1,000 characters each).
+- **One connection**: tabs and cookies live on the browser's one DevTools connection. A connection that drops is not
+  reconnected: the browser ends as after a crash, and the next action starts a new one, without its tabs or cookies.
+  The limits are in [Known limitations](../reference/limitations.md).
 
 ## The actions
 

@@ -16,22 +16,33 @@ internal static class ObscuraScripts
 
     /// <summary>
     /// Run before every document of a tab: Obscura raises no dialog event and answers a dialog by itself,
-    /// so the page's dialogs are replaced by ones that note what they said and refuse.
+    /// so the page's dialogs are replaced by ones that note what they said and refuse. The notes are kept
+    /// in a closure: the page reaches only a function that hands them over as JSON text and empties them,
+    /// on a property it can neither write, redefine nor list. A page script can still call <c>alert</c>
+    /// itself, and its own scripts run in the same realm: what comes back is read as untrusted text.
     /// </summary>
     public const string DialogScript = """
         (() => {
           const key = Symbol.for('orkeon.dialogs');
-          if (window[key]) return;
-          const said = window[key] = [];
-          const note = (type, message) => { said.push([type, message === undefined ? '' : String(message)]); };
+          if (Object.getOwnPropertyDescriptor(window, key)) return;
+          const stringify = JSON.stringify;
+          let said = [];
+          const note = (type, message) => {
+            if (said.length >= 16) return;
+            const text = message === undefined ? '' : String(message);
+            said[said.length] = [type, text.length > 1000 ? text.slice(0, 1000) : text];
+          };
+          const drain = () => { const taken = said; said = []; return stringify(taken); };
+          Object.defineProperty(window, key, { value: drain, writable: false, enumerable: false, configurable: false });
           window.alert = function alert(message) { note('alert', message); };
           window.confirm = function confirm(message) { note('confirm', message); return false; };
           window.prompt = function prompt(message) { note('prompt', message); return null; };
         })();
         """;
 
-    /// <summary>The dialogs noted since the last read, as JSON: <c>[[type, message], ...]</c>.</summary>
-    public const string DrainDialogs = "JSON.stringify((window[Symbol.for('orkeon.dialogs')] || []).splice(0))";
+    /// <summary>The dialogs noted since the last read, as JSON text: <c>[[type, message], ...]</c>.</summary>
+    public const string DrainDialogs =
+        "(() => { const drain = window[Symbol.for('orkeon.dialogs')]; return typeof drain === 'function' ? String(drain()) : '[]'; })()";
 
     // The node registry of the document, the BiDi serializer, and the dialogs noted. A new document has a
     // new registry with a new prefix: a reference to a node of the one before is no node of this one.
@@ -71,7 +82,8 @@ internal static class ObscuraScripts
             if (depth === 0) return { type: kind };
             return { type: kind, value: (kind === 'map' ? [...v] : Object.entries(v)).map(([k, item]) => [typeof k === 'string' ? k : encode(k, depth - 1), encode(item, depth - 1)]) };
           };
-          const done = (v, depth) => JSON.stringify({ v: encode(v, depth), d: (window[Symbol.for('orkeon.dialogs')] || []).splice(0) });
+          const drain = window[Symbol.for('orkeon.dialogs')];
+          const done = (v, depth) => JSON.stringify({ v: encode(v, depth), d: typeof drain === 'function' ? String(drain()) : '[]' });
         """;
 
     /// <summary>
