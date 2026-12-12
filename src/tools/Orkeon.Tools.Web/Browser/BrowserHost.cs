@@ -27,6 +27,12 @@ internal sealed record BrowserLaunch
     /// <summary>The endpoint a line of the standard error announces, or <c>null</c>.</summary>
     public required Func<string, Uri?> ReadEndpoint { get; init; }
 
+    /// <summary>
+    /// Waits for the endpoint the program publishes elsewhere than on its standard error (a ready file),
+    /// once it has started; <c>null</c> when it announces it there or is told where to listen.
+    /// </summary>
+    public Func<CancellationToken, Task<Uri>>? AwaitEndpointAsync { get; init; }
+
     /// <summary>Opens the BiDi channel of the browser listening at the endpoint.</summary>
     public required Func<Uri, CancellationToken, Task<IBiDiTransport>> ConnectAsync { get; init; }
 
@@ -134,14 +140,25 @@ internal static partial class BrowserHost
                 announced.TrySetResult(launch.Endpoint);
 
             Uri endpoint;
-            try
+            using (var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
             {
-                endpoint = await announced.Task.WaitAsync(launch.Startup, cancellationToken).ConfigureAwait(false);
-            }
-            catch (TimeoutException ex)
-            {
-                throw new FirefoxException(
-                    $"{launch.DisplayName} did not open its remote protocol within {launch.Startup.TotalSeconds:0.#} s.", ex);
+                var published = launch.AwaitEndpointAsync is { } awaitEndpoint
+                    ? PublishAsync(awaitEndpoint, announced, waiting.Token)
+                    : Task.CompletedTask;
+                try
+                {
+                    endpoint = await announced.Task.WaitAsync(launch.Startup, cancellationToken).ConfigureAwait(false);
+                }
+                catch (TimeoutException ex)
+                {
+                    throw new FirefoxException(
+                        $"{launch.DisplayName} did not open its remote protocol within {launch.Startup.TotalSeconds:0.#} s.", ex);
+                }
+                finally
+                {
+                    await waiting.CancelAsync().ConfigureAwait(false);
+                    await published.ConfigureAwait(false);
+                }
             }
 
             try
@@ -158,6 +175,24 @@ internal static partial class BrowserHost
         {
             await StopAsync(process, launch.RemoveProfileAsync, TimeSpan.Zero).ConfigureAwait(false);
             throw;
+        }
+    }
+
+    /// <summary>Hands the endpoint the program published to the start; a failure to read it fails the start.</summary>
+    private static async Task PublishAsync(
+        Func<CancellationToken, Task<Uri>> awaitEndpoint, TaskCompletionSource<Uri> announced, CancellationToken cancellationToken)
+    {
+        try
+        {
+            announced.TrySetResult(await awaitEndpoint(cancellationToken).ConfigureAwait(false));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The start ended first: announced, timed out, or the program exited.
+        }
+        catch (FirefoxException ex)
+        {
+            announced.TrySetException(ex);
         }
     }
 

@@ -18,8 +18,14 @@ public sealed class FirefoxToolOptions
     /// <summary>The former name of <see cref="BrowserSectionName"/>, read when that section is absent.</summary>
     public const string SectionName = "Orkeon:Tools:Firefox";
 
-    /// <summary>The browser the host drives: `firefox` (the default), `chrome`, `edge`, `brave`, or `safari` on macOS. Case ignored; any other value is refused.</summary>
+    /// <summary>The browser the host drives: `firefox` (the default), `chrome`, `edge`, `brave`, `safari` on macOS, or `obscura` (experimental, always headless). Case ignored; any other value is refused.</summary>
     public string Engine { get; set; } = FirefoxEngine.EngineId;
+
+    /// <summary>
+    /// `true` lets the `obscura` engine load loopback, private and link-local addresses (`--allow-private-network`),
+    /// pages and what they load. The default keeps Obscura's own refusal of them. Other engines ignore it.
+    /// </summary>
+    public bool AllowPrivateNetwork { get; set; }
 
     /// <summary>The section the options were read from, which errors name.</summary>
     internal string Section { get; private set; } = BrowserSectionName;
@@ -32,7 +38,7 @@ public sealed class FirefoxToolOptions
 
     /// <summary>
     /// `true` starts the browser without a window. The default shows the window; under Linux with neither
-    /// `DISPLAY` nor `WAYLAND_DISPLAY` the browser starts headless anyway, and a warning says so. Refused with `safari`, which has no such mode.
+    /// `DISPLAY` nor `WAYLAND_DISPLAY` the browser starts headless anyway, and a warning says so. Refused with `safari`, which has no such mode; ignored by `obscura`, which has no window.
     /// </summary>
     public bool Headless { get; set; }
 
@@ -132,6 +138,8 @@ public sealed class FirefoxToolOptions
             options.DeniedProfiles.Add(name);
         if (bool.TryParse(section[nameof(Headless)], out var headless))
             options.Headless = headless;
+        if (bool.TryParse(section[nameof(AllowPrivateNetwork)], out var allowPrivate))
+            options.AllowPrivateNetwork = allowPrivate;
         if (bool.TryParse(section[nameof(SharedInstance)], out var shared))
             options.SharedInstance = shared;
         options.Lifetime = ReadLifetime(section, options.Section, options.Lifetime);

@@ -363,3 +363,57 @@ jobs:
             exit 1
           fi
           exit $rc
+
+  # The browser tool on the Obscura engine (a headless engine driven over CDP). The release archive
+  # is pinned by version and checked against the published SHA256SUMS before it is extracted. Only
+  # the rendering build is used, never a -stealth or -no-render archive. Obscura has no named
+  # profile: the two tests that need one skip, so a floor on the number of tests that succeeded
+  # keeps a green night from meaning that no browser was started. This job does not latch the
+  # tracking issue either.
+  browser-obscura:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      OBSCURA_VERSION: 0.2.9
+      SUITE: ObscuraToolIntegrationTests
+      MIN_SUCCEEDED: '6'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with: { global-json-file: global.json }
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            packages
+            ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/Directory.Packages.props', '**/packages.lock.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - name: Install Obscura
+        run: |
+          set -euo pipefail
+          base="https://github.com/h4ckf0r0day/obscura/releases/download/v${OBSCURA_VERSION}"
+          dir="$RUNNER_TEMP/obscura"
+          dl="$RUNNER_TEMP/obscura-download"
+          mkdir -p "$dir" "$dl"
+          curl -fsSL -o "$dl/obscura-x86_64-linux.tar.gz" "$base/obscura-x86_64-linux.tar.gz"
+          curl -fsSL -o "$dl/SHA256SUMS" "$base/SHA256SUMS"
+          (cd "$dl" && grep ' obscura-x86_64-linux.tar.gz$' SHA256SUMS | sha256sum -c -)
+          tar -xzf "$dl/obscura-x86_64-linux.tar.gz" -C "$dir"
+          test -x "$dir/obscura"
+          echo "ORKEON_TEST_BROWSER_OBSCURA=$dir/obscura" >> "$GITHUB_ENV"
+      - run: dotnet restore tests/tools/Orkeon.Tools.Web.Tests/Orkeon.Tools.Web.Tests.csproj
+      - run: dotnet build tests/tools/Orkeon.Tools.Web.Tests/Orkeon.Tools.Web.Tests.csproj -c Release --no-restore
+      - name: Run the browser suite
+        shell: bash
+        run: |
+          set +e
+          out="$(dotnet test tests/tools/Orkeon.Tools.Web.Tests/Orkeon.Tools.Web.Tests.csproj -c Release --no-build \
+            --filter "FullyQualifiedName~$SUITE" -- --no-ansi 2>&1)"
+          rc=$?
+          echo "$out"
+          succeeded="$(printf '%s\n' "$out" | sed -e 's/\x1b\[[0-9;]*m//g' | sed -n 's/^[[:space:]]*succeeded:[[:space:]]*\([0-9][0-9]*\)[[:space:]]*$/\1/p' | sort -n | tail -1)"
+          if [ "${succeeded:-0}" -lt "$MIN_SUCCEEDED" ]; then
+            echo "::error::Only ${succeeded:-0} test(s) succeeded, expected at least $MIN_SUCCEEDED. Do NOT lower the floor to clear this."
+            exit 1
+          fi
+          exit $rc

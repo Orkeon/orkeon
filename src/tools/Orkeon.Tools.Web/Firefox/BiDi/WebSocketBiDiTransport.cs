@@ -20,10 +20,20 @@ internal sealed class WebSocketBiDiTransport : IBiDiTransport
     private WebSocketBiDiTransport(ClientWebSocket socket) => _socket = socket;
 
     /// <summary>Opens the WebSocket at <paramref name="endpoint"/>.</summary>
-    public static async Task<WebSocketBiDiTransport> ConnectAsync(Uri endpoint, CancellationToken cancellationToken)
+    public static Task<WebSocketBiDiTransport> ConnectAsync(Uri endpoint, CancellationToken cancellationToken) =>
+        ConnectAsync(endpoint, bearerToken: null, cancellationToken);
+
+    /// <summary>
+    /// Opens the WebSocket at <paramref name="endpoint"/>, presenting <paramref name="bearerToken"/> as
+    /// <c>Authorization: Bearer</c> when one is given. The token is sent in that header alone: never in
+    /// the address, never in an error.
+    /// </summary>
+    public static async Task<WebSocketBiDiTransport> ConnectAsync(Uri endpoint, string? bearerToken, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
         var socket = new ClientWebSocket();
+        if (!string.IsNullOrEmpty(bearerToken))
+            socket.Options.SetRequestHeader("Authorization", "Bearer " + bearerToken);
         try
         {
             await socket.ConnectAsync(endpoint, cancellationToken).ConfigureAwait(false);

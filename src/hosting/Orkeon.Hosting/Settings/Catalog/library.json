@@ -3075,6 +3075,13 @@
       "description": "The profiles an agent may name with the `profile` argument, beside `disposable` and `Profile`. Empty: an agent names no other profile. A name in `DeniedProfiles` stays refused."
     },
     {
+      "path": "Orkeon:Tools:Browser:AllowPrivateNetwork",
+      "section": "Orkeon:Tools:Browser",
+      "type": "boolean",
+      "default": false,
+      "description": "`true` lets the `obscura` engine load loopback, private and link-local addresses (`--allow-private-network`), pages and what they load. The default keeps Obscura's own refusal of them. Other engines ignore it."
+    },
+    {
       "path": "Orkeon:Tools:Browser:CommandTimeoutSeconds",
       "section": "Orkeon:Tools:Browser",
       "type": "integer",
@@ -3093,7 +3100,7 @@
       "section": "Orkeon:Tools:Browser",
       "type": "string",
       "default": "firefox",
-      "description": "The browser the host drives: `firefox` (the default), `chrome`, `edge`, `brave`, or `safari` on macOS. Case ignored; any other value is refused."
+      "description": "The browser the host drives: `firefox` (the default), `chrome`, `edge`, `brave`, `safari` on macOS, or `obscura` (experimental, always headless). Case ignored; any other value is refused."
     },
     {
       "path": "Orkeon:Tools:Browser:ExecutablePath",
@@ -3106,7 +3113,7 @@
       "section": "Orkeon:Tools:Browser",
       "type": "boolean",
       "default": false,
-      "description": "`true` starts the browser without a window. The default shows the window; under Linux with neither `DISPLAY` nor `WAYLAND_DISPLAY` the browser starts headless anyway, and a warning says so. Refused with `safari`, which has no such mode."
+      "description": "`true` starts the browser without a window. The default shows the window; under Linux with neither `DISPLAY` nor `WAYLAND_DISPLAY` the browser starts headless anyway, and a warning says so. Refused with `safari`, which has no such mode; ignored by `obscura`, which has no window."
     },
     {
       "path": "Orkeon:Tools:Browser:Lifetime",
@@ -3589,6 +3596,13 @@
       "description": "The profiles an agent may name with the `profile` argument, beside `disposable` and `Profile`. Empty: an agent names no other profile. A name in `DeniedProfiles` stays refused."
     },
     {
+      "path": "Orkeon:Tools:Firefox:AllowPrivateNetwork",
+      "section": "Orkeon:Tools:Firefox",
+      "type": "boolean",
+      "default": false,
+      "description": "`true` lets the `obscura` engine load loopback, private and link-local addresses (`--allow-private-network`), pages and what they load. The default keeps Obscura's own refusal of them. Other engines ignore it."
+    },
+    {
       "path": "Orkeon:Tools:Firefox:CommandTimeoutSeconds",
       "section": "Orkeon:Tools:Firefox",
       "type": "integer",
@@ -3607,7 +3621,7 @@
       "section": "Orkeon:Tools:Firefox",
       "type": "string",
       "default": "firefox",
-      "description": "The browser the host drives: `firefox` (the default), `chrome`, `edge`, `brave`, or `safari` on macOS. Case ignored; any other value is refused."
+      "description": "The browser the host drives: `firefox` (the default), `chrome`, `edge`, `brave`, `safari` on macOS, or `obscura` (experimental, always headless). Case ignored; any other value is refused."
     },
     {
       "path": "Orkeon:Tools:Firefox:ExecutablePath",
@@ -3620,7 +3634,7 @@
       "section": "Orkeon:Tools:Firefox",
       "type": "boolean",
       "default": false,
-      "description": "`true` starts the browser without a window. The default shows the window; under Linux with neither `DISPLAY` nor `WAYLAND_DISPLAY` the browser starts headless anyway, and a warning says so. Refused with `safari`, which has no such mode."
+      "description": "`true` starts the browser without a window. The default shows the window; under Linux with neither `DISPLAY` nor `WAYLAND_DISPLAY` the browser starts headless anyway, and a warning says so. Refused with `safari`, which has no such mode; ignored by `obscura`, which has no window."
     },
     {
       "path": "Orkeon:Tools:Firefox:Lifetime",

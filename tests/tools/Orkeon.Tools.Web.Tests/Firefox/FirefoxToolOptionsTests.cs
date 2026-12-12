@@ -44,7 +44,7 @@ public class FirefoxToolOptionsTests
     {
         var refused = Assert.Throws<InvalidOperationException>(() => BrowserEngines.Create(new FirefoxToolOptions { Engine = engine }, null));
 
-        Assert.Equal("Orkeon:Tools:Browser:Engine is not a browser engine: write one of firefox, chrome, edge, brave, safari.", refused.Message);
+        Assert.Equal("Orkeon:Tools:Browser:Engine is not a browser engine: write one of firefox, chrome, edge, brave, safari, obscura.", refused.Message);
         Assert.IsType<FirefoxEngine>(BrowserEngines.Create(new FirefoxToolOptions { Engine = " FIREFOX" }, null));
     }
 
@@ -56,6 +56,39 @@ public class FirefoxToolOptionsTests
 
         Assert.Equal("Orkeon:Tools:Browser:Headless cannot be true with the engine safari: Safari has no headless mode.", refused.Message);
         Assert.Equal("safari", BrowserEngines.Create(new FirefoxToolOptions { Engine = "safari" }, null).Id);
+    }
+
+    [Fact]
+    public void Should_ReadAllowPrivateNetwork_AndRefuseItByDefault()
+    {
+        var allowed = FirefoxToolOptions.From(Settings(("Orkeon:Tools:Browser:AllowPrivateNetwork", "true")));
+        var unset = FirefoxToolOptions.From(Settings(("Orkeon:Tools:Browser:Engine", "obscura")));
+        var garbled = FirefoxToolOptions.From(Settings(("Orkeon:Tools:Browser:AllowPrivateNetwork", "maybe")));
+
+        Assert.True(allowed.AllowPrivateNetwork);
+        Assert.False(unset.AllowPrivateNetwork);
+        Assert.False(garbled.AllowPrivateNetwork);
+        Assert.False(new FirefoxToolOptions().AllowPrivateNetwork);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Should_CreateTheObscuraEngine_AndNeverRefuseHeadless(bool headless)
+    {
+        var engine = BrowserEngines.Create(new FirefoxToolOptions { Engine = " Obscura ", Headless = headless }, null);
+
+        Assert.IsType<Orkeon.Tools.Web.Obscura.ObscuraEngine>(engine);
+        Assert.Equal("obscura", engine.Id);
+        Assert.True(engine.Capabilities.Headless);
+        Assert.True(engine.Capabilities.HeadlessOnly);
+    }
+
+    [Fact]
+    public void Should_NotMarkTheEnginesWithAWindowHeadlessOnly()
+    {
+        foreach (var id in new[] { "firefox", "chrome", "edge", "brave" })
+            Assert.False(BrowserEngines.Create(new FirefoxToolOptions { Engine = id }, null).Capabilities.HeadlessOnly);
     }
 
     private static IConfiguration Settings(params (string Key, string Value)[] values) =>

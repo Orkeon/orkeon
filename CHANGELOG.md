@@ -30,6 +30,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `Orkeon:Host:Api:Cors` (`AllowedOrigins`, `AllowPrivateNetwork`): the run API answers preflights and tags its responses (event stream and probes included) for the exact browser origins listed; closed by default, and refused at start (exit 78) for a malformed origin, `*`, or without an `ApiKey` or `Bearer` scheme. See [browser clients](docs/reference/host-api.md#browser-clients).
 
+### Added — Obscura engine (#549)
+
+- `Orkeon:Tools:Browser:Engine` takes `obscura` (experimental, verified on Obscura 0.2.9): the open-source headless engine in Rust, driven over its own CDP transport, always headless, disposable profile only; the operator installs it. New key `AllowPrivateNetwork` (default `false`) passes `--allow-private-network` ([guide](docs/guides/browser.md#engines)).
+
 ### Added — `Orkeon.Forge`, the forge and the use-case gallery as a library (#526)
 
 - A new package, `Orkeon.Forge` (experimental, diagnostic `ORKEXP011`; depends on `Orkeon`, `Orkeon.Scripting`

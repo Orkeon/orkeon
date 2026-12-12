@@ -105,7 +105,7 @@ public sealed record FirefoxResponse : IBoundedToolResponse
     public string? Error { get; init; }
 
     /// <summary>Gets the browser engine that answered.</summary>
-    [ReturnSchema(Description = "The browser engine the host runs: firefox")]
+    [ReturnSchema(Description = "The browser engine the host runs: firefox, chrome, edge, brave, safari or obscura")]
     public string Engine { get; init; } = "";
 
     /// <summary>Gets the address of the page shown after the action.</summary>
