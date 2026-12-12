@@ -10,7 +10,7 @@ internal sealed class FakeRunHistoryReader(IReadOnlyList<RunSummary> runs, int e
     /// <summary>The limit of each event read, in order; <see cref="int.MaxValue"/> for a read with none.</summary>
     public List<int> Limits { get; } = [];
 
-    public Task<IReadOnlyList<RunSummary>> ListAsync(RunQuery query, CancellationToken ct = default) => Task.FromResult(runs);
+    public Task<IReadOnlyList<RunSummary>> ListAsync(RunQuery query, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<RunSummary>>([.. runs.Where(r => query.Status is null || r.Status == query.Status)]);
 
     public Task<RunSummary?> GetAsync(string runId, CancellationToken ct = default) =>
         Task.FromResult(runs.FirstOrDefault(r => r.RunId == runId));

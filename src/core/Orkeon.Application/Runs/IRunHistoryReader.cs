@@ -32,6 +32,10 @@ public sealed record RunQuery
     [JsonPropertyName("crew_key")]
     public string? CrewKey { get; init; }
 
+    /// <summary>Only the runs in this status; null for every status. Applied to the status as read, liveness included (a run found orphaned matches Orphaned, not Running), before <see cref="Limit"/>.</summary>
+    [JsonPropertyName("status")]
+    public RunStatus? Status { get; init; }
+
     /// <summary>At most this many runs, newest first.</summary>
     [JsonPropertyName("limit")]
     public int Limit { get; init; } = 50;

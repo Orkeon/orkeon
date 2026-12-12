@@ -20,8 +20,10 @@ internal sealed class HostApiOptionalServices
         TimeProvider? time = null,
         ICheckpointManager? checkpoints = null,
         IPendingInputBroker? broker = null,
-        IOptions<CheckpointingOptions>? checkpointing = null)
+        IOptions<CheckpointingOptions>? checkpointing = null,
+        HostEventHub? hostEvents = null)
     {
+        HostEvents = hostEvents;
         History = history;
         BearerProviders = bearerProviders?.ToList() ?? [];
         Secrets = secrets;
@@ -39,6 +41,9 @@ internal sealed class HostApiOptionalServices
     public TimeProvider Time { get; }
 
     public IPendingInputBroker? Broker { get; }
+
+    /// <summary>The source of <c>GET /events</c> (#545), registered by the daemon.</summary>
+    public HostEventHub? HostEvents { get; }
 
     /// <summary>
     /// Where a run's questions are persisted: only with Orkeon:Checkpointing:Enabled (the durable human input engages on

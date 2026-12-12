@@ -82,6 +82,7 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
     {
         ArgumentNullException.ThrowIfNull(optional);
         _input = optional.Input;
+        _hostEvents = optional.HostEvents;
         _broker = optional.Broker;
         ArgumentNullException.ThrowIfNull(options);
         _options = options.Value.Api;
@@ -287,7 +288,7 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
             return;
         }
 
-        if (segments is not ["runs", ..])
+        if (segments is not ["runs", ..] and not ["events"])
         {
             await WriteAsync(context, 404, new ApiErrorDto { Error = "not_found", Message = "No such route." }).ConfigureAwait(false);
             return;
@@ -317,6 +318,9 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
                 break;
             case (["runs", var id, "input"], "POST"):
                 await ProvideInputAsync(context, id, ct).ConfigureAwait(false);
+                break;
+            case (["events"], "GET"):
+                await StreamHostEventsAsync(context, ct).ConfigureAwait(false);
                 break;
             case (["runs", var id, "cancel"], "POST"):
                 await CancelRunAsync(context, id, ct).ConfigureAwait(false);
@@ -511,7 +515,13 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
 
         var query = context.Request.QueryString;
         var limit = int.TryParse(query["limit"], NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? Math.Clamp(n, 1, 500) : 50;
-        var runs = await _history.ListAsync(new RunQuery { CrewKey = query["crew"], Limit = limit }, ct).ConfigureAwait(false);
+        if (!TryParseRunStatus(query["status"], out var status))
+        {
+            await WriteAsync(context, 400, new ApiErrorDto { Error = "invalid_request", Message = "status must be running, succeeded, failed, orphaned or waiting_for_input." }).ConfigureAwait(false);
+            return;
+        }
+
+        var runs = await _history.ListAsync(new RunQuery { CrewKey = query["crew"], Limit = limit, Status = status }, ct).ConfigureAwait(false);
         await WriteAsync(context, 200, new RunListDto { Runs = [.. runs.Select(RunDto.From)] }).ConfigureAwait(false);
     }
 

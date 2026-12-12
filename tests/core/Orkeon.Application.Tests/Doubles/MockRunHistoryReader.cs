@@ -24,7 +24,7 @@ public sealed class MockRunHistoryReader : IRunHistoryReader
     };
 
     public System.Threading.Tasks.Task<IReadOnlyList<RunSummary>> ListAsync(RunQuery query, CancellationToken ct = default) =>
-        System.Threading.Tasks.Task.FromResult<IReadOnlyList<RunSummary>>(Summary is null ? [] : [Summary]);
+        System.Threading.Tasks.Task.FromResult<IReadOnlyList<RunSummary>>(Summary is null || (query.Status is { } status && Summary.Status != status) ? [] : [Summary]);
 
     public System.Threading.Tasks.Task<RunSummary?> GetAsync(string runId, CancellationToken ct = default) =>
         System.Threading.Tasks.Task.FromResult(Summary is { } s && s.RunId == runId ? s : null);

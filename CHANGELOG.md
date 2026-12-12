@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — the host API's host-wide event stream, `GET /events`, and `GET /runs?status=` (#545)
+
+- `GET /events` on the `orkeon-host` API is one live stream (SSE or NDJSON) of the run-status events
+  (`run.started`, `run.finished`, `input.needed`, `input.given`) of every run the daemon runs, each frame
+  `{run_id, crew, event}`; `?crew=` narrows it to one hosted crew. It has no replay: a client reconciles
+  with `GET /runs?status=` after it connects. See [the host API](docs/reference/host-api.md#get-events).
+- `GET /runs?status=` filters the listing by status (`running`, `succeeded`, `failed`, `orphaned`,
+  `waiting_for_input`; an unknown value answers `400 invalid_request`). `RunQuery.Status` is added
+  (experimental, `ORKEXP007`).
+
 ### Added — `Orkeon.Forge`, the forge and the use-case gallery as a library (#526)
 
 - A new package, `Orkeon.Forge` (experimental, diagnostic `ORKEXP011`; depends on `Orkeon`, `Orkeon.Scripting`
