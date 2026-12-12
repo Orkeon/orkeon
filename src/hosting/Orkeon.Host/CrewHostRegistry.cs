@@ -44,6 +44,9 @@ internal enum AdmissionRefusal
 
     /// <summary>The host is stopping: it admits no run any more (GAP-35).</summary>
     HostStopping,
+
+    /// <summary>A run under that id is already in flight: a resume is refused while it runs (#546).</summary>
+    AlreadyInFlight,
 }
 
 /// <summary>
@@ -176,6 +179,60 @@ internal sealed class CrewHostRegistry
             }
 
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Reserves a slot for the resume of run <paramref name="runId"/> of <paramref name="crewName"/> under its existing id
+    /// (#546), or returns null, saying why: the crew is unknown, a run under that id is already in flight, the crew is at its
+    /// concurrency limit, or the host is stopping. A resumed run counts against the bound, is stopped and drained like any run.
+    /// </summary>
+    /// <param name="runId">The id of the run to resume: it keeps it.</param>
+    /// <param name="crewName">The crew to run.</param>
+    /// <param name="origin">Where the request came from.</param>
+    /// <param name="refusal">Why no run was admitted; <see cref="AdmissionRefusal.None"/> when one was.</param>
+    public HostedRun? TryResume(string runId, string crewName, string origin, out AdmissionRefusal refusal)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(runId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(crewName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(origin);
+
+        refusal = AdmissionRefusal.UnknownCrew;
+        var crew = Find(crewName);
+        if (crew is null)
+            return null;
+
+        // Under the one admission lock, as TryStart: the stop, the bound and the id are decided together, so two resumes
+        // of one run at once admit one of them.
+        lock (_admission)
+        {
+            if (_admissionClosed)
+            {
+                refusal = AdmissionRefusal.HostStopping;
+                return null;
+            }
+
+            refusal = AdmissionRefusal.AlreadyInFlight;
+            if (_runs.ContainsKey(runId))
+                return null;
+
+            var inFlight = _runs.Values.Count(run =>
+                string.Equals(run.CrewName, crew.Name, StringComparison.OrdinalIgnoreCase));
+            refusal = AdmissionRefusal.AtLimit;
+            if (inFlight >= crew.Profile.MaxConcurrentRuns)
+                return null;
+
+            var resumed = new HostedRun
+            {
+                Id = runId,
+                CrewName = crew.Name,
+                Origin = origin,
+                StartedAt = _time.GetUtcNow(),
+                Cancellation = new CancellationTokenSource(),
+            };
+            _runs[runId] = resumed;
+            refusal = AdmissionRefusal.None;
+            return resumed;
         }
     }
 

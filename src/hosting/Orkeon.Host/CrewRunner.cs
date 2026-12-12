@@ -34,6 +34,15 @@ internal enum HostedRunOutcome
 
     /// <summary>The run stopped on a question to a human and waits for the answer (FWK-23).</summary>
     WaitingForInput,
+
+    /// <summary>A resume was refused: the run is in flight, or ended otherwise than waiting for an answer (#546).</summary>
+    NotSuspended,
+
+    /// <summary>A resume was refused: the question the run stopped on has no recorded answer yet (#546).</summary>
+    InputRequired,
+
+    /// <summary>A resume was refused: this daemon cannot resume the run (no checkpoint session under the crew's key) (#546).</summary>
+    NotResumable,
 }
 
 /// <summary>What a hosted run produced.</summary>
@@ -75,6 +84,15 @@ internal interface ICrewRunner
         IReadOnlyDictionary<string, string>? variables = null,
         RunIdempotency? idempotency = null,
         HostedConversation? conversation = null);
+
+    /// <summary>
+    /// Resumes run <paramref name="runId"/> of <paramref name="crewName"/>, suspended on a question, under its own id and with
+    /// the input it was started with (#546). Admitted as any run (the bound, the stop, the drain, the deadline);
+    /// <paramref name="onStarted"/> is called once the run is admitted and its checkpoint session found. Refusals come back as
+    /// results. A runner that cannot resume refuses every resume.
+    /// </summary>
+    Task<HostedRunResult> ResumeAsync(string runId, string crewName, HostedRunInput input, Func<string, Task>? onStarted = null) =>
+        Task.FromResult(new HostedRunResult(HostedRunOutcome.NotResumable, runId, "This host does not resume runs."));
 }
 
 /// <summary>The idempotency key of a run asked over the host API, and the hash of the request it came with (FWK-14).</summary>
@@ -212,7 +230,120 @@ internal sealed partial class CrewRunner : ICrewRunner
         }
 
         LogRunStarted(run.Id, hosted.Name, origin);
+        return await RunAdmittedAsync(hosted, run, new RunRequest(prompt, variables, idempotency, null), onProgress, onStarted, conversation).ConfigureAwait(false);
+    }
 
+    /// <inheritdoc />
+    public async Task<HostedRunResult> ResumeAsync(string runId, string crewName, HostedRunInput input, Func<string, Task>? onStarted = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(runId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(crewName);
+        ArgumentNullException.ThrowIfNull(input);
+
+        var hosted = _registry.Find(crewName);
+        if (hosted is null)
+            return new HostedRunResult(HostedRunOutcome.UnknownCrew, runId, $"No hosted crew named '{crewName}'.");
+
+        var run = _registry.TryResume(runId, hosted.Name, ApiOrigin, out var refusal);
+        if (run is null)
+        {
+            return refusal switch
+            {
+                AdmissionRefusal.HostStopping => new HostedRunResult(HostedRunOutcome.HostStopping, runId, HostStoppingMessage),
+                AdmissionRefusal.AlreadyInFlight => new HostedRunResult(HostedRunOutcome.NotSuspended, runId, "The run is running: there is nothing to resume."),
+                AdmissionRefusal.UnknownCrew => new HostedRunResult(HostedRunOutcome.UnknownCrew, runId, $"No hosted crew named '{crewName}'."),
+                _ => new HostedRunResult(
+                    HostedRunOutcome.Busy, runId, $"'{hosted.Name}' is already running {hosted.Profile.MaxConcurrentRuns} run(s); try again shortly."),
+            };
+        }
+
+        // Checked inside the slot, before anything is recorded: a refused resume leaves the run's history as it was, and a
+        // second resume of the same run finds it in flight meanwhile.
+        HostedRunResult? refused;
+        try
+        {
+            refused = await ProbeResumeAsync(hosted, run).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            refused = Cancelled(run, hosted.Name);
+        }
+#pragma warning disable CA1031 // A crew that no longer loads refuses the resume; it must not take the daemon down.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            LogResumeProbeFailed(ex, run.Id, hosted.Name);
+            refused = new HostedRunResult(
+                HostedRunOutcome.NotResumable, run.Id, $"The run cannot be resumed: its crew could not be loaded (run {run.Id}). Details are in the host log.");
+        }
+
+        if (refused is not null)
+        {
+            _registry.Finish(run.Id);
+            return refused;
+        }
+
+        LogRunResumed(run.Id, hosted.Name);
+        return await RunAdmittedAsync(hosted, run, new RunRequest(input.Prompt, input.Variables, null, run.Id), null, onStarted, null).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Whether the daemon can resume <paramref name="run"/>: its checkpoint session exists under the key the crew loaded from
+    /// its configured path yields, is not completed, and the question it stopped on is answered. Null when it can, else the
+    /// refusal. Nothing is recorded: the crew is loaded in a scope of its own, as a run would load it, and released.
+    /// </summary>
+    private async Task<HostedRunResult?> ProbeResumeAsync(HostedCrewOptions hosted, HostedRun run)
+    {
+        using var scope = _scopes.CreateScope();
+        var store = scope.ServiceProvider.GetService<Orkeon.Application.Interfaces.Checkpointing.IStateStore>();
+        var session = store is null ? null : await store.GetAsync(run.Id, run.Cancellation.Token).ConfigureAwait(false);
+        if (session is null)
+            return new HostedRunResult(HostedRunOutcome.NotResumable, run.Id, "The run cannot be resumed: this host keeps no checkpoint session of it.");
+        if (session.Phase == Orkeon.Application.Interfaces.Checkpointing.SessionPhase.Completed)
+            return new HostedRunResult(HostedRunOutcome.NotSuspended, run.Id, "The run is completed: there is nothing to resume.");
+        if (session.SuspendedOn is { } stoppedOn && session.PendingInputs.Any(q => string.Equals(q.RequestId, stoppedOn, StringComparison.Ordinal)))
+        {
+            return new HostedRunResult(
+                HostedRunOutcome.InputRequired, run.Id, $"The question the run stopped on ({stoppedOn}) has no answer yet: answer it with POST /runs/{run.Id}/input first.");
+        }
+
+        Orkeon.Domain.Common.CrewId? crewId = null;
+        try
+        {
+            using var mounts = EnterMountNamespace(hosted, null);
+            var (mapped, isDirectory) = ResolveMountedPath(hosted.Name);
+            var factory = scope.ServiceProvider.GetRequiredService<ICrewFactory>();
+            var crew = await RunnerExecution
+                .LoadCrewAsync(_host, factory, scope.ServiceProvider, mapped ?? hosted.Path, _logger, run.Cancellation.Token, isDirectory)
+                .ConfigureAwait(false);
+            crewId = crew.Id;
+            var key = RunnerRunIdentity.CrewKey(crew.Name, mapped ?? hosted.Path, hosted.Path);
+            return string.Equals(session.CrewKey, key, StringComparison.Ordinal)
+                ? null
+                : new HostedRunResult(
+                    HostedRunOutcome.NotResumable,
+                    run.Id,
+                    "The run cannot be resumed: its crew's name or path changed since it ran, and no checkpoint session is kept under the key it has now.");
+        }
+        finally
+        {
+            ReleasePerRunState(crewId);
+        }
+    }
+
+    /// <summary>The origin of a run the host API asks for: the only runs the API resumes (#546).</summary>
+    internal const string ApiOrigin = "api";
+
+    /// <summary>A run once admitted: a new one, or the resume of <see cref="RunRequest.Resume"/> under its own id.</summary>
+    private async Task<HostedRunResult> RunAdmittedAsync(
+        HostedCrewOptions hosted,
+        HostedRun run,
+        RunRequest request,
+        Action<string>? onProgress,
+        Func<string, Task>? onStarted,
+        HostedConversation? conversation)
+    {
+        var (prompt, variables, _, _) = request;
         Files.ConversationRun? folders = null;
         IReadOnlyList<RefusedFile> refusedFiles = [];
         HostedRunResult? result = null;
@@ -254,7 +385,7 @@ internal sealed partial class CrewRunner : ICrewRunner
             // when what it started outlives it. Entered without one too: no conversation is inherited from a caller.
             using var attachments = AttachmentsOf(conversation, hosted, run);
             using var entered = Orkeon.Hosting.Conversations.ConversationScope.Enter(attachments);
-            result = await RunMountedAsync(hosted, run, folders, attachments, prompt, onProgress, variables, idempotency).ConfigureAwait(false)
+            result = await RunMountedAsync(hosted, run, folders, attachments, request with { Prompt = prompt, Variables = variables }, onProgress).ConfigureAwait(false)
                 with { RefusedFiles = refusedFiles };
             return result;
         }
@@ -314,10 +445,8 @@ internal sealed partial class CrewRunner : ICrewRunner
         HostedRun run,
         Files.ConversationRun? folders,
         Files.ConversationAttachments? attachments,
-        string prompt,
-        Action<string>? onProgress,
-        IReadOnlyDictionary<string, string>? variables,
-        RunIdempotency? idempotency)
+        RunRequest request,
+        Action<string>? onProgress)
     {
         // The run's own mount namespace, when the host grants this crew folders of its
         // own, or keeps its conversations' files. Ambient rather than DI-scoped on purpose: IFileSystemService is a singleton
@@ -328,7 +457,7 @@ internal sealed partial class CrewRunner : ICrewRunner
         using var mounts = EnterMountNamespace(hosted, folders);
 
         var before = folders is null ? null : await folders.ListOutboxAsync().ConfigureAwait(false);
-        var result = await RunCrewAsync(hosted, run, folders, prompt, onProgress, variables, idempotency).ConfigureAwait(false);
+        var result = await RunCrewAsync(hosted, run, folders, request, onProgress).ConfigureAwait(false);
         if (folders is null)
             return result;
 
@@ -351,11 +480,10 @@ internal sealed partial class CrewRunner : ICrewRunner
         HostedCrewOptions hosted,
         HostedRun run,
         Files.ConversationRun? folders,
-        string prompt,
-        Action<string>? onProgress,
-        IReadOnlyDictionary<string, string>? variables,
-        RunIdempotency? idempotency)
+        RunRequest request,
+        Action<string>? onProgress)
     {
+        var (prompt, variables, idempotency, resume) = request;
         Orkeon.Domain.Common.CrewId? crewId = null;
         try
         {
@@ -369,7 +497,14 @@ internal sealed partial class CrewRunner : ICrewRunner
             // The run history (FWK-08): the run's identity and run.started before anything resolves the run's
             // hooks; run.finished when this block ends. Nothing happens when the history is off.
             var recording = scope.ServiceProvider.GetService<HostRunRecording>();
-            using var history = recording?.Begin(hosted.Name, run.Id, () => run.Cancellation.IsCancellationRequested, idempotency);
+            // A run of the API records its origin and its input, which its resume reads back (#546).
+            using var history = recording?.Begin(
+                hosted.Name,
+                run.Id,
+                () => run.Cancellation.IsCancellationRequested,
+                idempotency,
+                run.Origin,
+                string.Equals(run.Origin, ApiOrigin, StringComparison.Ordinal) ? new HostedRunInput(prompt, variables) : null);
             var factory = scope.ServiceProvider.GetRequiredService<ICrewFactory>();
             var orchestrator = scope.ServiceProvider.GetRequiredService<ICrewOrchestrationService>();
 
@@ -399,7 +534,7 @@ internal sealed partial class CrewRunner : ICrewRunner
                 .KickoffAsync(
                     crew.Id,
                     input,
-                    RunnerRunIdentity.For(scope.ServiceProvider, crew.Name, mapped ?? hosted.Path, hosted.Path, resume: null),
+                    RunnerRunIdentity.For(scope.ServiceProvider, crew.Name, mapped ?? hosted.Path, hosted.Path, resume),
                     run.Cancellation.Token)
                 .ConfigureAwait(false);
             if (recording is not null)
@@ -557,6 +692,12 @@ internal sealed partial class CrewRunner : ICrewRunner
     [LoggerMessage(Level = LogLevel.Information, Message = "Run {RunId} started: crew '{CrewName}' from {Origin}")]
     private partial void LogRunStarted(string runId, string crewName, string origin);
 
+    [LoggerMessage(Level = LogLevel.Information, Message = "Run {RunId} of '{CrewName}' resumed")]
+    private partial void LogRunResumed(string runId, string crewName);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Run {RunId} of '{CrewName}' could not be checked for a resume")]
+    private partial void LogResumeProbeFailed(Exception ex, string runId, string crewName);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "A run of '{CrewName}' from {Origin} was refused: the host is stopping")]
     private partial void LogRunRefusedWhileStopping(string crewName, string origin);
 
@@ -610,6 +751,9 @@ internal sealed partial class CrewRunner : ICrewRunner
     /// <summary>The folders the host grants a crew.</summary>
     internal static List<FileSystemMount> GrantedMounts(HostedCrewOptions crew) =>
         [.. crew.Mounts.Where(m => !string.IsNullOrWhiteSpace(m)).Select(FileSystemMount.Parse)];
+
+    /// <summary>What one run runs on: its prompt and variables, the API's idempotency, and the run it resumes, if any.</summary>
+    private sealed record RunRequest(string Prompt, IReadOnlyDictionary<string, string>? Variables, RunIdempotency? Idempotency, string? Resume);
 
     /// <summary>Releases the ambient override first, then the registry it pointed at.</summary>
     private sealed class MountNamespaceLease(FileSystemRegistry registry, IDisposable token) : IDisposable

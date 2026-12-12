@@ -325,6 +325,9 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
             case (["events"], "GET"):
                 await StreamHostEventsAsync(context, ct).ConfigureAwait(false);
                 break;
+            case (["runs", var id, "resume"], "POST"):
+                await ResumeRunAsync(context, id, ct).ConfigureAwait(false);
+                break;
             case (["runs", var id, "cancel"], "POST"):
                 await CancelRunAsync(context, id, ct).ConfigureAwait(false);
                 break;

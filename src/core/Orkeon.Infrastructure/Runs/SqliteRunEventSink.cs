@@ -276,7 +276,8 @@ public sealed class SqliteRunEventSink : IRunEventSink, IRunHistoryReader, IDisp
     private async System.Threading.Tasks.Task<RunEvent> ContinueSequenceAsync(RunEvent runEvent, CancellationToken ct)
     {
         var runId = runEvent.RunId!;
-        if (!_seqOffsets.TryGetValue(runId, out var offset))
+        // Read again at each run.started: a daemon resumes a run in the process that wrote its first half (#546).
+        if (runEvent.Kind == RunEventKinds.RunStarted || !_seqOffsets.TryGetValue(runId, out var offset))
         {
             var last = await Command("SELECT COALESCE(MAX(seq), 0) FROM run_events WHERE run_id = $run", ("$run", runId))
                 .ExecuteScalarAsync(ct).ConfigureAwait(false);

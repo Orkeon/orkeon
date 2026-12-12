@@ -1,0 +1,326 @@
+using System.Net;
+using System.Text.Json.Nodes;
+using Microsoft.Extensions.DependencyInjection;
+using Orkeon.Application.Interfaces.Ports;
+using Orkeon.Application.Interfaces.Services;
+using Orkeon.Application.Runs;
+using Orkeon.Constants.Protocol;
+using Orkeon.Host.Tests.Doubles;
+using Orkeon.Tests.Shared.Timing;
+
+namespace Orkeon.Host.Tests.Api;
+
+/// <summary>
+/// #546: <c>POST /runs/{id}/resume</c>. A run the API started, suspended on a question and answered, is resumed by the
+/// daemon under its own id, admitted as any run; every refusal of the route has its test.
+/// </summary>
+public sealed class HostApiResumeTests : IDisposable
+{
+    private static readonly string[] s_apiKey = ["ApiKey"];
+    private static readonly string[] s_apiKeyName = ["API_KEY"];
+
+    private readonly HostApiHarness _harness = new();
+    private readonly FormGate _gate = new();
+
+    public void Dispose() => _harness.Dispose();
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static void Suspending(Dictionary<string, object?> root, string store = "Jsonl", bool checkpoints = true)
+    {
+        var orkeon = (Dictionary<string, object?>)root["Orkeon"]!;
+        if (checkpoints)
+            orkeon["Checkpointing"] = new { Enabled = true, Store = "memory" };
+        orkeon["HumanInput"] = new { Pause = "Suspend" };
+        orkeon["RunHistory"] = new { Store = store };
+    }
+
+    private Action<IServiceCollection> Form(params string[] prompts) =>
+        services => services.AddScoped<IAgentExecutionService>(sp => new FormAgentExecutionService(sp.GetRequiredService<IHumanInputProvider>(), _gate, prompts));
+
+    private static async Task<string> RunIdAsync(HttpResponseMessage accepted) =>
+        (await HostApiHarness.Daemon.JsonAsync(accepted))["run_id"]!.GetValue<string>();
+
+    private static async Task<string> ErrorAsync(HttpResponseMessage response) =>
+        (await HostApiHarness.Daemon.JsonAsync(response))["error"]!.GetValue<string>();
+
+    /// <summary>Starts a run over the API and waits until it is suspended on its first question.</summary>
+    private static async Task<string> SuspendedRunAsync(HostApiHarness.Daemon daemon, object? variables = null)
+    {
+        using var accepted = await daemon.StartRunAsync(variables: variables);
+        Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
+        var runId = await RunIdAsync(accepted);
+        await daemon.WaitForStatusAsync(runId, "waiting_for_input");
+        return runId;
+    }
+
+    private static async Task AnswerAsync(HostApiHarness.Daemon daemon, string runId, string answer)
+    {
+        using var posted = await daemon.PostAsync($"/runs/{runId}/input", new { answer });
+        Assert.Equal(HttpStatusCode.Accepted, posted.StatusCode);
+        Assert.Equal("recorded", (await HostApiHarness.Daemon.JsonAsync(posted))["status"]!.GetValue<string>());
+    }
+
+    private static async Task<IReadOnlyList<RunEvent>> EventsAsync(HostApiHarness.Daemon daemon, string runId) =>
+        await daemon.Host.Services.GetRequiredService<IRunHistoryReader>().ReadEventsAsync(runId, 1, Ct);
+
+    [Theory]
+    [InlineData("Jsonl")]
+    [InlineData("Sqlite")]
+    [Trait("BR", "546")]
+    public async Task A_suspended_and_answered_run_is_resumed_under_its_id_and_succeeds(string store)
+    {
+        await using var daemon = await _harness.StartAsync(
+            new HeldLlmProvider("unused"), configure: (root, _) => Suspending(root, store), services: Form("Which colour?"));
+        var runId = await SuspendedRunAsync(daemon);
+        await AnswerAsync(daemon, runId, "green");
+
+        using var resumed = await daemon.PostAsync($"/runs/{runId}/resume", null);
+        var body = await HostApiHarness.Daemon.JsonAsync(resumed);
+        await daemon.WaitForStatusAsync(runId, "succeeded");
+
+        Assert.Equal(HttpStatusCode.Accepted, resumed.StatusCode);
+        Assert.Equal(runId, body["run_id"]!.GetValue<string>());
+        Assert.Equal("running", body["status"]!.GetValue<string>());
+        var events = await EventsAsync(daemon, runId);
+        var seqs = events.Select(e => e.Seq).ToList();
+        Assert.Equal(seqs.Order().Distinct(), seqs);
+        var starts = events.Where(e => e.Kind == RunEventKinds.RunStarted).ToList();
+        Assert.Equal(2, starts.Count);
+        Assert.Equal("api", starts[0].Payload?["origin"]?.GetValue<string>());
+        Assert.True(starts[1].Payload?["resumed"]?.GetValue<bool>());
+        var finishes = events.Where(e => e.Kind == RunEventKinds.RunFinished).ToList();
+        Assert.Equal(2, finishes.Count);
+        Assert.Equal("waiting_for_input", finishes[0].Payload?["status"]?.GetValue<string>());
+        Assert.True(finishes[1].Payload?["success"]?.GetValue<bool>());
+        Assert.True(finishes[0].Seq < starts[1].Seq);
+    }
+
+    [Fact]
+    [Trait("BR", "546")]
+    public async Task A_form_is_resumed_once_per_question_and_an_answered_question_is_not_asked_again()
+    {
+        await using var daemon = await _harness.StartAsync(
+            new HeldLlmProvider("unused"), configure: (root, _) => Suspending(root), services: Form("Which colour?", "Which size?"));
+        var runId = await SuspendedRunAsync(daemon);
+        await AnswerAsync(daemon, runId, "green");
+        using (var first = await daemon.PostAsync($"/runs/{runId}/resume", null))
+            Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
+        await Polling.WaitUntilAsync(
+            async () => (await EventsAsync(daemon, runId)).Count(e => e.Kind == RunEventKinds.RunFinished) == 2, TimeSpan.FromSeconds(60));
+        await daemon.WaitForStatusAsync(runId, "waiting_for_input");
+        await AnswerAsync(daemon, runId, "large");
+
+        using var second = await daemon.PostAsync($"/runs/{runId}/resume", null);
+        await daemon.WaitForStatusAsync(runId, "succeeded");
+
+        Assert.Equal(HttpStatusCode.Accepted, second.StatusCode);
+        var events = await EventsAsync(daemon, runId);
+        Assert.Equal(2, events.Count(e => e.Kind == RunEventKinds.InputNeeded));
+        Assert.Equal(3, events.Count(e => e.Kind == RunEventKinds.RunStarted));
+        var session = await daemon.Host.Services.GetRequiredService<Orkeon.Application.Interfaces.Checkpointing.IStateStore>().GetAsync(runId, Ct);
+        Assert.Equal(["green", "large"], session!.AnsweredInputs.Values.Select(a => a.Answer).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    [Trait("BR", "546")]
+    public async Task A_resumed_run_reads_running_takes_a_slot_refuses_a_second_resume_and_can_be_cancelled()
+    {
+        await using var daemon = await _harness.StartAsync(
+            new HeldLlmProvider("unused"), maxRuns: 1, configure: (root, _) => Suspending(root), services: Form("Which colour?"));
+        var first = await SuspendedRunAsync(daemon);
+        var second = await SuspendedRunAsync(daemon);
+        await AnswerAsync(daemon, first, "green");
+        await AnswerAsync(daemon, second, "red");
+        _gate.Holds = true;
+
+        using var resumed = await daemon.PostAsync($"/runs/{first}/resume", null);
+        await daemon.WaitForStatusAsync(first, "running");
+        using var again = await daemon.PostAsync($"/runs/{first}/resume", null);
+        using var other = await daemon.PostAsync($"/runs/{second}/resume", null);
+        using var fresh = await daemon.StartRunAsync();
+        using var cancelled = await daemon.PostAsync($"/runs/{first}/cancel", null);
+        await daemon.WaitForStatusAsync(first, "failed");
+
+        Assert.Equal(HttpStatusCode.Accepted, resumed.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+        Assert.Equal("run_not_suspended", await ErrorAsync(again));
+        Assert.Equal((HttpStatusCode)429, other.StatusCode);
+        Assert.Equal("at_limit", await ErrorAsync(other));
+        Assert.True(other.Headers.Contains("Retry-After"));
+        Assert.Equal((HttpStatusCode)429, fresh.StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, cancelled.StatusCode);
+    }
+
+    [Fact]
+    [Trait("BR", "546")]
+    public async Task An_unknown_run_is_refused()
+    {
+        await using var daemon = await _harness.StartAsync(new HeldLlmProvider("unused"), configure: (root, _) => Suspending(root));
+
+        using var resumed = await daemon.PostAsync("/runs/01HZZZZZZZZZZZZZZZZZZZZZZZ/resume", null);
+
+        Assert.Equal(HttpStatusCode.NotFound, resumed.StatusCode);
+        Assert.Equal("unknown_run", await ErrorAsync(resumed));
+    }
+
+    [Fact]
+    [Trait("BR", "546")]
+    public async Task A_run_that_succeeded_is_not_suspended()
+    {
+        await using var daemon = await _harness.StartAsync(new HeldLlmProvider("done"), configure: (root, _) => Suspending(root));
+        using var accepted = await daemon.StartRunAsync();
+        var runId = await RunIdAsync(accepted);
+        await daemon.WaitForStatusAsync(runId, "succeeded");
+
+        using var resumed = await daemon.PostAsync($"/runs/{runId}/resume", null);
+
+        Assert.Equal(HttpStatusCode.Conflict, resumed.StatusCode);
+        Assert.Equal("run_not_suspended", await ErrorAsync(resumed));
+    }
+
+    [Fact]
+    [Trait("BR", "546")]
+    public async Task A_run_whose_question_has_no_answer_yet_is_refused_and_named()
+    {
+        await using var daemon = await _harness.StartAsync(
+            new HeldLlmProvider("unused"), configure: (root, _) => Suspending(root), services: Form("Which colour?"));
+        var runId = await SuspendedRunAsync(daemon);
+        using var run = await daemon.GetAsync($"/runs/{runId}");
+        var requestId = (await HostApiHarness.Daemon.JsonAsync(run))["pending_input"]!["request_id"]!.GetValue<string>();
+
+        using var resumed = await daemon.PostAsync($"/runs/{runId}/resume", null);
+        var body = await HostApiHarness.Daemon.JsonAsync(resumed);
+
+        Assert.Equal(HttpStatusCode.Conflict, resumed.StatusCode);
+        Assert.Equal("input_required", body["error"]!.GetValue<string>());
+        Assert.Contains(requestId, body["message"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal(1, (await EventsAsync(daemon, runId)).Count(e => e.Kind == RunEventKinds.RunStarted));
+    }
+
+    [Fact]
+    [Trait("BR", "546")]
+    public async Task A_run_whose_crew_is_no_longer_hosted_is_refused()
+    {
+        string runId;
+        await using (var daemon = await _harness.StartAsync(
+            new HeldLlmProvider("unused"), configure: (root, _) => Suspending(root), services: Form("Which colour?")))
+        {
+            runId = await SuspendedRunAsync(daemon);
+        }
+
+        await using var restarted = await _harness.StartAsync(new HeldLlmProvider("unused"), configure: (root, _) =>
+        {
+            Suspending(root);
+            var host = (Dictionary<string, object?>)((Dictionary<string, object?>)root["Orkeon"]!)["Host"]!;
+            host["Crews"] = new object[] { new { Name = "other", Path = _harness.CrewPath } };
+        });
+
+        using var resumed = await restarted.PostAsync($"/runs/{runId}/resume", null);
+
+        Assert.Equal(HttpStatusCode.NotFound, resumed.StatusCode);
+        Assert.Equal("unknown_crew", await ErrorAsync(resumed));
+    }
+
+    [Fact]
+    [Trait("BR", "546")]
+    public async Task A_run_a_chat_channel_started_is_not_resumable()
+    {
+        await using var daemon = await _harness.StartAsync(
+            new HeldLlmProvider("unused"), configure: (root, _) => Suspending(root), services: Form("Which colour?"));
+        var ran = await daemon.Host.Services.GetRequiredService<ICrewRunner>().RunAsync("support", "What changed?", "discord:thread");
+        Assert.Equal(HostedRunOutcome.WaitingForInput, ran.Outcome);
+        await AnswerAsync(daemon, ran.RunId!, "green");
+
+        using var resumed = await daemon.PostAsync($"/runs/{ran.RunId}/resume", null);
+
+        Assert.Equal(HttpStatusCode.Conflict, resumed.StatusCode);
+        Assert.Equal("run_not_resumable", await ErrorAsync(resumed));
+    }
+
+    [Fact]
+    [Trait("BR", "546")]
+    public async Task A_run_whose_input_the_history_masked_is_not_resumable()
+    {
+        await using var daemon = await _harness.StartAsync(
+            new HeldLlmProvider("unused"), configure: (root, _) => Suspending(root), services: Form("Which colour?"));
+        var runId = await SuspendedRunAsync(daemon, new { token = "abc" });
+        await AnswerAsync(daemon, runId, "green");
+
+        using var resumed = await daemon.PostAsync($"/runs/{runId}/resume", null);
+
+        Assert.Equal(HttpStatusCode.Conflict, resumed.StatusCode);
+        Assert.Equal("run_not_resumable", await ErrorAsync(resumed));
+        var started = (await EventsAsync(daemon, runId)).First(e => e.Kind == RunEventKinds.RunStarted);
+        Assert.False(started.Payload?["inputKept"]?.GetValue<bool>());
+        Assert.DoesNotContain("abc", started.Payload!.ToJsonString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("BR", "546")]
+    public async Task A_run_whose_crew_key_changed_is_not_resumable_and_its_history_is_left_as_it_was()
+    {
+        await using var daemon = await _harness.StartAsync(
+            new HeldLlmProvider("unused"), configure: (root, _) => Suspending(root), services: Form("Which colour?"));
+        var runId = await SuspendedRunAsync(daemon);
+        await AnswerAsync(daemon, runId, "green");
+        await File.WriteAllTextAsync(_harness.CrewPath, (await File.ReadAllTextAsync(_harness.CrewPath, Ct)).Replace("name: support", "name: renamed", StringComparison.Ordinal), Ct);
+
+        using var resumed = await daemon.PostAsync($"/runs/{runId}/resume", null);
+        using var run = await daemon.GetAsync($"/runs/{runId}");
+
+        Assert.Equal(HttpStatusCode.Conflict, resumed.StatusCode);
+        Assert.Equal("run_not_resumable", await ErrorAsync(resumed));
+        Assert.Equal("waiting_for_input", (await HostApiHarness.Daemon.JsonAsync(run))["status"]!.GetValue<string>());
+        Assert.Equal(1, (await EventsAsync(daemon, runId)).Count(e => e.Kind == RunEventKinds.RunStarted));
+        Assert.Empty(daemon.Registry.Running);
+    }
+
+    [Fact]
+    [Trait("BR", "546")]
+    public async Task A_resume_is_refused_while_the_host_stops()
+    {
+        await using var daemon = await _harness.StartAsync(
+            new HeldLlmProvider("unused"), configure: (root, _) => Suspending(root), services: Form("Which colour?"));
+        var runId = await SuspendedRunAsync(daemon);
+        await AnswerAsync(daemon, runId, "green");
+        daemon.Registry.CloseAdmission();
+
+        using var resumed = await daemon.PostAsync($"/runs/{runId}/resume", null);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, resumed.StatusCode);
+        Assert.Equal("host_stopping", await ErrorAsync(resumed));
+    }
+
+    [Fact]
+    [Trait("BR", "546")]
+    public async Task A_resume_is_refused_as_input_unavailable_when_the_host_keeps_no_checkpoints()
+    {
+        await using var daemon = await _harness.StartAsync(new HeldLlmProvider("done"), configure: (root, _) => Suspending(root, checkpoints: false));
+
+        using var resumed = await daemon.PostAsync("/runs/01HZZZZZZZZZZZZZZZZZZZZZZZ/resume", null);
+
+        Assert.Equal(HttpStatusCode.Conflict, resumed.StatusCode);
+        Assert.Equal("input_unavailable", await ErrorAsync(resumed));
+    }
+
+    [Fact]
+    [Trait("BR", "546")]
+    public async Task The_resume_route_needs_the_same_authorization_as_the_other_run_routes()
+    {
+        await using var daemon = await _harness.StartAsync(
+            new HeldLlmProvider("unused"),
+            configure: (root, api) =>
+            {
+                Suspending(root);
+                api["Security"] = new { AllowedAuthSchemes = s_apiKey, ApiKeySecretNames = s_apiKeyName };
+                root["Secrets"] = new { API_KEY = "secret" };
+            });
+
+        using var anonymous = await daemon.PostAsync("/runs/01HZZZZZZZZZZZZZZZZZZZZZZZ/resume", null);
+        using var authorised = await daemon.PostAsync("/runs/01HZZZZZZZZZZZZZZZZZZZZZZZ/resume", null, authorization: "ApiKey secret");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, authorised.StatusCode);
+    }
+}

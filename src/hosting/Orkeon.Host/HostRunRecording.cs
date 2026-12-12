@@ -85,7 +85,13 @@ internal sealed class HostRunRecording
     /// <param name="hostRunId">The daemon's own id of the run, which is the run's <see cref="ExecutionId"/>.</param>
     /// <param name="idempotency">The idempotency key and request hash of an API run, recorded in <c>run.started</c> so a restart finds them.</param>
     /// <param name="cancelled">Whether the run was stopped or timed out, asked at the end.</param>
-    public IDisposable Begin(string crewName, string hostRunId, Func<bool> cancelled, RunIdempotency? idempotency = null)
+    /// <param name="origin">Where the run came from (<c>api</c>, a chat channel, <c>a2a</c>), recorded so an ended run still tells (#546).</param>
+    /// <param name="input">
+    /// The prompt and variables of a run the API started, recorded so the daemon can resume it with the same input (#546):
+    /// the checkpoint keeps only a fingerprint of each task. Null for any other run.
+    /// </param>
+    public IDisposable Begin(
+        string crewName, string hostRunId, Func<bool> cancelled, RunIdempotency? idempotency = null, string? origin = null, HostedRunInput? input = null)
     {
         // The identity is opened whether or not the history is on (FWK final review H2): the checkpoints, the broker and
         // the events name the run by the id the host API returned, never by one the orchestrator would mint.
@@ -108,6 +114,9 @@ internal sealed class HostRunRecording
             stream = false,
             idempotencyKey = idempotency?.Key,
             requestHash = idempotency?.Hash,
+            origin,
+            input = input?.ToJson(),
+            inputKept = input?.SurvivesRedaction(),
         });
         return new Recording(this, identity, cancelled, Stopwatch.GetTimestamp());
     }
