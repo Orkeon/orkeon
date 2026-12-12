@@ -901,6 +901,64 @@ public sealed class ConversationFilesTests : IDisposable
     }
 
     [Fact]
+    [Trait("BR", "546")]
+    public async Task ShouldReopenTheFoldersOfARunWithoutConversation_WhenItSuspendedAndIsResumed()
+    {
+        var (_, files) = Build();
+        var outbox = Path.Combine(Root, "run-run-7", "out");
+
+        var first = (await files.OpenRunAsync(null, "run-7", Ct))!;
+        await File.WriteAllTextAsync(Path.Combine(outbox, "draft.txt"), "kept", Ct);
+        await first.CloseAsync(suspended: true);
+        var kept = File.Exists(Path.Combine(outbox, "draft.txt"));
+        var resumed = (await files.OpenRunAsync(null, "run-7", Ct, reopen: true))!;
+        var reopened = Read(Path.Combine(outbox, "draft.txt"));
+        await resumed.CloseAsync(suspended: false);
+
+        Assert.True(kept);
+        Assert.Equal("kept", reopened);
+        Assert.False(Directory.Exists(Path.Combine(Root, "run-run-7")));
+    }
+
+    [Fact]
+    [Trait("BR", "546")]
+    public async Task ShouldKeepTheFoldersOfARunWithoutConversation_WhileItWaitsForAnAnswer()
+    {
+        var (host, files) = Build(
+            orkeon: all =>
+            {
+                all["Checkpointing"] = new { Enabled = true, Store = "memory" };
+                all["HumanInput"] = new { Pause = "Suspend" };
+            },
+            services: s => s.AddScoped<IAgentExecutionService>(sp => new AskingAgentExecutionService(
+                sp.GetRequiredService<Orkeon.Application.Interfaces.Ports.IHumanInputProvider>(), "Which colour?")));
+
+        var result = await RunAsync(host, conversation: null);
+        Assert.Equal(HostedRunOutcome.WaitingForInput, result.Outcome);
+        var folder = Path.Combine(Root, "run-" + result.RunId);
+        Directory.SetLastWriteTimeUtc(folder, DateTime.UtcNow - TimeSpan.FromDays(30));
+        await files.SweepAsync(Ct);
+        Assert.True(Directory.Exists(folder));
+
+        // Answered, it waits no more.
+        await host.Services.GetRequiredService<HostApiOptionalServices>().Input!.AnswerAsync(result.RunId!, null, "green", Ct);
+        await files.SweepAsync(Ct);
+        Assert.False(Directory.Exists(folder));
+    }
+
+    [Fact]
+    [Trait("BR", "546")]
+    public async Task ShouldNotReopenTheFoldersOfARunWithoutConversation_WhenTheyAreGone()
+    {
+        var (_, files) = Build();
+
+        var resumed = await files.OpenRunAsync(null, "run-8", Ct, reopen: true);
+
+        Assert.Null(resumed);
+        Assert.False(Directory.Exists(Path.Combine(Root, "run-run-8")));
+    }
+
+    [Fact]
     public async Task ShouldMarkTheRunBeforeItWorks_WhenTheHostCouldBeKilledDuringIt()
     {
         var during = string.Empty;

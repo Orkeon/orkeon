@@ -175,8 +175,8 @@ sauf ce qu'un agent envoie par [`chat_attach`](#les-fichiers-quenvoie-un-agent).
   l'a déplacé ou supprimé ; le fichier, lui, est à la crew, et reste. Une conversation dont un dossier ne peut être listé compte comme au-delà
   de sa propre limite, et n'en arrête aucune autre.
 - **Rétention.** Une conversation est supprimée `Retention` après sa dernière activité ; le contrôle passe au démarrage,
-  puis toutes les heures. Celle dont un run est en cours, ou suspendu sur une question, est gardée. Un run suspendu se
-  reprend hors de l'hôte (`orkeon run --resume`), sans conversation.
+  puis toutes les heures. Celle dont un run est en cours, ou suspendu sur une question, est gardée. Un run suspendu de l'API se
+  reprend par l'hôte (`POST /runs/{id}/resume`) ; celui d'un chat se reprend hors de l'hôte (`orkeon run --resume`), sans conversation.
 - **Le shell et le code.** Un `shell_command` non confiné, ou du code exécuté sur l'hôte
   (`Orkeon:CodeSandbox:AllowHostExecution`), n'est pas tenu par les mounts et lit toutes les conversations : l'hôte le dit
   au démarrage, et [le confinement](security.md#confinement-du-shell) est la réponse. Les serveurs MCP stdio et le processus
@@ -445,7 +445,7 @@ journalctl -u orkeon-host -f
 
 `Restart=on-failure`, pas `always`, et `RestartPreventExitStatus=78` : une configuration que le host refuse — pas de crew, un chemin inexistant, une liste d'autorisation vide, une variable de jeton absente — sort en 78 (EX_CONFIG) *avant* la disponibilité, et la redémarrer toutes les dix secondes enterrerait le seul message que l'exploitant doit lire. Un crash sort non-zéro et redémarre ; un canal qui meurt emporte le host avec le code 1, pour la même raison — un daemon qui existe pour être joignable ne doit pas survivre à sa propre surdité avec un statut propre.
 
-Les sondes de santé de l'[API du host](../reference/host-api.md) (`GET /healthz`, `GET /readyz`, éteintes sauf `Orkeon:Host:Api:Enabled`) sont ce qu'appelle un `HEALTHCHECK` Docker ou une sonde Kubernetes ; systemd garde `Type=notify` comme disponibilité propre.
+Les sondes de santé de l'[API du host](../reference/host-api.md) (`GET /healthz`, `GET /readyz`, éteintes sauf `Orkeon:Host:Api:Enabled` ; fermées aux origines navigateur sauf si `Orkeon:Host:Api:Cors` les liste, voir [clients navigateur](../reference/host-api.md#clients-navigateur)) sont ce qu'appelle un `HEALTHCHECK` Docker ou une sonde Kubernetes ; systemd garde `Type=notify` comme disponibilité propre.
 
 Il n'y a délibérément **pas de `WatchdogSec`** : l'intégration systemd de .NET envoie `READY=1` et `STOPPING=1` et aucun battement de watchdog — en armer un ferait tuer par systemd un host sain à son premier battement manqué, jamais envoyé.
 

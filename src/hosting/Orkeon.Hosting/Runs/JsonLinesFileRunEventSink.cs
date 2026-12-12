@@ -100,7 +100,8 @@ internal sealed class JsonLinesFileRunEventSink : IRunEventSink
     private async System.Threading.Tasks.Task<RunEvent> ContinueSequenceAsync(RunEvent runEvent, CancellationToken ct)
     {
         var runId = runEvent.RunId!;
-        if (!_seqOffsets.TryGetValue(runId, out var offset))
+        // Read again at each run.started: a daemon resumes a run in the process that wrote its first half (#546).
+        if (runEvent.Kind == RunEventKinds.RunStarted || !_seqOffsets.TryGetValue(runId, out var offset))
         {
             var text = await _fs.TryReadAllTextAsync(RunFile(runId), ct).ConfigureAwait(false);
             offset = text is null ? 0 : JsonLinesRunHistoryReader.LastSeq(text);
@@ -277,6 +278,7 @@ internal sealed class JsonLinesRunHistoryReader : IRunHistoryReader
         [
             .. runs
                 .Where(run => query.CrewKey is null || string.Equals(run.CrewKey, query.CrewKey, StringComparison.Ordinal))
+                .Where(run => query.Status is null || run.Status == query.Status)
                 .OrderByDescending(run => run.StartedAt)
                 .ThenByDescending(run => run.RunId, StringComparer.Ordinal)
                 .Take(query.Limit > 0 ? query.Limit : int.MaxValue),
@@ -311,7 +313,7 @@ internal sealed class JsonLinesRunHistoryReader : IRunHistoryReader
     }
 
     /// <summary>
-    /// Every run of the folder: the index folded (the last line of a run wins, a tombstone removes it), then the run files the
+    /// Every run of the folder: the index folded (the last line of a run wins, but for its first start; a tombstone removes it), then the run files the
     /// index does not know (its line was lost) summarised from their own events; a run whose process vanished is orphaned.
     /// </summary>
     internal static async System.Threading.Tasks.Task<IReadOnlyList<RunSummary>> ReadAllAsync(
@@ -364,7 +366,8 @@ internal sealed class JsonLinesRunHistoryReader : IRunHistoryReader
             {
                 // A run started again under its id (resumed) after a purge is back.
                 purged.Remove(runId);
-                byRun[runId] = summary;
+                // A resumed run keeps its first start, as the Sqlite history does: its later lines carry the resume time.
+                byRun[runId] = byRun.TryGetValue(runId, out var earlier) ? summary with { StartedAt = earlier.StartedAt } : summary;
             }
         }
         catch (JsonException)
@@ -405,6 +408,9 @@ internal sealed class JsonLinesRunHistoryReader : IRunHistoryReader
 
         var started = events.FirstOrDefault(e => e.Kind == RunEventKinds.RunStarted);
         var finished = events.LastOrDefault(e => e.Kind == RunEventKinds.RunFinished);
+        // A run resumed under its id after it finished runs again until its next run.finished (#546).
+        if (finished is not null && events.Any(e => e.Kind == RunEventKinds.RunStarted && e.Seq > finished.Seq))
+            finished = null;
         var error = events.LastOrDefault(e => e.Kind == RunEventKinds.Error)?.Payload?["message"]?.ToString();
         return new RunSummary
         {

@@ -1,6 +1,7 @@
 using Orkeon.Application.Runs;
 using Orkeon.Constants.Protocol;
 using Orkeon.Hosting.Runs;
+using Orkeon.Hosting.Tests.Doubles;
 using Orkeon.Tests.Shared.FileSystem;
 using Orkeon.Tests.Shared.Timing;
 
@@ -109,6 +110,35 @@ public sealed class JsonLinesFileRunEventSinkTests : IDisposable
 
     [Fact]
     [Trait("BR", "FWK-08")]
+    public async Task ShouldKeepTheFirstStartOfARunResumedUnderItsId_FromTheIndexAndFromItsFileAlike()
+    {
+        var options = Options();
+        var first = PublisherOf("run-r", options);
+        first.Emit(RunEventKinds.RunStarted, new { target = "crew.yaml" });
+        var startedAt = _time.GetUtcNow();
+        first.Emit(RunEventKinds.RunFinished, new { success = false });
+
+        _time.Advance(TimeSpan.FromMinutes(10));
+        var resumed = PublisherOf("run-r", options);
+        resumed.Emit(RunEventKinds.RunStarted, new { target = "crew.yaml" });
+        _time.Advance(TimeSpan.FromMinutes(1));
+        resumed.Emit(RunEventKinds.RunFinished, new { success = true });
+
+        var indexed = await Reader(options).GetAsync("run-r", Ct);
+        Assert.NotNull(indexed);
+        Assert.Equal(RunStatus.Succeeded, indexed.Status);
+        Assert.Equal(startedAt, indexed.StartedAt);
+        Assert.Equal(_time.GetUtcNow(), indexed.FinishedAt);
+
+        // The index lost: the run is summarised from its own file, with the same start.
+        File.Delete(Path.Combine(_root, JsonLinesFileRunEventSink.IndexFile));
+        var summarised = await Reader(options).GetAsync("run-r", Ct);
+        Assert.NotNull(summarised);
+        Assert.Equal(startedAt, summarised.StartedAt);
+    }
+
+    [Fact]
+    [Trait("BR", "FWK-08")]
     public async Task ShouldListNewestFirst_FilteredByCrewAndLimited()
     {
         var options = Options();
@@ -128,6 +158,54 @@ public sealed class JsonLinesFileRunEventSinkTests : IDisposable
         Assert.Equal(["r3", "r2", "r1"], all.Select(r => r.RunId));
         Assert.Equal(["r3", "r1"], alpha.Select(r => r.RunId));
         Assert.Equal(["r3"], one.Select(r => r.RunId));
+    }
+
+    [Fact]
+    [Trait("BR", "FWK-08")]
+    public async Task ShouldListOnlyTheRunsInTheAskedStatus_AndLimitAfterTheFilter()
+    {
+        var options = Options();
+        foreach (var (id, success) in new[] { ("r1", false), ("r2", true), ("r3", true), ("r4", true) })
+        {
+            var run = PublisherOf(id, options);
+            run.Emit(RunEventKinds.RunStarted, new { target = "alpha" });
+            run.Emit(RunEventKinds.RunFinished, new { success });
+            _time.Advance(TimeSpan.FromMinutes(1));
+        }
+
+        var reader = Reader(options);
+
+        Assert.Equal(["r4", "r3", "r2"], (await reader.ListAsync(new RunQuery { Status = RunStatus.Succeeded }, Ct)).Select(r => r.RunId));
+        Assert.Equal(["r1"], (await reader.ListAsync(new RunQuery { Status = RunStatus.Failed, Limit = 1 }, Ct)).Select(r => r.RunId));
+        Assert.Empty(await reader.ListAsync(new RunQuery { Status = RunStatus.Running }, Ct));
+    }
+
+    [Fact]
+    [Trait("BR", "FWK-08")]
+    public async Task ShouldMatchAnOrphanedRunAsOrphanedAndNotAsRunning_AndLimitAfterTheFilter()
+    {
+        var options = Options();
+        var probe = new FakeRunProcessProbe();
+        var sink = new JsonLinesFileRunEventSink(_fs, options, _time, new RunProcessIdentity(4242, Environment.MachineName, null), probe);
+        var reader = new JsonLinesRunHistoryReader(_fs, options, probe, Environment.MachineName);
+        foreach (var id in new[] { "run-1", "run-2", "done-1", "done-2" })
+        {
+            var run = new RunEventPublisher([sink], _time, runId: id);
+            run.Emit(RunEventKinds.RunStarted, new { target = "alpha" });
+            if (id.StartsWith("done", StringComparison.Ordinal))
+                run.Emit(RunEventKinds.RunFinished, new { success = true });
+            _time.Advance(TimeSpan.FromMinutes(1));
+        }
+
+        probe.Alive.Add(4242);
+        Assert.Equal(["run-2", "run-1"], (await reader.ListAsync(new RunQuery { Status = RunStatus.Running }, Ct)).Select(r => r.RunId));
+        Assert.Empty(await reader.ListAsync(new RunQuery { Status = RunStatus.Orphaned }, Ct));
+
+        probe.Alive.Clear();
+        Assert.Empty(await reader.ListAsync(new RunQuery { Status = RunStatus.Running }, Ct));
+        // Two finished runs are newer than both: the limit must not drop run-2 before the filter.
+        Assert.Equal(["run-2"], (await reader.ListAsync(new RunQuery { Status = RunStatus.Orphaned, Limit = 1 }, Ct)).Select(r => r.RunId));
+        Assert.Equal(["run-2", "run-1"], (await reader.ListAsync(new RunQuery { Status = RunStatus.Orphaned }, Ct)).Select(r => r.RunId));
     }
 
     [Fact]

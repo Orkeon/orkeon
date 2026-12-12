@@ -11,7 +11,9 @@ using Orkeon.Tests.Shared.Network;
 using Orkeon.Tests.Shared.Timing;
 using Orkeon.Tools.Web.Browser;
 using Orkeon.Tools.Web.Chromium;
+using Microsoft.Extensions.Logging;
 using Orkeon.Tools.Web.Firefox;
+using Orkeon.Tools.Web.Obscura;
 using Orkeon.Tools.Web.Safari;
 using Orkeon.Tools.Web.Tests.Doubles;
 
@@ -51,6 +53,7 @@ public abstract class BrowserToolIntegrationTests : IDisposable
     private readonly PageServer _server = new();
     private readonly FakeFileSystemService _files = new FakeFileSystemService().AddMount("/output", FileAccessRights.ReadWrite);
     private readonly FakeEphemeralCollectionSearch _search = new();
+    private readonly FakeLogger _logger = new();
     // The start is bounded by a hang guard, not the product's default: a cold start on a loaded
     // runner outlasted 30 s (#379), and no test here is about how long Firefox takes to start.
     private readonly FirefoxToolOptions _options;
@@ -60,6 +63,9 @@ public abstract class BrowserToolIntegrationTests : IDisposable
         Engine = engine,
         ExecutablePath = Environment.GetEnvironmentVariable("ORKEON_TEST_BROWSER_" + engine.ToUpperInvariant()),
         Headless = headless,
+
+        // The pages are served on the loopback, which obscura refuses unless allowed; other engines ignore it.
+        AllowPrivateNetwork = true,
         StartupTimeoutSeconds = (int)HangGuards.ProcessStart.TotalSeconds,
     };
 
@@ -79,6 +85,12 @@ public abstract class BrowserToolIntegrationTests : IDisposable
 
     /// <summary>Whether the browser starts on a profile folder named.</summary>
     private protected virtual bool NamedProfiles => true;
+
+    /// <summary>The engine the tool drives; the one the options name by default.</summary>
+    private protected virtual IBrowserEngine CreateEngine(FirefoxToolOptions options, ILogger logger) => BrowserEngines.Create(options, logger);
+
+    /// <summary>A secret the engine hands the browser at launch, which no log and no answer may carry; <c>null</c> when it has none.</summary>
+    private protected virtual string? Secret => null;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -101,7 +113,7 @@ public abstract class BrowserToolIntegrationTests : IDisposable
         Assert.SkipUnless(
             IsInstalled(_options),
             $"The browser of the engine '{_options.Engine}' is not installed on this machine.");
-        return new FirefoxTool(_options, _files, new AllowAllUrlValidator(), _search);
+        return new FirefoxTool(CreateEngine(_options, _logger), _options, _files, new AllowAllUrlValidator(), _search, _logger);
     }
 
     private static async Task<JsonObject> CallAsync(FirefoxTool tool, string action, params (string Name, object? Value)[] arguments)
@@ -309,6 +321,29 @@ public abstract class BrowserToolIntegrationTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task Should_KeepTheSecretOfTheLaunchOutOfEveryLogAndAnswer()
+    {
+        Assert.SkipWhen(Secret is null, $"The engine '{_options.Engine}' hands its browser no secret.");
+        using var tool = Tool();
+        await using var run = AgentRunScope.Begin("agent-1");
+
+        List<JsonObject> answers =
+        [
+            await CallRawAsync(tool, "navigate", ("url", Home)),
+            await CallRawAsync(tool, "evaluate", ("script", "document.title")),
+            await CallRawAsync(tool, "snapshot"),
+            await CallRawAsync(tool, "navigate", ("url", "http://127.0.0.1:1/")),
+            await CallRawAsync(tool, "tabs"),
+            await CallRawAsync(tool, "close"),
+        ];
+
+        Assert.True(answers[0]["success"]!.GetValue<bool>(), Text(answers[0], "error"));
+        Assert.False(answers[3]["success"]!.GetValue<bool>());
+        Assert.All(answers, answer => Assert.DoesNotContain(Secret!, answer.ToJsonString(), StringComparison.Ordinal));
+        Assert.All(_logger.Entries, entry => Assert.DoesNotContain(Secret!, entry.Message + entry.Exception, StringComparison.Ordinal));
+    }
+
     /// <summary>A profile folder of its own, with the preferences of a quiet first run, where the snap can read it.</summary>
     private string NamedProfileFolder()
     {
@@ -416,6 +451,29 @@ public sealed class SafariToolIntegrationTests() : BrowserToolIntegrationTests(S
 
     private protected override bool IsInstalled(FirefoxToolOptions options) =>
         options.ExecutablePath is not null && new SafariEngine(options).LocateOnHost() is not null;
+}
+
+/// <summary>
+/// Runs where <c>obscura</c> is on the PATH or <c>ORKEON_TEST_BROWSER_OBSCURA</c> names it, on the default
+/// configuration (<c>Headless</c> unset: Obscura has no window), with a token of the test's own.
+/// </summary>
+[Trait("Category", "Integration")]
+public sealed class ObscuraToolIntegrationTests() : BrowserToolIntegrationTests(ObscuraEngine.EngineId, headless: false)
+{
+    private readonly string _token = ObscuraEngine.NewToken();
+
+    private protected override string ProfileRoot => string.Empty;
+
+    private protected override string ProfileFile => string.Empty;
+
+    private protected override bool NamedProfiles => false;
+
+    private protected override string? Secret => _token;
+
+    private protected override bool IsInstalled(FirefoxToolOptions options) => new ObscuraEngine(options).LocateOnHost() is not null;
+
+    private protected override IBrowserEngine CreateEngine(FirefoxToolOptions options, ILogger logger) =>
+        new ObscuraEngine(options, logger, newToken: () => _token);
 }
 
 [Trait("Category", "Integration")]

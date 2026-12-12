@@ -9,10 +9,13 @@ using Orkeon.Hosting.Runs;
 namespace Orkeon.Host;
 
 /// <summary>
-/// The run history of one hosted run (FWK-08): when <c>Orkeon:RunHistory</c> is on (it is, by default, in the daemon),
-/// the run gets its own <see cref="RunEventPublisher"/> over the history, opens the run's identity
-/// (<see cref="IRunScope"/>, the id the checkpoint session carries) before <c>run.started</c>, and the strategies'
-/// task events reach it through <see cref="RunEventObserver"/>. One instance per run scope.
+/// The run history of one hosted run (FWK-08) and its share of the host-wide stream (#545): when <c>Orkeon:RunHistory</c>
+/// is on (it is, by default, in the daemon) or the host publishes <c>GET /events</c> (the daemon always does), the run gets
+/// its own <see cref="RunEventPublisher"/>, opens the run's identity (<see cref="IRunScope"/>, the id the checkpoint
+/// session carries) before <c>run.started</c>, and the strategies' task events reach it through
+/// <see cref="RunEventObserver"/>, which also counts what <c>run.finished</c> reports. With the history off the publisher
+/// feeds the stream alone, which drops every kind but the run's status at once, and the agent loops' events are not
+/// written. One instance per run scope.
 /// <para>
 /// The identity is the run's <see cref="ExecutionId"/>, and it is the daemon's own run id too (FWK-14): the registry mints
 /// the id as an <see cref="ExecutionId"/> and <see cref="Begin"/> adopts it, so the history, the checkpoints, the A2A task
@@ -28,12 +31,14 @@ internal sealed class HostRunRecording
     private readonly IRunScope _runScope;
     private readonly TimeProvider _time;
     private readonly ILogger<HostRunRecording> _logger;
+    private readonly HostEventHub? _hostEvents;
     private RunEventPublisher? _publisher;
     private RunEventObserver? _observer;
 
-    /// <summary>Resolved per run scope; the history is null when it is not enabled.</summary>
-    public HostRunRecording(IRunScope runScope, ILogger<HostRunRecording> logger, ConfiguredRunHistory? history = null, TimeProvider? time = null)
+    /// <summary>Resolved per run scope; the history is null when it is not enabled, the host-wide stream's source when the host has none.</summary>
+    public HostRunRecording(IRunScope runScope, ILogger<HostRunRecording> logger, ConfiguredRunHistory? history = null, TimeProvider? time = null, HostEventHub? hostEvents = null)
     {
+        _hostEvents = hostEvents;
         _runScope = runScope ?? throw new ArgumentNullException(nameof(runScope));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _history = history;
@@ -44,10 +49,11 @@ internal sealed class HostRunRecording
     public bool IsActive => _publisher is not null;
 
     /// <summary>
-    /// The run's publisher once <see cref="Begin"/> opened a recording, else null: the agent loops' observers write to it
-    /// (agent.compacted, agent.skills, agent.route, agent.effort, agent.pruned) through a <see cref="DeferredRunEventSink"/>.
+    /// The run's publisher once <see cref="Begin"/> opened a recording over the history, else null: the agent loops' observers
+    /// write to it (agent.compacted, agent.skills, agent.route, agent.effort, agent.pruned) through a
+    /// <see cref="DeferredRunEventSink"/>. Null with the history off: the host-wide stream carries none of these kinds.
     /// </summary>
-    public IRunEventSink? Events => _publisher;
+    public IRunEventSink? Events => _history is null ? null : _publisher;
 
     /// <summary>Records that the run's crew completed (or not); read when the recording ends.</summary>
     public bool Succeeded { get; set; }
@@ -77,22 +83,34 @@ internal sealed class HostRunRecording
 
     /// <summary>
     /// Opens the recording of a run: the run's identity, then <c>run.started</c>. Disposing the result writes
-    /// <c>run.finished</c> and closes the identity. Without a history only the identity is opened.
+    /// <c>run.finished</c> and closes the identity. Without a history nor a host-wide stream only the identity is opened.
     /// </summary>
     /// <param name="crewName">The hosted crew.</param>
     /// <param name="hostRunId">The daemon's own id of the run, which is the run's <see cref="ExecutionId"/>.</param>
     /// <param name="idempotency">The idempotency key and request hash of an API run, recorded in <c>run.started</c> so a restart finds them.</param>
     /// <param name="cancelled">Whether the run was stopped or timed out, asked at the end.</param>
-    public IDisposable Begin(string crewName, string hostRunId, Func<bool> cancelled, RunIdempotency? idempotency = null)
+    /// <param name="origin">Where the run came from (<c>api</c>, a chat channel, <c>a2a</c>), recorded so an ended run still tells (#546).</param>
+    /// <param name="input">
+    /// The prompt and variables of a run the API started, recorded so the daemon can resume it with the same input (#546):
+    /// the checkpoint keeps only a fingerprint of each task. Null for any other run.
+    /// </param>
+    public IDisposable Begin(
+        string crewName, string hostRunId, Func<bool> cancelled, RunIdempotency? idempotency = null, string? origin = null, HostedRunInput? input = null)
     {
         // The identity is opened whether or not the history is on (FWK final review H2): the checkpoints, the broker and
         // the events name the run by the id the host API returned, never by one the orchestrator would mint.
         var executionId = ExecutionId.From(hostRunId);
         var identity = _runScope.Enter(new RunScope(executionId, crewName));
-        if (_history is null)
+        // The host-wide stream (#545), history or not, written to before the history: a resumed run's frames continue the
+        // sequence the history held before this run.started, which the stream's sink reads then. It redacts what it hands on.
+        IRunEventSink[] sinks = [
+            .. _hostEvents is null ? [] : new[] { _hostEvents.SinkFor(hostRunId, crewName, _history?.Reader) },
+            .. _history is null ? [] : new[] { _history.Sink },
+        ];
+        if (sinks.Length == 0)
             return identity;
 
-        _publisher = new RunEventPublisher([_history.Sink], _time, _runScope, executionId.ToString(), _logger);
+        _publisher = new RunEventPublisher(sinks, _time, _runScope, executionId.ToString(), _logger);
         _publisher.Emit(RunEventKinds.RunStarted, new
         {
             target = crewName,
@@ -101,6 +119,9 @@ internal sealed class HostRunRecording
             stream = false,
             idempotencyKey = idempotency?.Key,
             requestHash = idempotency?.Hash,
+            origin,
+            input = input?.ToJson(),
+            inputKept = input?.SurvivesRedaction(),
         });
         return new Recording(this, identity, cancelled, Stopwatch.GetTimestamp());
     }

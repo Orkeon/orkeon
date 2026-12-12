@@ -34,6 +34,9 @@ public sealed class SqliteRunEventSink : IRunEventSink, IRunHistoryReader, IDisp
     private int _purgedAtFirstWrite;
     private readonly Dictionary<string, int> _seqOffsets = new(StringComparer.Ordinal);
 
+    /// <summary>How many stored running rows a listing by liveness reads, and probes, at a time.</summary>
+    internal int LivenessPageSize { get; set; } = 200;
+
     /// <summary>Opens (and creates) the database under <paramref name="options"/>'s path, through <paramref name="fileSystem"/>.</summary>
     public SqliteRunEventSink(IFileSystemService fileSystem, RunHistoryOptions options, TimeProvider time, RunProcessIdentity? identity = null, IRunProcessProbe? probe = null)
     {
@@ -157,15 +160,52 @@ public sealed class SqliteRunEventSink : IRunEventSink, IRunHistoryReader, IDisp
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            // Succeeded, Failed and WaitingForInput are exact in the stored column. Running and Orphaned both
+            // read from a stored running row: the liveness step decides, so those rows are read a page at a time,
+            // filtered after it, until the limit is met or the rows run out.
+            var stored = query.Status switch
+            {
+                RunStatus.Succeeded => "succeeded",
+                RunStatus.Failed => "failed",
+                RunStatus.WaitingForInput => RunFinishedStatuses.WaitingForInput,
+                _ => null,
+            };
+            var max = query.Limit > 0 ? query.Limit : int.MaxValue;
+            if (query.Status is RunStatus.Running or RunStatus.Orphaned)
+                return await ListByLivenessAsync(query, max, ct).ConfigureAwait(false);
+
             return await SummariesAsync(
-                "WHERE ($crew IS NULL OR crew_key = $crew) ORDER BY started_at DESC, run_id DESC LIMIT $limit",
+                "WHERE ($crew IS NULL OR crew_key = $crew)"
+                + (stored is not null ? " AND status = $status" : "")
+                + " ORDER BY started_at DESC, run_id DESC LIMIT $limit",
                 ct,
-                ("$crew", query.CrewKey), ("$limit", query.Limit > 0 ? query.Limit : int.MaxValue)).ConfigureAwait(false);
+                [("$crew", query.CrewKey), ("$limit", max), ("$status", stored)]).ConfigureAwait(false);
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    // The stored running rows, newest first, a page at a time: each page is probed, and reading stops once max rows match.
+    // Called under the gate, so no write moves the offsets between two pages.
+    private async System.Threading.Tasks.Task<IReadOnlyList<RunSummary>> ListByLivenessAsync(RunQuery query, int max, CancellationToken ct)
+    {
+        var page = Math.Max(1, LivenessPageSize);
+        var matched = new List<RunSummary>();
+        for (var offset = 0L; matched.Count < max; offset += page)
+        {
+            var rows = await SummariesAsync(
+                "WHERE ($crew IS NULL OR crew_key = $crew) AND status NOT IN ('succeeded', 'failed', $waiting)"
+                + " ORDER BY started_at DESC, run_id DESC LIMIT $page OFFSET $offset",
+                ct,
+                [("$crew", query.CrewKey), ("$waiting", RunFinishedStatuses.WaitingForInput), ("$page", page), ("$offset", offset)]).ConfigureAwait(false);
+            matched.AddRange(rows.Where(run => run.Status == query.Status).Take(max - matched.Count));
+            if (rows.Count < page)
+                break;
+        }
+
+        return matched;
     }
 
     /// <inheritdoc />
@@ -259,7 +299,8 @@ public sealed class SqliteRunEventSink : IRunEventSink, IRunHistoryReader, IDisp
     private async System.Threading.Tasks.Task<RunEvent> ContinueSequenceAsync(RunEvent runEvent, CancellationToken ct)
     {
         var runId = runEvent.RunId!;
-        if (!_seqOffsets.TryGetValue(runId, out var offset))
+        // Read again at each run.started: a daemon resumes a run in the process that wrote its first half (#546).
+        if (runEvent.Kind == RunEventKinds.RunStarted || !_seqOffsets.TryGetValue(runId, out var offset))
         {
             var last = await Command("SELECT COALESCE(MAX(seq), 0) FROM run_events WHERE run_id = $run", ("$run", runId))
                 .ExecuteScalarAsync(ct).ConfigureAwait(false);

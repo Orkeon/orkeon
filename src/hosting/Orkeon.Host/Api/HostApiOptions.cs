@@ -56,10 +56,24 @@ internal sealed record HostApiOptions
     public TimeSpan ReadinessCacheTtl { get; init; } = TimeSpan.FromSeconds(3);
 
     /// <summary>
-    /// The most event streams (<c>GET /runs/{id}/events</c>) served at once. Beyond it a stream is refused with a 503
-    /// <c>too_many_streams</c> and a <c>Retry-After</c>: each stream holds a connection and polls the history.
+    /// The most event streams served at once: the per-run streams (<c>GET /runs/{id}/events</c>) and the host-wide
+    /// <c>GET /events</c> share one budget. Beyond it a stream is refused with a 503 <c>too_many_streams</c> and a
+    /// <c>Retry-After</c>: each stream holds a connection, and a per-run stream polls the history.
     /// </summary>
     public int MaxEventStreams { get; init; } = 64;
+
+    /// <summary>
+    /// The origins a web page may call the API from (issue #547). Empty by default: no <c>Access-Control-*</c> header, no
+    /// preflight answered. Requires an <c>ApiKey</c> or <c>Bearer</c> scheme under <see cref="Security"/>.
+    /// </summary>
+    public HostApiCorsOptions Cors { get; init; } = new();
+
+    /// <summary>
+    /// Whether <c>POST /runs/{id}/input</c> resumes a suspended run as soon as it records its answer (issue #551). Off by
+    /// default: the answer is recorded and the resume is a second request, <c>POST /runs/{id}/resume</c>. On, the answer of
+    /// <c>/input</c> reads <c>resuming</c>, or <c>recorded</c> with the refusal of the resume; the record stands either way.
+    /// </summary>
+    public bool ResumeOnAnswer { get; init; }
 
     /// <summary>Whether the prefix names only the loopback interface.</summary>
     public bool ListensOnLoopbackOnly
@@ -109,5 +123,7 @@ internal sealed record HostApiOptions
             throw new HostConfigurationException($"{SectionName}:MaxEventStreams must be at least 1.");
         if (IdempotencyMaxKeys < 1)
             throw new HostConfigurationException($"{SectionName}:IdempotencyMaxKeys must be at least 1.");
+
+        Cors.Validate(Security);
     }
 }

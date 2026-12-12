@@ -44,6 +44,9 @@ internal sealed class ConversationStore
     /// <summary>The name of the folder of a run that belongs to no conversation.</summary>
     public static string NameOfRun(string runId) => RunPrefix + runId;
 
+    /// <summary>The run whose folder <paramref name="name"/> is, as <see cref="NameOfRun"/> named it.</summary>
+    public static string RunIdOf(string name) => name[RunPrefix.Length..];
+
     /// <summary>Makes the root, open to the service's account alone.</summary>
     public void CreateRoot() => Create(Root);
 
@@ -59,6 +62,9 @@ internal sealed class ConversationStore
 
     /// <summary>Whether <paramref name="name"/> has a folder.</summary>
     public bool Exists(string name) => Directory.Exists(FolderOf(name));
+
+    /// <summary>Whether anything, a folder or not, stands where <paramref name="name"/>'s folder belongs.</summary>
+    public bool Taken(string name) => Path.Exists(FolderOf(name));
 
     /// <summary>The conversations that have a folder, by key. A name the host did not write is not one.</summary>
     public IReadOnlyList<string> Conversations() => [.. Names().Where(IsKey)];

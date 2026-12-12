@@ -21,8 +21,10 @@ namespace Orkeon.Host.Api;
 
 /// <summary>
 /// The run API and the health probes of <c>orkeon-host</c> (FWK-14), on their own <see cref="HttpListener"/>:
-/// <c>GET /healthz</c>, <c>GET /readyz</c> (no authentication), <c>POST /runs</c>, <c>GET /runs</c>,
-/// <c>GET /runs/{id}</c>, <c>GET /runs/{id}/events</c> and <c>POST /runs/{id}/cancel</c>. Registered after the A2A server
+/// <c>GET /healthz</c>, <c>GET /readyz</c> (no authentication), <c>GET /crews</c>, <c>POST /runs</c>, <c>GET /runs</c>,
+/// <c>GET /runs/{id}</c>, <c>GET /runs/{id}/events</c>, <c>GET /events</c>, <c>POST /runs/{id}/input</c>,
+/// <c>POST /runs/{id}/resume</c> and <c>POST /runs/{id}/cancel</c>, and the CORS preflight (<c>OPTIONS</c>, answered
+/// before authentication when <c>Cors:AllowedOrigins</c> is set). Registered after the A2A server
 /// and before the chat channel and the crew host: it stops after the crew host's drain, so a client keeps reading its run
 /// while it finishes.
 /// </summary>
@@ -82,6 +84,7 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
     {
         ArgumentNullException.ThrowIfNull(optional);
         _input = optional.Input;
+        _hostEvents = optional.HostEvents;
         _broker = optional.Broker;
         ArgumentNullException.ThrowIfNull(options);
         _options = options.Value.Api;
@@ -255,6 +258,10 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
         var segments = (request.Url?.AbsolutePath ?? "/").Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
         var method = request.HttpMethod;
 
+        // CORS (issue #547): headers set before any handler writes, the preflight answered before the authenticator.
+        if (AnswerCors(context))
+            return;
+
         // Without a header credential the loopback (or a client certificate a browser presents on its own) is the only
         // protection (FWK final review H8, PR review HOST-5): a web page the operator opens must not drive the daemon,
         // neither by a cross-site form (no JSON content type) nor through a DNS name rebound to 127.0.0.1 (a Host the
@@ -287,7 +294,7 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
             return;
         }
 
-        if (segments is not ["runs", ..])
+        if (segments is not (["runs", ..] or ["crews", ..] or ["events", ..]))
         {
             await WriteAsync(context, 404, new ApiErrorDto { Error = "not_found", Message = "No such route." }).ConfigureAwait(false);
             return;
@@ -303,6 +310,9 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
 
         switch (segments, method)
         {
+            case (["crews"], "GET"):
+                await ListCrewsAsync(context).ConfigureAwait(false);
+                break;
             case (["runs"], "POST"):
                 await StartRunAsync(context, ct).ConfigureAwait(false);
                 break;
@@ -317,6 +327,12 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
                 break;
             case (["runs", var id, "input"], "POST"):
                 await ProvideInputAsync(context, id, ct).ConfigureAwait(false);
+                break;
+            case (["events"], "GET"):
+                await StreamHostEventsAsync(context, ct).ConfigureAwait(false);
+                break;
+            case (["runs", var id, "resume"], "POST"):
+                await ResumeRunAsync(context, id, ct).ConfigureAwait(false);
                 break;
             case (["runs", var id, "cancel"], "POST"):
                 await CancelRunAsync(context, id, ct).ConfigureAwait(false);
@@ -435,23 +451,20 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
 
     private static async Task WriteRefusalAsync(HttpListenerContext context, HostedRunResult refusal)
     {
-        switch (refusal.Outcome)
-        {
-            case HostedRunOutcome.UnknownCrew:
-                await WriteAsync(context, 404, new ApiErrorDto { Error = "unknown_crew", Message = refusal.Message }).ConfigureAwait(false);
-                break;
-            case HostedRunOutcome.Busy:
-                context.Response.Headers["Retry-After"] = RetryAfterSeconds.ToString(CultureInfo.InvariantCulture);
-                await WriteAsync(context, 429, new ApiErrorDto { Error = "at_limit", Message = refusal.Message }).ConfigureAwait(false);
-                break;
-            case HostedRunOutcome.HostStopping:
-                await WriteAsync(context, 503, new ApiErrorDto { Error = "host_stopping", Message = refusal.Message }).ConfigureAwait(false);
-                break;
-            default:
-                await WriteAsync(context, 500, new ApiErrorDto { Error = "internal_error", Message = refusal.Message }).ConfigureAwait(false);
-                break;
-        }
+        var answer = StartRefusal(refusal);
+        if (answer.RetryAfter is { } seconds)
+            context.Response.Headers["Retry-After"] = seconds.ToString(CultureInfo.InvariantCulture);
+        await WriteAsync(context, answer.Status, answer.Error!).ConfigureAwait(false);
     }
+
+    /// <summary>How the refusal of a start is answered: a run the registry did not admit, first start or resume.</summary>
+    private static ResumeAttempt StartRefusal(HostedRunResult refusal) => refusal.Outcome switch
+    {
+        HostedRunOutcome.UnknownCrew => ResumeAttempt.Refused(404, "unknown_crew", refusal.Message),
+        HostedRunOutcome.Busy => ResumeAttempt.Refused(429, "at_limit", refusal.Message, RetryAfterSeconds),
+        HostedRunOutcome.HostStopping => ResumeAttempt.Refused(503, "host_stopping", refusal.Message),
+        _ => ResumeAttempt.Refused(500, "internal_error", refusal.Message),
+    };
 
     /// <summary>
     /// Launches the run and returns as soon as its slot is reserved (<c>onStarted</c>), or as soon as the runner refused it.
@@ -511,7 +524,17 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
 
         var query = context.Request.QueryString;
         var limit = int.TryParse(query["limit"], NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? Math.Clamp(n, 1, 500) : 50;
-        var runs = await _history.ListAsync(new RunQuery { CrewKey = query["crew"], Limit = limit }, ct).ConfigureAwait(false);
+        if (!TryParseRunStatus(query["status"], out var status))
+        {
+            await WriteAsync(context, 400, new ApiErrorDto { Error = "invalid_request", Message = "status must be running, succeeded, failed, orphaned or waiting_for_input." }).ConfigureAwait(false);
+            return;
+        }
+
+        // A hosted crew is named ignoring case, as /crews and POST /runs name it, and its runs carry the hosted name; a name
+        // no hosted crew has is kept as given: it may be the crew key another process records in the same history.
+        var crew = query["crew"];
+        var crewKey = string.IsNullOrEmpty(crew) ? null : _registry.Find(crew)?.Name ?? crew;
+        var runs = await _history.ListAsync(new RunQuery { CrewKey = crewKey, Limit = limit, Status = status }, ct).ConfigureAwait(false);
         await WriteAsync(context, 200, new RunListDto { Runs = [.. runs.Select(RunDto.From)] }).ConfigureAwait(false);
     }
 
@@ -552,8 +575,9 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
 
     /// <summary>
     /// <c>POST /runs/{id}/input</c> (FWK-23): hands the answer to the run that holds on the question in this process, which
-    /// goes on (200); a run that was suspended has the answer recorded and is resumed with <c>orkeon run --resume</c> (202).
-    /// The first answer wins: the next one is a 409.
+    /// goes on (200); a run that was suspended has the answer recorded (202) and is resumed with
+    /// <c>POST /runs/{id}/resume</c> or <c>orkeon run --resume</c>, or at once under
+    /// <see cref="HostApiOptions.ResumeOnAnswer"/> (#551). The first answer wins: the next one is a 409.
     /// </summary>
     private async Task ProvideInputAsync(HttpListenerContext context, string id, CancellationToken ct)
     {
@@ -586,18 +610,66 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
             return;
         }
 
+        InputAcceptedDto? recorded;
         await _inputGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            await DecideInputAsync(context, id, request.RequestId, request.Answer, ct).ConfigureAwait(false);
+            recorded = await DecideInputAsync(context, id, request.RequestId, request.Answer, ct).ConfigureAwait(false);
         }
         finally
         {
             _inputGate.Release();
         }
+
+        // Outside the gate: the resume check loads the crew, and the other answers do not wait behind it.
+        if (recorded is not null)
+            await ResumeOnAnswerAsync(context, recorded, ct).ConfigureAwait(false);
     }
 
-    private async Task DecideInputAsync(HttpListenerContext context, string id, string? requestId, string answer, CancellationToken ct)
+    /// <summary>
+    /// <see cref="HostApiOptions.ResumeOnAnswer"/> (#551): the answer is recorded, the resume <c>POST /runs/{id}/resume</c>
+    /// would make is attempted, and the answer of <c>/input</c> says what came of it. A refused resume leaves the record and
+    /// the status as they are: the run still waits, answered, for the same answer posted again or the explicit route.
+    /// </summary>
+    private async Task ResumeOnAnswerAsync(HttpListenerContext context, InputAcceptedDto recorded, CancellationToken ct)
+    {
+        ResumeAttempt attempt;
+        try
+        {
+            attempt = await TryResumeAsync(recorded.RunId, ct).ConfigureAwait(false);
+
+            // An answer that comes as the run suspends finds it still releasing its slot: the caller asked for one request,
+            // so the wait is made here rather than handed back. Past the tries, the refusal says to retry.
+            for (var tries = 0; tries < SettleTries && attempt.Error?.Error == SettlingError; tries++)
+            {
+                await Task.Delay(s_eventPoll, _time, ct).ConfigureAwait(false);
+                attempt = await TryResumeAsync(recorded.RunId, ct).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            // The answer is recorded: a resume that failed is not a failed answer. A request the host's stop cancels is left
+            // to end as every request in flight then does, without a response.
+            LogResumeOnAnswerFailed(ex, recorded.RunId);
+            attempt = ResumeAttempt.Refused(500, "internal_error", "The resume failed. Details are in the host log.");
+        }
+
+        if (attempt.Error is not { } refusal)
+        {
+            await WriteAsync(context, 202, recorded with { Status = "resuming" }).ConfigureAwait(false);
+            return;
+        }
+
+        // Refused: the answer reads as it would without the setting (202 recorded, 200 already_answered), with the refusal.
+        var answer = recorded with { Resume = new ResumeRefusedDto { Error = refusal.Error, Message = refusal.Message, RetryAfter = attempt.RetryAfter } };
+        await WriteAsync(context, recorded.Status == RecordedStatus ? 202 : 200, answer).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Answers the request, except for an answer of a suspended run (recorded now, or the same one given again) whose resume
+    /// is still to attempt: that one is returned.
+    /// </summary>
+    private async Task<InputAcceptedDto?> DecideInputAsync(HttpListenerContext context, string id, string? requestId, string answer, CancellationToken ct)
     {
         foreach (var gone in _delivered.Keys.Where(k => !IsRunning(k.Run)).ToArray())
             _delivered.Remove(gone);
@@ -611,18 +683,18 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
                 Error = "request_id_required",
                 Message = $"The run holds {heldIds.Count} questions: name the one you answer with request_id ({string.Join(", ", heldIds)}).",
             }).ConfigureAwait(false);
-            return;
+            return null;
         }
 
         var held = PickHeldRequest(heldIds, requestId);
         if (heldIds.Count > 0 && held is null)
         {
             await WriteAsync(context, 409, new ApiErrorDto { Error = "request_mismatch", Message = "The run waits on another question." }).ConfigureAwait(false);
-            return;
+            return null;
         }
 
         if (held is not null && await TryDeliverToHeldRunAsync(context, id, held, answer).ConfigureAwait(false))
-            return;
+            return null;
 
         // The question already handed to the run, which has not recorded it yet: the first answer won.
         var target = requestId ?? (await _input!.GetPendingAsync(id, ct).ConfigureAwait(false))?.RequestId;
@@ -631,10 +703,10 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
             await (string.Equals(given, answer, StringComparison.Ordinal)
                 ? WriteAsync(context, 200, new InputAcceptedDto { RunId = id, RequestId = target, Status = "already_answered" })
                 : WriteAsync(context, 409, new ApiErrorDto { Error = "no_pending_input", Message = "The question was already answered." })).ConfigureAwait(false);
-            return;
+            return null;
         }
 
-        await RecordAnswerAsync(context, id, requestId, answer, ct).ConfigureAwait(false);
+        return await RecordAnswerAsync(context, id, requestId, answer, ct).ConfigureAwait(false);
     }
 
     private static string? PickHeldRequest(IReadOnlyList<string> heldIds, string? requestId)
@@ -659,17 +731,24 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
         return false;
     }
 
-    private async Task RecordAnswerAsync(HttpListenerContext context, string id, string? requestId, string answer, CancellationToken ct)
+    private async Task<InputAcceptedDto?> RecordAnswerAsync(HttpListenerContext context, string id, string? requestId, string answer, CancellationToken ct)
     {
         var answered = await _input!.AnswerAsync(id, requestId, answer, ct).ConfigureAwait(false);
         switch (answered.Outcome)
         {
             case PendingInputAnswerOutcome.Accepted:
-                await WriteAsync(context, 202, new InputAcceptedDto { RunId = id, RequestId = answered.RequestId!, Status = "recorded" }).ConfigureAwait(false);
+                var recorded = new InputAcceptedDto { RunId = id, RequestId = answered.RequestId!, Status = RecordedStatus };
+                if (_options.ResumeOnAnswer)
+                    return recorded;
+                await WriteAsync(context, 202, recorded).ConfigureAwait(false);
                 break;
             case PendingInputAnswerOutcome.AlreadyAnswered:
-                // The same answer given again before the resume (a retried POST): the same fact, so the same success.
-                await WriteAsync(context, 200, new InputAcceptedDto { RunId = id, RequestId = answered.RequestId!, Status = "already_answered" }).ConfigureAwait(false);
+                // The same answer given again before the resume (a retried POST): the same fact, so the same success. Under
+                // ResumeOnAnswer it is also how a client asks again for a resume that was refused.
+                var repeated = new InputAcceptedDto { RunId = id, RequestId = answered.RequestId!, Status = "already_answered" };
+                if (_options.ResumeOnAnswer)
+                    return repeated;
+                await WriteAsync(context, 200, repeated).ConfigureAwait(false);
                 break;
             case PendingInputAnswerOutcome.UnknownSession:
                 await WriteNoSuchRunAsync(context).ConfigureAwait(false);
@@ -684,6 +763,8 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
                 await WriteAsync(context, 409, new ApiErrorDto { Error = "no_pending_input", Message = "The run waits for no answer: it asked nothing, or the question was already answered." }).ConfigureAwait(false);
                 break;
         }
+
+        return null;
     }
 
     // The history first; a run admitted a moment ago has no run.started yet, and the registry knows it.
@@ -860,11 +941,20 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
         return buffer.ToArray();
     }
 
+    /// <summary>How many times a resume on answer is tried again while the run settles, one event poll apart.</summary>
+    private const int SettleTries = 50;
+    private const string SettlingError = "run_settling";
+    private const string RecordedStatus = "recorded";
+    private const string HistoryOffError = "run_history_disabled";
+    private const string HistoryOffMessage = "The run history is off: reading runs needs Orkeon:RunHistory:Enabled.";
+    private const string NoSuchRunError = "unknown_run";
+    private const string NoSuchRunMessage = "No such run.";
+
     private static Task WriteHistoryOffAsync(HttpListenerContext context) =>
-        WriteAsync(context, 501, new ApiErrorDto { Error = "run_history_disabled", Message = "The run history is off: reading runs needs Orkeon:RunHistory:Enabled." });
+        WriteAsync(context, 501, new ApiErrorDto { Error = HistoryOffError, Message = HistoryOffMessage });
 
     private static Task WriteNoSuchRunAsync(HttpListenerContext context) =>
-        WriteAsync(context, 404, new ApiErrorDto { Error = "unknown_run", Message = "No such run." });
+        WriteAsync(context, 404, new ApiErrorDto { Error = NoSuchRunError, Message = NoSuchRunMessage });
 
     private static async Task WriteAsync(HttpListenerContext context, int status, object body)
     {
@@ -910,6 +1000,9 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Host API: a {Method} request ended: the client went away or the host is stopping")]
     private partial void LogClientGone(string method);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Host API: the answer of run {RunId} is recorded, but its resume failed")]
+    private partial void LogResumeOnAnswerFailed(Exception ex, string runId);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Host API: a run task faulted")]
     private partial void LogRunFaulted(Exception ex);

@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using Orkeon.Application.Runs;
 using Orkeon.Constants.Protocol;
 using Orkeon.Infrastructure.Runs;
+using Orkeon.Infrastructure.Tests.Doubles;
 using Orkeon.Tests.Shared.FileSystem;
 using Orkeon.Tests.Shared.Timing;
 
@@ -111,6 +112,117 @@ public sealed class SqliteRunEventSinkTests : IDisposable
         Assert.Equal(["c", "a"], (await sink.ListAsync(new RunQuery { CrewKey = "alpha" }, Ct)).Select(r => r.RunId));
         Assert.Equal(["c"], (await sink.ListAsync(new RunQuery { Limit = 1 }, Ct)).Select(r => r.RunId));
         Assert.Equal([2, 3], (await sink.ReadEventsAsync("a", 2, Ct)).Select(e => e.Seq));
+    }
+
+    [Fact]
+    [Trait("BR", "FWK-08")]
+    public async Task ShouldListOnlyTheRunsInTheAskedStatus_AndLimitAfterTheFilter()
+    {
+        var sink = Open();
+        foreach (var (id, success) in new[] { ("a", false), ("b", true), ("c", true), ("d", true) })
+        {
+            await RecordAsync(sink, id, "alpha", success);
+            _time.Advance(TimeSpan.FromMinutes(1));
+        }
+
+        Assert.Equal(["d", "c", "b"], (await sink.ListAsync(new RunQuery { Status = RunStatus.Succeeded }, Ct)).Select(r => r.RunId));
+        Assert.Equal(["a"], (await sink.ListAsync(new RunQuery { Status = RunStatus.Failed, Limit = 1 }, Ct)).Select(r => r.RunId));
+        // The limit counts matching runs: the only failed run is found though three newer runs exist.
+        Assert.Equal(["d", "c"], (await sink.ListAsync(new RunQuery { Status = RunStatus.Succeeded, Limit = 2, CrewKey = "alpha" }, Ct)).Select(r => r.RunId));
+        Assert.Empty(await sink.ListAsync(new RunQuery { Status = RunStatus.WaitingForInput }, Ct));
+    }
+
+    [Fact]
+    [Trait("BR", "FWK-08")]
+    public async Task ShouldMatchAnOrphanedRunAsOrphanedAndNotAsRunning_AndLimitAfterTheFilter()
+    {
+        var probe = new FakeRunProcessProbe();
+        var sink = new SqliteRunEventSink(
+            _fs,
+            new RunHistoryOptions { Enabled = true, Store = RunHistoryStore.Sqlite },
+            _time,
+            new RunProcessIdentity(4242, Environment.MachineName, null),
+            probe);
+        _sinks.Add(sink);
+        await RecordAsync(sink, "old-done", "alpha");
+        foreach (var id in new[] { "run-1", "run-2" })
+        {
+            _time.Advance(TimeSpan.FromMinutes(1));
+            await sink.WriteAsync(Event(id, 1, RunEventKinds.RunStarted, _time.GetUtcNow(), new { target = "alpha" }), Ct);
+        }
+
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await RecordAsync(sink, "new-done", "alpha");
+
+        probe.Alive.Add(4242);
+        Assert.Equal(["run-2", "run-1"], (await sink.ListAsync(new RunQuery { Status = RunStatus.Running }, Ct)).Select(r => r.RunId));
+        Assert.Empty(await sink.ListAsync(new RunQuery { Status = RunStatus.Orphaned }, Ct));
+
+        probe.Alive.Clear();
+        Assert.Empty(await sink.ListAsync(new RunQuery { Status = RunStatus.Running }, Ct));
+        // Two finished runs are newer than run-1: the limit must not drop it before the filter.
+        Assert.Equal(["run-2"], (await sink.ListAsync(new RunQuery { Status = RunStatus.Orphaned, Limit = 1 }, Ct)).Select(r => r.RunId));
+        Assert.Equal(["run-2", "run-1"], (await sink.ListAsync(new RunQuery { Status = RunStatus.Orphaned }, Ct)).Select(r => r.RunId));
+    }
+
+    [Fact]
+    [Trait("BR", "FWK-08")]
+    public async Task ShouldReadRunningRowsInPages_AndStopProbingOnceTheLimitIsMet()
+    {
+        var probe = new FakeRunProcessProbe();
+        var sink = new SqliteRunEventSink(
+            _fs,
+            new RunHistoryOptions { Enabled = true, Store = RunHistoryStore.Sqlite },
+            _time,
+            new RunProcessIdentity(4242, Environment.MachineName, null),
+            probe)
+        { LivenessPageSize = 2 };
+        _sinks.Add(sink);
+        for (var i = 1; i <= 6; i++)
+        {
+            _time.Advance(TimeSpan.FromMinutes(1));
+            await sink.WriteAsync(Event($"run-{i}", 1, RunEventKinds.RunStarted, _time.GetUtcNow(), new { target = "alpha" }), Ct);
+        }
+
+        probe.Alive.Add(4242);
+        var before = probe.Calls;
+        var found = await sink.ListAsync(new RunQuery { Status = RunStatus.Running, Limit = 3 }, Ct);
+
+        Assert.Equal(["run-6", "run-5", "run-4"], found.Select(r => r.RunId));
+        // Two pages of two rows meet the limit: the two oldest running rows are never read nor probed.
+        Assert.Equal(4, probe.Calls - before);
+    }
+
+    [Fact]
+    [Trait("BR", "FWK-08")]
+    public async Task ShouldMatchRunningAndOrphanedRunsAcrossPages_InTheSameOrder()
+    {
+        var probe = new FakeRunProcessProbe();
+        var options = new RunHistoryOptions { Enabled = true, Store = RunHistoryStore.Sqlite };
+        var live = new SqliteRunEventSink(_fs, options, _time, new RunProcessIdentity(1001, Environment.MachineName, null), probe) { LivenessPageSize = 2 };
+        var gone = new SqliteRunEventSink(_fs, options, _time, new RunProcessIdentity(1002, Environment.MachineName, null), probe) { LivenessPageSize = 2 };
+        _sinks.Add(live);
+        _sinks.Add(gone);
+
+        // Same start time for two runs: the run id breaks the tie, across a page boundary too.
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await gone.WriteAsync(Event("o-1", 1, RunEventKinds.RunStarted, _time.GetUtcNow(), new { target = "alpha" }), Ct);
+        await live.WriteAsync(Event("l-1", 1, RunEventKinds.RunStarted, _time.GetUtcNow(), new { target = "alpha" }), Ct);
+        foreach (var (id, sink) in new[] { ("o-2", gone), ("o-3", gone), ("o-4", gone), ("l-2", live), ("o-5", gone), ("l-3", live) })
+        {
+            _time.Advance(TimeSpan.FromMinutes(1));
+            await sink.WriteAsync(Event(id, 1, RunEventKinds.RunStarted, _time.GetUtcNow(), new { target = "alpha" }), Ct);
+        }
+
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await RecordAsync(live, "done", "alpha");
+        probe.Alive.Add(1001);
+
+        Assert.Equal(["l-3", "l-2", "l-1"], (await live.ListAsync(new RunQuery { Status = RunStatus.Running }, Ct)).Select(r => r.RunId));
+        Assert.Equal(["l-3", "l-2"], (await live.ListAsync(new RunQuery { Status = RunStatus.Running, Limit = 2 }, Ct)).Select(r => r.RunId));
+        Assert.Equal(["o-5", "o-4", "o-3", "o-2", "o-1"], (await live.ListAsync(new RunQuery { Status = RunStatus.Orphaned }, Ct)).Select(r => r.RunId));
+        Assert.Equal(["o-5", "o-4", "o-3"], (await live.ListAsync(new RunQuery { Status = RunStatus.Orphaned, Limit = 3 }, Ct)).Select(r => r.RunId));
+        Assert.Empty(await live.ListAsync(new RunQuery { Status = RunStatus.Running, CrewKey = "beta" }, Ct));
     }
 
     [Fact]

@@ -216,13 +216,13 @@ closed list, and what it means.
 | [RAG](#rag) | [`Orkeon:Rag`](#orkeonrag), [`Orkeon:Rag:Ingestion`](#orkeonragingestion), [`Orkeon:Rag:QueryRouting`](#orkeonragqueryrouting), [`Orkeon:Rag:Retrieval:Hybrid`](#orkeonragretrievalhybrid), [`Orkeon:Rag:WebFallback`](#orkeonragwebfallback) | 34 |
 | [Files and sandbox](#files-and-sandbox) | [`Orkeon:CodeSandbox`](#orkeoncodesandbox), [`Orkeon:CodeSandbox:Docker`](#orkeoncodesandboxdocker), [`Orkeon:FileSystem`](#orkeonfilesystem), [`Orkeon:Sandbox`](#orkeonsandbox), [`PathSecurity`](#pathsecurity) | 33 |
 | [Security](#security) | [`Orkeon:Dlp`](#orkeondlp), [`Orkeon:Guardian`](#orkeonguardian), [`Orkeon:Security:PermissionGate`](#orkeonsecuritypermissiongate), [`Secrets`](#secrets), [`Security:Audit`](#securityaudit), [`Security:Prompt`](#securityprompt), [`Security:ToolResults`](#securitytoolresults), [`Security:Url`](#securityurl), [`Security:Vault`](#securityvault) | 40 |
-| [Tools](#tools) | [`BRAVE_API_KEY`](#brave_api_key), [`MCP`](#mcp), [`MCP:Server`](#mcpserver), [`Orkeon:Bridge`](#orkeonbridge), [`Orkeon:MultiModal`](#orkeonmultimodal), [`Orkeon:Tools:Bridge`](#orkeontoolsbridge), [`Orkeon:Tools:Browser`](#orkeontoolsbrowser), [`Orkeon:Tools:Chat`](#orkeontoolschat), [`Orkeon:Tools:Drive`](#orkeontoolsdrive), [`Orkeon:Tools:Email`](#orkeontoolsemail), [`Orkeon:Tools:Firefox`](#orkeontoolsfirefox), [`Orkeon:Tools:GitHub`](#orkeontoolsgithub), [`Orkeon:Tools:ResultLimits`](#orkeontoolsresultlimits), [`Orkeon:Tools:Shell`](#orkeontoolsshell), [`Plugins`](#plugins), [`RaggableTree`](#raggabletree) | 163 |
+| [Tools](#tools) | [`BRAVE_API_KEY`](#brave_api_key), [`MCP`](#mcp), [`MCP:Server`](#mcpserver), [`Orkeon:Bridge`](#orkeonbridge), [`Orkeon:MultiModal`](#orkeonmultimodal), [`Orkeon:Tools:Bridge`](#orkeontoolsbridge), [`Orkeon:Tools:Browser`](#orkeontoolsbrowser), [`Orkeon:Tools:Chat`](#orkeontoolschat), [`Orkeon:Tools:Drive`](#orkeontoolsdrive), [`Orkeon:Tools:Email`](#orkeontoolsemail), [`Orkeon:Tools:Firefox`](#orkeontoolsfirefox), [`Orkeon:Tools:GitHub`](#orkeontoolsgithub), [`Orkeon:Tools:ResultLimits`](#orkeontoolsresultlimits), [`Orkeon:Tools:Shell`](#orkeontoolsshell), [`Plugins`](#plugins), [`RaggableTree`](#raggabletree) | 165 |
 | [Orchestration and persistence](#orchestration-and-persistence) | [`Orkeon:Checkpointing`](#orkeoncheckpointing), [`Orkeon:Compaction`](#orkeoncompaction), [`Orkeon:Compaction:Prune`](#orkeoncompactionprune), [`Orkeon:Consensus`](#orkeonconsensus), [`Orkeon:CrewFactory`](#orkeoncrewfactory), [`Orkeon:ExecutionState:Persistence`](#orkeonexecutionstatepersistence), [`Orkeon:HumanInput`](#orkeonhumaninput), [`Orkeon:RunHistory`](#orkeonrunhistory), [`Orkeon:Skills`](#orkeonskills) | 39 |
 | [Scripts and console](#scripts-and-console) | [`Orkeon:Cli:ConsoleStreaming`](#orkeoncliconsolestreaming), [`Orkeon:Cli:Memory`](#orkeonclimemory), [`Orkeon:Cli:Repl:ShellPrefix`](#orkeonclireplshellprefix), [`Orkeon:Cli:ScriptCommands`](#orkeoncliscriptcommands), [`Orkeon:Cli:ScriptHost`](#orkeoncliscripthost), [`Orkeon:Cli:Session`](#orkeonclisession), [`Orkeon:Cli:Tui`](#orkeonclitui), [`Orkeon:Scripting:AgentInstances`](#orkeonscriptingagentinstances), [`Orkeon:Scripting:AgentMemory`](#orkeonscriptingagentmemory), [`Orkeon:Scripting:Limits`](#orkeonscriptinglimits), [`Orkeon:Scripting:Toolchain`](#orkeonscriptingtoolchain) | 37 |
-| [Service host and A2A](#service-host-and-a2a) | [`A2A`](#a2a), [`A2A:Security`](#a2asecurity), [`A2A:Security:AzureAD`](#a2asecurityazuread), [`A2A:Security:Oidc`](#a2asecurityoidc), [`Orkeon:Host`](#orkeonhost), [`Orkeon:Host:Discord`](#orkeonhostdiscord), [`Orkeon:Host:Teams`](#orkeonhostteams) | 84 |
+| [Service host and A2A](#service-host-and-a2a) | [`A2A`](#a2a), [`A2A:Security`](#a2asecurity), [`A2A:Security:AzureAD`](#a2asecurityazuread), [`A2A:Security:Oidc`](#a2asecurityoidc), [`Orkeon:Host`](#orkeonhost), [`Orkeon:Host:Discord`](#orkeonhostdiscord), [`Orkeon:Host:Teams`](#orkeonhostteams) | 87 |
 | [Observability](#observability) | [`Logging`](#logging), [`Orkeon:Monitoring`](#orkeonmonitoring), [`Telemetry`](#telemetry) | 8 |
 
-92 sections, 635 keys. Read by no shipped binary, only by a host written in C# (5): [`TokenBudget`](#tokenbudget), [`ToolRateLimiting`](#toolratelimiting), [`Orkeon:VectorSearch`](#orkeonvectorsearch), [`Orkeon:Dlp`](#orkeondlp), [`Orkeon:Monitoring`](#orkeonmonitoring).
+92 sections, 640 keys. Read by no shipped binary, only by a host written in C# (5): [`TokenBudget`](#tokenbudget), [`ToolRateLimiting`](#toolratelimiting), [`Orkeon:VectorSearch`](#orkeonvectorsearch), [`Orkeon:Dlp`](#orkeondlp), [`Orkeon:Monitoring`](#orkeonmonitoring).
 <!-- /settings-index -->
 
 How to read a table:
@@ -1717,12 +1717,12 @@ never copied into the process; the process environment alone on Linux and macOS.
 
 Read once by `AddOrkeonWebTools` when the `browser` tool is registered. The tool drives a browser of
 its own, the one `Engine` names: Firefox over WebDriver BiDi, Chrome, Edge or Brave over the BiDi
-mapper their DevTools endpoint runs, Safari through the `safaridriver` of macOS. The browser starts at
+mapper their DevTools endpoint runs, Safari through the `safaridriver` of macOS, Obscura (experimental) through a CDP transport of Orkeon's own. The browser starts at
 the first action of an agent run — on the disposable profile, a folder no other browser uses, unless
 `Profile` or the agent names another —, keeps its page from one action to the next, and closes with
 the run; a disposable profile is removed then. No browser is shipped: it is the one installed on the
 machine. The window is visible unless `Headless` is `true` or the machine has no display (Safari
-always shows it). What the tool does
+always shows it; Obscura never has one). What the tool does
 not do is listed in [Known limitations](limitations.md).
 
 <!-- settings:Orkeon:Tools:Browser -->
@@ -1731,11 +1731,12 @@ not do is listed in [Known limitations](limitations.md).
 | Key | Type | Default | Values | Meaning |
 |---|---|---|---|---|
 | `AllowedProfiles` | list of string | `[]` |  | The profiles an agent may name with the `profile` argument, beside `disposable` and `Profile`. Empty: an agent names no other profile. A name in `DeniedProfiles` stays refused. |
+| `AllowPrivateNetwork` | boolean | `false` |  | `true` lets the `obscura` engine load loopback, private and link-local addresses (`--allow-private-network`), pages and what they load. The default keeps Obscura's own refusal of them. Other engines ignore it. |
 | `CommandTimeoutSeconds` | integer | `30` |  | Seconds one browser command (a page load, a script, a click) is given to answer. |
 | `DeniedProfiles` | list of string | `[]` |  | The profiles no browser ever starts with, whether an agent names one or `Profile` does: the operator's own profiles, for instance. |
-| `Engine` | string | `"firefox"` |  | The browser the host drives: `firefox` (the default), `chrome`, `edge`, `brave`, or `safari` on macOS. Case ignored; any other value is refused. |
+| `Engine` | string | `"firefox"` |  | The browser the host drives: `firefox` (the default), `chrome`, `edge`, `brave`, `safari` on macOS, or `obscura` (experimental, always headless). Case ignored; any other value is refused. |
 | `ExecutablePath` | string | — |  | Path of the browser's program, or its name on the PATH. Not set: the engine's usual names on the PATH, then the usual install folder of the platform. |
-| `Headless` | boolean | `false` |  | `true` starts the browser without a window. The default shows the window; under Linux with neither `DISPLAY` nor `WAYLAND_DISPLAY` the browser starts headless anyway, and a warning says so. Refused with `safari`, which has no such mode. |
+| `Headless` | boolean | `false` |  | `true` starts the browser without a window. The default shows the window; under Linux with neither `DISPLAY` nor `WAYLAND_DISPLAY` the browser starts headless anyway, and a warning says so. Refused with `safari`, which has no such mode; ignored by `obscura`, which has no window. |
 | `Lifetime` | enum | `"Run"` | `Run`, `Host` | How long a browser lives: `Run` (the default) closes it with the agent run that started it; `Host` keeps it open, with its tabs and its profile, from one run to the next, one browser per profile, until `close`, the user closes the window, or the host stops. Case ignored. |
 | `MaxNodes` | integer | `40` |  | Most nodes one `snapshot` or `find` answer lists; the rest is read with `offset`. |
 | `MaxTextLength` | integer | `3000` |  | Most characters of page text one `read` answer carries. |
@@ -1865,11 +1866,12 @@ with the Firefox engine only (`Engine` is not read here), when `Orkeon:Tools:Bro
 | Key | Type | Default | Values | Meaning |
 |---|---|---|---|---|
 | `AllowedProfiles` | list of string | `[]` |  | The profiles an agent may name with the `profile` argument, beside `disposable` and `Profile`. Empty: an agent names no other profile. A name in `DeniedProfiles` stays refused. |
+| `AllowPrivateNetwork` | boolean | `false` |  | `true` lets the `obscura` engine load loopback, private and link-local addresses (`--allow-private-network`), pages and what they load. The default keeps Obscura's own refusal of them. Other engines ignore it. |
 | `CommandTimeoutSeconds` | integer | `30` |  | Seconds one browser command (a page load, a script, a click) is given to answer. |
 | `DeniedProfiles` | list of string | `[]` |  | The profiles no browser ever starts with, whether an agent names one or `Profile` does: the operator's own profiles, for instance. |
-| `Engine` | string | `"firefox"` |  | The browser the host drives: `firefox` (the default), `chrome`, `edge`, `brave`, or `safari` on macOS. Case ignored; any other value is refused. |
+| `Engine` | string | `"firefox"` |  | The browser the host drives: `firefox` (the default), `chrome`, `edge`, `brave`, `safari` on macOS, or `obscura` (experimental, always headless). Case ignored; any other value is refused. |
 | `ExecutablePath` | string | — |  | Path of the browser's program, or its name on the PATH. Not set: the engine's usual names on the PATH, then the usual install folder of the platform. |
-| `Headless` | boolean | `false` |  | `true` starts the browser without a window. The default shows the window; under Linux with neither `DISPLAY` nor `WAYLAND_DISPLAY` the browser starts headless anyway, and a warning says so. Refused with `safari`, which has no such mode. |
+| `Headless` | boolean | `false` |  | `true` starts the browser without a window. The default shows the window; under Linux with neither `DISPLAY` nor `WAYLAND_DISPLAY` the browser starts headless anyway, and a warning says so. Refused with `safari`, which has no such mode; ignored by `obscura`, which has no window. |
 | `Lifetime` | enum | `"Run"` | `Run`, `Host` | How long a browser lives: `Run` (the default) closes it with the agent run that started it; `Host` keeps it open, with its tabs and its profile, from one run to the next, one browser per profile, until `close`, the user closes the window, or the host stops. Case ignored. |
 | `MaxNodes` | integer | `40` |  | Most nodes one `snapshot` or `find` answer lists; the rest is read with `offset`. |
 | `MaxTextLength` | integer | `3000` |  | Most characters of page text one `read` answer carries. |
@@ -2508,13 +2510,16 @@ The daemon (`Orkeon.Host`):
 | `A2A:Enabled` | boolean | `false` | Serves the exposed crews over A2A. Off, the host listens on no port. |
 | `A2A:Host` | string | `"http://localhost"` | The listener's scheme and host name: `http://localhost` by default, `http://+` for every interface. No port (that is `Port`) and no path. |
 | `A2A:Port` | integer | `5002` | The listener's port. |
+| `Api:Cors:AllowedOrigins` | list of string | `[]` | The origins a web page may call the API from: each one exact (`https://mobile.example.org`, a scheme `http` or `https`, a host, an optional port), never a path, a trailing slash or `*`. Empty: no cross-origin access. |
+| `Api:Cors:AllowPrivateNetwork` | boolean | `false` | Answers a Private Network Access preflight (`Access-Control-Request-Private-Network: true`) from an allowed origin with `Access-Control-Allow-Private-Network: true`: a page served from the internet calling a host on a private address. Off by default. |
 | `Api:Enabled` | boolean | `false` | Serves the API. Off, the host listens on no port for it. |
 | `Api:IdempotencyMaxKeys` | integer | `10000` | The most idempotency keys held in memory; the oldest finished ones go first. |
 | `Api:IdempotencyTtl` | duration | `"1.00:00:00"` | How long an idempotency key is remembered. After it, the same key starts a new run. |
-| `Api:MaxEventStreams` | integer | `64` | The most event streams (`GET /runs/{id}/events`) served at once. Beyond it a stream is refused with a 503 `too_many_streams` and a `Retry-After`: each stream holds a connection and polls the history. |
+| `Api:MaxEventStreams` | integer | `64` | The most event streams served at once: the per-run streams (`GET /runs/{id}/events`) and the host-wide `GET /events` share one budget. Beyond it a stream is refused with a 503 `too_many_streams` and a `Retry-After`: each stream holds a connection, and a per-run stream polls the history. |
 | `Api:Prefix` | string | `"http://localhost:5190/"` | The `HttpListener` prefix: scheme, host, port and a closing slash. A host the loopback does not contain (`http://+:5190/`) requires an authentication scheme or mutual TLS under `Security`. |
 | `Api:ReadinessCacheTtl` | duration | `"00:00:03"` | How long a `/readyz` answer is reused before the checks run again. Readiness reaches the state store and the history: a probe loop or a hostile client must not turn each request into that work. Zero runs the checks every time. |
 | `Api:ReadinessTags` | list of string | `[]` | Health-check tags added to readiness besides `ready`. `llm` adds the LLM provider check, which reaches an external service: left out by default, so a provider outage does not take the daemon out of rotation. |
+| `Api:ResumeOnAnswer` | boolean | `false` | Whether `POST /runs/{id}/input` resumes a suspended run as soon as it records its answer (issue #551). Off by default: the answer is recorded and the resume is a second request, `POST /runs/{id}/resume`. On, the answer of `/input` reads `resuming`, or `recorded` with the refusal of the resume; the record stands either way. |
 | `Api:Security:AllowedAuthSchemes` | list of string | `[]` | Authentication schemes accepted: `Bearer` and/or `ApiKey`. Empty means no authentication is required. Each declared scheme is validated, not merely matched (see `A2ACredentialValidator`). |
 | `Api:Security:ApiKeySecretNames` | list of string | `[]` | Names of the secrets holding the API keys the `ApiKey` scheme accepts, read through the `ISecretProvider` on every request. |
 | `Api:Security:RequireMutualTls` | boolean | `false` | Whether a client certificate chaining to a trust anchor is required (fail-closed without one). |

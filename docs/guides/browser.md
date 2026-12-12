@@ -7,7 +7,7 @@
 > [RaggableTree](../architecture/raggable-tree.md) · [Known limitations](../reference/limitations.md) ·
 > [Back to index](../INDEX.md)
 
-`browser` gives an agent a browser: the one installed on the machine — Firefox, Chrome, Edge, Brave or Safari —, driven over
+`browser` gives an agent a browser: the one installed on the machine — Firefox, Chrome, Edge, Brave, Safari or, experimentally, Obscura —, driven over
 [WebDriver BiDi](https://w3c.github.io/webdriver-bidi/) on a WebSocket, or over the WebDriver of macOS for Safari. No driver
 to install, no vendor package, no browser download. The agent opens a page, reads it as an outline of sections,
 links and controls, clicks, types, presses keys, searches the page by meaning, runs a script and
@@ -64,6 +64,7 @@ action works and `search` says so.
 | `edge` | Microsoft Edge | The same |
 | `brave` | Brave | The same; Shields stays as Brave sets it, and may block what a page loads |
 | `safari` | Safari, on macOS | Classic WebDriver, through the `safaridriver` macOS ships |
+| `obscura` (experimental) | [Obscura](https://github.com/h4ckf0r0day/obscura), a headless engine | The DevTools protocol, through a transport of Orkeon's own |
 
 Chrome, Edge and Brave run the mapper in a hidden tab of the browser itself: no `chromedriver`, nothing
 downloaded. Three things differ from Firefox:
@@ -88,6 +89,44 @@ instead. What differs:
   `StartupTimeoutSeconds` has passed: with the default of 30 s, two drivers.
 - **No events**: tabs, boxes and navigations are looked at after each command. A box is dismissed and reported with
   its text, always as an `alert`.
+
+Obscura is an open-source (Apache-2.0) headless browser engine written in Rust: V8 for JavaScript, its own CSS layout
+and paint, a single binary, far lighter to start than a Chromium. It is not a Chromium: its Web API and rendering
+coverage differ, and a page that works in `chrome` may not in `obscura`. It suits reading pages, forms and light
+automation; keep `chrome` or `firefox` for heavy web apps, pixel-exact rendering and keyboard navigation. The engine is
+experimental: verified on Obscura 0.2.9, and an older version is refused by name at start (the engine reads
+`obscura --version`). What differs:
+
+- **Install it yourself**: the tool installs and downloads nothing. Take `obscura` from its release archives, verify the
+  archive against the release's `SHA256SUMS`, and put it on the PATH or name it with `ExecutablePath`. Without it, the
+  first action is refused and says what to do. Use the rendering archive (`obscura-<arch>-<os>.tar.gz`): the
+  `-no-render` archives work, but `screenshot` is refused there by name, they having no layout or paint. The engine never
+  passes `--stealth` and has no setting for it: do not use the `-stealth` archives' mode.
+- **How it starts**: `obscura serve --host 127.0.0.1 --port 0 --workers 1 --ready-file <file>`. The OS picks the port;
+  Obscura writes its address to the ready file, in a disposable folder under `ProfileRoot` (by default `orkeon-obscura`
+  under the system's temp folder). The same host starts, shares, keeps and stops it as the other engines
+  (`SharedInstance`, `Lifetime`).
+- **A token on the connection**: each launch sets `OBSCURA_CDP_TOKEN` to a fresh random value (32 bytes), and the tool
+  presents it as `Authorization: Bearer` when it connects the WebSocket. It appears in no log, error or answer, nor on the
+  command line.
+- **Always headless**: there is no window. `Headless` is ignored (`true` and `false` both start it; `false`, the
+  default, is logged once as ignored).
+- **The disposable profile only**: a `profile` other than `disposable` is refused. Obscura's `--storage-dir` keeps
+  cookies and localStorage but takes no lock: two processes on one folder overwrite each other.
+- **Private networks**: Obscura itself refuses loopback, private (RFC 1918) and link-local addresses, for pages and
+  sub-resources, unless it is given `--allow-private-network`. `AllowPrivateNetwork: true` passes it; `false`, the
+  default, keeps the refusal and sets `OBSCURA_ALLOW_PRIVATE_NETWORK=0` so the host's environment cannot open it. The
+  tool's own URL policy and its stated bound are unchanged: what a page loads itself is not checked by the tool.
+  `file://` is refused by Obscura.
+- **Its own transport**: Obscura speaks only a subset of the Chrome DevTools Protocol and no WebDriver BiDi, and the
+  `chromium-bidi` mapper of the Chromium engines cannot run on it (no `Target.exposeDevToolsProtocol`). The engine
+  translates the session's BiDi commands to CDP itself, as the Safari engine translates them to classic WebDriver.
+- **Boxes**: Obscura raises no dialog event, so the engine replaces `alert`, `confirm` and `prompt` in each page to
+  record what they said (`confirm` answers false, `prompt` null). The record is kept out of the page's reach, but the page's
+  own scripts share its realm: it is reported as the page's text, bounded (16 dialogs per action, 1,000 characters each).
+- **One connection**: tabs and cookies live on the browser's one DevTools connection. A connection that drops is not
+  reconnected: the browser ends as after a crash, and the next action starts a new one, without its tabs or cookies.
+  The limits are in [Known limitations](../reference/limitations.md).
 
 ## The actions
 

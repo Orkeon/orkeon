@@ -60,4 +60,34 @@ public class WebSocketBiDiTransportTests
 
         Assert.Null(await transport.ReceiveAsync(Ct));
     }
+
+    [Fact]
+    public async Task Should_SendTheBearerToken_When_AnEndpointIsConnectedWithOne()
+    {
+        await using var server = new FakeWebSocketServer(FakeWebSocketServer.EchoAsync);
+        await using var transport = await WebSocketBiDiTransport.ConnectAsync(server.Endpoint, "tok", Ct);
+
+        Assert.Equal("Bearer tok", server.RequestHeaders["Authorization"]);
+        Assert.DoesNotContain("tok", server.Endpoint.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task Should_SendNoAuthorization_When_NoTokenIsGiven(string? token)
+    {
+        await using var server = new FakeWebSocketServer(FakeWebSocketServer.EchoAsync);
+        await using var transport = await WebSocketBiDiTransport.ConnectAsync(server.Endpoint, token, Ct);
+
+        Assert.False(server.RequestHeaders.ContainsKey("Authorization"));
+    }
+
+    [Fact]
+    public async Task Should_SendNoAuthorization_When_TheShortOverloadIsUsed()
+    {
+        await using var server = new FakeWebSocketServer(FakeWebSocketServer.EchoAsync);
+        await using var transport = await WebSocketBiDiTransport.ConnectAsync(server.Endpoint, Ct);
+
+        Assert.False(server.RequestHeaders.ContainsKey("Authorization"));
+    }
 }

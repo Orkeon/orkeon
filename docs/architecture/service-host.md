@@ -170,8 +170,8 @@ and send what `/outbox` holds. Nothing is sent on its own, but what an agent sen
   retention deletes that conversation, even once the crew has moved or deleted it; the file itself is the crew's, and
   stays. A conversation with a folder that cannot be listed counts as over its own limit, and stops no other.
 - **Retention.** A conversation is deleted `Retention` after its last activity; the check runs at start, then every hour.
-  One with a run in progress, or suspended on a question, is kept. A suspended run is resumed outside the host
-  (`orkeon run --resume`), with no conversation.
+  One with a run in progress, or suspended on a question, is kept. A suspended run of the API is resumed by the host
+  (`POST /runs/{id}/resume`); a chat run's is resumed outside the host (`orkeon run --resume`), with no conversation.
 - **The shell and the code.** An unconfined `shell_command`, or code run on the host
   (`Orkeon:CodeSandbox:AllowHostExecution`), is not bound by the mounts and reads every conversation: the host says so at
   start, and [the confinement](security.md#shell-confinement) is the answer. MCP stdio servers and the process of the
@@ -439,7 +439,7 @@ journalctl -u orkeon-host -f
 
 `Restart=on-failure`, not `always`, and `RestartPreventExitStatus=78`: a configuration the host refuses — no crew, a path that does not exist, an empty allow list, an unset token variable — exits 78 (EX_CONFIG) *before readiness*, and restarting on it every ten seconds would bury the one message the operator needs to read. A crash exits non-zero and does restart; a channel that dies takes the host down with exit 1 for the same reason — a daemon that exists to be reachable must not survive its own deafness with a clean status.
 
-The health probes of the [host API](../reference/host-api.md) (`GET /healthz`, `GET /readyz`, off unless `Orkeon:Host:Api:Enabled`) are what a Docker `HEALTHCHECK` or a Kubernetes probe calls; systemd keeps `Type=notify` as its own readiness.
+The health probes of the [host API](../reference/host-api.md) (`GET /healthz`, `GET /readyz`, off unless `Orkeon:Host:Api:Enabled`; closed to browser origins unless `Orkeon:Host:Api:Cors` lists them, see [browser clients](../reference/host-api.md#browser-clients)) are what a Docker `HEALTHCHECK` or a Kubernetes probe calls; systemd keeps `Type=notify` as its own readiness.
 
 There is deliberately **no `WatchdogSec`**: the .NET systemd integration sends `READY=1` and `STOPPING=1` and no watchdog keepalive, so arming one would make systemd kill a healthy host on its first missed — never-sent — ping.
 

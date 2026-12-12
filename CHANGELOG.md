@@ -7,6 +7,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — `GET /crews` on the host API (#544)
+
+- `GET /crews` lists the crews the host serves: `name`, `description` (from `Orkeon:Host:Crews[].Description`, absent when none), `max_concurrent_runs` and `running` (runs in flight in this process). Same authentication as `/runs`; works with the run history off. See [the host API](docs/reference/host-api.md).
+
+### Added — the host API's host-wide event stream, `GET /events`, and `GET /runs?status=` (#545)
+
+- `GET /events` on the `orkeon-host` API is one live stream (SSE or NDJSON) of the run-status events
+  (`run.started`, `run.finished`, `input.needed`, `input.given`) of every run the daemon runs, each frame
+  `{run_id, crew, event}`; `?crew=` narrows it to one hosted crew. It has no replay: a client reconciles
+  with `GET /runs?status=` after it connects. Its copy of `run.started` keeps only the status fields: it
+  carries no `input`, `inputKept`, `idempotencyKey` or `requestHash` (the history and `GET /runs/{id}/events`
+  keep the whole event). See [the host API](docs/reference/host-api.md#get-events).
+- `GET /runs?status=` filters the listing by status (`running`, `succeeded`, `failed`, `orphaned`,
+  `waiting_for_input`; an unknown value answers `400 invalid_request`). `RunQuery.Status` is added
+  (experimental, `ORKEXP007`).
+
+### Added — `orkeon-host` resumes a suspended run (#546)
+
+- `orkeon-host`: `POST /runs/{id}/resume` resumes a suspended run the API started, under its own id (#546);
+  `run.started` of a hosted run records its `origin`, and an API run's input. An API run's folders are kept
+  while it waits for input: the retention age no longer sweeps them while the run has a pending input, and a
+  resume whose kept folders are missing is refused `409 run_not_resumable`. New answers of the route:
+  `409 run_settling` with `Retry-After: 1` (the run has suspended, its history reads `waiting_for_input`, but it is
+  still settling in the registry just after `run.finished`; retry) and `503 resume_check_timed_out` with
+  `Retry-After` (the resume check outlived the run deadline; the run is still suspended, retry).
+
+### Added — `orkeon-host` resumes a run on its answer (#551)
+
+- `orkeon-host`: `Orkeon:Host:Api:ResumeOnAnswer` (`false` by default; off, nothing changes). On, `POST /runs/{id}/input`
+  attempts the resume of `POST /runs/{id}/resume` when it records an answer: `202 {"status": "resuming"}` once the
+  resume is admitted, or `202 {"status": "recorded", "resume": {"error", "message", "retry_after"}}` when it is
+  refused (the answer stays recorded; the client posts the same answer again, or resumes with the route). `200
+  delivered` starts nothing (#551).
+
+### Fixed — the `seq` of a resumed run (#546)
+
+- A resume in the same daemon restarted `seq` at 1: the SQLite history overwrote the first half of the run's
+  events, the JSON-lines history duplicated their `seq`. The resumed run now continues the first half's `seq`.
+
+### Added — CORS on the `orkeon-host` run API (#547)
+
+- `Orkeon:Host:Api:Cors` (`AllowedOrigins`, `AllowPrivateNetwork`): the run API answers preflights and tags its responses (event stream and probes included) for the exact browser origins listed; closed by default, and refused at start (exit 78) for a malformed origin, `*`, or without an `ApiKey` or `Bearer` scheme. See [browser clients](docs/reference/host-api.md#browser-clients).
+
+### Added — Obscura engine (#549)
+
+- `Orkeon:Tools:Browser:Engine` takes `obscura` (experimental, verified on Obscura 0.2.9): the open-source headless engine in Rust, driven over its own CDP transport, always headless, disposable profile only; the operator installs it. New key `AllowPrivateNetwork` (default `false`) passes `--allow-private-network`; left `false`, it also sets `OBSCURA_ALLOW_PRIVATE_NETWORK=0` in Obscura's environment, whatever the host's environment says ([guide](docs/guides/browser.md#engines)).
+
 ### Added — `Orkeon.Forge`, the forge and the use-case gallery as a library (#526)
 
 - A new package, `Orkeon.Forge` (experimental, diagnostic `ORKEXP011`; depends on `Orkeon`, `Orkeon.Scripting`

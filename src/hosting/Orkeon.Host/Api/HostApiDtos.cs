@@ -128,9 +128,35 @@ internal sealed record InputAcceptedDto
     [JsonPropertyName("request_id")]
     public required string RequestId { get; init; }
 
-    /// <summary><c>delivered</c> (the run was holding and goes on) or <c>recorded</c> (the run is suspended: resume it with <c>orkeon run --resume</c>).</summary>
+    /// <summary>
+    /// <c>delivered</c> (the run was holding and goes on), <c>already_answered</c> (the same answer given again),
+    /// <c>recorded</c> (the run is suspended: resume it with <c>POST /runs/{id}/resume</c> or <c>orkeon run --resume</c>) or,
+    /// under <c>Orkeon:Host:Api:ResumeOnAnswer</c>, <c>resuming</c> (the answer is recorded and the resume was admitted).
+    /// </summary>
     [JsonPropertyName("status")]
     public required string Status { get; init; }
+
+    /// <summary>
+    /// Under <c>Orkeon:Host:Api:ResumeOnAnswer</c>, why the answer of a suspended run did not resume it (#551); absent otherwise.
+    /// </summary>
+    [JsonPropertyName("resume")]
+    public ResumeRefusedDto? Resume { get; init; }
+}
+
+/// <summary>The resume a recorded answer attempted and was refused: what <c>POST /runs/{id}/resume</c> would have answered.</summary>
+internal sealed record ResumeRefusedDto
+{
+    /// <summary>The error code of <c>POST /runs/{id}/resume</c>: <c>input_required</c>, <c>run_not_resumable</c>, <c>at_limit</c>...</summary>
+    [JsonPropertyName("error")]
+    public required string Error { get; init; }
+
+    /// <summary>What to tell the caller; never a path, an endpoint or a credential.</summary>
+    [JsonPropertyName("message")]
+    public required string Message { get; init; }
+
+    /// <summary>The seconds of the <c>Retry-After</c> the route would have sent, when it sends one.</summary>
+    [JsonPropertyName("retry_after")]
+    public int? RetryAfter { get; init; }
 }
 
 /// <summary>The answer of <c>GET /runs</c>.</summary>
@@ -175,4 +201,32 @@ internal sealed record ProbeCheckDto
     /// <summary>Its status.</summary>
     [JsonPropertyName("status")]
     public required string Status { get; init; }
+}
+
+/// <summary>The answer of <c>GET /crews</c>.</summary>
+internal sealed record CrewListDto
+{
+    /// <summary>The hosted crews, in the order of <c>Orkeon:Host:Crews</c>.</summary>
+    [JsonPropertyName("crews")]
+    public required IReadOnlyList<CrewDto> Crews { get; init; }
+}
+
+/// <summary>One hosted crew. Its path and its mounts, physical paths of the server, are never exposed.</summary>
+internal sealed record CrewDto
+{
+    /// <summary>The name <c>POST /runs</c> and <c>GET /runs?crew=</c> take.</summary>
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+
+    /// <summary>The description of the configuration; absent when it gives none.</summary>
+    [JsonPropertyName("description")]
+    public string? Description { get; init; }
+
+    /// <summary>The crew's concurrency limit.</summary>
+    [JsonPropertyName("max_concurrent_runs")]
+    public required int MaxConcurrentRuns { get; init; }
+
+    /// <summary>The runs of the crew in flight in this process, whatever started them.</summary>
+    [JsonPropertyName("running")]
+    public required int Running { get; init; }
 }

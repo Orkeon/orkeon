@@ -334,7 +334,7 @@ GenAI conventions — see [Opt-in subsystems](opt-in-subsystems.md#traces-and-me
 
 The section also registers three health checks — `llm_provider`, `memory_provider` (which reads a key
 that does not exist: every provider serves it, Pinecone and ChromaDB included),
-`system_resources`. `orkeon` serves no HTTP; `orkeon-host` exposes them on its opt-in run API (`Orkeon:Host:Api`): `/healthz` runs `system_resources`, `/readyz` runs `memory_provider` and, when `ReadinessTags` lists `llm`, `llm_provider` (see [the host API](host-api.md#probes)).
+`system_resources`. `orkeon` serves no HTTP; `orkeon-host` exposes them on its opt-in run API (`Orkeon:Host:Api`): `/healthz` runs `system_resources`, `/readyz` runs `memory_provider` and, when `ReadinessTags` lists `llm`, `llm_provider` (see [the host API](host-api.md#probes)); `Orkeon:Host:Api:Cors` opens it to listed browser origins ([browser clients](host-api.md#browser-clients)).
 
 ## .NET Aspire — `Orkeon.Hosting.Aspire`
 

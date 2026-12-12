@@ -63,7 +63,7 @@ internal sealed class FirefoxEngine : IBrowserEngine
         var executable = LocateOnHost()
             ?? throw BrowserHost.Missing(DisplayName, _options);
 
-        var headless = BrowserHost.ResolveHeadless(_options, DisplayName, _readEnvironment, _logger);
+        var headless = BrowserHost.ResolveHeadless(this, _options, _readEnvironment, _logger);
         var folder = profile.IsDisposable
             ? FirefoxProfile.Create(FirefoxProfile.ResolveRoot(_options.ProfileRoot))
             : FirefoxProfile.Open(profile.Name);

@@ -1,1 +1,3 @@
 #nullable enable
+Orkeon.Tools.Web.FirefoxToolOptions.AllowPrivateNetwork.get -> bool
+Orkeon.Tools.Web.FirefoxToolOptions.AllowPrivateNetwork.set -> void

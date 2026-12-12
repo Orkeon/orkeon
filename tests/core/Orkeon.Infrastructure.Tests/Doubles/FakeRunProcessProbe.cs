@@ -8,6 +8,13 @@ internal sealed class FakeRunProcessProbe : IRunProcessProbe
     /// <summary>The process ids this probe finds.</summary>
     public HashSet<int> Alive { get; } = [];
 
+    /// <summary>How many times a process was probed.</summary>
+    public int Calls { get; private set; }
+
     /// <inheritdoc />
-    public bool IsAlive(int pid, DateTimeOffset? startedAt) => Alive.Contains(pid);
+    public bool IsAlive(int pid, DateTimeOffset? startedAt)
+    {
+        Calls++;
+        return Alive.Contains(pid);
+    }
 }

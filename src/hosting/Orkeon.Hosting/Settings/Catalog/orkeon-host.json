@@ -180,6 +180,20 @@
       "description": "The listener's port."
     },
     {
+      "path": "Orkeon:Host:Api:Cors:AllowedOrigins",
+      "section": "Orkeon:Host",
+      "type": "list of string",
+      "default": [],
+      "description": "The origins a web page may call the API from: each one exact (`https://mobile.example.org`, a scheme `http` or `https`, a host, an optional port), never a path, a trailing slash or `*`. Empty: no cross-origin access."
+    },
+    {
+      "path": "Orkeon:Host:Api:Cors:AllowPrivateNetwork",
+      "section": "Orkeon:Host",
+      "type": "boolean",
+      "default": false,
+      "description": "Answers a Private Network Access preflight (`Access-Control-Request-Private-Network: true`) from an allowed origin with `Access-Control-Allow-Private-Network: true`: a page served from the internet calling a host on a private address. Off by default."
+    },
+    {
       "path": "Orkeon:Host:Api:Enabled",
       "section": "Orkeon:Host",
       "type": "boolean",
@@ -205,7 +219,7 @@
       "section": "Orkeon:Host",
       "type": "integer",
       "default": 64,
-      "description": "The most event streams (`GET /runs/{id}/events`) served at once. Beyond it a stream is refused with a 503 `too_many_streams` and a `Retry-After`: each stream holds a connection and polls the history."
+      "description": "The most event streams served at once: the per-run streams (`GET /runs/{id}/events`) and the host-wide `GET /events` share one budget. Beyond it a stream is refused with a 503 `too_many_streams` and a `Retry-After`: each stream holds a connection, and a per-run stream polls the history."
     },
     {
       "path": "Orkeon:Host:Api:Prefix",
@@ -227,6 +241,13 @@
       "type": "list of string",
       "default": [],
       "description": "Health-check tags added to readiness besides `ready`. `llm` adds the LLM provider check, which reaches an external service: left out by default, so a provider outage does not take the daemon out of rotation."
+    },
+    {
+      "path": "Orkeon:Host:Api:ResumeOnAnswer",
+      "section": "Orkeon:Host",
+      "type": "boolean",
+      "default": false,
+      "description": "Whether `POST /runs/{id}/input` resumes a suspended run as soon as it records its answer (issue #551). Off by default: the answer is recorded and the resume is a second request, `POST /runs/{id}/resume`. On, the answer of `/input` reads `resuming`, or `recorded` with the refusal of the resume; the record stands either way."
     },
     {
       "path": "Orkeon:Host:Api:Security:AllowedAuthSchemes",
