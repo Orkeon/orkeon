@@ -39,7 +39,8 @@ internal sealed class HostEventHub
     /// <param name="crew">The run's crew key.</param>
     /// <param name="history">
     /// The history the run is recorded in, or null when the host keeps none. A run resumed under its id continues the
-    /// sequence the history holds for it: read here at the run's <c>run.started</c>, as the history's own sink reads it, so
+    /// sequence the history holds for it: read here at the run's <c>run.started</c> (or, with no stream connected then, at the
+    /// first frame a stream wants), as the history's own sink reads it, so
     /// a frame carries the <c>seq</c> (and <c>resumed</c>) the history stores. The run's publisher must write to this sink
     /// before the history. Without a history the API resumes no run, and <c>seq</c> is the run's own count from 1.
     /// </param>
@@ -164,7 +165,18 @@ internal sealed class HostEventHub
             // Set before the completion the reader observes, so a stream that ends on it knows why.
             Overflowed = true;
             _queue.Writer.TryComplete();
-            Interlocked.Exchange(ref _onOverflow, null)?.Invoke();
+            // On the publisher's thread: a callback that throws must not keep the event from the other streams, nor reach
+            // the run that published it. The stream is ended all the same.
+            try
+            {
+                Interlocked.Exchange(ref _onOverflow, null)?.Invoke();
+            }
+#pragma warning disable CA1031 // Whatever the abort of one connection throws is that connection's matter.
+            catch (Exception)
+#pragma warning restore CA1031
+            {
+                // The queue is completed: the stream ends once its writer drains what it holds.
+            }
         }
 
         private sealed class Unregistration(Subscription owner) : IDisposable
@@ -183,20 +195,37 @@ internal sealed class HostEventHub
     /// <summary>
     /// One run's way into the hub. It numbers the run's events as the history does, then does no further work for a kind the
     /// stream does not carry or while no stream wants the run: the redaction and the copy are paid for a frame that goes out.
+    /// The history is read only for a frame that goes out too: at <c>run.started</c> when a stream wants the run then, else
+    /// at the first frame a stream connected since wants.
     /// </summary>
     private sealed class RunSink(HostEventHub hub, string runId, string crew, IRunHistoryReader? history) : IRunEventSink
     {
         private const int PageSize = 500;
 
         private int _offset;
+        private bool _offsetUnread;
 
         public async System.Threading.Tasks.Task WriteAsync(RunEvent runEvent, CancellationToken ct = default)
         {
             ArgumentNullException.ThrowIfNull(runEvent);
+            var wanted = Carries(runEvent.Kind) && hub.Wants(crew);
             if (runEvent.Kind == RunEventKinds.RunStarted && history is not null)
-                _offset = await LastStoredSeqAsync(history, runEvent.RunId ?? runId, ct).ConfigureAwait(false);
+            {
+                // Nothing stored yet of this run: what the history holds is what came before it.
+                _offsetUnread = !wanted;
+                if (wanted)
+                    _offset = await LastStoredSeqAsync(history, runEvent.RunId ?? runId, ct).ConfigureAwait(false);
+            }
+            else if (wanted && _offsetUnread && history is not null)
+            {
+                // A stream connected mid-run. The publisher writes here before the history, one event after the other: the
+                // history holds what came before this run, then this run's events up to the one before this.
+                _offsetUnread = false;
+                var last = await LastStoredSeqAsync(history,runEvent.RunId ?? runId, ct).ConfigureAwait(false);
+                _offset = Math.Max(0, last - (runEvent.Seq - 1));
+            }
 
-            if (!Carries(runEvent.Kind) || !hub.Wants(crew))
+            if (!wanted)
                 return;
 
             var payload = runEvent.Kind == RunEventKinds.RunStarted ? StatusOfStart(runEvent.Payload) : runEvent.Payload;

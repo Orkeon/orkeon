@@ -97,8 +97,15 @@ internal sealed partial class ConversationFiles : IDisposable
     /// no conversation gets two folders of its own, deleted when it ends, but kept when it ends suspended: its resume,
     /// under the same run id, reopens them as they were (#546).
     /// </summary>
+    /// <param name="conversation">The conversation the run belongs to, or null.</param>
+    /// <param name="runId">The run.</param>
+    /// <param name="ct">Stops the opening.</param>
+    /// <param name="reopen">
+    /// Whether the run is resumed: the folders of a run without a conversation must then be there still, or it is null, and
+    /// the resume does not run on empty ones.
+    /// </param>
     /// <exception cref="ConversationPreparationException">The files already exceed what the settings allow.</exception>
-    public async Task<ConversationRun> OpenRunAsync(HostedConversation? conversation, string runId, CancellationToken ct)
+    public async Task<ConversationRun?> OpenRunAsync(HostedConversation? conversation, string runId, CancellationToken ct, bool reopen = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(runId);
         if (conversation is null)
@@ -107,6 +114,14 @@ internal sealed partial class ConversationFiles : IDisposable
             var temporary = Acquire(name);
             try
             {
+                // Held first: a sweep that comes now leaves them alone.
+                // Gone, not unreadable: what stands in their place fails the opening below, as for any run.
+                if (reopen && !_store.Taken(name))
+                {
+                    temporary.Dispose();
+                    return null;
+                }
+
                 _store.CreateFolders(name);
                 return new ConversationRun(this, temporary, reference: null, runId);
             }
@@ -216,7 +231,8 @@ internal sealed partial class ConversationFiles : IDisposable
 
     /// <summary>
     /// Deletes the conversations with no activity since <see cref="HostFilesOptions.Retention"/>, but those with a run in
-    /// progress or suspended, and what runs without a conversation left behind.
+    /// progress or suspended, and what runs without a conversation left behind, but the folders of a run that still waits
+    /// for an answer: its resume reopens them (#546).
     /// </summary>
     public async Task SweepAsync(CancellationToken ct)
     {
@@ -232,7 +248,7 @@ internal sealed partial class ConversationFiles : IDisposable
         {
             ct.ThrowIfCancellationRequested();
             if (now - written > _options.Retention)
-                await SweepOneAsync(name, (_, _) => Task.FromResult(false), ct).ConfigureAwait(false);
+                await SweepOneAsync(name, (_, token) => WaitsAsync(ConversationStore.RunIdOf(name), token), ct).ConfigureAwait(false);
         }
     }
 
@@ -757,6 +773,13 @@ internal sealed partial class ConversationFiles : IDisposable
         }
     }
 
+    /// <summary>
+    /// Whether a run waits for an answer. Without a store no run can be resumed; a store that cannot answer throws, and what
+    /// the run left is kept.
+    /// </summary>
+    private async Task<bool> WaitsAsync(string runId, CancellationToken ct) =>
+        _optional.Input is { } input && await input.GetPendingAsync(runId, ct).ConfigureAwait(false) is not null;
+
     /// <summary>Whether a conversation is kept: it was active, or a run of it waits for an answer.</summary>
     private async Task<bool> KeptAsync(Gate gate, CancellationToken ct)
     {
@@ -774,8 +797,7 @@ internal sealed partial class ConversationFiles : IDisposable
 
         foreach (var run in meta.SuspendedRuns)
         {
-            // Without a store no run can be resumed. A store that cannot answer throws, and the conversation is kept.
-            if (_optional.Input is { } input && await input.GetPendingAsync(run, ct).ConfigureAwait(false) is not null)
+            if (await WaitsAsync(run, ct).ConfigureAwait(false))
                 return true;
         }
 

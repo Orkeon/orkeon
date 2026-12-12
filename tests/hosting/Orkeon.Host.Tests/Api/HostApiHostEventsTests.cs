@@ -255,6 +255,22 @@ public sealed class HostApiHostEventsTests : IDisposable
     }
 
     [Fact]
+    [Trait("BR", "548")]
+    public async Task Another_method_on_the_stream_or_a_path_under_it_is_a_405()
+    {
+        await using var daemon = await _harness.StartAsync(new HeldLlmProvider("unused"));
+
+        using var posted = await daemon.PostAsync("/events", new { crew = "support" });
+        using var under = await daemon.GetAsync("/events/x");
+
+        foreach (var response in new[] { posted, under })
+        {
+            Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
+            Assert.Equal("method_not_allowed", (await HostApiHarness.Daemon.JsonAsync(response))["error"]!.GetValue<string>());
+        }
+    }
+
+    [Fact]
     [Trait("BR", "#545")]
     public async Task The_stream_needs_the_credential_an_unknown_path_is_a_404_without_one_and_the_probes_stay_open()
     {
