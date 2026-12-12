@@ -51,8 +51,17 @@ public sealed class HostApiResumeTests : IDisposable
         Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
         var runId = await RunIdAsync(accepted);
         await daemon.WaitForStatusAsync(runId, "waiting_for_input");
+        await LeftItsSlotAsync(daemon, runId);
         return runId;
     }
+
+    /// <summary>
+    /// Waits until the run released its slot. The history reads waiting_for_input from the run's run.finished on, but the run
+    /// closes its folders and frees its slot after it: a resume asked in between finds the run in flight (run_not_suspended),
+    /// which a loaded machine makes likely.
+    /// </summary>
+    private static Task LeftItsSlotAsync(HostApiHarness.Daemon daemon, string runId) =>
+        Polling.WaitUntilAsync(() => daemon.Registry.Running.All(r => r.Id != runId), TimeSpan.FromSeconds(60));
 
     private static async Task AnswerAsync(HostApiHarness.Daemon daemon, string runId, string answer)
     {
@@ -109,6 +118,7 @@ public sealed class HostApiResumeTests : IDisposable
         await Polling.WaitUntilAsync(
             async () => (await EventsAsync(daemon, runId)).Count(e => e.Kind == RunEventKinds.RunFinished) == 2, TimeSpan.FromSeconds(60));
         await daemon.WaitForStatusAsync(runId, "waiting_for_input");
+        await LeftItsSlotAsync(daemon, runId);
         await AnswerAsync(daemon, runId, "large");
 
         using var second = await daemon.PostAsync($"/runs/{runId}/resume", null);
@@ -322,5 +332,105 @@ public sealed class HostApiResumeTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, authorised.StatusCode);
+    }
+
+    [Fact]
+    [Trait("BR", "546")]
+    public async Task A_run_a_chat_channel_started_whose_crew_is_no_longer_hosted_is_not_resumable_rather_than_unknown()
+    {
+        string runId;
+        await using (var daemon = await _harness.StartAsync(
+            new HeldLlmProvider("unused"), configure: (root, _) => Suspending(root), services: Form("Which colour?")))
+        {
+            var ran = await daemon.Host.Services.GetRequiredService<ICrewRunner>().RunAsync("support", "What changed?", "discord:thread");
+            Assert.Equal(HostedRunOutcome.WaitingForInput, ran.Outcome);
+            runId = ran.RunId!;
+        }
+
+        await using var restarted = await _harness.StartAsync(new HeldLlmProvider("unused"), configure: (root, _) =>
+        {
+            Suspending(root);
+            var host = (Dictionary<string, object?>)((Dictionary<string, object?>)root["Orkeon"]!)["Host"]!;
+            host["Crews"] = new object[] { new { Name = "other", Path = _harness.CrewPath } };
+        });
+
+        using var resumed = await restarted.PostAsync($"/runs/{runId}/resume", null);
+
+        Assert.Equal(HttpStatusCode.Conflict, resumed.StatusCode);
+        Assert.Equal("run_not_resumable", await ErrorAsync(resumed));
+    }
+
+    [Fact]
+    [Trait("BR", "546")]
+    public async Task A_resume_whose_folders_cannot_be_reopened_is_refused_before_its_202_and_the_run_still_waits()
+    {
+        var conversations = Path.Combine(_harness.Root, "conversations");
+        await using var daemon = await _harness.StartAsync(
+            new HeldLlmProvider("unused"),
+            configure: (root, _) =>
+            {
+                Suspending(root);
+                var host = (Dictionary<string, object?>)((Dictionary<string, object?>)root["Orkeon"]!)["Host"]!;
+                host["Files"] = new Dictionary<string, object?> { ["Enabled"] = true, ["Root"] = conversations };
+            },
+            services: Form("Which colour?"));
+        var runId = await SuspendedRunAsync(daemon);
+        await AnswerAsync(daemon, runId, "green");
+        // A file where the run's folder belongs: reopening it fails.
+        var folder = Path.Combine(conversations, "run-" + runId);
+        if (Directory.Exists(folder))
+            Directory.Delete(folder, recursive: true);
+        await File.WriteAllTextAsync(folder, "not a folder", Ct);
+
+        using var resumed = await daemon.PostAsync($"/runs/{runId}/resume", null);
+        await Polling.WaitUntilAsync(() => daemon.Registry.Running.Count == 0, TimeSpan.FromSeconds(60));
+        using var run = await daemon.GetAsync($"/runs/{runId}");
+
+        Assert.NotEqual(HttpStatusCode.Accepted, resumed.StatusCode);
+        Assert.Equal("internal_error", await ErrorAsync(resumed));
+        Assert.Equal("waiting_for_input", (await HostApiHarness.Daemon.JsonAsync(run))["status"]!.GetValue<string>());
+        Assert.Equal(1, (await EventsAsync(daemon, runId)).Count(e => e.Kind == RunEventKinds.RunStarted));
+    }
+
+    [Fact]
+    [Trait("BR", "546")]
+    public async Task A_resume_whose_check_hangs_ends_at_the_run_timeout_and_frees_its_slot()
+    {
+        var clock = new ManualTimeProvider();
+        StubHangingStateStore? store = null;
+        await using var daemon = await _harness.StartAsync(
+            new HeldLlmProvider("unused"),
+            configure: (root, _) =>
+            {
+                Suspending(root);
+                ((Dictionary<string, object?>)((Dictionary<string, object?>)root["Orkeon"]!)["Host"]!)["RunTimeout"] = "00:05:00";
+            },
+            services: s =>
+            {
+                Form("Which colour?")(s);
+                s.AddSingleton<TimeProvider>(clock);
+                s.AddSingleton<Orkeon.Infrastructure.Checkpointing.InMemoryStateStore>();
+                s.AddSingleton<Orkeon.Application.Interfaces.Checkpointing.IStateStore>(sp =>
+                    store = new StubHangingStateStore(sp.GetRequiredService<Orkeon.Infrastructure.Checkpointing.InMemoryStateStore>()));
+            });
+        var runId = await SuspendedRunAsync(daemon);
+        await AnswerAsync(daemon, runId, "green");
+        store!.HangsReads = true;
+
+        var resuming = daemon.PostAsync($"/runs/{runId}/resume", null);
+        // The deadline is armed on the injected clock once the resume holds its slot: moving the clock past it ends the check.
+        await Polling.WaitUntilAsync(() =>
+        {
+            if (daemon.Registry.Running.Any(r => r.Id == runId))
+                clock.Advance(TimeSpan.FromMinutes(6));
+            return resuming.IsCompleted;
+        }, TimeSpan.FromSeconds(60));
+        using var resumed = await resuming;
+        var body = await HostApiHarness.Daemon.JsonAsync(resumed);
+
+        Assert.Equal(HttpStatusCode.Conflict, resumed.StatusCode);
+        Assert.Contains("timed out", body["message"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Empty(daemon.Registry.Running);
+        Assert.Equal(1, (await EventsAsync(daemon, runId)).Count(e => e.Kind == RunEventKinds.RunStarted));
     }
 }

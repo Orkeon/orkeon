@@ -313,7 +313,7 @@ internal sealed class JsonLinesRunHistoryReader : IRunHistoryReader
     }
 
     /// <summary>
-    /// Every run of the folder: the index folded (the last line of a run wins, a tombstone removes it), then the run files the
+    /// Every run of the folder: the index folded (the last line of a run wins, but for its first start; a tombstone removes it), then the run files the
     /// index does not know (its line was lost) summarised from their own events; a run whose process vanished is orphaned.
     /// </summary>
     internal static async System.Threading.Tasks.Task<IReadOnlyList<RunSummary>> ReadAllAsync(
@@ -366,7 +366,8 @@ internal sealed class JsonLinesRunHistoryReader : IRunHistoryReader
             {
                 // A run started again under its id (resumed) after a purge is back.
                 purged.Remove(runId);
-                byRun[runId] = summary;
+                // A resumed run keeps its first start, as the Sqlite history does: its later lines carry the resume time.
+                byRun[runId] = byRun.TryGetValue(runId, out var earlier) ? summary with { StartedAt = earlier.StartedAt } : summary;
             }
         }
         catch (JsonException)

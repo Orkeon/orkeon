@@ -26,6 +26,19 @@ internal sealed partial class HostApiServer
             return;
         }
 
+        // ?crew= names a hosted crew ignoring case, as /crews and POST /runs do; the hub matches the hosted name it resolves to.
+        var crew = context.Request.QueryString["crew"];
+        if (!string.IsNullOrEmpty(crew))
+        {
+            if (_registry.Find(crew) is not { } hosted)
+            {
+                await WriteAsync(context, 404, new ApiErrorDto { Error = "unknown_crew", Message = $"No hosted crew named '{crew}'." }).ConfigureAwait(false);
+                return;
+            }
+
+            crew = hosted.Name;
+        }
+
         if (Interlocked.Increment(ref _streams) > _options.MaxEventStreams)
         {
             Interlocked.Decrement(ref _streams);
@@ -36,10 +49,23 @@ internal sealed partial class HostApiServer
 
         try
         {
-            using var subscription = _hostEvents.Subscribe(context.Request.QueryString["crew"]);
-            await ServeHostStreamAsync(context, subscription, ct).ConfigureAwait(false);
-            if (subscription.Overflowed)
-                LogHostStreamOverflowed(HostEventHub.SubscriberCapacity);
+            using var subscription = _hostEvents.Subscribe(crew);
+            // A client that stops reading without closing blocks the write in progress, which then never sees the queue
+            // overflow: the overflow aborts the connection, which fails that write and frees the stream's slot.
+            using var overflow = subscription.OnOverflow(context.Response.Abort);
+            try
+            {
+                await ServeHostStreamAsync(context, subscription, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (subscription.Overflowed && ex is IOException or HttpListenerException or ObjectDisposedException)
+            {
+                // The write the overflow's abort failed: the stream ends here, as the log below says.
+            }
+            finally
+            {
+                if (subscription.Overflowed)
+                    LogHostStreamOverflowed(HostEventHub.SubscriberCapacity);
+            }
         }
         finally
         {

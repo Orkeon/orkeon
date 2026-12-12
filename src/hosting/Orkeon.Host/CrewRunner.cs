@@ -258,33 +258,49 @@ internal sealed partial class CrewRunner : ICrewRunner
         }
 
         // Checked inside the slot, before anything is recorded: a refused resume leaves the run's history as it was, and a
-        // second resume of the same run finds it in flight meanwhile.
-        HostedRunResult? refused;
+        // second resume of the same run finds it in flight meanwhile. The run's deadline is armed first and covers the check
+        // and the run: a crew whose load hangs cannot hold the slot past RunTimeout.
+        RunDeadline? deadline = new(_time, _options.RunTimeout, _broker, run.Id, run.Cancellation.Cancel);
         try
         {
-            refused = await ProbeResumeAsync(hosted, run).ConfigureAwait(false);
+            if (await CheckResumeAsync(hosted, run).ConfigureAwait(false) is { } refused)
+            {
+                _registry.Finish(run.Id);
+                return refused;
+            }
+
+            LogRunResumed(run.Id, hosted.Name);
+            // The run owns the deadline from here on.
+            var armed = deadline;
+            deadline = null;
+            return await RunAdmittedAsync(hosted, run, new RunRequest(input.Prompt, input.Variables, null, run.Id), null, onStarted, null, armed).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        finally
         {
-            refused = Cancelled(run, hosted.Name);
+            deadline?.Dispose();
+        }
+    }
+
+    /// <summary>The resume's check, whatever it throws read as its refusal: null when the run can be resumed.</summary>
+    private async Task<HostedRunResult?> CheckResumeAsync(HostedCrewOptions hosted, HostedRun run)
+    {
+        try
+        {
+            return await ProbeResumeAsync(hosted, run).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (run.Cancellation.IsCancellationRequested)
+        {
+            // Stopped (a cancel, the drain) or out of time (the deadline ResumeAsync armed): Cancelled tells which.
+            return Cancelled(run, hosted.Name);
         }
 #pragma warning disable CA1031 // A crew that no longer loads refuses the resume; it must not take the daemon down.
         catch (Exception ex)
 #pragma warning restore CA1031
         {
             LogResumeProbeFailed(ex, run.Id, hosted.Name);
-            refused = new HostedRunResult(
+            return new HostedRunResult(
                 HostedRunOutcome.NotResumable, run.Id, $"The run cannot be resumed: its crew could not be loaded (run {run.Id}). Details are in the host log.");
         }
-
-        if (refused is not null)
-        {
-            _registry.Finish(run.Id);
-            return refused;
-        }
-
-        LogRunResumed(run.Id, hosted.Name);
-        return await RunAdmittedAsync(hosted, run, new RunRequest(input.Prompt, input.Variables, null, run.Id), null, onStarted, null).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -334,16 +350,24 @@ internal sealed partial class CrewRunner : ICrewRunner
     /// <summary>The origin of a run the host API asks for: the only runs the API resumes (#546).</summary>
     internal const string ApiOrigin = "api";
 
-    /// <summary>A run once admitted: a new one, or the resume of <see cref="RunRequest.Resume"/> under its own id.</summary>
+    /// <summary>
+    /// A run once admitted: a new one, or the resume of <see cref="RunRequest.Resume"/> under its own id, which hands over
+    /// (<c>armed</c>) the deadline it armed before its check, so that one RunTimeout covers both; null for a new run.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters", Justification = "Private step shared by RunAsync and ResumeAsync; the parameters are the run's already-built pieces.")]
     private async Task<HostedRunResult> RunAdmittedAsync(
         HostedCrewOptions hosted,
         HostedRun run,
         RunRequest request,
         Action<string>? onProgress,
         Func<string, Task>? onStarted,
-        HostedConversation? conversation)
+        HostedConversation? conversation,
+        RunDeadline? armed = null)
     {
         var (prompt, variables, _, _) = request;
+        // A new run hands its id out at once, so that it can be stopped while it loads. A resume answers once its folders are
+        // reopened: a failure there is the resume's answer, and the run reads waiting_for_input as before.
+        var announceEarly = request.Resume is null;
         Files.ConversationRun? folders = null;
         IReadOnlyList<RefusedFile> refusedFiles = [];
         HostedRunResult? result = null;
@@ -354,11 +378,11 @@ internal sealed partial class CrewRunner : ICrewRunner
             // timeout at all.
             // The clock stops while the run holds on a question to a person (FWK final review H1): the hold timeout,
             // not this one, ends that wait.
-            using var deadline = new RunDeadline(_time, _options.RunTimeout, _broker, run.Id, run.Cancellation.Cancel);
+            using var deadline = armed ?? new RunDeadline(_time, _options.RunTimeout, _broker, run.Id, run.Cancellation.Cancel);
 
             // Inside the try: a throwing callback must release the slot like any other
             // failure, or the crew stays one seat closer to permanently "busy".
-            if (onStarted is not null)
+            if (onStarted is not null && announceEarly)
                 await onStarted(run.Id).ConfigureAwait(false);
 
             if (_files is not null)
@@ -369,6 +393,9 @@ internal sealed partial class CrewRunner : ICrewRunner
                     return refused!;
                 folders = opened;
             }
+
+            if (onStarted is not null && !announceEarly)
+                await onStarted(run.Id).ConfigureAwait(false);
 
             if (conversation is not null)
             {
@@ -495,7 +522,7 @@ internal sealed partial class CrewRunner : ICrewRunner
             using var scope = _scopes.CreateScope();
 
             // The run history (FWK-08): the run's identity and run.started before anything resolves the run's
-            // hooks; run.finished when this block ends. Nothing happens when the history is off.
+            // hooks; run.finished when this block ends. With the history off they still go to the host-wide stream (#545).
             var recording = scope.ServiceProvider.GetService<HostRunRecording>();
             // A run of the API records its origin and its input, which its resume reads back (#546).
             using var history = recording?.Begin(

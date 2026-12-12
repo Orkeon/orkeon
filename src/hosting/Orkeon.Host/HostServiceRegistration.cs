@@ -93,10 +93,12 @@ internal static class HostServiceRegistration
         // what makes "reports progress as tasks finish" true rather than documented.
         services.AddScoped<RunProgressHook>();
 
-        // The run history (FWK-08): a recorded run puts the strategies' task events in front of the progress hook
-        // (which keeps receiving every callback); an unrecorded run gets the progress hook alone.
+        // The run history (FWK-08) and the host-wide stream: a run puts the strategies' task events in front of the progress
+        // hook, which keeps receiving every callback; the stream drops all but the run's status at once, so with the history
+        // off a run pays for little more than the observer.
         services.AddScoped<HostRunRecording>();
-        // The source of the host API's host-wide stream, GET /events (#545): each recorded run publishes its status events to it.
+        // The source of the host API's host-wide stream, GET /events (#545), history or not: each run publishes its status
+        // events to it, and nothing is redacted nor copied while no stream wants them.
         services.AddSingleton<HostEventHub>();
 
         // A question a hosted run puts to a human is held for its answer (POST /runs/{id}/input), 30 minutes unless the
@@ -111,7 +113,7 @@ internal static class HostServiceRegistration
 
         // The agent loops' events of a recorded run (agent.compacted, agent.skills, agent.route, agent.effort, agent.pruned): scoped like
         // the orchestrator that holds them, over the run's publisher read at each write, since the recording opens it after
-        // the run's scope exists. Nothing is written when the history is off.
+        // the run's scope exists. Nothing is written when the history is off: the host-wide stream carries none of them.
         Orkeon.Hosting.Runs.AgentRunEventObservers.AddAgentRunEventObservers(services, ServiceLifetime.Scoped, sp =>
         {
             var recording = sp.GetRequiredService<HostRunRecording>();

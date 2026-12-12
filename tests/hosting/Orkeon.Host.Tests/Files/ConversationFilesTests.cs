@@ -901,6 +901,26 @@ public sealed class ConversationFilesTests : IDisposable
     }
 
     [Fact]
+    [Trait("BR", "546")]
+    public async Task ShouldReopenTheFoldersOfARunWithoutConversation_WhenItSuspendedAndIsResumed()
+    {
+        var (_, files) = Build();
+        var outbox = Path.Combine(Root, "run-run-7", "out");
+
+        var first = await files.OpenRunAsync(null, "run-7", Ct);
+        await File.WriteAllTextAsync(Path.Combine(outbox, "draft.txt"), "kept", Ct);
+        await first.CloseAsync(suspended: true);
+        var kept = File.Exists(Path.Combine(outbox, "draft.txt"));
+        var resumed = await files.OpenRunAsync(null, "run-7", Ct);
+        var reopened = Read(Path.Combine(outbox, "draft.txt"));
+        await resumed.CloseAsync(suspended: false);
+
+        Assert.True(kept);
+        Assert.Equal("kept", reopened);
+        Assert.False(Directory.Exists(Path.Combine(Root, "run-run-7")));
+    }
+
+    [Fact]
     public async Task ShouldMarkTheRunBeforeItWorks_WhenTheHostCouldBeKilledDuringIt()
     {
         var during = string.Empty;

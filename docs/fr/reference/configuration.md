@@ -237,7 +237,7 @@ qu'elle accepte quand leur liste est fermée, et son sens.
 | [Hôte de service et A2A](#hôte-de-service-et-a2a) | [`A2A`](#a2a), [`A2A:Security`](#a2asecurity), [`A2A:Security:AzureAD`](#a2asecurityazuread), [`A2A:Security:Oidc`](#a2asecurityoidc), [`Orkeon:Host`](#orkeonhost), [`Orkeon:Host:Discord`](#orkeonhostdiscord), [`Orkeon:Host:Teams`](#orkeonhostteams) | 86 |
 | [Observabilité](#observabilité) | [`Logging`](#logging), [`Orkeon:Monitoring`](#orkeonmonitoring), [`Telemetry`](#telemetry) | 8 |
 
-92 sections, 637 clés. Lues par aucun binaire livré, seulement par un hôte écrit en C# (5) : [`TokenBudget`](#tokenbudget), [`ToolRateLimiting`](#toolratelimiting), [`Orkeon:VectorSearch`](#orkeonvectorsearch), [`Orkeon:Dlp`](#orkeondlp), [`Orkeon:Monitoring`](#orkeonmonitoring).
+92 sections, 639 clés. Lues par aucun binaire livré, seulement par un hôte écrit en C# (5) : [`TokenBudget`](#tokenbudget), [`ToolRateLimiting`](#toolratelimiting), [`Orkeon:VectorSearch`](#orkeonvectorsearch), [`Orkeon:Dlp`](#orkeondlp), [`Orkeon:Monitoring`](#orkeonmonitoring).
 <!-- /settings-index -->
 
 Lire un tableau :
@@ -2595,7 +2595,7 @@ Le démon (`Orkeon.Host`) :
 | `Api:Enabled` | booléen | `false` | Sert l'API. Désactivée, le host n'écoute aucun port pour elle. |
 | `Api:IdempotencyMaxKeys` | entier | `10000` | Le plus de clés d'idempotence tenues en mémoire ; les plus anciennes terminées partent d'abord. |
 | `Api:IdempotencyTtl` | durée | `"1.00:00:00"` | Combien de temps une clé d'idempotence est retenue. Passé ce délai, la même clé démarre un nouveau run. |
-| `Api:MaxEventStreams` | entier | `64` | Le plus de flux d'événements (`GET /runs/{id}/events`) servis à la fois. Au-delà, un flux est refusé par un 503 `too_many_streams` avec un `Retry-After` : chaque flux tient une connexion et interroge l'historique. |
+| `Api:MaxEventStreams` | entier | `64` | Le plus de flux d'événements servis à la fois : les flux par run (`GET /runs/{id}/events`) et `GET /events`, pour tout le host, se partagent un seul budget. Au-delà, un flux est refusé par un 503 `too_many_streams` avec un `Retry-After` : chaque flux tient une connexion, et un flux par run interroge l'historique. |
 | `Api:Prefix` | chaîne | `"http://localhost:5190/"` | Le préfixe du `HttpListener` : schéma, hôte, port et une barre oblique finale. Un hôte que la boucle locale ne contient pas (`http://+:5190/`) exige un schéma d'authentification ou le TLS mutuel sous `Security`. |
 | `Api:ReadinessCacheTtl` | durée | `"00:00:03"` | Combien de temps une réponse de `/readyz` est réutilisée avant que les contrôles ne tournent de nouveau. La disponibilité atteint le magasin d'état et l'historique : une boucle de sondes ou un client hostile ne doit pas faire de chaque requête ce travail. Zéro lance les contrôles à chaque fois. |
 | `Api:ReadinessTags` | liste de chaînes | `[]` | Tags de health checks ajoutés à la disponibilité en plus de `ready`. `llm` ajoute le contrôle du fournisseur LLM, qui joint un service externe : absent par défaut, pour qu'une panne de fournisseur ne sorte pas le daemon de la rotation. |
