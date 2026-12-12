@@ -255,6 +255,10 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
         var segments = (request.Url?.AbsolutePath ?? "/").Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
         var method = request.HttpMethod;
 
+        // CORS (issue #547): headers set before any handler writes, the preflight answered before the authenticator.
+        if (AnswerCors(context))
+            return;
+
         // Without a header credential the loopback (or a client certificate a browser presents on its own) is the only
         // protection (FWK final review H8, PR review HOST-5): a web page the operator opens must not drive the daemon,
         // neither by a cross-site form (no JSON content type) nor through a DNS name rebound to 127.0.0.1 (a Host the

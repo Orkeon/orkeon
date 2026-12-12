@@ -351,7 +351,7 @@ et de métriques suivent les conventions GenAI d'OpenTelemetry — voir
 
 La section enregistre aussi trois contrôles de santé — `llm_provider`, `memory_provider` (qui lit une
 clé absente : chaque provider le sert, Pinecone et ChromaDB compris),
-`system_resources`. `orkeon` ne sert aucun HTTP ; `orkeon-host` les expose sur son API de runs opt-in (`Orkeon:Host:Api`) : `/healthz` lance `system_resources`, `/readyz` lance `memory_provider` et, quand `ReadinessTags` contient `llm`, `llm_provider` (voir [l'API du host](host-api.md#sondes)).
+`system_resources`. `orkeon` ne sert aucun HTTP ; `orkeon-host` les expose sur son API de runs opt-in (`Orkeon:Host:Api`) : `/healthz` lance `system_resources`, `/readyz` lance `memory_provider` et, quand `ReadinessTags` contient `llm`, `llm_provider` (voir [l'API du host](host-api.md#sondes)) ; `Orkeon:Host:Api:Cors` l'ouvre aux origines navigateur listées ([clients navigateur](host-api.md#clients-navigateur)).
 
 ## .NET Aspire — `Orkeon.Hosting.Aspire`
 

@@ -445,7 +445,7 @@ journalctl -u orkeon-host -f
 
 `Restart=on-failure`, pas `always`, et `RestartPreventExitStatus=78` : une configuration que le host refuse — pas de crew, un chemin inexistant, une liste d'autorisation vide, une variable de jeton absente — sort en 78 (EX_CONFIG) *avant* la disponibilité, et la redémarrer toutes les dix secondes enterrerait le seul message que l'exploitant doit lire. Un crash sort non-zéro et redémarre ; un canal qui meurt emporte le host avec le code 1, pour la même raison — un daemon qui existe pour être joignable ne doit pas survivre à sa propre surdité avec un statut propre.
 
-Les sondes de santé de l'[API du host](../reference/host-api.md) (`GET /healthz`, `GET /readyz`, éteintes sauf `Orkeon:Host:Api:Enabled`) sont ce qu'appelle un `HEALTHCHECK` Docker ou une sonde Kubernetes ; systemd garde `Type=notify` comme disponibilité propre.
+Les sondes de santé de l'[API du host](../reference/host-api.md) (`GET /healthz`, `GET /readyz`, éteintes sauf `Orkeon:Host:Api:Enabled` ; fermées aux origines navigateur sauf si `Orkeon:Host:Api:Cors` les liste, voir [clients navigateur](../reference/host-api.md#clients-navigateur)) sont ce qu'appelle un `HEALTHCHECK` Docker ou une sonde Kubernetes ; systemd garde `Type=notify` comme disponibilité propre.
 
 Il n'y a délibérément **pas de `WatchdogSec`** : l'intégration systemd de .NET envoie `READY=1` et `STOPPING=1` et aucun battement de watchdog — en armer un ferait tuer par systemd un host sain à son premier battement manqué, jamais envoyé.
 

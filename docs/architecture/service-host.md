@@ -439,7 +439,7 @@ journalctl -u orkeon-host -f
 
 `Restart=on-failure`, not `always`, and `RestartPreventExitStatus=78`: a configuration the host refuses — no crew, a path that does not exist, an empty allow list, an unset token variable — exits 78 (EX_CONFIG) *before readiness*, and restarting on it every ten seconds would bury the one message the operator needs to read. A crash exits non-zero and does restart; a channel that dies takes the host down with exit 1 for the same reason — a daemon that exists to be reachable must not survive its own deafness with a clean status.
 
-The health probes of the [host API](../reference/host-api.md) (`GET /healthz`, `GET /readyz`, off unless `Orkeon:Host:Api:Enabled`) are what a Docker `HEALTHCHECK` or a Kubernetes probe calls; systemd keeps `Type=notify` as its own readiness.
+The health probes of the [host API](../reference/host-api.md) (`GET /healthz`, `GET /readyz`, off unless `Orkeon:Host:Api:Enabled`; closed to browser origins unless `Orkeon:Host:Api:Cors` lists them, see [browser clients](../reference/host-api.md#browser-clients)) are what a Docker `HEALTHCHECK` or a Kubernetes probe calls; systemd keeps `Type=notify` as its own readiness.
 
 There is deliberately **no `WatchdogSec`**: the .NET systemd integration sends `READY=1` and `STOPPING=1` and no watchdog keepalive, so arming one would make systemd kill a healthy host on its first missed — never-sent — ping.
 
