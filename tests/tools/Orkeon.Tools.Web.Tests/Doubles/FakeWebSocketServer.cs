@@ -25,6 +25,9 @@ internal sealed class FakeWebSocketServer : IAsyncDisposable
 
     public Uri Endpoint { get; }
 
+    /// <summary>The headers of the upgrade request the client sent, by name (case ignored); empty until a client connects.</summary>
+    public IReadOnlyDictionary<string, string?> RequestHeaders { get; private set; } = new Dictionary<string, string?>();
+
     /// <summary>Sends every message received back to the client, until it leaves.</summary>
     public static async Task EchoAsync(WebSocket socket, CancellationToken cancellationToken)
     {
@@ -60,6 +63,9 @@ internal sealed class FakeWebSocketServer : IAsyncDisposable
         try
         {
             var context = await _listener.GetContextAsync();
+            RequestHeaders = context.Request.Headers.AllKeys
+                .Where(name => name is not null)
+                .ToDictionary(name => name!, name => context.Request.Headers[name], StringComparer.OrdinalIgnoreCase);
             var upgrade = await context.AcceptWebSocketAsync(subProtocol: null);
             using var socket = upgrade.WebSocket;
             await serve(socket, _stopping.Token);

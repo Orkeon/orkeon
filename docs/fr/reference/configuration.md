@@ -231,13 +231,13 @@ qu'elle accepte quand leur liste est fermée, et son sens.
 | [RAG](#rag) | [`Orkeon:Rag`](#orkeonrag), [`Orkeon:Rag:Ingestion`](#orkeonragingestion), [`Orkeon:Rag:QueryRouting`](#orkeonragqueryrouting), [`Orkeon:Rag:Retrieval:Hybrid`](#orkeonragretrievalhybrid), [`Orkeon:Rag:WebFallback`](#orkeonragwebfallback) | 34 |
 | [Fichiers et bac à sable](#fichiers-et-bac-à-sable) | [`Orkeon:CodeSandbox`](#orkeoncodesandbox), [`Orkeon:CodeSandbox:Docker`](#orkeoncodesandboxdocker), [`Orkeon:FileSystem`](#orkeonfilesystem), [`Orkeon:Sandbox`](#orkeonsandbox), [`PathSecurity`](#pathsecurity) | 33 |
 | [Sécurité](#sécurité) | [`Orkeon:Dlp`](#orkeondlp), [`Orkeon:Guardian`](#orkeonguardian), [`Orkeon:Security:PermissionGate`](#orkeonsecuritypermissiongate), [`Secrets`](#secrets), [`Security:Audit`](#securityaudit), [`Security:Prompt`](#securityprompt), [`Security:ToolResults`](#securitytoolresults), [`Security:Url`](#securityurl), [`Security:Vault`](#securityvault) | 40 |
-| [Outils](#outils) | [`BRAVE_API_KEY`](#brave_api_key), [`MCP`](#mcp), [`MCP:Server`](#mcpserver), [`Orkeon:Bridge`](#orkeonbridge), [`Orkeon:MultiModal`](#orkeonmultimodal), [`Orkeon:Tools:Bridge`](#orkeontoolsbridge), [`Orkeon:Tools:Browser`](#orkeontoolsbrowser), [`Orkeon:Tools:Chat`](#orkeontoolschat), [`Orkeon:Tools:Drive`](#orkeontoolsdrive), [`Orkeon:Tools:Email`](#orkeontoolsemail), [`Orkeon:Tools:Firefox`](#orkeontoolsfirefox), [`Orkeon:Tools:GitHub`](#orkeontoolsgithub), [`Orkeon:Tools:ResultLimits`](#orkeontoolsresultlimits), [`Orkeon:Tools:Shell`](#orkeontoolsshell), [`Plugins`](#plugins), [`RaggableTree`](#raggabletree) | 163 |
+| [Outils](#outils) | [`BRAVE_API_KEY`](#brave_api_key), [`MCP`](#mcp), [`MCP:Server`](#mcpserver), [`Orkeon:Bridge`](#orkeonbridge), [`Orkeon:MultiModal`](#orkeonmultimodal), [`Orkeon:Tools:Bridge`](#orkeontoolsbridge), [`Orkeon:Tools:Browser`](#orkeontoolsbrowser), [`Orkeon:Tools:Chat`](#orkeontoolschat), [`Orkeon:Tools:Drive`](#orkeontoolsdrive), [`Orkeon:Tools:Email`](#orkeontoolsemail), [`Orkeon:Tools:Firefox`](#orkeontoolsfirefox), [`Orkeon:Tools:GitHub`](#orkeontoolsgithub), [`Orkeon:Tools:ResultLimits`](#orkeontoolsresultlimits), [`Orkeon:Tools:Shell`](#orkeontoolsshell), [`Plugins`](#plugins), [`RaggableTree`](#raggabletree) | 165 |
 | [Orchestration et persistance](#orchestration-et-persistance) | [`Orkeon:Checkpointing`](#orkeoncheckpointing), [`Orkeon:Compaction`](#orkeoncompaction), [`Orkeon:Compaction:Prune`](#orkeoncompactionprune), [`Orkeon:Consensus`](#orkeonconsensus), [`Orkeon:CrewFactory`](#orkeoncrewfactory), [`Orkeon:ExecutionState:Persistence`](#orkeonexecutionstatepersistence), [`Orkeon:HumanInput`](#orkeonhumaninput), [`Orkeon:RunHistory`](#orkeonrunhistory), [`Orkeon:Skills`](#orkeonskills) | 39 |
 | [Scripts et console](#scripts-et-console) | [`Orkeon:Cli:ConsoleStreaming`](#orkeoncliconsolestreaming), [`Orkeon:Cli:Memory`](#orkeonclimemory), [`Orkeon:Cli:Repl:ShellPrefix`](#orkeonclireplshellprefix), [`Orkeon:Cli:ScriptCommands`](#orkeoncliscriptcommands), [`Orkeon:Cli:ScriptHost`](#orkeoncliscripthost), [`Orkeon:Cli:Session`](#orkeonclisession), [`Orkeon:Cli:Tui`](#orkeonclitui), [`Orkeon:Scripting:AgentInstances`](#orkeonscriptingagentinstances), [`Orkeon:Scripting:AgentMemory`](#orkeonscriptingagentmemory), [`Orkeon:Scripting:Limits`](#orkeonscriptinglimits), [`Orkeon:Scripting:Toolchain`](#orkeonscriptingtoolchain) | 37 |
 | [Hôte de service et A2A](#hôte-de-service-et-a2a) | [`A2A`](#a2a), [`A2A:Security`](#a2asecurity), [`A2A:Security:AzureAD`](#a2asecurityazuread), [`A2A:Security:Oidc`](#a2asecurityoidc), [`Orkeon:Host`](#orkeonhost), [`Orkeon:Host:Discord`](#orkeonhostdiscord), [`Orkeon:Host:Teams`](#orkeonhostteams) | 84 |
 | [Observabilité](#observabilité) | [`Logging`](#logging), [`Orkeon:Monitoring`](#orkeonmonitoring), [`Telemetry`](#telemetry) | 8 |
 
-92 sections, 635 clés. Lues par aucun binaire livré, seulement par un hôte écrit en C# (5) : [`TokenBudget`](#tokenbudget), [`ToolRateLimiting`](#toolratelimiting), [`Orkeon:VectorSearch`](#orkeonvectorsearch), [`Orkeon:Dlp`](#orkeondlp), [`Orkeon:Monitoring`](#orkeonmonitoring).
+92 sections, 637 clés. Lues par aucun binaire livré, seulement par un hôte écrit en C# (5) : [`TokenBudget`](#tokenbudget), [`ToolRateLimiting`](#toolratelimiting), [`Orkeon:VectorSearch`](#orkeonvectorsearch), [`Orkeon:Dlp`](#orkeondlp), [`Orkeon:Monitoring`](#orkeonmonitoring).
 <!-- /settings-index -->
 
 Lire un tableau :
@@ -1780,12 +1780,12 @@ Parcours par fournisseur et table clé par clé :
 
 Lue une fois par `AddOrkeonWebTools` quand l'outil `browser` est enregistré. L'outil pilote un
 navigateur à lui, celui que nomme `Engine` : Firefox par WebDriver BiDi, Chrome, Edge ou Brave par le
-traducteur BiDi qu'exécute leur point d'accès DevTools, Safari par le `safaridriver` de macOS. Le
+traducteur BiDi qu'exécute leur point d'accès DevTools, Safari par le `safaridriver` de macOS, Obscura (expérimental) par un transport CDP propre à Orkeon. Le
 navigateur démarre à la première action d'une exécution d'agent — sur le profil jetable, un dossier
 qu'aucun autre navigateur n'utilise, sauf si `Profile` ou l'agent en nomme un autre —, garde sa page
 d'une action à la suivante et se ferme avec l'exécution ; un profil jetable est alors supprimé. Aucun
 navigateur n'est livré : c'est celui qui est installé sur la machine. La fenêtre est visible sauf si
-`Headless` vaut `true` ou si la machine n'a pas d'affichage (Safari la montre toujours). Ce que l'outil ne fait pas est listé dans
+`Headless` vaut `true` ou si la machine n'a pas d'affichage (Safari la montre toujours ; Obscura n'en a jamais). Ce que l'outil ne fait pas est listé dans
 [Limitations connues](limitations.md).
 
 <!-- settings:Orkeon:Tools:Browser -->
@@ -1794,11 +1794,12 @@ navigateur n'est livré : c'est celui qui est installé sur la machine. La fenê
 | Clé | Type | Défaut | Valeurs | Sens |
 |---|---|---|---|---|
 | `AllowedProfiles` | liste de chaînes | `[]` |  | Profils qu'un agent peut nommer avec l'argument `profile`, en plus de `disposable` et de `Profile`. Vide : un agent n'en nomme aucun autre. Un nom présent dans `DeniedProfiles` reste refusé. |
+| `AllowPrivateNetwork` | booléen | `false` |  | `true` laisse le moteur `obscura` charger les adresses de bouclage, privées et lien-local (`--allow-private-network`), pages et ce qu'elles chargent. Par défaut, Obscura les refuse lui-même. Les autres moteurs l'ignorent. |
 | `CommandTimeoutSeconds` | entier | `30` |  | Secondes laissées à une commande du navigateur (un chargement de page, un script, un clic) pour répondre. |
 | `DeniedProfiles` | liste de chaînes | `[]` |  | Profils avec lesquels aucun navigateur ne démarre jamais, qu'un agent en nomme un ou que `Profile` le fasse : les profils personnels de l'opérateur, par exemple. |
-| `Engine` | chaîne | `"firefox"` |  | Navigateur que l'hôte pilote : `firefox` (par défaut), `chrome`, `edge`, `brave`, ou `safari` sous macOS. Casse ignorée ; toute autre valeur est refusée. |
+| `Engine` | chaîne | `"firefox"` |  | Navigateur que l'hôte pilote : `firefox` (par défaut), `chrome`, `edge`, `brave`, `safari` sous macOS, ou `obscura` (expérimental, toujours sans fenêtre). Casse ignorée ; toute autre valeur est refusée. |
 | `ExecutablePath` | chaîne | — |  | Chemin du programme du navigateur, ou son nom sur le PATH. Non renseigné : les noms habituels du moteur sur le PATH, puis le dossier d'installation habituel de la plateforme. |
-| `Headless` | booléen | `false` |  | `true` démarre le navigateur sans fenêtre. Par défaut la fenêtre est visible ; sous Linux sans `DISPLAY` ni `WAYLAND_DISPLAY`, le navigateur démarre quand même sans fenêtre, et un avertissement le dit. Refusé avec `safari`, qui n'a pas ce mode. |
+| `Headless` | booléen | `false` |  | `true` démarre le navigateur sans fenêtre. Par défaut la fenêtre est visible ; sous Linux sans `DISPLAY` ni `WAYLAND_DISPLAY`, le navigateur démarre quand même sans fenêtre, et un avertissement le dit. Refusé avec `safari`, qui n'a pas ce mode ; ignoré par `obscura`, qui n'a pas de fenêtre. |
 | `Lifetime` | énumération | `"Run"` | `Run`, `Host` | Durée de vie d'un navigateur : `Run` (par défaut) le ferme avec l'exécution d'agent qui l'a démarré ; `Host` le garde ouvert, avec ses onglets et son profil, d'une exécution à la suivante, un navigateur par profil, jusqu'à `close`, la fermeture de la fenêtre par l'utilisateur ou l'arrêt de l'hôte. Casse ignorée. |
 | `MaxNodes` | entier | `40` |  | Nombre maximal de nœuds que liste une réponse de `snapshot` ou de `find` ; le reste se lit avec `offset`. |
 | `MaxTextLength` | entier | `3000` |  | Nombre maximal de caractères de texte de page que porte une réponse de `read`. |
@@ -1933,11 +1934,12 @@ moteur Firefox seulement (`Engine` n'y est pas lue), quand `Orkeon:Tools:Browser
 | Clé | Type | Défaut | Valeurs | Sens |
 |---|---|---|---|---|
 | `AllowedProfiles` | liste de chaînes | `[]` |  | Profils qu'un agent peut nommer avec l'argument `profile`, en plus de `disposable` et de `Profile`. Vide : un agent n'en nomme aucun autre. Un nom présent dans `DeniedProfiles` reste refusé. |
+| `AllowPrivateNetwork` | booléen | `false` |  | `true` laisse le moteur `obscura` charger les adresses de bouclage, privées et lien-local (`--allow-private-network`), pages et ce qu'elles chargent. Par défaut, Obscura les refuse lui-même. Les autres moteurs l'ignorent. |
 | `CommandTimeoutSeconds` | entier | `30` |  | Secondes laissées à une commande du navigateur (un chargement de page, un script, un clic) pour répondre. |
 | `DeniedProfiles` | liste de chaînes | `[]` |  | Profils avec lesquels aucun navigateur ne démarre jamais, qu'un agent en nomme un ou que `Profile` le fasse : les profils personnels de l'opérateur, par exemple. |
-| `Engine` | chaîne | `"firefox"` |  | Navigateur que l'hôte pilote : `firefox` (par défaut), `chrome`, `edge`, `brave`, ou `safari` sous macOS. Casse ignorée ; toute autre valeur est refusée. |
+| `Engine` | chaîne | `"firefox"` |  | Navigateur que l'hôte pilote : `firefox` (par défaut), `chrome`, `edge`, `brave`, `safari` sous macOS, ou `obscura` (expérimental, toujours sans fenêtre). Casse ignorée ; toute autre valeur est refusée. |
 | `ExecutablePath` | chaîne | — |  | Chemin du programme du navigateur, ou son nom sur le PATH. Non renseigné : les noms habituels du moteur sur le PATH, puis le dossier d'installation habituel de la plateforme. |
-| `Headless` | booléen | `false` |  | `true` démarre le navigateur sans fenêtre. Par défaut la fenêtre est visible ; sous Linux sans `DISPLAY` ni `WAYLAND_DISPLAY`, le navigateur démarre quand même sans fenêtre, et un avertissement le dit. Refusé avec `safari`, qui n'a pas ce mode. |
+| `Headless` | booléen | `false` |  | `true` démarre le navigateur sans fenêtre. Par défaut la fenêtre est visible ; sous Linux sans `DISPLAY` ni `WAYLAND_DISPLAY`, le navigateur démarre quand même sans fenêtre, et un avertissement le dit. Refusé avec `safari`, qui n'a pas ce mode ; ignoré par `obscura`, qui n'a pas de fenêtre. |
 | `Lifetime` | énumération | `"Run"` | `Run`, `Host` | Durée de vie d'un navigateur : `Run` (par défaut) le ferme avec l'exécution d'agent qui l'a démarré ; `Host` le garde ouvert, avec ses onglets et son profil, d'une exécution à la suivante, un navigateur par profil, jusqu'à `close`, la fermeture de la fenêtre par l'utilisateur ou l'arrêt de l'hôte. Casse ignorée. |
 | `MaxNodes` | entier | `40` |  | Nombre maximal de nœuds que liste une réponse de `snapshot` ou de `find` ; le reste se lit avec `offset`. |
 | `MaxTextLength` | entier | `3000` |  | Nombre maximal de caractères de texte de page que porte une réponse de `read`. |

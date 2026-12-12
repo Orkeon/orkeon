@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Orkeon.Tools.Web.Chromium;
 using Orkeon.Tools.Web.Firefox;
+using Orkeon.Tools.Web.Obscura;
 using Orkeon.Tools.Web.Safari;
 
 namespace Orkeon.Tools.Web.Browser;
@@ -16,6 +17,7 @@ internal static class BrowserEngines
             [ChromiumVariant.Edge.Id] = static (options, logger) => new ChromiumEngine(ChromiumVariant.Edge, options, logger),
             [ChromiumVariant.Brave.Id] = static (options, logger) => new ChromiumEngine(ChromiumVariant.Brave, options, logger),
             [SafariEngine.EngineId] = static (options, _) => new SafariEngine(options),
+            [ObscuraEngine.EngineId] = static (options, logger) => new ObscuraEngine(options, logger),
         };
 
     /// <summary>The engine the options name.</summary>
