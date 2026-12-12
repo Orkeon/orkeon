@@ -100,7 +100,8 @@ internal sealed class JsonLinesFileRunEventSink : IRunEventSink
     private async System.Threading.Tasks.Task<RunEvent> ContinueSequenceAsync(RunEvent runEvent, CancellationToken ct)
     {
         var runId = runEvent.RunId!;
-        if (!_seqOffsets.TryGetValue(runId, out var offset))
+        // Read again at each run.started: a daemon resumes a run in the process that wrote its first half (#546).
+        if (runEvent.Kind == RunEventKinds.RunStarted || !_seqOffsets.TryGetValue(runId, out var offset))
         {
             var text = await _fs.TryReadAllTextAsync(RunFile(runId), ct).ConfigureAwait(false);
             offset = text is null ? 0 : JsonLinesRunHistoryReader.LastSeq(text);
@@ -405,6 +406,9 @@ internal sealed class JsonLinesRunHistoryReader : IRunHistoryReader
 
         var started = events.FirstOrDefault(e => e.Kind == RunEventKinds.RunStarted);
         var finished = events.LastOrDefault(e => e.Kind == RunEventKinds.RunFinished);
+        // A run resumed under its id after it finished runs again until its next run.finished (#546).
+        if (finished is not null && events.Any(e => e.Kind == RunEventKinds.RunStarted && e.Seq > finished.Seq))
+            finished = null;
         var error = events.LastOrDefault(e => e.Kind == RunEventKinds.Error)?.Payload?["message"]?.ToString();
         return new RunSummary
         {

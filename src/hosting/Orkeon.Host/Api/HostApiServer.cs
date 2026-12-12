@@ -318,6 +318,9 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
             case (["runs", var id, "input"], "POST"):
                 await ProvideInputAsync(context, id, ct).ConfigureAwait(false);
                 break;
+            case (["runs", var id, "resume"], "POST"):
+                await ResumeRunAsync(context, id, ct).ConfigureAwait(false);
+                break;
             case (["runs", var id, "cancel"], "POST"):
                 await CancelRunAsync(context, id, ct).ConfigureAwait(false);
                 break;

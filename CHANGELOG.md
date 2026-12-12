@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — `orkeon-host` resumes a suspended run (#546)
+
+- `orkeon-host`: `POST /runs/{id}/resume` resumes a suspended run the API started, under its own id (#546);
+  `run.started` of a hosted run records its `origin`, and an API run's input.
+
 ### Added — `Orkeon.Forge`, the forge and the use-case gallery as a library (#526)
 
 - A new package, `Orkeon.Forge` (experimental, diagnostic `ORKEXP011`; depends on `Orkeon`, `Orkeon.Scripting`

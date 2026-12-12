@@ -170,8 +170,8 @@ and send what `/outbox` holds. Nothing is sent on its own, but what an agent sen
   retention deletes that conversation, even once the crew has moved or deleted it; the file itself is the crew's, and
   stays. A conversation with a folder that cannot be listed counts as over its own limit, and stops no other.
 - **Retention.** A conversation is deleted `Retention` after its last activity; the check runs at start, then every hour.
-  One with a run in progress, or suspended on a question, is kept. A suspended run is resumed outside the host
-  (`orkeon run --resume`), with no conversation.
+  One with a run in progress, or suspended on a question, is kept. A suspended run of the API is resumed by the host
+  (`POST /runs/{id}/resume`); a chat run's is resumed outside the host (`orkeon run --resume`), with no conversation.
 - **The shell and the code.** An unconfined `shell_command`, or code run on the host
   (`Orkeon:CodeSandbox:AllowHostExecution`), is not bound by the mounts and reads every conversation: the host says so at
   start, and [the confinement](security.md#shell-confinement) is the answer. MCP stdio servers and the process of the

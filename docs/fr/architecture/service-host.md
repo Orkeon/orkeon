@@ -175,8 +175,8 @@ sauf ce qu'un agent envoie par [`chat_attach`](#les-fichiers-quenvoie-un-agent).
   l'a déplacé ou supprimé ; le fichier, lui, est à la crew, et reste. Une conversation dont un dossier ne peut être listé compte comme au-delà
   de sa propre limite, et n'en arrête aucune autre.
 - **Rétention.** Une conversation est supprimée `Retention` après sa dernière activité ; le contrôle passe au démarrage,
-  puis toutes les heures. Celle dont un run est en cours, ou suspendu sur une question, est gardée. Un run suspendu se
-  reprend hors de l'hôte (`orkeon run --resume`), sans conversation.
+  puis toutes les heures. Celle dont un run est en cours, ou suspendu sur une question, est gardée. Un run suspendu de l'API se
+  reprend par l'hôte (`POST /runs/{id}/resume`) ; celui d'un chat se reprend hors de l'hôte (`orkeon run --resume`), sans conversation.
 - **Le shell et le code.** Un `shell_command` non confiné, ou du code exécuté sur l'hôte
   (`Orkeon:CodeSandbox:AllowHostExecution`), n'est pas tenu par les mounts et lit toutes les conversations : l'hôte le dit
   au démarrage, et [le confinement](security.md#confinement-du-shell) est la réponse. Les serveurs MCP stdio et le processus
