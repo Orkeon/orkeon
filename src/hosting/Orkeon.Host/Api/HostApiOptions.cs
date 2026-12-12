@@ -61,6 +61,12 @@ internal sealed record HostApiOptions
     /// </summary>
     public int MaxEventStreams { get; init; } = 64;
 
+    /// <summary>
+    /// The origins a web page may call the API from (issue #547). Empty by default: no <c>Access-Control-*</c> header, no
+    /// preflight answered. Requires an <c>ApiKey</c> or <c>Bearer</c> scheme under <see cref="Security"/>.
+    /// </summary>
+    public HostApiCorsOptions Cors { get; init; } = new();
+
     /// <summary>Whether the prefix names only the loopback interface.</summary>
     public bool ListensOnLoopbackOnly
     {
@@ -109,5 +115,7 @@ internal sealed record HostApiOptions
             throw new HostConfigurationException($"{SectionName}:MaxEventStreams must be at least 1.");
         if (IdempotencyMaxKeys < 1)
             throw new HostConfigurationException($"{SectionName}:IdempotencyMaxKeys must be at least 1.");
+
+        Cors.Validate(Security);
     }
 }

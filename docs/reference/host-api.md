@@ -30,10 +30,38 @@
 | `MaxEventStreams` | `64` | The most event streams (per-run and `GET /events`) served at once; the next one is refused with `503 too_many_streams` and a `Retry-After`. |
 | `IdempotencyTtl` | `24:00:00` | How long an idempotency key is remembered. |
 | `IdempotencyMaxKeys` | `10000` | The most keys held in memory. |
+| `Cors:AllowedOrigins` | `[]` | The browser origins allowed to call the API (exact origins). Empty: CORS is off. See [Browser clients](#browser-clients). |
+| `Cors:AllowPrivateNetwork` | `false` | Answers a Private Network Access preflight (`Access-Control-Request-Private-Network`) with `Access-Control-Allow-Private-Network: true`. |
 
 A prefix beyond the loopback (`http://+:…`) with no authentication scheme and no `RequireMutualTls` is **refused at start** (exit 78): it would run crews for whoever can route to it. So are a prefix without its closing slash, a `Bearer` scheme without a validator, `RequireMutualTls` without a trust anchor, and a port another process holds. Under Windows the listener is HTTP.sys: a prefix other than the loopback needs a URL reservation for the service's account (`netsh http add urlacl url=http://+:5190/ user=<account>`); without it the start is refused with the same exit code and the hint.
 
 **Without an `ApiKey` or `Bearer` scheme** (the loopback default, no key needed, and also `RequireMutualTls` alone: a browser presents an installed client certificate on its own) the API still refuses what a web page opened in the operator's browser could send: a `POST` whose `Content-Type` is not `application/json` answers `415 unsupported_media_type` (a cross-site form cannot set it), and a request whose `Host` header is not the listener's own (`localhost`, `127.0.0.1`, `[::1]` on the configured port) answers `421 misdirected_request` (DNS rebinding). Send `Content-Type: application/json` on every `POST`, `/runs/{id}/cancel` included. With an `ApiKey` or `Bearer` scheme configured, these two checks are not made: a page cannot set the header. The daemon's [A2A listener](../architecture/service-host.md#5-other-agents-a2a) makes the same two checks under the same condition.
+
+## Browser clients
+
+A web page or a mobile web app can call the API from another origin once `Orkeon:Host:Api:Cors` lists that origin. CORS is **closed by default**: with `AllowedOrigins` empty or the section absent, no `Access-Control-*` header is written and `OPTIONS` is not handled.
+
+```json
+{
+  "Orkeon": {
+    "Host": {
+      "Api": {
+        "Security": { "AllowedAuthSchemes": ["ApiKey"], "ApiKeySecretNames": ["ORKEON_HOST_API_KEY"] },
+        "Cors": { "AllowedOrigins": ["https://mobile.example.org"] }
+      }
+    }
+  }
+}
+```
+
+- **Origins.** Each entry is an exact origin: scheme `http` or `https`, host, optional port; no path, no trailing slash, no query, no user info. Scheme and host compare case-insensitively, the port numerically (`https://x.org:443` equals `https://x.org`); never a prefix, suffix or wildcard match. The response echoes the configured origin in its serialised form (lowercase scheme and host, default port left out), never the request's raw value.
+- **Refused at start** (exit 78, the message names `Orkeon:Host:Api:Cors:AllowedOrigins`): an entry that is not an origin; `*`; CORS configured without an `ApiKey` or `Bearer` scheme in `Security:AllowedAuthSchemes`. `RequireMutualTls` alone does not lift the last one: a browser presents an installed client certificate on its own, and without a header credential the API relies on the browser guard above so that no page can drive it.
+- **Preflight.** `OPTIONS` on any path carrying `Origin` and `Access-Control-Request-Method` answers `204` without authentication; it starts nothing and reads nothing. For an allowed origin: `Access-Control-Allow-Origin: <origin>`, `Access-Control-Allow-Methods: GET, POST`, `Access-Control-Allow-Headers: Authorization, Content-Type, Last-Event-ID, Accept`, `Access-Control-Max-Age: 600`, `Vary: Origin`. With `AllowPrivateNetwork: true` and the request header `Access-Control-Request-Private-Network: true`, also `Access-Control-Allow-Private-Network: true` (Private Network Access: a page on the internet calling a host on a private address). Any other origin: `204` with `Vary: Origin` and no `Access-Control-*` header, so the browser blocks the call.
+- **Actual requests.** From an allowed origin, every response carries `Access-Control-Allow-Origin`, `Access-Control-Expose-Headers: Retry-After` and `Vary: Origin`: errors including `401` and `403`, the probes `/healthz` and `/readyz`, and the event stream `GET /runs/{id}/events` (SSE and NDJSON). Another `Origin` gets only `Vary: Origin`. A request without `Origin` (curl, a native client) is unchanged.
+- **No credentials mode.** `Access-Control-Allow-Credentials` is never written: the API authenticates by the `Authorization` header, never a cookie.
+- **The event stream.** The browser's `EventSource` cannot set an `Authorization` header, and the API takes no credential in the query string. A page reads the stream with `fetch` and a stream reader (SSE or NDJSON) and sends `Last-Event-ID` itself when it reconnects.
+- **Mixed content.** The API has no TLS front of its own: a page served over https cannot call an http API (loopback excepted). A remote browser client still needs a TLS reverse proxy, but no longer on the same origin as the page.
+- **A2A.** The [A2A listener](../architecture/service-host.md#5-other-agents-a2a) shares the authenticator and the browser guard but is not a browser API: it writes no CORS header.
 
 ## Probes
 

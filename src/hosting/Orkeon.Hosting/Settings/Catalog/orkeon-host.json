@@ -180,6 +180,20 @@
       "description": "The listener's port."
     },
     {
+      "path": "Orkeon:Host:Api:Cors:AllowedOrigins",
+      "section": "Orkeon:Host",
+      "type": "list of string",
+      "default": [],
+      "description": "The origins a web page may call the API from: each one exact (`https://mobile.example.org`, a scheme `http` or `https`, a host, an optional port), never a path, a trailing slash or `*`. Empty: no cross-origin access."
+    },
+    {
+      "path": "Orkeon:Host:Api:Cors:AllowPrivateNetwork",
+      "section": "Orkeon:Host",
+      "type": "boolean",
+      "default": false,
+      "description": "Answers a Private Network Access preflight (`Access-Control-Request-Private-Network: true`) from an allowed origin with `Access-Control-Allow-Private-Network: true`: a page served from the internet calling a host on a private address. Off by default."
+    },
+    {
       "path": "Orkeon:Host:Api:Enabled",
       "section": "Orkeon:Host",
       "type": "boolean",

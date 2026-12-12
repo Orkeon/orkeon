@@ -593,6 +593,8 @@
     "Orkeon:Host:A2A:Enabled": "Sert les crews exposées en A2A. Éteint, l'hôte n'écoute sur aucun port.",
     "Orkeon:Host:A2A:Host": "Le schéma et le nom d'hôte de l'écoute : `http://localhost` par défaut, `http://+` pour toutes les interfaces. Ni port (c'est `Port`) ni chemin.",
     "Orkeon:Host:A2A:Port": "Le port de l'écoute.",
+    "Orkeon:Host:Api:Cors:AllowedOrigins": "Les origines depuis lesquelles une page web peut appeler l'API : chacune exacte (`https://mobile.example.org`, un schéma `http` ou `https`, un hôte, un port facultatif), jamais un chemin, une barre oblique finale ni `*`. Vide : aucun accès cross-origin.",
+    "Orkeon:Host:Api:Cors:AllowPrivateNetwork": "Répond à un preflight Private Network Access (`Access-Control-Request-Private-Network: true`) d'une origine admise par `Access-Control-Allow-Private-Network: true` : une page servie depuis internet qui appelle un host sur une adresse privée. Désactivé par défaut.",
     "Orkeon:Host:Api:Enabled": "Sert l'API. Désactivée, le host n'écoute aucun port pour elle.",
     "Orkeon:Host:Api:IdempotencyMaxKeys": "Le plus de clés d'idempotence tenues en mémoire ; les plus anciennes terminées partent d'abord.",
     "Orkeon:Host:Api:IdempotencyTtl": "Combien de temps une clé d'idempotence est retenue. Passé ce délai, la même clé démarre un nouveau run.",

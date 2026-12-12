@@ -30,10 +30,38 @@
 | `MaxEventStreams` | `64` | Le plus de flux d'événements (par run et `GET /events`) servis à la fois ; le suivant est refusé par `503 too_many_streams` et un `Retry-After`. |
 | `IdempotencyTtl` | `24:00:00` | Combien de temps une clé d'idempotence est retenue. |
 | `IdempotencyMaxKeys` | `10000` | Le plus de clés tenues en mémoire. |
+| `Cors:AllowedOrigins` | `[]` | Les origines navigateur autorisées à appeler l'API (origines exactes). Vide : le CORS est désactivé. Voir [Clients navigateur](#clients-navigateur). |
+| `Cors:AllowPrivateNetwork` | `false` | Répond à un preflight Private Network Access (`Access-Control-Request-Private-Network`) par `Access-Control-Allow-Private-Network: true`. |
 
 Un préfixe au-delà de la boucle locale (`http://+:…`) sans schéma d'authentification ni `RequireMutualTls` est **refusé au démarrage** (code 78) : il lancerait des crews pour quiconque peut le joindre. Le sont aussi un préfixe sans barre oblique finale, un schéma `Bearer` sans validateur, `RequireMutualTls` sans ancre de confiance et un port qu'un autre processus tient. Sous Windows le listener est HTTP.sys : un préfixe autre que la boucle locale demande une réservation d'URL pour le compte du service (`netsh http add urlacl url=http://+:5190/ user=<compte>`) ; sans elle le démarrage est refusé, avec le même code et l'indication.
 
 **Sans schéma `ApiKey` ni `Bearer`** (le défaut sur la boucle locale, aucune clé requise, et aussi `RequireMutualTls` seul : un navigateur présente de lui-même un certificat client installé) l'API refuse tout de même ce que pourrait envoyer une page web ouverte dans le navigateur de l'opérateur : un `POST` dont le `Content-Type` n'est pas `application/json` reçoit `415 unsupported_media_type` (un formulaire inter-sites ne peut pas le fixer), et une requête dont l'en-tête `Host` n'est pas celui du listener (`localhost`, `127.0.0.1`, `[::1]` sur le port configuré) reçoit `421 misdirected_request` (rebond DNS). Envoyez `Content-Type: application/json` sur chaque `POST`, `/runs/{id}/cancel` compris. Avec un schéma `ApiKey` ou `Bearer` configuré, ces deux contrôles ne sont pas faits : une page ne peut pas fixer l'en-tête. Le [listener A2A](../architecture/service-host.md#5-autres-agents-a2a) du démon fait les deux mêmes contrôles dans les mêmes conditions.
+
+## Clients navigateur
+
+Une page web ou une application web mobile peut appeler l'API depuis une autre origine dès que `Orkeon:Host:Api:Cors` liste cette origine. Le CORS est **fermé par défaut** : avec `AllowedOrigins` vide ou la section absente, aucun en-tête `Access-Control-*` n'est écrit et `OPTIONS` n'est pas traité.
+
+```json
+{
+  "Orkeon": {
+    "Host": {
+      "Api": {
+        "Security": { "AllowedAuthSchemes": ["ApiKey"], "ApiKeySecretNames": ["ORKEON_HOST_API_KEY"] },
+        "Cors": { "AllowedOrigins": ["https://mobile.example.org"] }
+      }
+    }
+  }
+}
+```
+
+- **Origines.** Chaque entrée est une origine exacte : schéma `http` ou `https`, hôte, port facultatif ; ni chemin, ni barre finale, ni requête, ni identifiants. Le schéma et l'hôte se comparent sans tenir compte de la casse, le port numériquement (`https://x.org:443` égale `https://x.org`) ; jamais de correspondance par préfixe, suffixe ou joker. La réponse renvoie l'origine configurée sous sa forme sérialisée (schéma et hôte en minuscules, port par défaut omis), jamais la valeur brute de la requête.
+- **Refusé au démarrage** (code 78, le message nomme `Orkeon:Host:Api:Cors:AllowedOrigins`) : une entrée qui n'est pas une origine ; `*` ; le CORS configuré sans schéma `ApiKey` ou `Bearer` dans `Security:AllowedAuthSchemes`. `RequireMutualTls` seul ne lève pas le dernier : un navigateur présente de lui-même un certificat client installé, et sans identifiant en en-tête l'API compte sur la garde navigateur ci-dessus pour qu'aucune page ne puisse la piloter.
+- **Preflight.** `OPTIONS` sur n'importe quel chemin portant `Origin` et `Access-Control-Request-Method` répond `204` sans authentification ; il ne démarre rien et ne lit rien. Pour une origine autorisée : `Access-Control-Allow-Origin: <origine>`, `Access-Control-Allow-Methods: GET, POST`, `Access-Control-Allow-Headers: Authorization, Content-Type, Last-Event-ID, Accept`, `Access-Control-Max-Age: 600`, `Vary: Origin`. Avec `AllowPrivateNetwork: true` et l'en-tête de requête `Access-Control-Request-Private-Network: true`, aussi `Access-Control-Allow-Private-Network: true` (Private Network Access : une page d'internet qui appelle un host sur une adresse privée). Toute autre origine : `204` avec `Vary: Origin` et aucun en-tête `Access-Control-*`, le navigateur bloque donc l'appel.
+- **Requêtes réelles.** Depuis une origine autorisée, chaque réponse porte `Access-Control-Allow-Origin`, `Access-Control-Expose-Headers: Retry-After` et `Vary: Origin` : les erreurs dont `401` et `403`, les sondes `/healthz` et `/readyz`, et le flux d'événements `GET /runs/{id}/events` (SSE et NDJSON). Une autre `Origin` ne reçoit que `Vary: Origin`. Une requête sans `Origin` (curl, client natif) est inchangée.
+- **Pas de mode credentials.** `Access-Control-Allow-Credentials` n'est jamais écrit : l'API s'authentifie par l'en-tête `Authorization`, jamais par cookie.
+- **Le flux d'événements.** L'`EventSource` du navigateur ne peut pas poser d'en-tête `Authorization`, et l'API n'accepte aucun identifiant dans la chaîne de requête. Une page lit le flux avec `fetch` et un lecteur de flux (SSE ou NDJSON) et envoie elle-même `Last-Event-ID` à la reconnexion.
+- **Contenu mixte.** L'API n'a pas de façade TLS propre : une page servie en https ne peut pas appeler une API en http (boucle locale exceptée). Un client navigateur distant a toujours besoin d'un reverse proxy TLS, mais plus sur la même origine que la page.
+- **A2A.** Le [listener A2A](../architecture/service-host.md#5-other-agents-a2a) partage l'authentificateur et la garde navigateur mais n'est pas une API de navigateur : il n'écrit aucun en-tête CORS.
 
 ## Sondes
 
