@@ -168,4 +168,77 @@ public sealed class HostApiResumeOnAnswerTests : IDisposable
         Assert.Null(repeated["resume"]);
         Assert.Equal(HttpStatusCode.Accepted, later.StatusCode);
     }
+
+    [Fact]
+    [Trait("BR", "551")]
+    public async Task An_answer_given_while_the_run_still_holds_its_slot_waits_for_it_and_resumes()
+    {
+        using var settling = new SettlingGate { Holds = true };
+        await using var daemon = await _harness.StartAsync(
+            new HeldLlmProvider("unused"),
+            configure: (root, api) => Suspending(root, api),
+            services: s => s.AddScoped<IAgentExecutionService>(sp => new StubSettlingAgentExecutionService(
+                new FormAgentExecutionService(sp.GetRequiredService<IHumanInputProvider>(), _gate, "Which colour?"), settling)));
+        using var accepted = await daemon.StartRunAsync();
+        var runId = (await HostApiHarness.Daemon.JsonAsync(accepted))["run_id"]!.GetValue<string>();
+        var history = daemon.Host.Services.GetRequiredService<IRunHistoryReader>();
+        // The run recorded run.finished and holds its slot: a resume asked now is told run_settling.
+        await settling.Reached.WaitAsync(Ct);
+        await Polling.WaitUntilAsync(async () => (await history.GetAsync(runId, Ct))?.Status == RunStatus.WaitingForInput, TimeSpan.FromSeconds(60));
+
+        var answering = AnswerAsync(daemon, runId, "green");
+        // Without the wait the answer would come back at once with run_settling: it is given time to, and must not have.
+        await Task.WhenAny(answering, Task.Delay(TimeSpan.FromSeconds(1), Ct));
+        var answeredWhileSettling = answering.IsCompleted;
+        settling.Release();
+        var body = await answering;
+        await daemon.WaitForStatusAsync(runId, "succeeded");
+
+        Assert.False(answeredWhileSettling);
+        Assert.Equal("resuming", body["status"]!.GetValue<string>());
+        Assert.Null(body["resume"]);
+    }
+
+    [Fact]
+    [Trait("BR", "551")]
+    public async Task An_answer_given_while_the_host_stops_is_recorded_with_host_stopping()
+    {
+        await using var daemon = await _harness.StartAsync(
+            new HeldLlmProvider("unused"), configure: (root, api) => Suspending(root, api), services: Form("Which colour?"));
+        var runId = await SuspendedRunAsync(daemon);
+        daemon.Registry.CloseAdmission();
+
+        var body = await AnswerAsync(daemon, runId, "green");
+
+        Assert.Equal("recorded", body["status"]!.GetValue<string>());
+        Assert.Equal("host_stopping", body["resume"]?["error"]?.GetValue<string>());
+        Assert.Single(await EventsAsync(daemon, runId), e => e.Kind == RunEventKinds.RunStarted);
+    }
+
+    [Fact]
+    [Trait("BR", "551")]
+    public async Task An_answer_whose_resume_throws_is_still_recorded_and_the_route_resumes_it_later()
+    {
+        StubThrowingCrewRunner? runner = null;
+        await using var daemon = await _harness.StartAsync(
+            new HeldLlmProvider("unused"),
+            configure: (root, api) => Suspending(root, api),
+            services: s =>
+            {
+                Form("Which colour?")(s);
+                s.AddSingleton<ICrewRunner>(sp => runner = new StubThrowingCrewRunner(sp.GetRequiredService<CrewRunner>()));
+            });
+        var runId = await SuspendedRunAsync(daemon);
+        runner!.ThrowsOnResume = true;
+
+        var body = await AnswerAsync(daemon, runId, "green");
+        runner.ThrowsOnResume = false;
+        using var later = await daemon.PostAsync($"/runs/{runId}/resume", null);
+        await daemon.WaitForStatusAsync(runId, "succeeded");
+
+        Assert.Equal("recorded", body["status"]!.GetValue<string>());
+        Assert.Equal("internal_error", body["resume"]?["error"]?.GetValue<string>());
+        Assert.DoesNotContain("broke", body["resume"]?["message"]?.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Accepted, later.StatusCode);
+    }
 }
