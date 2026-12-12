@@ -1,9 +1,11 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Net.WebSockets;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
+using Microsoft.Extensions.Logging;
 using Orkeon.Tools.Web.Firefox.BiDi;
 
 namespace Orkeon.Tools.Web.Obscura;
@@ -14,7 +16,7 @@ namespace Orkeon.Tools.Web.Obscura;
 /// tab is a target attached on the one connection; the page side of BiDi (node references, values,
 /// dialogs) is done by scripts in the page (<see cref="ObscuraScripts"/>).
 /// </summary>
-internal sealed class ObscuraTransport : IBiDiTransport
+internal sealed partial class ObscuraTransport : IBiDiTransport
 {
     /// <summary>What a no-render build of Obscura says when asked for a capture.</summary>
     internal const string NoRenderSignal = "render feature";
@@ -28,7 +30,17 @@ internal sealed class ObscuraTransport : IBiDiTransport
     private const int Meta = 4;
     private const int Shift = 8;
 
+    /// <summary>The most dialogs one read of a page reports: what comes back from a page is untrusted.</summary>
+    internal const int MaxDialogsPerRead = 16;
+
+    /// <summary>The longest dialog message reported, in characters.</summary>
+    internal const int MaxDialogMessageLength = 1000;
+
+    /// <summary>The longest dialog record read from a page, in characters: a longer one is dropped whole.</summary>
+    internal const int MaxDialogRecordLength = 64 * 1024;
+
     private readonly IBiDiTransport _cdp;
+    private readonly ILogger? _logger;
     private readonly TimeSpan _limit;
     private readonly Channel<string> _commands = Channel.CreateUnbounded<string>();
     private readonly Channel<string> _messages = Channel.CreateUnbounded<string>();
@@ -48,10 +60,12 @@ internal sealed class ObscuraTransport : IBiDiTransport
     private double _y;
     private string? _buttonHeld;
     private int _disposed;
+    private int _faulted;
 
-    private ObscuraTransport(IBiDiTransport cdp, TimeSpan commandTimeout)
+    private ObscuraTransport(IBiDiTransport cdp, TimeSpan commandTimeout, ILogger? logger)
     {
         _cdp = cdp;
+        _logger = logger;
 
         // Obscura gives up on a page first: a command it holds holds the ones behind it.
         _limit = commandTimeout + TimeSpan.FromSeconds(10);
@@ -62,19 +76,24 @@ internal sealed class ObscuraTransport : IBiDiTransport
     /// as a bearer token, and opens the first tab.
     /// </summary>
     [SuppressMessage("Reliability", "CA2000", Justification = "The channel is handed to the transport returned, which disposes it; a start that fails disposes it.")]
-    public static async Task<ObscuraTransport> ConnectAsync(Uri endpoint, string token, TimeSpan commandTimeout, CancellationToken cancellationToken)
+    public static async Task<ObscuraTransport> ConnectAsync(
+        Uri endpoint, string token, TimeSpan commandTimeout, ILogger? logger, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
         ArgumentException.ThrowIfNullOrEmpty(token);
         var channel = await WebSocketBiDiTransport.ConnectAsync(endpoint, token, cancellationToken).ConfigureAwait(false);
-        return await StartAsync(channel, commandTimeout, cancellationToken).ConfigureAwait(false);
+        return await StartAsync(channel, commandTimeout, cancellationToken, logger).ConfigureAwait(false);
     }
 
-    /// <summary>Starts on an open DevTools channel, which the transport returned owns: opens the tab the first session drives.</summary>
-    internal static async Task<ObscuraTransport> StartAsync(IBiDiTransport cdp, TimeSpan commandTimeout, CancellationToken cancellationToken)
+    /// <summary>
+    /// Starts on an open DevTools channel, which the transport returned owns: opens the tab the first session
+    /// drives. A fault of the channel is logged once on <paramref name="logger"/>.
+    /// </summary>
+    internal static async Task<ObscuraTransport> StartAsync(
+        IBiDiTransport cdp, TimeSpan commandTimeout, CancellationToken cancellationToken, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(cdp);
-        var transport = new ObscuraTransport(cdp, commandTimeout);
+        var transport = new ObscuraTransport(cdp, commandTimeout, logger);
         transport._receiver = transport.ReceiveLoopAsync();
         try
         {
@@ -159,9 +178,14 @@ internal sealed class ObscuraTransport : IBiDiTransport
                     OnEvent(method, message["params"] as JsonObject ?? [], Text(message["sessionId"]));
             }
         }
+        catch (Exception ex) when (!_stopping.IsCancellationRequested)
+        {
+            // The connection broke: every waiter fails with the cause.
+            Fault(ex);
+        }
         catch (Exception)
         {
-            // Stopped, or the connection broke: the same end.
+            // Stopped.
         }
         finally
         {
@@ -176,19 +200,33 @@ internal sealed class ObscuraTransport : IBiDiTransport
         }
     }
 
-    [SuppressMessage("Design", "CA1031", Justification = "A command of an unexpected shape is answered with an error, not the end of the channel.")]
+    [SuppressMessage("Design", "CA1031", Justification = "One command that fails is answered with an error, not the end of the channel; a channel that broke faults the transport.")]
     private async Task PumpAsync()
     {
         try
         {
             await foreach (var message in _commands.Reader.ReadAllAsync(_stopping.Token).ConfigureAwait(false))
             {
-                if (JsonNode.Parse(message) is not JsonObject command || command["id"] is not JsonValue id || Text(command["method"]) is not { } method)
+                JsonObject? command;
+                try
+                {
+                    command = JsonNode.Parse(message) as JsonObject;
+                }
+                catch (JsonException)
+                {
+                    continue;
+                }
+
+                if (command?["id"] is not JsonValue id || Text(command["method"]) is not { } method)
                     continue;
 
-                var answer = await AnswerAsync(id, method, command["params"] as JsonObject ?? []).ConfigureAwait(false);
-                _messages.Writer.TryWrite(answer.ToJsonString());
+                if (await AnswerAsync(id, method, command["params"] as JsonObject ?? []).ConfigureAwait(false) is { } answer)
+                    _messages.Writer.TryWrite(answer.ToJsonString());
             }
+        }
+        catch (Exception ex) when (!_stopping.IsCancellationRequested)
+        {
+            Fault(ex);
         }
         catch (Exception)
         {
@@ -196,8 +234,13 @@ internal sealed class ObscuraTransport : IBiDiTransport
         }
     }
 
-    /// <summary>The answer to one command: its result, or the error Obscura or the translation raised.</summary>
-    private async Task<JsonObject> AnswerAsync(JsonValue id, string method, JsonObject parameters)
+    /// <summary>
+    /// The answer to one command: its result, or the error Obscura or the translation raised. An error no
+    /// command expects is that command's <c>unknown error</c>, and the next command is served; a channel
+    /// that broke faults the whole transport and answers nothing (<c>null</c>).
+    /// </summary>
+    [SuppressMessage("Design", "CA1031", Justification = "Whatever one command raises is its answer: the pump serves the next one.")]
+    private async Task<JsonObject?> AnswerAsync(JsonValue id, string method, JsonObject parameters)
     {
         var answer = new JsonObject { ["id"] = id.DeepClone() };
         try
@@ -205,8 +248,16 @@ internal sealed class ObscuraTransport : IBiDiTransport
             answer["result"] = await RunAsync(method, parameters, _stopping.Token).ConfigureAwait(false);
             answer["type"] = "success";
         }
-        catch (Exception ex) when (ex is BiDiException or CdpException or ArgumentException or OperationCanceledException or TimeoutException
-            && !_stopping.IsCancellationRequested)
+        catch (Exception) when (_stopping.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (IsChannelFault(ex))
+        {
+            Fault(ex);
+            return null;
+        }
+        catch (Exception ex)
         {
             answer["type"] = "error";
             answer["error"] = ex switch
@@ -216,12 +267,57 @@ internal sealed class ObscuraTransport : IBiDiTransport
                 OperationCanceledException or TimeoutException => BiDiException.Timeout,
                 _ => "unknown error",
             };
-            answer["message"] = ex is BiDiException bidi && bidi.Message.StartsWith(bidi.Code + ": ", StringComparison.Ordinal)
-                ? bidi.Message[(bidi.Code.Length + 2)..]
-                : ex.Message;
+            if (ex is BiDiException or CdpException or ArgumentException or OperationCanceledException or TimeoutException)
+            {
+                answer["message"] = ex is BiDiException bidi && bidi.Message.StartsWith(bidi.Code + ": ", StringComparison.Ordinal)
+                    ? bidi.Message[(bidi.Code.Length + 2)..]
+                    : ex.Message;
+            }
+            else
+            {
+                // A failure of the translation itself: its message may quote what the page answered, so only its kind is said.
+                if (_logger is not null)
+                    LogCommandFailed(_logger, method, ex.GetType().Name);
+                answer["message"] = $"The obscura engine could not serve '{method}' ({ex.GetType().Name}).";
+            }
         }
 
         return answer;
+    }
+
+    /// <summary>Whether <paramref name="ex"/> says the DevTools channel itself is gone, rather than that one command failed.</summary>
+    private static bool IsChannelFault(Exception ex) =>
+        ex is WebSocketException or ObjectDisposedException or IOException or ChannelClosedException;
+
+    /// <summary>
+    /// The DevTools channel broke: every waiter - the commands Obscura holds, the session reading the
+    /// transport - fails at once with <paramref name="cause"/>, which is logged once.
+    /// </summary>
+    [SuppressMessage("Design", "CA1031", Justification = "A transport disposed meanwhile has stopped already.")]
+    private void Fault(Exception cause)
+    {
+        if (Interlocked.Exchange(ref _faulted, 1) != 0)
+            return;
+
+        if (_logger is not null)
+            LogChannelFault(_logger, cause.GetType().Name, cause);
+        var failure = new BiDiException(BiDiException.ConnectionClosed, $"the channel to Obscura broke ({cause.GetType().Name}).", cause);
+        foreach (var id in _pending.Keys)
+        {
+            if (_pending.TryRemove(id, out var waiting))
+                waiting.TrySetException(failure);
+        }
+
+        _commands.Writer.TryComplete();
+        _messages.Writer.TryComplete(failure);
+        try
+        {
+            _stopping.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Disposed meanwhile.
+        }
     }
 
     private async Task<JsonObject> RunAsync(string method, JsonObject parameters, CancellationToken cancellationToken)
@@ -394,7 +490,7 @@ internal sealed class ObscuraTransport : IBiDiTransport
         }
 
         var outcome = Text(answer["result"]?["value"]) is { } json ? JsonNode.Parse(json) as JsonObject : null;
-        Announce(context, outcome?["d"] as JsonArray);
+        Announce(context, Text(outcome?["d"]));
         return new JsonObject
         {
             ["type"] = "success",
@@ -414,24 +510,47 @@ internal sealed class ObscuraTransport : IBiDiTransport
                 ["expression"] = ObscuraScripts.DrainDialogs,
                 ["returnByValue"] = true,
             }, session, cancellationToken).ConfigureAwait(false);
-            if (Text(answer["result"]?["value"]) is { } json)
-                Announce(context, JsonNode.Parse(json) as JsonArray);
+            Announce(context, Text(answer["result"]?["value"]));
         }
-        catch (Exception ex) when (ex is CdpException or JsonException or BiDiException { Code: not BiDiException.ConnectionClosed })
+        catch (Exception ex) when (ex is CdpException or BiDiException { Code: not BiDiException.ConnectionClosed })
         {
             // Nothing to tell.
         }
     }
 
-    private void Announce(string context, JsonArray? dialogs)
+    /// <summary>
+    /// Raises the dialogs of <paramref name="record"/>, the JSON text <c>[[type, message], ...]</c> the page
+    /// gave back. A page script could have written it: it is read as untrusted text - bounded in size, in
+    /// count and in message length, its type one of the three dialogs - and a record that does not parse says nothing.
+    /// </summary>
+    private void Announce(string context, string? record)
     {
-        foreach (var dialog in (dialogs ?? []).OfType<JsonArray>())
+        if (record is null || record.Length > MaxDialogRecordLength)
+            return;
+        JsonArray? dialogs;
+        try
         {
+            dialogs = JsonNode.Parse(record) as JsonArray;
+        }
+        catch (JsonException)
+        {
+            return;
+        }
+
+        foreach (var dialog in (dialogs ?? []).OfType<JsonArray>().Take(MaxDialogsPerRead))
+        {
+            var type = Text(dialog.ElementAtOrDefault(0)) switch
+            {
+                "confirm" => "confirm",
+                "prompt" => "prompt",
+                _ => "alert",
+            };
+            var message = Text(dialog.ElementAtOrDefault(1)) ?? string.Empty;
             Raise("browsingContext.userPromptOpened", new JsonObject
             {
                 ["context"] = context,
-                ["type"] = Text(dialog.ElementAtOrDefault(0)) ?? "alert",
-                ["message"] = Text(dialog.ElementAtOrDefault(1)) ?? string.Empty,
+                ["type"] = type,
+                ["message"] = message.Length > MaxDialogMessageLength ? message[..MaxDialogMessageLength] : message,
                 ["handler"] = "dismiss",
             });
         }
@@ -769,4 +888,12 @@ internal sealed class ObscuraTransport : IBiDiTransport
     [SuppressMessage("Design", "CA1064", Justification = "Never leaves the transport.")]
     [SuppressMessage("Critical Code Smell", "S3871:Exception types should be \"public\"", Justification = "Never leaves the transport: every catch is inside this class.")]
     private sealed class CdpException(string method, string message) : Exception($"Obscura refused '{method}': {message}");
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "The channel to Obscura broke ({Kind}): every command waiting on it fails, and the browser is given up.")]
+    private static partial void LogChannelFault(ILogger logger, string kind, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "The obscura engine could not serve '{Method}' ({Kind}): the command was answered with an error.")]
+    private static partial void LogCommandFailed(ILogger logger, string method, string kind);
 }

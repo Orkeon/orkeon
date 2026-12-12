@@ -1,4 +1,9 @@
+using System.Net.WebSockets;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.Logging;
+using Orkeon.Tests.Shared.Doubles;
+using Orkeon.Tests.Shared.Timing;
+using Orkeon.Tools.Web.Firefox.BiDi;
 using Orkeon.Tools.Web.Obscura;
 using Orkeon.Tools.Web.Tests.Doubles;
 
@@ -212,7 +217,7 @@ public sealed class ObscuraTransportTests : IAsyncDisposable
     public async Task Should_EvaluateInThePage_AndAnswerTheValueTheScriptSerialized()
     {
         await StartAsync();
-        _peer.Handlers["Runtime.evaluate"] = _ => Evaluated("""{"v":{"type":"number","value":2},"d":[]}""");
+        _peer.Handlers["Runtime.evaluate"] = _ => Evaluated("""{"v":{"type":"number","value":2},"d":"[]"}""");
 
         var answer = await SendAsync("script.evaluate", new JsonObject
         {
@@ -236,7 +241,7 @@ public sealed class ObscuraTransportTests : IAsyncDisposable
     public async Task Should_CallAFunctionInThePage_AndRaiseTheDialogsItNoted()
     {
         await StartAsync();
-        _peer.Handlers["Runtime.evaluate"] = _ => Evaluated("""{"v":{"type":"string","value":"x"},"d":[["alert","hello"],["confirm","sure?"]]}""");
+        _peer.Handlers["Runtime.evaluate"] = _ => Evaluated("""{"v":{"type":"string","value":"x"},"d":"[[\"alert\",\"hello\"],[\"confirm\",\"sure?\"]]"}""");
 
         var answer = await SendAsync("script.callFunction", new JsonObject
         {
@@ -672,7 +677,121 @@ public sealed class ObscuraTransportTests : IAsyncDisposable
         Assert.Null(await _transport.ReceiveAsync(Ct));
     }
 
+    [Fact]
+    public async Task Should_AnswerTheCommandWithAnError_AndServeTheNextOne_When_ItsTranslationFails()
+    {
+        var logger = new FakeLogger();
+        await StartAsync(logger);
+        _peer.Handlers["Runtime.evaluate"] = _ => Evaluated("not json { secret-of-the-page");
+
+        var failed = await SendAsync("script.evaluate", new JsonObject
+        {
+            ["expression"] = "1",
+            ["target"] = new JsonObject { ["context"] = "page-1" },
+            ["awaitPromise"] = false,
+        });
+        var next = await SendAsync("browsingContext.activate", new JsonObject { ["context"] = "page-1" });
+
+        AssertError(failed, "unknown error");
+        Assert.DoesNotContain("secret-of-the-page", failed["message"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal("success", next["type"]!.GetValue<string>());
+        Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Warning);
+    }
+
+    [Fact]
+    public async Task Should_FailEveryWaiterWithTheCause_AndLogItOnce_When_TheChannelBreaksOnASend()
+    {
+        var logger = new FakeLogger();
+        await StartAsync(logger);
+        _peer.SendFailure = new WebSocketException("the socket is gone");
+
+        await _transport!.SendAsync(Command(1, "browsingContext.activate", new JsonObject { ["context"] = "page-1" }), Ct);
+        var failure = await Assert.ThrowsAsync<BiDiException>(() => _transport.ReceiveAsync(Ct).WaitAsync(Polling.DefaultTimeout, Ct));
+
+        Assert.Equal(BiDiException.ConnectionClosed, failure.Code);
+        Assert.IsType<WebSocketException>(failure.InnerException);
+        await Assert.ThrowsAsync<BiDiException>(() => _transport.ReceiveAsync(Ct).WaitAsync(Polling.DefaultTimeout, Ct));
+        Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Warning);
+    }
+
+    [Fact]
+    public async Task Should_FailTheReaderWithTheCause_When_TheChannelBreaksOnAReceive()
+    {
+        var logger = new FakeLogger();
+        await StartAsync(logger);
+
+        _peer.Fail(new WebSocketException("the socket is gone"));
+        var failure = await Assert.ThrowsAsync<BiDiException>(() => _transport!.ReceiveAsync(Ct).WaitAsync(Polling.DefaultTimeout, Ct));
+
+        Assert.Equal(BiDiException.ConnectionClosed, failure.Code);
+        Assert.IsType<WebSocketException>(failure.InnerException);
+        Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Warning);
+    }
+
+    [Fact]
+    public async Task Should_BoundTheDialogsAPageReports_AndKeepTheirTypeToTheThreeDialogs()
+    {
+        await StartAsync();
+        var record = new JsonArray([.. Enumerable.Range(0, 40).Select(i => (JsonNode)new JsonArray(i == 0 ? "forged" : "confirm", new string('x', 1500)))]);
+        _peer.Handlers["Runtime.evaluate"] = _ => Evaluated(new JsonObject
+        {
+            ["v"] = new JsonObject { ["type"] = "undefined" },
+            ["d"] = record.ToJsonString(),
+        }.ToJsonString());
+
+        var answer = await SendAsync("script.evaluate", new JsonObject
+        {
+            ["expression"] = "1",
+            ["target"] = new JsonObject { ["context"] = "page-1" },
+            ["awaitPromise"] = false,
+        });
+
+        Assert.Equal("success", answer["type"]!.GetValue<string>());
+        Assert.Equal(ObscuraTransport.MaxDialogsPerRead, _events.Count);
+        Assert.Equal("alert", _events[0]["params"]!["type"]!.GetValue<string>());
+        Assert.All(_events.Skip(1), e => Assert.Equal("confirm", e["params"]!["type"]!.GetValue<string>()));
+        Assert.All(_events, e => Assert.Equal(ObscuraTransport.MaxDialogMessageLength, e["params"]!["message"]!.GetValue<string>().Length));
+    }
+
+    [Theory]
+    [InlineData("not a record")]
+    [InlineData("{\"type\":\"alert\"}")]
+    public async Task Should_ReportNoDialog_When_ThePageGivesBackARecordThatIsNotAList(string record)
+    {
+        await StartAsync();
+        _peer.Handlers["Runtime.evaluate"] = _ => Evaluated(new JsonObject
+        {
+            ["v"] = new JsonObject { ["type"] = "undefined" },
+            ["d"] = record,
+        }.ToJsonString());
+
+        var answer = await SendAsync("script.evaluate", new JsonObject
+        {
+            ["expression"] = "1",
+            ["target"] = new JsonObject { ["context"] = "page-1" },
+            ["awaitPromise"] = false,
+        });
+
+        Assert.Equal("success", answer["type"]!.GetValue<string>());
+        Assert.Empty(_events);
+    }
+
+    [Fact]
+    public void Should_KeepTheDialogsNotedOutOfThePagesReach()
+    {
+        // The notes live in a closure; the page sees a function on a property it cannot write, redefine or list.
+        Assert.DoesNotContain("window[key] = [", ObscuraScripts.DialogScript, StringComparison.Ordinal);
+        Assert.Contains("Object.defineProperty(window, key, { value: drain, writable: false, enumerable: false, configurable: false })",
+            ObscuraScripts.DialogScript, StringComparison.Ordinal);
+        Assert.DoesNotContain(".splice(", ObscuraScripts.DrainDialogs, StringComparison.Ordinal);
+    }
+
     private static TimeSpan Minute => TimeSpan.FromMinutes(1);
+
+    private static string Command(int id, string method, JsonObject parameters) =>
+        new JsonObject { ["id"] = id, ["method"] = method, ["params"] = parameters }.ToJsonString();
+
+    private async Task StartAsync(ILogger logger) => _transport = await ObscuraTransport.StartAsync(_peer, Minute, Ct, logger);
 
     private static JsonObject Json(string json) => JsonNode.Parse(json)!.AsObject();
 

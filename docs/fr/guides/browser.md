@@ -133,8 +133,12 @@ expérimental : vérifié sur Obscura 0.2.9, une version plus ancienne est refus
   Le moteur traduit lui-même les commandes BiDi de la session en CDP, comme le moteur Safari les traduit en WebDriver
   classic.
 - **Boîtes** : Obscura ne lève aucun événement de dialogue, donc le moteur remplace `alert`, `confirm` et `prompt` dans
-  chaque page pour enregistrer ce qu'elles ont dit (`confirm` répond faux, `prompt` null). Les limites sont dans
-  [Limitations connues](../reference/limitations.md).
+  chaque page pour enregistrer ce qu'elles ont dit (`confirm` répond faux, `prompt` null). L'enregistrement est tenu hors
+  de portée de la page, mais ses scripts partagent son royaume : il est rapporté comme un texte de la page, borné
+  (16 dialogues par action, 1 000 caractères chacun).
+- **Une connexion** : les onglets et les cookies vivent sur l'unique connexion DevTools du navigateur. Une connexion qui
+  tombe n'est pas rouverte : le navigateur s'arrête comme après un plantage, et l'action suivante en démarre un nouveau,
+  sans ses onglets ni ses cookies. Les limites sont dans [Limitations connues](../reference/limitations.md).
 
 ## Les actions
 
