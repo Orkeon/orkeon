@@ -57,8 +57,8 @@ public sealed class HostApiResumeTests : IDisposable
 
     /// <summary>
     /// Waits until the run released its slot. The history reads waiting_for_input from the run's run.finished on, but the run
-    /// closes its folders and frees its slot after it: a resume asked in between finds the run in flight (run_not_suspended),
-    /// which a loaded machine makes likely.
+    /// closes its folders and frees its slot after it: a resume asked in between is told to retry (run_settling), which a
+    /// loaded machine makes likely.
     /// </summary>
     private static Task LeftItsSlotAsync(HostApiHarness.Daemon daemon, string runId) =>
         Polling.WaitUntilAsync(() => daemon.Registry.Running.All(r => r.Id != runId), TimeSpan.FromSeconds(60));
@@ -430,9 +430,156 @@ public sealed class HostApiResumeTests : IDisposable
         using var resumed = await resuming;
         var body = await HostApiHarness.Daemon.JsonAsync(resumed);
 
-        Assert.Equal(HttpStatusCode.Conflict, resumed.StatusCode);
+        // The run never resumed and still waits: a retry may succeed, which a 409 run_not_suspended would deny.
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, resumed.StatusCode);
+        Assert.Equal("resume_check_timed_out", body["error"]!.GetValue<string>());
+        Assert.True(resumed.Headers.Contains("Retry-After"));
         Assert.Contains("timed out", body["message"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Empty(daemon.Registry.Running);
         Assert.Equal(1, (await EventsAsync(daemon, runId)).Count(e => e.Kind == RunEventKinds.RunStarted));
+    }
+
+    [Fact]
+    [Trait("BR", "546")]
+    public async Task A_resume_asked_after_run_finished_but_before_the_run_freed_its_slot_is_told_to_retry()
+    {
+        using var settling = new SettlingGate { Holds = true };
+        await using var daemon = await _harness.StartAsync(
+            new HeldLlmProvider("unused"),
+            configure: (root, _) => Suspending(root),
+            services: s => s.AddScoped<IAgentExecutionService>(sp => new StubSettlingAgentExecutionService(
+                new FormAgentExecutionService(sp.GetRequiredService<IHumanInputProvider>(), _gate, "Which colour?"), settling)));
+        using var accepted = await daemon.StartRunAsync();
+        var runId = await RunIdAsync(accepted);
+        var history = daemon.Host.Services.GetRequiredService<IRunHistoryReader>();
+        // The run recorded run.finished and holds its slot: its scope is disposed after the one and before the other.
+        await settling.Reached.WaitAsync(Ct);
+        await Polling.WaitUntilAsync(async () => (await history.GetAsync(runId, Ct))?.Status == RunStatus.WaitingForInput, TimeSpan.FromSeconds(60));
+        await AnswerAsync(daemon, runId, "green");
+
+        using var early = await daemon.PostAsync($"/runs/{runId}/resume", null);
+        var stillRunning = daemon.Registry.Running.Any(r => r.Id == runId);
+        settling.Release();
+        await LeftItsSlotAsync(daemon, runId);
+        using var retried = await daemon.PostAsync($"/runs/{runId}/resume", null);
+        await daemon.WaitForStatusAsync(runId, "succeeded");
+
+        Assert.True(stillRunning);
+        Assert.Equal(HttpStatusCode.Conflict, early.StatusCode);
+        Assert.Equal("run_settling", await ErrorAsync(early));
+        Assert.Equal("1", Assert.Single(early.Headers.GetValues("Retry-After")));
+        Assert.Equal(HttpStatusCode.Accepted, retried.StatusCode);
+    }
+
+    [Fact]
+    [Trait("BR", "546")]
+    public async Task A_resume_whose_kept_folders_are_gone_is_not_resumable_and_the_run_still_waits()
+    {
+        var conversations = Path.Combine(_harness.Root, "conversations");
+        await using var daemon = await _harness.StartAsync(
+            new HeldLlmProvider("unused"),
+            configure: (root, _) =>
+            {
+                Suspending(root);
+                var host = (Dictionary<string, object?>)((Dictionary<string, object?>)root["Orkeon"]!)["Host"]!;
+                host["Files"] = new Dictionary<string, object?> { ["Enabled"] = true, ["Root"] = conversations };
+            },
+            services: Form("Which colour?"));
+        var runId = await SuspendedRunAsync(daemon);
+        await AnswerAsync(daemon, runId, "green");
+        // What retention or an operator did: the folders the run kept are gone.
+        Directory.Delete(Path.Combine(conversations, "run-" + runId), recursive: true);
+
+        using var resumed = await daemon.PostAsync($"/runs/{runId}/resume", null);
+        await Polling.WaitUntilAsync(() => daemon.Registry.Running.Count == 0, TimeSpan.FromSeconds(60));
+        using var run = await daemon.GetAsync($"/runs/{runId}");
+
+        Assert.Equal(HttpStatusCode.Conflict, resumed.StatusCode);
+        Assert.Equal("run_not_resumable", await ErrorAsync(resumed));
+        Assert.Equal("waiting_for_input", (await HostApiHarness.Daemon.JsonAsync(run))["status"]!.GetValue<string>());
+        Assert.False(Directory.Exists(Path.Combine(conversations, "run-" + runId)));
+        Assert.Equal(1, (await EventsAsync(daemon, runId)).Count(e => e.Kind == RunEventKinds.RunStarted));
+    }
+
+    [Fact]
+    [Trait("BR", "546")]
+    public async Task A_resume_is_refused_as_run_history_disabled_when_the_host_keeps_no_history()
+    {
+        await using var daemon = await _harness.StartAsync(
+            new HeldLlmProvider("done"),
+            configure: (root, _) =>
+            {
+                Suspending(root);
+                ((Dictionary<string, object?>)root["Orkeon"]!)["RunHistory"] = new { Enabled = false };
+            });
+
+        using var resumed = await daemon.PostAsync("/runs/01HZZZZZZZZZZZZZZZZZZZZZZZ/resume", null);
+
+        Assert.Equal(HttpStatusCode.NotImplemented, resumed.StatusCode);
+        Assert.Equal("run_history_disabled", await ErrorAsync(resumed));
+    }
+
+    [Fact]
+    [Trait("BR", "546")]
+    public async Task A_resumed_run_in_flight_at_shutdown_is_stopped_by_the_drain()
+    {
+        await using var daemon = await _harness.StartAsync(
+            new HeldLlmProvider("unused"),
+            configure: (root, _) =>
+            {
+                Suspending(root);
+                ((Dictionary<string, object?>)((Dictionary<string, object?>)root["Orkeon"]!)["Host"]!)["ShutdownGracePeriod"] = "00:00:00.050";
+            },
+            services: Form("Which colour?"));
+        var runId = await SuspendedRunAsync(daemon);
+        await AnswerAsync(daemon, runId, "green");
+        _gate.Holds = true;
+        using (var resumed = await daemon.PostAsync($"/runs/{runId}/resume", null))
+            Assert.Equal(HttpStatusCode.Accepted, resumed.StatusCode);
+        await daemon.WaitForStatusAsync(runId, "running");
+        var run = Assert.Single(daemon.Registry.Running, r => r.Id == runId);
+
+        await daemon.Host.StopAsync(CancellationToken.None);
+        await Polling.WaitUntilAsync(() => daemon.Registry.Running.Count == 0, TimeSpan.FromSeconds(60));
+
+        Assert.True(run.StopRequested);
+        Assert.True(run.Cancellation.IsCancellationRequested);
+    }
+
+    [Fact]
+    [Trait("BR", "546")]
+    public async Task A_resumed_run_runs_with_its_crews_own_mounts()
+    {
+        var granted = Path.Combine(_harness.Root, "granted");
+        Directory.CreateDirectory(granted);
+        var spy = new SpyFileSystemScope();
+        await using var daemon = await _harness.StartAsync(
+            new HeldLlmProvider("unused"),
+            configure: (root, _) =>
+            {
+                Suspending(root);
+                var host = (Dictionary<string, object?>)((Dictionary<string, object?>)root["Orkeon"]!)["Host"]!;
+                host["Crews"] = new object[]
+                {
+                    new { Name = "support", Path = _harness.CrewPath, Mounts = new[] { $"{Orkeon.Domain.FileSystem.FileSystemMount.Quote(granted)}:/output:rw" } },
+                };
+            },
+            services: s =>
+            {
+                Form("Which colour?")(s);
+                s.AddSingleton<Orkeon.Domain.FileSystem.IFileSystemScope>(spy);
+            });
+        var runId = await SuspendedRunAsync(daemon);
+        await AnswerAsync(daemon, runId, "green");
+        var before = spy.Entered.Count;
+
+        using var resumed = await daemon.PostAsync($"/runs/{runId}/resume", null);
+        await daemon.WaitForStatusAsync(runId, "succeeded");
+
+        Assert.Equal(HttpStatusCode.Accepted, resumed.StatusCode);
+        // The resume's check loads the crew in its namespace, then the run runs in its own: both carry the crew's folders.
+        var entered = spy.Entered.Skip(before).ToList();
+        Assert.Equal(2, entered.Count);
+        Assert.All(entered, paths => Assert.Contains("/output", paths, StringComparer.Ordinal));
     }
 }

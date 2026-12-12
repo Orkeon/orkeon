@@ -21,8 +21,10 @@ namespace Orkeon.Host.Api;
 
 /// <summary>
 /// The run API and the health probes of <c>orkeon-host</c> (FWK-14), on their own <see cref="HttpListener"/>:
-/// <c>GET /healthz</c>, <c>GET /readyz</c> (no authentication), <c>POST /runs</c>, <c>GET /runs</c>,
-/// <c>GET /runs/{id}</c>, <c>GET /runs/{id}/events</c> and <c>POST /runs/{id}/cancel</c>. Registered after the A2A server
+/// <c>GET /healthz</c>, <c>GET /readyz</c> (no authentication), <c>GET /crews</c>, <c>POST /runs</c>, <c>GET /runs</c>,
+/// <c>GET /runs/{id}</c>, <c>GET /runs/{id}/events</c>, <c>GET /events</c>, <c>POST /runs/{id}/input</c>,
+/// <c>POST /runs/{id}/resume</c> and <c>POST /runs/{id}/cancel</c>, and the CORS preflight (<c>OPTIONS</c>, answered
+/// before authentication when <c>Cors:AllowedOrigins</c> is set). Registered after the A2A server
 /// and before the chat channel and the crew host: it stops after the crew host's drain, so a client keeps reading its run
 /// while it finishes.
 /// </summary>
@@ -292,7 +294,7 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
             return;
         }
 
-        if (segments is not (["runs", ..] or ["crews", ..] or ["events"]))
+        if (segments is not (["runs", ..] or ["crews", ..] or ["events", ..]))
         {
             await WriteAsync(context, 404, new ApiErrorDto { Error = "not_found", Message = "No such route." }).ConfigureAwait(false);
             return;

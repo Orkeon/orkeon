@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Orkeon.Application.Runs;
 using Orkeon.Constants.Protocol;
+using Orkeon.Host.Tests.Doubles;
 
 namespace Orkeon.Host.Tests;
 
@@ -71,6 +72,44 @@ public sealed class HostEventHubTests
 
         Assert.True(slow.Overflowed);
         Assert.Equal(HostEventHub.SubscriberCapacity, count);
+    }
+
+    [Fact]
+    [Trait("BR", "#545")]
+    public async Task ShouldHandTheEventToTheOtherStreams_WhenTheOverflowCallbackOfOneThrows()
+    {
+        var hub = new HostEventHub();
+        using var slow = hub.Subscribe(crew: null);
+        using var aborted = slow.OnOverflow(() => throw new InvalidOperationException("the connection is already gone"));
+        using var triage = hub.Subscribe("triage");
+        var support = hub.SinkFor("run-1", "support");
+        for (var seq = 1; seq <= HostEventHub.SubscriberCapacity; seq++)
+            await support.WriteAsync(Event(RunEventKinds.InputNeeded, seq), Ct);
+
+        await hub.SinkFor("run-2", "triage").WriteAsync(Event(RunEventKinds.RunStarted), Ct);
+
+        Assert.True(slow.Overflowed);
+        Assert.True(triage.Reader.TryRead(out var received));
+        Assert.Equal("run-2", received.RunId);
+    }
+
+    [Fact]
+    [Trait("BR", "#545")]
+    public async Task ShouldReadTheHistoryOnlyForAFrameThatGoesOut_AndNumberAStreamThatConnectedMidRunAsTheHistory()
+    {
+        // The history holds three events of the run's first part, then the run.started of its resume (seq 4).
+        var history = new FakeRunHistoryReader([], eventsPerRun: 4);
+        var hub = new HostEventHub();
+        var sink = hub.SinkFor("run-1", "support", history);
+
+        await sink.WriteAsync(Event(RunEventKinds.RunStarted, 1), Ct);
+        var readsWithNoStream = history.Limits.Count;
+        using var late = hub.Subscribe(crew: null);
+        await sink.WriteAsync(Event(RunEventKinds.InputNeeded, 2), Ct);
+
+        Assert.Equal(0, readsWithNoStream);
+        Assert.True(late.Reader.TryRead(out var frame));
+        Assert.Equal(5, frame.Event.Seq);
     }
 
     [Fact]

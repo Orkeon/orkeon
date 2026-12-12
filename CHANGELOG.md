@@ -16,7 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `GET /events` on the `orkeon-host` API is one live stream (SSE or NDJSON) of the run-status events
   (`run.started`, `run.finished`, `input.needed`, `input.given`) of every run the daemon runs, each frame
   `{run_id, crew, event}`; `?crew=` narrows it to one hosted crew. It has no replay: a client reconciles
-  with `GET /runs?status=` after it connects. See [the host API](docs/reference/host-api.md#get-events).
+  with `GET /runs?status=` after it connects. Its copy of `run.started` keeps only the status fields: it
+  carries no `input`, `inputKept`, `idempotencyKey` or `requestHash` (the history and `GET /runs/{id}/events`
+  keep the whole event). See [the host API](docs/reference/host-api.md#get-events).
 - `GET /runs?status=` filters the listing by status (`running`, `succeeded`, `failed`, `orphaned`,
   `waiting_for_input`; an unknown value answers `400 invalid_request`). `RunQuery.Status` is added
   (experimental, `ORKEXP007`).
@@ -24,7 +26,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added — `orkeon-host` resumes a suspended run (#546)
 
 - `orkeon-host`: `POST /runs/{id}/resume` resumes a suspended run the API started, under its own id (#546);
-  `run.started` of a hosted run records its `origin`, and an API run's input.
+  `run.started` of a hosted run records its `origin`, and an API run's input. An API run's folders are kept
+  while it waits for input: the retention age no longer sweeps them while the run has a pending input, and a
+  resume whose kept folders are missing is refused `409 run_not_resumable`. New answers of the route:
+  `409 run_settling` with `Retry-After: 1` (the run has suspended, its history reads `waiting_for_input`, but it is
+  still settling in the registry just after `run.finished`; retry) and `503 resume_check_timed_out` with
+  `Retry-After` (the resume check outlived the run deadline; the run is still suspended, retry).
+
+### Fixed — the `seq` of a resumed run (#546)
+
+- A resume in the same daemon restarted `seq` at 1: the SQLite history overwrote the first half of the run's
+  events, the JSON-lines history duplicated their `seq`. The resumed run now continues the first half's `seq`.
 
 ### Added — CORS on the `orkeon-host` run API (#547)
 
@@ -32,7 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added — Obscura engine (#549)
 
-- `Orkeon:Tools:Browser:Engine` takes `obscura` (experimental, verified on Obscura 0.2.9): the open-source headless engine in Rust, driven over its own CDP transport, always headless, disposable profile only; the operator installs it. New key `AllowPrivateNetwork` (default `false`) passes `--allow-private-network` ([guide](docs/guides/browser.md#engines)).
+- `Orkeon:Tools:Browser:Engine` takes `obscura` (experimental, verified on Obscura 0.2.9): the open-source headless engine in Rust, driven over its own CDP transport, always headless, disposable profile only; the operator installs it. New key `AllowPrivateNetwork` (default `false`) passes `--allow-private-network`; left `false`, it also sets `OBSCURA_ALLOW_PRIVATE_NETWORK=0` in Obscura's environment, whatever the host's environment says ([guide](docs/guides/browser.md#engines)).
 
 ### Added — `Orkeon.Forge`, the forge and the use-case gallery as a library (#526)
 

@@ -524,7 +524,7 @@ public sealed class ChatFileCommandsTests : IDisposable
     {
         var (commands, files) = Build();
         Write(Outbox, "a.txt", "a");
-        var run = await files.OpenRunAsync(new HostedConversation { Channel = Alice.Channel, ConversationId = Alice.ConversationId, PrepareAsync = _ => Task.FromResult(new PreparedRun("go")) }, "run-1", Ct);
+        var run = (await files.OpenRunAsync(new HostedConversation { Channel = Alice.Channel, ConversationId = Alice.ConversationId, PrepareAsync = _ => Task.FromResult(new PreparedRun("go")) }, "run-1", Ct))!;
         try
         {
             Assert.Contains("a.txt", (await commands.AnswerAsync(Invocation(ChatCommands.Files), Ct)).Text, StringComparison.Ordinal);

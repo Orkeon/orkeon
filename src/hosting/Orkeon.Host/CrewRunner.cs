@@ -43,6 +43,9 @@ internal enum HostedRunOutcome
 
     /// <summary>A resume was refused: this daemon cannot resume the run (no checkpoint session under the crew's key) (#546).</summary>
     NotResumable,
+
+    /// <summary>A resume was refused: its check outlived the run's deadline. The run is still suspended; a retry may succeed (#546).</summary>
+    ResumeCheckTimedOut,
 }
 
 /// <summary>What a hosted run produced.</summary>
@@ -290,8 +293,12 @@ internal sealed partial class CrewRunner : ICrewRunner
         }
         catch (OperationCanceledException) when (run.Cancellation.IsCancellationRequested)
         {
-            // Stopped (a cancel, the drain) or out of time (the deadline ResumeAsync armed): Cancelled tells which.
-            return Cancelled(run, hosted.Name);
+            // Stopped (a cancel, the drain) or out of time (the deadline ResumeAsync armed): Cancelled tells which. Out of
+            // time, the run was never resumed and still waits: its own outcome, which a client may retry.
+            var cancelled = Cancelled(run, hosted.Name);
+            return run.StopRequested || _registry.AdmissionClosed
+                ? cancelled
+                : cancelled with { Outcome = HostedRunOutcome.ResumeCheckTimedOut };
         }
 #pragma warning disable CA1031 // A crew that no longer loads refuses the resume; it must not take the daemon down.
         catch (Exception ex)
@@ -388,7 +395,7 @@ internal sealed partial class CrewRunner : ICrewRunner
             if (_files is not null)
             {
                 // Before the preparation, which keeps files in them, and to the end of the run: retention leaves them.
-                var (opened, refused) = await OpenFoldersAsync(_files, conversation, run, hosted.Name).ConfigureAwait(false);
+                var (opened, refused) = await OpenFoldersAsync(_files, conversation, run, hosted.Name, reopen: request.Resume is not null).ConfigureAwait(false);
                 if (opened is null)
                     return refused!;
                 folders = opened;
@@ -441,13 +448,20 @@ internal sealed partial class CrewRunner : ICrewRunner
         }
     }
 
-    /// <summary>The run's folders, or the result their refusal is: one the person reads, never the detail.</summary>
+    /// <summary>
+    /// The run's folders, or the result their refusal is: one the person reads, never the detail. A resume whose kept folders
+    /// are gone (retention, an operator) is not resumable: it would run on empty ones (#546).
+    /// </summary>
     private async Task<(Files.ConversationRun? Opened, HostedRunResult? Ended)> OpenFoldersAsync(
-        Files.ConversationFiles files, HostedConversation? conversation, HostedRun run, string crewName)
+        Files.ConversationFiles files, HostedConversation? conversation, HostedRun run, string crewName, bool reopen)
     {
         try
         {
-            return (await files.OpenRunAsync(conversation, run.Id, run.Cancellation.Token).ConfigureAwait(false), null);
+            var opened = await files.OpenRunAsync(conversation, run.Id, run.Cancellation.Token, reopen).ConfigureAwait(false);
+            return opened is null
+                ? (null, new HostedRunResult(
+                    HostedRunOutcome.NotResumable, run.Id, "The run cannot be resumed: the folders it kept while it waited for input are gone."))
+                : (opened, null);
         }
         catch (ConversationPreparationException ex)
         {

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json.Serialization;
 using Orkeon.Application.Runs;
@@ -45,6 +46,15 @@ internal sealed partial class HostApiServer
         if (summary is null)
         {
             await (IsRunning(id) ? WriteNotSuspendedAsync(context, "The run is running: there is nothing to resume.") : WriteNoSuchRunAsync(context)).ConfigureAwait(false);
+            return;
+        }
+
+        // run.finished is recorded before the run closes its folders and frees its slot: in between, the history already
+        // reads waiting_for_input. A client that resumes as soon as it reads run.finished is told to retry, not refused.
+        if (IsRunning(summary.RunId) && summary.Status == RunStatus.WaitingForInput)
+        {
+            context.Response.Headers["Retry-After"] = "1";
+            await WriteAsync(context, 409, new ApiErrorDto { Error = "run_settling", Message = "The run has just suspended and is still releasing its slot: retry in a moment." }).ConfigureAwait(false);
             return;
         }
 
@@ -102,6 +112,10 @@ internal sealed partial class HostApiServer
                 break;
             case HostedRunOutcome.Cancelled when _registry.AdmissionClosed:
                 await WriteAsync(context, 503, new ApiErrorDto { Error = "host_stopping", Message = refusal.Message }).ConfigureAwait(false);
+                break;
+            case HostedRunOutcome.ResumeCheckTimedOut:
+                context.Response.Headers["Retry-After"] = RetryAfterSeconds.ToString(CultureInfo.InvariantCulture);
+                await WriteAsync(context, 503, new ApiErrorDto { Error = "resume_check_timed_out", Message = refusal.Message }).ConfigureAwait(false);
                 break;
             case HostedRunOutcome.Cancelled:
                 await WriteNotSuspendedAsync(context, refusal.Message).ConfigureAwait(false);

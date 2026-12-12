@@ -65,8 +65,9 @@ public sealed class HostApiCorsTests : IDisposable
 
         using var runs = await daemon.SendAsync(HttpMethod.Options, "/runs", null, configure: Preflight(Allowed, "POST"));
         using var events = await daemon.SendAsync(HttpMethod.Options, "/runs/r-1/events", null, configure: Preflight(Allowed, "GET"));
+        using var hostEvents = await daemon.SendAsync(HttpMethod.Options, "/events", null, configure: Preflight(Allowed, "GET"));
 
-        foreach (var response in new[] { runs, events })
+        foreach (var response in new[] { runs, events, hostEvents })
         {
             Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
             Assert.Equal(Allowed, Header(response, "Access-Control-Allow-Origin"));
@@ -120,8 +121,9 @@ public sealed class HostApiCorsTests : IDisposable
         using var sse = await daemon.SendAsync(HttpMethod.Get, $"/runs/{runId}/events", null, "ApiKey secret",
             From(Allowed, ("Accept", "text/event-stream")));
         using var ndjson = await daemon.SendAsync(HttpMethod.Get, $"/runs/{runId}/events", null, "ApiKey secret", From(Allowed));
+        using var hostWide = await daemon.SendAsync(HttpMethod.Get, "/events", null, "ApiKey secret", From(Allowed, ("Accept", "text/event-stream")));
 
-        foreach (var response in new[] { sse, ndjson })
+        foreach (var response in new[] { sse, ndjson, hostWide })
         {
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.Equal(Allowed, Header(response, "Access-Control-Allow-Origin"));
