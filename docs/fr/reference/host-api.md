@@ -61,7 +61,7 @@ Une page web ou une application web mobile peut appeler l'API depuis une autre o
 - **Pas de mode credentials.** `Access-Control-Allow-Credentials` n'est jamais écrit : l'API s'authentifie par l'en-tête `Authorization`, jamais par cookie.
 - **Le flux d'événements.** L'`EventSource` du navigateur ne peut pas poser d'en-tête `Authorization`, et l'API n'accepte aucun identifiant dans la chaîne de requête. Une page lit le flux avec `fetch` et un lecteur de flux (SSE ou NDJSON) et envoie elle-même `Last-Event-ID` à la reconnexion.
 - **Contenu mixte.** L'API n'a pas de façade TLS propre : une page servie en https ne peut pas appeler une API en http (boucle locale exceptée). Un client navigateur distant a toujours besoin d'un reverse proxy TLS, mais plus sur la même origine que la page.
-- **A2A.** Le [listener A2A](../architecture/service-host.md#5-other-agents-a2a) partage l'authentificateur et la garde navigateur mais n'est pas une API de navigateur : il n'écrit aucun en-tête CORS.
+- **A2A.** Le [listener A2A](../architecture/service-host.md#5-autres-agents-a2a) partage l'authentificateur et la garde navigateur mais n'est pas une API de navigateur : il n'écrit aucun en-tête CORS.
 
 ## Sondes
 

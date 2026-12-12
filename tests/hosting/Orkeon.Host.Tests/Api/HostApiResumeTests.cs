@@ -252,8 +252,10 @@ public sealed class HostApiResumeTests : IDisposable
         Assert.Equal(HttpStatusCode.Conflict, resumed.StatusCode);
         Assert.Equal("run_not_resumable", await ErrorAsync(resumed));
         var started = (await EventsAsync(daemon, runId)).First(e => e.Kind == RunEventKinds.RunStarted);
-        Assert.False(started.Payload?["inputKept"]?.GetValue<bool>());
-        Assert.DoesNotContain("abc", started.Payload!.ToJsonString(), StringComparison.Ordinal);
+        var payload = started.Payload;
+        Assert.NotNull(payload);
+        Assert.False(payload["inputKept"]?.GetValue<bool>());
+        Assert.DoesNotContain("abc", payload.ToJsonString(), StringComparison.Ordinal);
     }
 
     [Fact]
