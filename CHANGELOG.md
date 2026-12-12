@@ -38,8 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `orkeon-host`: `Orkeon:Host:Api:ResumeOnAnswer` (`false` by default; off, nothing changes). On, `POST /runs/{id}/input`
   attempts the resume of `POST /runs/{id}/resume` when it records an answer: `202 {"status": "resuming"}` once the
   resume is admitted, or `202 {"status": "recorded", "resume": {"error", "message", "retry_after"}}` when it is
-  refused (the answer stays recorded, the client resumes later). `200 delivered` and `200 already_answered` start
-  nothing (#551).
+  refused (the answer stays recorded; the client posts the same answer again, or resumes with the route). `200
+  delivered` starts nothing (#551).
 
 ### Fixed — the `seq` of a resumed run (#546)
 

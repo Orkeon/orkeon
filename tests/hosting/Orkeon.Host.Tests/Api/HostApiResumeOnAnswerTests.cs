@@ -71,8 +71,14 @@ public sealed class HostApiResumeOnAnswerTests : IDisposable
 
         var body = await AnswerAsync(daemon, runId, "green");
 
+        using var again = await daemon.PostAsync($"/runs/{runId}/input", new { answer = "green" });
+        var repeated = await HostApiHarness.Daemon.JsonAsync(again);
+
         Assert.Equal("recorded", body["status"]!.GetValue<string>());
         Assert.Null(body["resume"]);
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        Assert.Equal("already_answered", repeated["status"]!.GetValue<string>());
+        Assert.Null(repeated["resume"]);
         Assert.Single(await EventsAsync(daemon, runId), e => e.Kind == RunEventKinds.RunStarted);
         Assert.DoesNotContain(daemon.Registry.Running, r => r.Id == runId);
     }
@@ -139,7 +145,7 @@ public sealed class HostApiResumeOnAnswerTests : IDisposable
 
     [Fact]
     [Trait("BR", "551")]
-    public async Task An_answer_given_while_the_crew_is_at_its_limit_is_recorded_and_the_route_resumes_it_later()
+    public async Task An_answer_given_while_the_crew_is_at_its_limit_is_recorded_and_the_same_answer_resumes_it_later()
     {
         await using var daemon = await _harness.StartAsync(
             new HeldLlmProvider("unused"), maxRuns: 1, configure: (root, api) => Suspending(root, api), services: Form("Which colour?"));
@@ -154,19 +160,22 @@ public sealed class HostApiResumeOnAnswerTests : IDisposable
         _gate.Release();
         await daemon.WaitForStatusAsync(first, "succeeded");
         await LeftItsSlotAsync(daemon, first);
-        using var later = await daemon.PostAsync($"/runs/{second}/resume", null);
+        using var later = await daemon.PostAsync($"/runs/{second}/input", new { answer = "red" });
+        var admitted = await HostApiHarness.Daemon.JsonAsync(later);
         await daemon.WaitForStatusAsync(second, "succeeded");
 
         Assert.Equal("resuming", resumed["status"]!.GetValue<string>());
         Assert.Equal("recorded", refused["status"]!.GetValue<string>());
         Assert.Equal("at_limit", refused["resume"]?["error"]?.GetValue<string>());
         Assert.True(refused["resume"]?["retry_after"]?.GetValue<int>() > 0);
-        // The same answer again is the same fact, and starts nothing.
+        // The same answer again is the same fact and asks for the resume again: refused while the limit holds, admitted after.
         Assert.Equal(HttpStatusCode.OK, again.StatusCode);
         var repeated = await HostApiHarness.Daemon.JsonAsync(again);
         Assert.Equal("already_answered", repeated["status"]!.GetValue<string>());
-        Assert.Null(repeated["resume"]);
+        Assert.Equal("at_limit", repeated["resume"]?["error"]?.GetValue<string>());
         Assert.Equal(HttpStatusCode.Accepted, later.StatusCode);
+        Assert.Equal("resuming", admitted["status"]!.GetValue<string>());
+        Assert.Equal(2, (await EventsAsync(daemon, second)).Count(e => e.Kind == RunEventKinds.RunStarted));
     }
 
     [Fact]
@@ -188,7 +197,7 @@ public sealed class HostApiResumeOnAnswerTests : IDisposable
 
         var answering = AnswerAsync(daemon, runId, "green");
         // Without the wait the answer would come back at once with run_settling: it is given time to, and must not have.
-        await Task.WhenAny(answering, Task.Delay(TimeSpan.FromSeconds(1), Ct));
+        await Task.WhenAny(answering, Task.Delay(TimeSpan.FromMilliseconds(500), Ct));
         var answeredWhileSettling = answering.IsCompleted;
         settling.Release();
         var body = await answering;

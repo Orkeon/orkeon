@@ -131,13 +131,13 @@ internal sealed record InputAcceptedDto
     /// <summary>
     /// <c>delivered</c> (the run was holding and goes on), <c>already_answered</c> (the same answer given again),
     /// <c>recorded</c> (the run is suspended: resume it with <c>POST /runs/{id}/resume</c> or <c>orkeon run --resume</c>) or,
-    /// under <c>Orkeon:Host:Api:ResumeOnAnswer</c>, <c>resuming</c> (the answer is recorded and the run was resumed).
+    /// under <c>Orkeon:Host:Api:ResumeOnAnswer</c>, <c>resuming</c> (the answer is recorded and the resume was admitted).
     /// </summary>
     [JsonPropertyName("status")]
     public required string Status { get; init; }
 
     /// <summary>
-    /// Under <c>Orkeon:Host:Api:ResumeOnAnswer</c>, why the recorded answer did not resume the run (#551); absent otherwise.
+    /// Under <c>Orkeon:Host:Api:ResumeOnAnswer</c>, why the answer of a suspended run did not resume it (#551); absent otherwise.
     /// </summary>
     [JsonPropertyName("resume")]
     public ResumeRefusedDto? Resume { get; init; }

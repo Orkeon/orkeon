@@ -629,7 +629,7 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
     /// <summary>
     /// <see cref="HostApiOptions.ResumeOnAnswer"/> (#551): the answer is recorded, the resume <c>POST /runs/{id}/resume</c>
     /// would make is attempted, and the answer of <c>/input</c> says what came of it. A refused resume leaves the record and
-    /// the 202 as they are: the run still waits, answered, for the explicit route.
+    /// the status as they are: the run still waits, answered, for the same answer posted again or the explicit route.
     /// </summary>
     private async Task ResumeOnAnswerAsync(HttpListenerContext context, InputAcceptedDto recorded, CancellationToken ct)
     {
@@ -646,25 +646,29 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
                 attempt = await TryResumeAsync(recorded.RunId, ct).ConfigureAwait(false);
             }
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            // The host stops while the resume is attempted: the caller is still told its answer is recorded.
-            attempt = ResumeAttempt.Refused(503, "host_stopping", "The host is stopping: the answer is recorded, and the run is resumed once the host is back.");
-        }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            // The answer is recorded: a resume that failed is not a failed answer.
+            // The answer is recorded: a resume that failed is not a failed answer. A request the host's stop cancels is left
+            // to end as every request in flight then does, without a response.
             LogResumeOnAnswerFailed(ex, recorded.RunId);
             attempt = ResumeAttempt.Refused(500, "internal_error", "The resume failed. Details are in the host log.");
         }
 
-        var answer = attempt.Error is { } refusal
-            ? recorded with { Resume = new ResumeRefusedDto { Error = refusal.Error, Message = refusal.Message, RetryAfter = attempt.RetryAfter } }
-            : recorded with { Status = "resuming" };
-        await WriteAsync(context, 202, answer).ConfigureAwait(false);
+        if (attempt.Error is not { } refusal)
+        {
+            await WriteAsync(context, 202, recorded with { Status = "resuming" }).ConfigureAwait(false);
+            return;
+        }
+
+        // Refused: the answer reads as it would without the setting (202 recorded, 200 already_answered), with the refusal.
+        var answer = recorded with { Resume = new ResumeRefusedDto { Error = refusal.Error, Message = refusal.Message, RetryAfter = attempt.RetryAfter } };
+        await WriteAsync(context, recorded.Status == RecordedStatus ? 202 : 200, answer).ConfigureAwait(false);
     }
 
-    /// <summary>Answers the request, except for a recorded answer whose resume is still to attempt: that one is returned.</summary>
+    /// <summary>
+    /// Answers the request, except for an answer of a suspended run (recorded now, or the same one given again) whose resume
+    /// is still to attempt: that one is returned.
+    /// </summary>
     private async Task<InputAcceptedDto?> DecideInputAsync(HttpListenerContext context, string id, string? requestId, string answer, CancellationToken ct)
     {
         foreach (var gone in _delivered.Keys.Where(k => !IsRunning(k.Run)).ToArray())
@@ -733,14 +737,18 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
         switch (answered.Outcome)
         {
             case PendingInputAnswerOutcome.Accepted:
-                var recorded = new InputAcceptedDto { RunId = id, RequestId = answered.RequestId!, Status = "recorded" };
+                var recorded = new InputAcceptedDto { RunId = id, RequestId = answered.RequestId!, Status = RecordedStatus };
                 if (_options.ResumeOnAnswer)
                     return recorded;
                 await WriteAsync(context, 202, recorded).ConfigureAwait(false);
                 break;
             case PendingInputAnswerOutcome.AlreadyAnswered:
-                // The same answer given again before the resume (a retried POST): the same fact, so the same success.
-                await WriteAsync(context, 200, new InputAcceptedDto { RunId = id, RequestId = answered.RequestId!, Status = "already_answered" }).ConfigureAwait(false);
+                // The same answer given again before the resume (a retried POST): the same fact, so the same success. Under
+                // ResumeOnAnswer it is also how a client asks again for a resume that was refused.
+                var repeated = new InputAcceptedDto { RunId = id, RequestId = answered.RequestId!, Status = "already_answered" };
+                if (_options.ResumeOnAnswer)
+                    return repeated;
+                await WriteAsync(context, 200, repeated).ConfigureAwait(false);
                 break;
             case PendingInputAnswerOutcome.UnknownSession:
                 await WriteNoSuchRunAsync(context).ConfigureAwait(false);
@@ -936,6 +944,7 @@ internal sealed partial class HostApiServer : IHostedService, IDisposable
     /// <summary>How many times a resume on answer is tried again while the run settles, one event poll apart.</summary>
     private const int SettleTries = 50;
     private const string SettlingError = "run_settling";
+    private const string RecordedStatus = "recorded";
     private const string HistoryOffError = "run_history_disabled";
     private const string HistoryOffMessage = "The run history is off: reading runs needs Orkeon:RunHistory:Enabled.";
     private const string NoSuchRunError = "unknown_run";
