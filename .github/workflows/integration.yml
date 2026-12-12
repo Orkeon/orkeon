@@ -68,7 +68,7 @@ jobs:
         with: { global-json-file: global.json }
       # npx runs the MCP reference server of McpReferenceServerInteropTests. The disk cleanup
       # above removes the runner's own npm (/usr/local/lib/node_modules), so Node is set up here.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v4
         with: { node-version: '22' }
       # The Slow ValidateTypeCheckTests (orkeon run --validate, #315, #424) SKIP when the
       # compiler tools/scripting-typecheck pins is not bootstrapped, which made a green night
