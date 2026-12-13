@@ -69,11 +69,20 @@ public static class EnvironmentVariableNames
     /// <summary>Set to <c>true</c> by the official .NET container images: the host is a container.</summary>
     public const string DotNetRunningInContainer = "DOTNET_RUNNING_IN_CONTAINER";
 
-    /// <summary>The X display: under Linux, with <see cref="WaylandDisplay"/>, whether a browser can open a window.</summary>
+    /// <summary>The X display: under Linux and FreeBSD, with <see cref="WaylandDisplay"/>, whether a browser can open a window.</summary>
     public const string Display = "DISPLAY";
 
-    /// <summary>The Wayland display: under Linux, with <see cref="Display"/>, whether a browser can open a window.</summary>
+    /// <summary>The Wayland display: under Linux and FreeBSD, with <see cref="Display"/>, whether a browser can open a window.</summary>
     public const string WaylandDisplay = "WAYLAND_DISPLAY";
+
+    /// <summary>The folder of a .NET installation: where the code interpreter run on the host finds <c>dotnet</c>.</summary>
+    public const string DotNetRoot = "DOTNET_ROOT";
+
+    /// <summary>The operator's shell: outside Windows, the one a <c>!</c> line of the REPL runs its command with.</summary>
+    public const string Shell = "SHELL";
+
+    /// <summary>The command interpreter: under Windows, the one a <c>!</c> line of the REPL runs its command with.</summary>
+    public const string ComSpec = "ComSpec";
 
     /// <summary>Asks a program for no colour, whatever its value but an empty one (no-color.org).</summary>
     public const string NoColor = "NO_COLOR";
@@ -98,8 +107,11 @@ public static class EnvironmentVariableNames
     private const string Repl = "orkeon-repl";
 
     /// <summary>
-    /// Every variable a binary reads by its name, in the order the reference lists them: Orkeon's
-    /// own, then the ones it shares with other tools.
+    /// The variables a binary reads by their name and whose value changes what Orkeon does, in the
+    /// order the reference lists them: Orkeon's own, then the ones it shares with other tools. Left
+    /// out, and named by the reference: the probes of the platform with nothing to set
+    /// (<c>PATH</c>, <c>HOME</c>, <c>WSL_DISTRO_NAME</c>, <c>DOTNET_HOST_PATH</c>, the session sockets)
+    /// and <c>COLORTERM</c>, a terminal's own announcement.
     /// </summary>
     public static IReadOnlyList<EnvironmentVariableEntry> ReadByName { get; } =
     [
@@ -132,7 +144,8 @@ public static class EnvironmentVariableNames
             "The token of the `github` tool when `Orkeon:Tools:GitHub:Token` is empty: the default of " +
             "`Orkeon:Tools:GitHub:TokenVariable`, which may name another variable."),
         new(GitHubCliToken, [Cli, ServiceHost, Repl], "a GitHub token",
-            "The token of the `github` tool read last, after the variable `Orkeon:Tools:GitHub:TokenVariable` names."),
+            "The token of the `github` tool read last, when `Orkeon:Tools:GitHub:Token` is empty and the variable " +
+            "`Orkeon:Tools:GitHub:TokenVariable` names holds none."),
         new(TuiDriver, [Repl], "`windows`, `dotnet` or `ansi`",
             "The Terminal.Gui driver of the text interfaces, for diagnosis. Unset: `windows` under Windows, `dotnet` " +
             "elsewhere — `ansi` draws nothing under WSL and in many container terminals."),
@@ -143,7 +156,11 @@ public static class EnvironmentVariableNames
             "and the other `OTEL_EXPORTER_OTLP_*` variables, by itself."),
         new(DotNetRunningInContainer, [Cli, ServiceHost, Repl], "`true`",
             "The host counts as a container, its boundary being the isolation: `Orkeon:Tools:Shell:Confinement:Mode` " +
-            "`Auto` leaves the shell unconfined. `/.dockerenv` or `/run/.containerenv` has the same effect."),
+            "`Auto` leaves the shell unconfined, and `orkeon-host` with `Orkeon:Host:Files` on warns at start that the shell is " +
+            "not confined. `/.dockerenv` or `/run/.containerenv` has the same effect."),
+        new(DotNetRoot, [Cli, ServiceHost, Repl], "the folder of a .NET installation",
+            "The `dotnet` the code interpreter runs on the host, without Docker (`Orkeon:CodeSandbox:AllowHostExecution`), " +
+            "is the one in this folder when it holds one; otherwise a well-known installation folder, then `dotnet` on `PATH`."),
         new(XdgConfigHome, [Cli, ServiceHost, Repl], "an absolute directory",
             "Under Linux and macOS, the root of the per-user settings — `$XDG_CONFIG_HOME/Orkeon/appsettings.json`, " +
             "`~/.config` when it is unset — and of the systemd user units `orkeon forge schedule` installs."),
@@ -154,11 +171,16 @@ public static class EnvironmentVariableNames
         new(NoColor, [Repl], "any value but an empty one",
             "The split-pane console starts in the palette without colour when `Orkeon:Cli:Tui:Theme` is left out."),
         new(Display, [Cli, ServiceHost, Repl], "an X display",
-            "Under Linux, empty along with `WAYLAND_DISPLAY`: the browser starts without a window, whatever " +
-            "`Orkeon:Tools:Browser:Headless` says."),
+            "Under Linux and FreeBSD, empty along with `WAYLAND_DISPLAY`: a browser that can show a window starts without " +
+            "one, whatever `Orkeon:Tools:Browser:Headless` says."),
         new(WaylandDisplay, [Cli, ServiceHost, Repl], "a Wayland display",
-            "Under Linux, empty along with `DISPLAY`: the browser starts without a window, whatever " +
-            "`Orkeon:Tools:Browser:Headless` says."),
+            "Under Linux and FreeBSD, empty along with `DISPLAY`: a browser that can show a window starts without " +
+            "one, whatever `Orkeon:Tools:Browser:Headless` says."),
+        new(Shell, [Repl], "the path of a shell",
+            "Outside Windows, the shell a `!` line of `orkeon-repl` runs its command with (`-c`); unset or blank, `/bin/sh`."),
+        new(ComSpec, [Repl], "the path of a command interpreter",
+            "Under Windows, the interpreter a `!` line of `orkeon-repl` runs its command with (`/d /s /c`); unset or " +
+            "blank, `cmd.exe`."),
     ];
 
     /// <summary>

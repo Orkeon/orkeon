@@ -32,7 +32,7 @@ Une `DecisionRequest` porte :
 
 Une réponse `choice`, `score` ou `box` porte aussi une `confidence`. Un `DecisionRequestValidator` refuse un jeu de questions
 vide, un nom de question vide, un `choice` sans options ou de plus de 255, un `score` sans niveaux ou de plus de dix,
-une `box` sans images, et une image qui n'est pas `png`, `jpg` ou `jpeg` ou ne porte aucune donnée.
+une `box` sans images, et une image dont le placeholder est vide, dont le format n'est pas `png`, `jpg` ou `jpeg`, ou qui ne porte aucune donnée.
 
 ## Fournisseurs de décision
 
@@ -106,7 +106,7 @@ vaut pour tous les fournisseurs.
   l'a pas demandé, un 413 ou un 415 dit ce que la requête a dépassé). Un 429, un 5xx (529 compris),
   un 408 ou une adresse injoignable est réessayé jusqu'à `MaxRetries` fois, après une attente de
   1 s, 2 s, puis 3 s, 9 s, 27 s (triplée à partir du troisième essai, jamais plus de 30 s ; un 429
-  ou un 529 dont les en-têtes annoncent une fenêtre de remise à zéro attend cette fenêtre), chaque tentative avec son propre `TimeoutSeconds` — sauf un 429 qui nomme un solde de compte épuisé, qui échoue
+  ou un 529 dont les en-têtes annoncent une fenêtre de remise à zéro attend cette fenêtre, jusqu'à cinq minutes (une fenêtre plus longue échoue aussitôt)), chaque tentative avec son propre `TimeoutSeconds` — sauf un 429 qui nomme un solde de compte épuisé, qui échoue
   aussitôt (`<Nom> account balance exhausted (429): not retried, ...`) ; puis il échoue en nommant le
   fournisseur, et l'adresse seulement quand elle était injoignable ou n'a pas répondu à temps : un 429 persistant
   donne `<Nom> rate limit reached (429) after the retries.`, un 529 `<Nom> is overloaded (529) after the retries.`,
@@ -246,7 +246,7 @@ L'hôte vérifie la section à sa construction et nomme la clé à corriger : un
 `route`, `guard` ou `verify`, un `Target`, des `Routes`, des `Risks` ou un `EscalateTo` manquant,
 une probabilité hors de [0, 1], un profil de décision nommé comme cible, route, repli ou
 escalade (un profil de décision ne nomme que des profils LLM, aucun cycle ne peut donc se
-former), un profil sans `Stages`, un profil nommé `auto` (réservé), une `Phase` autre que `request`, `response` ou
+former), un profil sans `Stages`, un profil, ses `Stages` ou une étape écrits comme une valeur simple, un profil nommé `auto` (réservé), une `Phase` autre que `request`, `response` ou
 `both`, et un `Steps` autre que `final` ou `all`. Un profil qui nomme un profil LLM inexistant échoue à sa première résolution.
 
 ### Panne et streaming

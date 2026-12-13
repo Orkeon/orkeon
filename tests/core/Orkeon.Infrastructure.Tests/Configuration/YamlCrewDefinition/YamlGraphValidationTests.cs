@@ -269,6 +269,30 @@ graph:
     }
 
     [Fact]
+    public async System.Threading.Tasks.Task ShouldRefuseAnUnknownCircuitBreakerPreset_NamingItAndTheKnownOnes()
+    {
+        var message = await RefusalAsync(YamlGraphTestCrews.Triage(
+            YamlGraphTestCrews.Branching.Replace("circuitBreakerPreset: strict", "circuitBreakerPreset: permisive", StringComparison.Ordinal)));
+
+        Assert.Contains("circuitBreakerPreset 'permisive'", message, StringComparison.Ordinal);
+        Assert.Contains("strict, permissive, default", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task ShouldLoadAKnownCircuitBreakerPreset_WhateverItsCase()
+    {
+        var loader = new YamlCrewDefinitionLoader(
+            new YamlDotNetSerializer(), new FakeFileSystemService(), NullLogger<YamlCrewDefinitionLoader>.Instance);
+
+        var config = await loader.LoadFromStringAsync(
+            YamlGraphTestCrews.Triage(
+                YamlGraphTestCrews.Branching.Replace("circuitBreakerPreset: strict", "circuitBreakerPreset: Permissive", StringComparison.Ordinal)),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal("Permissive", config.GraphConfig!.CircuitBreakerPreset);
+    }
+
+    [Fact]
     [Trait("BR", "FWK-28")]
     public async System.Threading.Tasks.Task ShouldReportEveryFaultAtOnce()
     {

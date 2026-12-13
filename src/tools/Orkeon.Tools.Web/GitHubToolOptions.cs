@@ -13,10 +13,10 @@ public sealed class GitHubToolOptions
     public const string SectionName = "Orkeon:Tools:GitHub";
 
     /// <summary>The environment variable read when neither the setting nor <see cref="TokenVariable"/> gives a token.</summary>
-    public const string DefaultTokenVariable = "GITHUB_TOKEN";
+    public const string DefaultTokenVariable = "GITHUB_TOKEN"; // EnvironmentVariableNames.GitHubToken (Orkeon.Constants.Configuration)
 
     /// <summary>The environment variable read last, the second name the GitHub CLI reads.</summary>
-    public const string FallbackTokenVariable = "GH_TOKEN";
+    public const string FallbackTokenVariable = "GH_TOKEN"; // EnvironmentVariableNames.GitHubCliToken (Orkeon.Constants.Configuration)
 
     /// <summary>
     /// GitHub personal access token the tool sends as a bearer. Keep it out of a committed file

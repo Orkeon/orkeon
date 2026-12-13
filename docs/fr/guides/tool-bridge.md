@@ -29,8 +29,8 @@ Le fichier de réglages du dossier d'où vous le lancez (`appsettings.json`, ou 
 } } }
 ```
 
-Le jeton n'est jamais dans un fichier. Il se lit dans `ORKEON_BRIDGE_TOKEN`, ou dans la variable que nomme
-`TokenEnvVar` (d'un côté comme de l'autre). Choisissez-en un, puis lancez le pont avec lui dans son environnement :
+Le jeton n'est jamais dans un fichier. Il se lit dans la variable d'environnement que nomme `TokenEnvVar` (d'un côté
+comme de l'autre), `ORKEON_BRIDGE_TOKEN` par défaut. Choisissez-en un, puis lancez le pont avec lui dans son environnement :
 
 ```bash
 export ORKEON_BRIDGE_TOKEN="$(openssl rand -hex 32)"

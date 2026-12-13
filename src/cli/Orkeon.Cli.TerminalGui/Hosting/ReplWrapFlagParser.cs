@@ -14,8 +14,10 @@ public static class ReplWrapFlagParser
         for (int i = 0; i < args.Length; i++)
         {
             var a = args[i];
-            if (a == "--repl-wrap" && i + 1 < args.Length)
-                return ParseValue(args[i + 1]);
+            if (a == "--repl-wrap")
+                return i + 1 < args.Length
+                    ? ParseValue(args[i + 1])
+                    : throw new ArgumentException("--repl-wrap needs a value: on|off.");
             if (a.StartsWith("--repl-wrap=", StringComparison.Ordinal))
                 return ParseValue(a[12..]);
         }

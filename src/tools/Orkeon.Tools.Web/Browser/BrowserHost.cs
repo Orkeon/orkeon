@@ -97,13 +97,14 @@ internal static partial class BrowserHost
 
     /// <summary>
     /// <c>true</c> when the browser must start without a window: asked for, or no display to open one
-    /// on (Linux with neither <c>DISPLAY</c> nor <c>WAYLAND_DISPLAY</c>).
+    /// on (Linux or FreeBSD with neither <c>DISPLAY</c> nor <c>WAYLAND_DISPLAY</c>).
     /// </summary>
     public static bool ResolveHeadless(bool configured, bool needsDisplay, Func<string, string?> readEnvironment)
     {
         ArgumentNullException.ThrowIfNull(readEnvironment);
         return configured
             || (needsDisplay
+                // EnvironmentVariableNames.Display and WaylandDisplay (Orkeon.Constants.Configuration) name these two.
                 && string.IsNullOrEmpty(readEnvironment("DISPLAY"))
                 && string.IsNullOrEmpty(readEnvironment("WAYLAND_DISPLAY")));
     }

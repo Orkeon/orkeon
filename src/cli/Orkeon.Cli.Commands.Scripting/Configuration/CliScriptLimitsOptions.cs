@@ -9,8 +9,9 @@ namespace Orkeon.Cli.Commands.Scripting.Configuration;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Defaults match spec §8.1: 64 MB / 100 / 5 min — tighter than the global 256 MB
-/// because a CLI command should not load an entire crew into memory.
+/// Defaults match spec §8.1: 64 MB / 100 / 5 min. Less memory than the global 100 MB, because a
+/// CLI command should not load an entire crew into memory; a deeper recursion than the global 64
+/// and more time than its 30 s.
 /// </para>
 /// <para>
 /// Per-script overrides (<c>defineCommand({ limits: ... })</c>) are NOT honoured in v1:

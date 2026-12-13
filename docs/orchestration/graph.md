@@ -275,12 +275,15 @@ Console.WriteLine($"Total transitions: {result.TotalTransitions}");
 using Orkeon.Application.Interfaces;           // ICrewFactory
 using Orkeon.Application.Interfaces.Services;  // ICrewOrchestrationService, CrewInput
 
+// The factory and the orchestrator are scoped: resolve them in one scope
+await using var scope = host.Services.CreateAsyncScope();
+
 // Load the crew (process: graph + graph:) — the path is a VFS path
-var crewFactory = serviceProvider.GetRequiredService<ICrewFactory>();
+var crewFactory = scope.ServiceProvider.GetRequiredService<ICrewFactory>();
 var crew = await crewFactory.CreateFromFileAsync("/workspace/config.yaml");
 
 // The orchestrator resolves GraphProcessStrategy through the ProcessStrategyFactory
-var orchestrator = serviceProvider.GetRequiredService<ICrewOrchestrationService>();
+var orchestrator = scope.ServiceProvider.GetRequiredService<ICrewOrchestrationService>();
 var output = await orchestrator.KickoffAsync(crew.Id, CrewInput.Empty());
 
 Console.WriteLine(output.Succeeded ? output.FinalOutput : output.Error);

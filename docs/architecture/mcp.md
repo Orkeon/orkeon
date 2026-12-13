@@ -560,7 +560,7 @@ Aligned with [Known limitations](../reference/limitations.md):
 
 Every MCP type carries `[Experimental("ORKEXP004")]`, except the JSON-RPC envelope (`JsonRpcRequest`,
 `JsonRpcResponse`, `JsonRpcNotification`, `JsonRpcError`, `JsonRpcErrorCodes`), which is stable, and the
-`mcp_prompt_get` tool's types (`McpPromptGetTool` and its request, response and message types): referencing the
+`mcp_prompt_get` tool's types (`McpPromptGetTool` and its request, response, summary and message types): referencing the
 others from your code is a compiler error until you suppress the diagnostic — that suppression is your opt-in
 acknowledgement that the surface (notably the modern protocol types) may still move. See
 [Experimental APIs](../reference/experimental-apis.md).

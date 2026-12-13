@@ -50,14 +50,17 @@ LAUNCH_HEADING_RE = re.compile(
 HEADING_RE = re.compile(r"^#{1,6}\s+")
 # Launch commands, each capturing the crew config path (group 1). A config path is a
 # ``.yaml`` / ``.yml`` / ``.ork.ts`` token, so prose ellipses (``… -- run …``) are ignored.
-# Commands may span backslash-continued lines, hence DOTALL between tokens.
+# Commands may span backslash-continued lines: _SEP takes a continuation between tokens as
+# whitespace, and DOTALL lets the legacy fallback's ``.*?`` cross one.
 _CONFIG = r"(\S+\.(?:ya?ml|ork\.ts))"
+_SEP = r"(?:\s|\\\r?\n)+"
 LAUNCH_CMD_RES = [
     # orkeon run <config>                                      (installed CLI, positional)
-    re.compile(r"\borkeon\s+run\s+" + _CONFIG, re.IGNORECASE),
+    re.compile(r"\borkeon" + _SEP + "run" + _SEP + _CONFIG, re.IGNORECASE),
     # dotnet run --project …Orkeon.Scripting.Cli… -- run <config>   (from a source checkout)
     re.compile(
-        r"dotnet\s+run\s+--project\s+\S*Scripting\.Cli\S*\s+--\s+run\s+" + _CONFIG,
+        r"dotnet" + _SEP + "run" + _SEP + "--project" + _SEP + r"\S*Scripting\.Cli\S*" + _SEP + "--" + _SEP
+        + "run" + _SEP + _CONFIG,
         re.IGNORECASE | re.DOTALL,
     ),
     # legacy fallback: dotnet run --project <x> … --config|-c <config>

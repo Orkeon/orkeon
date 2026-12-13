@@ -21,8 +21,9 @@ contract, and there is no interface common to all of them
 `ModelProviderCatalog.All` lists every remote provider once, with its categories, the variable
 its API key is read from and its default endpoint:
 
-- the 16 generation providers, in `LlmProviderKeys.All` order; OpenAI and Ollama also serve
-  `Embedding`;
+- the 16 generation providers, in `LlmProviderKeys.All` order; OpenAI, Ollama, Azure OpenAI, Mistral and
+  Gemini also serve `Embedding`, the five embedding providers
+  ([LLM providers](./llm-providers.md#embedding-providers));
 - the decision providers, which serve `Decision` only: TypeSafe (`TYPESAFE_API_KEY`, `https://api.typesafe.ai/v1`),
   Liquid (`LIQUID_API_KEY`, `https://api.liquid.ai/decisions/v1`) and Kev (no required key, `http://127.0.0.1:8009/v1`).
 

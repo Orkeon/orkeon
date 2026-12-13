@@ -63,7 +63,7 @@ signature ne porte aucun type de ce genre reste sous l'engagement ci-dessus.
   | `ORKEXP001` | A2A (protocole agent à agent) |
   | `ORKEXP002` | Orchestration autonome |
   | `ORKEXP003` | RAG correctif |
-  | `ORKEXP004` | Intégration MCP (les types de l'enveloppe JSON-RPC sont stables) |
+  | `ORKEXP004` | Intégration MCP (les types de l'enveloppe JSON-RPC et ceux de l'outil `mcp_prompt_get` sont stables) |
   | `ORKEXP005` | Capacités par modèle |
   | `ORKEXP006` | Sécurité HTTP de l'hôte |
   | `ORKEXP007` | Ports d'historique des exécutions |

@@ -45,4 +45,13 @@ public class UiFlagParserTests
     {
         Assert.Throws<ArgumentException>(() => UiFlagParser.ParseValue("graphical"));
     }
+
+    private static readonly string[] ArgsEndingWithBareFlag = ["-c", "x", "--ui"];
+
+    [Fact]
+    public void Parse_throws_when_flag_is_last_without_value()
+    {
+        var ex = Assert.Throws<ArgumentException>(() => UiFlagParser.Parse(ArgsEndingWithBareFlag));
+        Assert.Equal("--ui needs a value: tui|plain|auto.", ex.Message);
+    }
 }

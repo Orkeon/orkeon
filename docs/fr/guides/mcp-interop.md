@@ -32,8 +32,9 @@ dotnet test tests/core/Orkeon.Infrastructure.Tests/Orkeon.Infrastructure.Tests.c
   --filter "FullyQualifiedName~McpReferenceServerInteropTests"
 ```
 
-Les faux serveurs (`McpToolListChangedTests`, `McpSubscriptionTests`) couvrent ce que le serveur de référence ne peut
-pas déclencher : la pagination sur plusieurs pages et les chemins d'erreur.
+Les faux serveurs couvrent ce que le serveur de référence ne peut pas déclencher : la pagination sur plusieurs pages
+(`McpPaginationTests`) et les chemins d'erreur d'un nouveau listage ou d'un abonnement (`McpToolListChangedTests`,
+`McpSubscriptionTests`).
 
 ## À la main avec le MCP Inspector
 

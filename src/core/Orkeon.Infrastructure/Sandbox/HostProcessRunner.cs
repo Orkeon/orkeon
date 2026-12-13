@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
 using Orkeon.Application.Interfaces;
+using Orkeon.Constants.Configuration;
 using Orkeon.Domain.FileSystem;
 using Orkeon.Infrastructure.Constants.Security;
 
@@ -682,7 +683,7 @@ public partial class HostProcessRunner : ICodeSandbox
     private static string GetDotnetExecutable()
     {
         // OUT-OF-SCOPE: probes the .NET SDK install path (host-level, outside VFS mounts).
-        var dotnetRoot = Environment.GetEnvironmentVariable("DOTNET_ROOT");
+        var dotnetRoot = Environment.GetEnvironmentVariable(EnvironmentVariableNames.DotNetRoot);
         if (!string.IsNullOrEmpty(dotnetRoot))
         {
             var candidate = Path.Combine(dotnetRoot, OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet");

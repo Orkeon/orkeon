@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using Orkeon.Constants.Configuration;
 using Orkeon.Constants.FileSystem;
 using Orkeon.Domain.FileSystem;
 using Orkeon.Hosting;
@@ -100,7 +101,7 @@ internal static class HostFilesStartup
 
     /// <summary>Whether this process runs in a container, where the shell is not confined unless the settings say so.</summary>
     public static bool InContainer() =>
-        string.Equals(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER")?.Trim(), "true", StringComparison.OrdinalIgnoreCase)
+        string.Equals(Environment.GetEnvironmentVariable(EnvironmentVariableNames.DotNetRunningInContainer)?.Trim(), "true", StringComparison.OrdinalIgnoreCase)
         || File.Exists("/.dockerenv")
         || File.Exists("/run/.containerenv");
 

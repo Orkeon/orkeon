@@ -32,7 +32,7 @@ A `DecisionRequest` carries:
 
 A `choice`, `score` or `box` answer also carries a `confidence`. A `DecisionRequestValidator` refuses an empty question
 set, a blank question name, a `choice` without options or of more than 255, a `score` without levels or of more than
-ten, a `box` without images, and an image that is not `png`, `jpg` or `jpeg` or carries no data.
+ten, a `box` without images, and an image with a blank placeholder, a format other than `png`, `jpg` or `jpeg`, or no data.
 
 ## Decision providers
 
@@ -103,7 +103,7 @@ is not reported). `--no-decision` (a run without decisions) holds for every prov
   ask for it, a 413 or 415 says what the request exceeded). A 429, a 5xx (529 included), a 408 or
   an unreachable address is retried up to `MaxRetries` times, after a wait of 1 s, 2 s, then 3 s,
   9 s, 27 s (tripled from the third retry, never more than 30 s; a 429 or a 529 whose headers
-  announce a reset window waits that window instead), each attempt with its own `TimeoutSeconds` — except a 429 that names an exhausted account balance, which fails at once
+  announce a reset window waits that window instead, up to five minutes (a longer window fails at once)), each attempt with its own `TimeoutSeconds` — except a 429 that names an exhausted account balance, which fails at once
   (`<Name> account balance exhausted (429): not retried, ...`); then it fails naming the provider, and the address only when it was unreachable or did not
   answer in time: a persistent 429 gives `<Name> rate limit reached (429) after the retries.`, a 529
   `<Name> is overloaded (529) after the retries.`, another 5xx `<Name> answered <status>: ...`, a 408
@@ -239,7 +239,7 @@ with `{ llm: { profile: "cascade" } }`, and its stages judge that call.
 The host checks the section when it builds and names the key to fix: a stage `Kind` other than
 `route`, `guard` or `verify`, a missing `Target`, `Routes`, `Risks` or `EscalateTo`, a
 probability outside [0, 1], a decision profile named as a target, route, fallback or
-escalation (a decision profile names LLM profiles only, so no cycle can form), a profile without `Stages`, a profile
+escalation (a decision profile names LLM profiles only, so no cycle can form), a profile without `Stages`, a profile, its `Stages` or a stage written as a single value, a profile
 named `auto` (reserved), a `Phase` other than `request`, `response` or `both`, and a `Steps` other than `final` or
 `all`. A profile that
 names an LLM profile which does not exist fails when it is first resolved.

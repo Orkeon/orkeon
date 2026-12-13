@@ -1739,7 +1739,7 @@ not do is listed in [Known limitations](limitations.md).
 | `DeniedProfiles` | list of string | `[]` |  | The profiles no browser ever starts with, whether an agent names one or `Profile` does: the operator's own profiles, for instance. |
 | `Engine` | string | `"firefox"` |  | The browser the host drives: `firefox` (the default), `chrome`, `edge`, `brave`, `safari` on macOS, or `obscura` (experimental, always headless). Case ignored; any other value is refused. |
 | `ExecutablePath` | string | — |  | Path of the browser's program, or its name on the PATH. Not set: the engine's usual names on the PATH, then the usual install folder of the platform. |
-| `Headless` | boolean | `false` |  | `true` starts the browser without a window. The default shows the window; under Linux with neither `DISPLAY` nor `WAYLAND_DISPLAY` the browser starts headless anyway, and a warning says so. Refused with `safari`, which has no such mode; ignored by `obscura`, which has no window. |
+| `Headless` | boolean | `false` |  | `true` starts the browser without a window. The default shows the window; under Linux and FreeBSD with neither `DISPLAY` nor `WAYLAND_DISPLAY` the browser starts headless anyway, and a warning says so. Refused with `safari`, which has no such mode; ignored by `obscura`, which has no window. |
 | `Lifetime` | enum | `"Run"` | `Run`, `Host` | How long a browser lives: `Run` (the default) closes it with the agent run that started it; `Host` keeps it open, with its tabs and its profile, from one run to the next, one browser per profile, until `close`, the user closes the window, or the host stops. Case ignored. |
 | `MaxNodes` | integer | `40` |  | Most nodes one `snapshot` or `find` answer lists; the rest is read with `offset`. |
 | `MaxTextLength` | integer | `3000` |  | Most characters of page text one `read` answer carries. |
@@ -1874,7 +1874,7 @@ with the Firefox engine only (`Engine` is not read here), when `Orkeon:Tools:Bro
 | `DeniedProfiles` | list of string | `[]` |  | The profiles no browser ever starts with, whether an agent names one or `Profile` does: the operator's own profiles, for instance. |
 | `Engine` | string | `"firefox"` |  | The browser the host drives: `firefox` (the default), `chrome`, `edge`, `brave`, `safari` on macOS, or `obscura` (experimental, always headless). Case ignored; any other value is refused. |
 | `ExecutablePath` | string | — |  | Path of the browser's program, or its name on the PATH. Not set: the engine's usual names on the PATH, then the usual install folder of the platform. |
-| `Headless` | boolean | `false` |  | `true` starts the browser without a window. The default shows the window; under Linux with neither `DISPLAY` nor `WAYLAND_DISPLAY` the browser starts headless anyway, and a warning says so. Refused with `safari`, which has no such mode; ignored by `obscura`, which has no window. |
+| `Headless` | boolean | `false` |  | `true` starts the browser without a window. The default shows the window; under Linux and FreeBSD with neither `DISPLAY` nor `WAYLAND_DISPLAY` the browser starts headless anyway, and a warning says so. Refused with `safari`, which has no such mode; ignored by `obscura`, which has no window. |
 | `Lifetime` | enum | `"Run"` | `Run`, `Host` | How long a browser lives: `Run` (the default) closes it with the agent run that started it; `Host` keeps it open, with its tabs and its profile, from one run to the next, one browser per profile, until `close`, the user closes the window, or the host stops. Case ignored. |
 | `MaxNodes` | integer | `40` |  | Most nodes one `snapshot` or `find` answer lists; the rest is read with `offset`. |
 | `MaxTextLength` | integer | `3000` |  | Most characters of page text one `read` answer carries. |
@@ -2757,7 +2757,7 @@ key no setting is — `ORKEON_DEBUG` is the root key `DEBUG`. The configuration 
 ### Variables a binary reads by their name
 
 These are not settings: no key of this page stands for them, and the binary named reads the
-variable itself. The list is the one the code carries — a test holds this table to it.
+variable itself, and its value changes what Orkeon does. The list is the one the code carries — a test holds this table to it. It leaves out what a binary reads only to find its way on the platform, with nothing to set: `PATH` and `HOME` (below), `WSL_DISTRO_NAME` (whether the process runs under WSL, which `/proc/sys/kernel/osrelease` also tells), `DOTNET_HOST_PATH` (where the `agent-cli` provider looks last for the `dotnet` that starts its relay), the three session sockets (below), and `COLORTERM`, through which a terminal announces its colours to `orkeon-repl`.
 
 | Variable | Read by | Value | Effect |
 |---|---|---|---|
@@ -2771,17 +2771,20 @@ variable itself. The list is the one the code carries — a test holds this tabl
 | `ORKEON_TEAMS_APP_SECRET` | `orkeon-host` | a client secret | The client secret of the Teams channel's bot application: the default of `Orkeon:Host:Teams:SecretEnvironmentVariable`, which may name another variable. |
 | `OLLAMA_BASE_URL` | `orkeon`, `orkeon-host`, `orkeon-repl` | the address of an Ollama server | The address the Ollama provider uses when it is given none: `Llm:BaseUrl` wins over it, and `http://localhost:11434` is what remains without either. |
 | `GITHUB_TOKEN` | `orkeon`, `orkeon-host`, `orkeon-repl` | a GitHub token | The token of the `github` tool when `Orkeon:Tools:GitHub:Token` is empty: the default of `Orkeon:Tools:GitHub:TokenVariable`, which may name another variable. |
-| `GH_TOKEN` | `orkeon`, `orkeon-host`, `orkeon-repl` | a GitHub token | The token of the `github` tool read last, after the variable `Orkeon:Tools:GitHub:TokenVariable` names. |
+| `GH_TOKEN` | `orkeon`, `orkeon-host`, `orkeon-repl` | a GitHub token | The token of the `github` tool read last, when `Orkeon:Tools:GitHub:Token` is empty and the variable `Orkeon:Tools:GitHub:TokenVariable` names holds none. |
 | `TUI_DRIVER` | `orkeon-repl` | `windows`, `dotnet` or `ansi` | The Terminal.Gui driver of the text interfaces, for diagnosis. Unset: `windows` under Windows, `dotnet` elsewhere — `ansi` draws nothing under WSL and in many container terminals. |
 | `TUI_DIAG` | `orkeon-repl` | `1` | The split-pane console writes `[tui-diag]` lines on stderr while it starts: the terminal, the driver chosen. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `orkeon`, `orkeon-host` | the address of an OTLP collector | Turns the OpenTelemetry export on when `Telemetry:OtlpEndpoint` is empty; the exporter reads the address, and the other `OTEL_EXPORTER_OTLP_*` variables, by itself. |
-| `DOTNET_RUNNING_IN_CONTAINER` | `orkeon`, `orkeon-host`, `orkeon-repl` | `true` | The host counts as a container, its boundary being the isolation: `Orkeon:Tools:Shell:Confinement:Mode` `Auto` leaves the shell unconfined. `/.dockerenv` or `/run/.containerenv` has the same effect. |
+| `DOTNET_RUNNING_IN_CONTAINER` | `orkeon`, `orkeon-host`, `orkeon-repl` | `true` | The host counts as a container, its boundary being the isolation: `Orkeon:Tools:Shell:Confinement:Mode` `Auto` leaves the shell unconfined, and `orkeon-host` with `Orkeon:Host:Files` on warns at start that the shell is not confined. `/.dockerenv` or `/run/.containerenv` has the same effect. |
+| `DOTNET_ROOT` | `orkeon`, `orkeon-host`, `orkeon-repl` | the folder of a .NET installation | The `dotnet` the code interpreter runs on the host, without Docker (`Orkeon:CodeSandbox:AllowHostExecution`), is the one in this folder when it holds one; otherwise a well-known installation folder, then `dotnet` on `PATH`. |
 | `XDG_CONFIG_HOME` | `orkeon`, `orkeon-host`, `orkeon-repl` | an absolute directory | Under Linux and macOS, the root of the per-user settings — `$XDG_CONFIG_HOME/Orkeon/appsettings.json`, `~/.config` when it is unset — and of the systemd user units `orkeon forge schedule` installs. |
 | `CI` | `orkeon-repl` | `true` | No text interface opens: `orkeon-repl` falls back to its plain console. |
 | `TERM` | `orkeon-repl` | a terminal type | Under Linux, unset or empty has the effect of `CI=true`: there is no terminal to draw in. |
 | `NO_COLOR` | `orkeon-repl` | any value but an empty one | The split-pane console starts in the palette without colour when `Orkeon:Cli:Tui:Theme` is left out. |
-| `DISPLAY` | `orkeon`, `orkeon-host`, `orkeon-repl` | an X display | Under Linux, empty along with `WAYLAND_DISPLAY`: the browser starts without a window, whatever `Orkeon:Tools:Browser:Headless` says. |
-| `WAYLAND_DISPLAY` | `orkeon`, `orkeon-host`, `orkeon-repl` | a Wayland display | Under Linux, empty along with `DISPLAY`: the browser starts without a window, whatever `Orkeon:Tools:Browser:Headless` says. |
+| `DISPLAY` | `orkeon`, `orkeon-host`, `orkeon-repl` | an X display | Under Linux and FreeBSD, empty along with `WAYLAND_DISPLAY`: a browser that can show a window starts without one, whatever `Orkeon:Tools:Browser:Headless` says. |
+| `WAYLAND_DISPLAY` | `orkeon`, `orkeon-host`, `orkeon-repl` | a Wayland display | Under Linux and FreeBSD, empty along with `DISPLAY`: a browser that can show a window starts without one, whatever `Orkeon:Tools:Browser:Headless` says. |
+| `SHELL` | `orkeon-repl` | the path of a shell | Outside Windows, the shell a `!` line of `orkeon-repl` runs its command with (`-c`); unset or blank, `/bin/sh`. |
+| `ComSpec` | `orkeon-repl` | the path of a command interpreter | Under Windows, the interpreter a `!` line of `orkeon-repl` runs its command with (`/d /s /c`); unset or blank, `cmd.exe`. |
 
 **Passed on, not read.** The `shell_command` tool hands the command it starts a fixed list of the
 host's variables — `PATH`, `HOME`, the locale, the temporary folders, `DOTNET_ROOT`,
@@ -2799,7 +2802,7 @@ the three sockets included. Both add the names of `Orkeon:Tools:Shell:Environmen
 pass its secret filter. Neither reads them as settings,
 and no key travels that way — `OPENAI_API_KEY`, `ORKEON_*` and every other variable stay behind. The shell
 session drops the empty, `.` and relative entries of `PATH`. `PATH`
-is also where a `.ork.ts` script looks for esbuild last; `HOME` is
+is also where a `.ork.ts` script looks for esbuild last, and `DOTNET_ROOT` is also read (table above); `HOME` is
 read when the system names no profile folder, to place the per-user settings. The variables
 written under `MCP:Servers:<name>:Env` are the operator's: Orkeon hands them to the server it
 starts and reads none. The container image has variables of its own, read by its entry script

@@ -1802,7 +1802,7 @@ navigateur n'est livré : c'est celui qui est installé sur la machine. La fenê
 | `DeniedProfiles` | liste de chaînes | `[]` |  | Profils avec lesquels aucun navigateur ne démarre jamais, qu'un agent en nomme un ou que `Profile` le fasse : les profils personnels de l'opérateur, par exemple. |
 | `Engine` | chaîne | `"firefox"` |  | Navigateur que l'hôte pilote : `firefox` (par défaut), `chrome`, `edge`, `brave`, `safari` sous macOS, ou `obscura` (expérimental, toujours sans fenêtre). Casse ignorée ; toute autre valeur est refusée. |
 | `ExecutablePath` | chaîne | — |  | Chemin du programme du navigateur, ou son nom sur le PATH. Non renseigné : les noms habituels du moteur sur le PATH, puis le dossier d'installation habituel de la plateforme. |
-| `Headless` | booléen | `false` |  | `true` démarre le navigateur sans fenêtre. Par défaut la fenêtre est visible ; sous Linux sans `DISPLAY` ni `WAYLAND_DISPLAY`, le navigateur démarre quand même sans fenêtre, et un avertissement le dit. Refusé avec `safari`, qui n'a pas ce mode ; ignoré par `obscura`, qui n'a pas de fenêtre. |
+| `Headless` | booléen | `false` |  | `true` démarre le navigateur sans fenêtre. Par défaut la fenêtre est visible ; sous Linux et FreeBSD sans `DISPLAY` ni `WAYLAND_DISPLAY`, le navigateur démarre quand même sans fenêtre, et un avertissement le dit. Refusé avec `safari`, qui n'a pas ce mode ; ignoré par `obscura`, qui n'a pas de fenêtre. |
 | `Lifetime` | énumération | `"Run"` | `Run`, `Host` | Durée de vie d'un navigateur : `Run` (par défaut) le ferme avec l'exécution d'agent qui l'a démarré ; `Host` le garde ouvert, avec ses onglets et son profil, d'une exécution à la suivante, un navigateur par profil, jusqu'à `close`, la fermeture de la fenêtre par l'utilisateur ou l'arrêt de l'hôte. Casse ignorée. |
 | `MaxNodes` | entier | `40` |  | Nombre maximal de nœuds que liste une réponse de `snapshot` ou de `find` ; le reste se lit avec `offset`. |
 | `MaxTextLength` | entier | `3000` |  | Nombre maximal de caractères de texte de page que porte une réponse de `read`. |
@@ -1942,7 +1942,7 @@ moteur Firefox seulement (`Engine` n'y est pas lue), quand `Orkeon:Tools:Browser
 | `DeniedProfiles` | liste de chaînes | `[]` |  | Profils avec lesquels aucun navigateur ne démarre jamais, qu'un agent en nomme un ou que `Profile` le fasse : les profils personnels de l'opérateur, par exemple. |
 | `Engine` | chaîne | `"firefox"` |  | Navigateur que l'hôte pilote : `firefox` (par défaut), `chrome`, `edge`, `brave`, `safari` sous macOS, ou `obscura` (expérimental, toujours sans fenêtre). Casse ignorée ; toute autre valeur est refusée. |
 | `ExecutablePath` | chaîne | — |  | Chemin du programme du navigateur, ou son nom sur le PATH. Non renseigné : les noms habituels du moteur sur le PATH, puis le dossier d'installation habituel de la plateforme. |
-| `Headless` | booléen | `false` |  | `true` démarre le navigateur sans fenêtre. Par défaut la fenêtre est visible ; sous Linux sans `DISPLAY` ni `WAYLAND_DISPLAY`, le navigateur démarre quand même sans fenêtre, et un avertissement le dit. Refusé avec `safari`, qui n'a pas ce mode ; ignoré par `obscura`, qui n'a pas de fenêtre. |
+| `Headless` | booléen | `false` |  | `true` démarre le navigateur sans fenêtre. Par défaut la fenêtre est visible ; sous Linux et FreeBSD sans `DISPLAY` ni `WAYLAND_DISPLAY`, le navigateur démarre quand même sans fenêtre, et un avertissement le dit. Refusé avec `safari`, qui n'a pas ce mode ; ignoré par `obscura`, qui n'a pas de fenêtre. |
 | `Lifetime` | énumération | `"Run"` | `Run`, `Host` | Durée de vie d'un navigateur : `Run` (par défaut) le ferme avec l'exécution d'agent qui l'a démarré ; `Host` le garde ouvert, avec ses onglets et son profil, d'une exécution à la suivante, un navigateur par profil, jusqu'à `close`, la fermeture de la fenêtre par l'utilisateur ou l'arrêt de l'hôte. Casse ignorée. |
 | `MaxNodes` | entier | `40` |  | Nombre maximal de nœuds que liste une réponse de `snapshot` ou de `find` ; le reste se lit avec `offset`. |
 | `MaxTextLength` | entier | `3000` |  | Nombre maximal de caractères de texte de page que porte une réponse de `read`. |
@@ -2840,7 +2840,7 @@ configuration reste ouverte ([plus haut](#quand-un-réglage-est-refusé)) : elle
 ### Les variables qu'un binaire lit par leur nom
 
 Ce ne sont pas des réglages : aucune clé de cette page n'en tient lieu, et le binaire nommé lit
-la variable lui-même. La liste est celle que porte le code — un test y tient ce tableau.
+la variable lui-même, et sa valeur change ce que fait Orkeon. La liste est celle que porte le code — un test y tient ce tableau. Elle laisse dehors ce qu'un binaire lit seulement pour se repérer sur la plate-forme, sans rien à régler : `PATH` et `HOME` (plus bas), `WSL_DISTRO_NAME` (le processus tourne-t-il sous WSL, ce que `/proc/sys/kernel/osrelease` dit aussi), `DOTNET_HOST_PATH` (là où le fournisseur `agent-cli` cherche en dernier le `dotnet` qui démarre son relais), les trois sockets de session (plus bas), et `COLORTERM`, par laquelle un terminal annonce ses couleurs à `orkeon-repl`.
 
 | Variable | Lue par | Valeur | Effet |
 |---|---|---|---|
@@ -2854,17 +2854,20 @@ la variable lui-même. La liste est celle que porte le code — un test y tient 
 | `ORKEON_TEAMS_APP_SECRET` | `orkeon-host` | un secret client | Le secret client de l'application du bot du canal Teams : le défaut de `Orkeon:Host:Teams:SecretEnvironmentVariable`, qui peut nommer une autre variable. |
 | `OLLAMA_BASE_URL` | `orkeon`, `orkeon-host`, `orkeon-repl` | l'adresse d'un serveur Ollama | L'adresse que prend le fournisseur Ollama quand on ne lui en donne aucune : `Llm:BaseUrl` l'emporte, et `http://localhost:11434` est ce qui reste sans l'une ni l'autre. |
 | `GITHUB_TOKEN` | `orkeon`, `orkeon-host`, `orkeon-repl` | un jeton GitHub | Le jeton de l'outil `github` quand `Orkeon:Tools:GitHub:Token` est vide : le défaut de `Orkeon:Tools:GitHub:TokenVariable`, qui peut nommer une autre variable. |
-| `GH_TOKEN` | `orkeon`, `orkeon-host`, `orkeon-repl` | un jeton GitHub | Le jeton de l'outil `github` lu en dernier, après la variable que nomme `Orkeon:Tools:GitHub:TokenVariable`. |
+| `GH_TOKEN` | `orkeon`, `orkeon-host`, `orkeon-repl` | un jeton GitHub | Le jeton de l'outil `github` lu en dernier, quand `Orkeon:Tools:GitHub:Token` est vide et que la variable que nomme `Orkeon:Tools:GitHub:TokenVariable` n'en porte aucun. |
 | `TUI_DRIVER` | `orkeon-repl` | `windows`, `dotnet` ou `ansi` | Le pilote Terminal.Gui des interfaces texte, pour le diagnostic. Absente : `windows` sous Windows, `dotnet` ailleurs — `ansi` ne dessine rien sous WSL ni dans bien des terminaux de conteneur. |
 | `TUI_DIAG` | `orkeon-repl` | `1` | La console à deux volets écrit des lignes `[tui-diag]` sur stderr pendant son démarrage : le terminal, le pilote choisi. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `orkeon`, `orkeon-host` | l'adresse d'un collecteur OTLP | Active l'export OpenTelemetry quand `Telemetry:OtlpEndpoint` est vide ; l'exportateur lit lui-même l'adresse, et les autres variables `OTEL_EXPORTER_OTLP_*`. |
-| `DOTNET_RUNNING_IN_CONTAINER` | `orkeon`, `orkeon-host`, `orkeon-repl` | `true` | L'hôte compte pour un conteneur, sa frontière tenant lieu d'isolation : `Orkeon:Tools:Shell:Confinement:Mode` `Auto` laisse le shell non confiné. `/.dockerenv` ou `/run/.containerenv` a le même effet. |
+| `DOTNET_RUNNING_IN_CONTAINER` | `orkeon`, `orkeon-host`, `orkeon-repl` | `true` | L'hôte compte pour un conteneur, sa frontière tenant lieu d'isolation : `Orkeon:Tools:Shell:Confinement:Mode` `Auto` laisse le shell non confiné, et `orkeon-host`, `Orkeon:Host:Files` actif, avertit au démarrage que le shell n'est pas confiné. `/.dockerenv` ou `/run/.containerenv` a le même effet. |
+| `DOTNET_ROOT` | `orkeon`, `orkeon-host`, `orkeon-repl` | le dossier d'une installation .NET | Le `dotnet` que l'interpréteur de code lance sur l'hôte, sans Docker (`Orkeon:CodeSandbox:AllowHostExecution`), est celui de ce dossier quand il en contient un ; sinon un dossier d'installation connu, puis `dotnet` du `PATH`. |
 | `XDG_CONFIG_HOME` | `orkeon`, `orkeon-host`, `orkeon-repl` | un dossier, par son chemin absolu | Sous Linux et macOS, la racine des réglages par utilisateur — `$XDG_CONFIG_HOME/Orkeon/appsettings.json`, `~/.config` quand elle est absente — et des unités systemd utilisateur qu'installe `orkeon forge schedule`. |
 | `CI` | `orkeon-repl` | `true` | Aucune interface texte ne s'ouvre : `orkeon-repl` se replie sur sa console simple. |
 | `TERM` | `orkeon-repl` | un type de terminal | Sous Linux, absente ou vide, elle a l'effet de `CI=true` : il n'y a pas de terminal où dessiner. |
 | `NO_COLOR` | `orkeon-repl` | toute valeur non vide | La console à deux volets démarre dans la palette sans couleur quand `Orkeon:Cli:Tui:Theme` est omise. |
-| `DISPLAY` | `orkeon`, `orkeon-host`, `orkeon-repl` | un affichage X | Sous Linux, vide en même temps que `WAYLAND_DISPLAY` : le navigateur démarre sans fenêtre, quoi que dise `Orkeon:Tools:Browser:Headless`. |
-| `WAYLAND_DISPLAY` | `orkeon`, `orkeon-host`, `orkeon-repl` | un affichage Wayland | Sous Linux, vide en même temps que `DISPLAY` : le navigateur démarre sans fenêtre, quoi que dise `Orkeon:Tools:Browser:Headless`. |
+| `DISPLAY` | `orkeon`, `orkeon-host`, `orkeon-repl` | un affichage X | Sous Linux et FreeBSD, vide en même temps que `WAYLAND_DISPLAY` : un navigateur qui peut montrer une fenêtre démarre sans, quoi que dise `Orkeon:Tools:Browser:Headless`. |
+| `WAYLAND_DISPLAY` | `orkeon`, `orkeon-host`, `orkeon-repl` | un affichage Wayland | Sous Linux et FreeBSD, vide en même temps que `DISPLAY` : un navigateur qui peut montrer une fenêtre démarre sans, quoi que dise `Orkeon:Tools:Browser:Headless`. |
+| `SHELL` | `orkeon-repl` | le chemin d'un shell | Hors Windows, le shell avec lequel une ligne `!` d'`orkeon-repl` lance sa commande (`-c`) ; absente ou blanche, `/bin/sh`. |
+| `ComSpec` | `orkeon-repl` | le chemin d'un interpréteur de commandes | Sous Windows, l'interpréteur avec lequel une ligne `!` d'`orkeon-repl` lance sa commande (`/d /s /c`) ; absente ou blanche, `cmd.exe`. |
 
 **Transmises, pas lues.** L'outil `shell_command` remet à la commande qu'il lance une liste fixe
 de variables de l'hôte — `PATH`, `HOME`, la locale, les dossiers temporaires, `DOTNET_ROOT`,
@@ -2884,7 +2887,7 @@ deux ajoutent les noms de `Orkeon:Tools:Shell:Environment:Propagate` qui passent
 secrets. Ni l'un ni l'autre ne les lit comme des réglages, et aucune clé ne passe par là —
 `OPENAI_API_KEY`, `ORKEON_*` et toute autre variable restent derrière. La session shell retire de
 `PATH` ses entrées vides, `.` et relatives. `PATH` est aussi
-l'endroit où un script `.ork.ts` cherche esbuild en dernier ; `HOME` est lue quand le système ne nomme aucun
+l'endroit où un script `.ork.ts` cherche esbuild en dernier, et `DOTNET_ROOT` est lue aussi (tableau ci-dessus) ; `HOME` est lue quand le système ne nomme aucun
 dossier de profil, pour placer les réglages par utilisateur. Les variables écrites sous
 `MCP:Servers:<nom>:Env` sont celles de l'opérateur : Orkeon les remet au serveur qu'il lance et
 n'en lit aucune. L'image de conteneur a ses propres variables, lues par son script d'entrée et

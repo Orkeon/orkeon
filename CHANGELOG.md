@@ -196,6 +196,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Documented: the folders open to download bound the path, not the content. An agent that reads a file and holds a
   tool that writes can copy it to `/outbox` and send the copy (security, "Honest limits"; limitations).
 
+### Fixed — five defects the 2026-12-13 documentation audit found
+
+- `ModelProviderCatalog` lists Azure OpenAI, Mistral and Gemini under `Embedding` as well: they ship an
+  embedding provider, and `InCategory(ModelProviderCategory.Embedding)` returned OpenAI and Ollama only.
+- A `graph.circuitBreakerPreset` other than `strict`, `permissive` or `default` (any case) is refused when the
+  crew YAML loads (`circuitBreakerPreset 'permisive' is not one of strict, permissive, default.`); a typo ran
+  the crew under `strict` without a word. `CircuitBreakerPolicyFactory` keeps its `strict` fallback for a
+  `GraphConfig` built in code.
+- `orkeon-repl`: a `--ui` or `--repl-wrap` written last, with no value, is refused (`--ui needs a value:
+  tui|plain|auto.`, exit 2) as an unknown value is; it was ignored and the default applied.
+- `scripts/generate-vitrine-data.py --check` checks what its help says: every file the generators write must
+  exist under `examples/`, each missing one is named and the script exits 1. It printed a notice and exited 0.
+- `scripts/lint-example-readmes.py` recognises a launch command cut by a `\` line continuation between its
+  words, as its comment said; such a README failed with "no launch command found".
+
+### Added — nine more variables in `EnvironmentVariableNames.ReadByName`
+
+- `EnvironmentVariableNames` gains `GitHubToken` (`GITHUB_TOKEN`), `GitHubCliToken` (`GH_TOKEN`),
+  `DotNetRunningInContainer` (`DOTNET_RUNNING_IN_CONTAINER`), `DotNetRoot` (`DOTNET_ROOT`), `Display` (`DISPLAY`),
+  `WaylandDisplay` (`WAYLAND_DISPLAY`), `NoColor` (`NO_COLOR`), `Shell` (`SHELL`) and `ComSpec` (`ComSpec`), each with
+  its row in `ReadByName`: variables a binary already read by their name, missing from the table.
+  `orkeon settings env` and [the configuration reference](docs/reference/configuration.md#variables-a-binary-reads-by-their-name)
+  list them; the reference names the ones the table leaves out (`PATH`, `HOME`, `WSL_DISTRO_NAME`,
+  `DOTNET_HOST_PATH`, the session sockets, `COLORTERM`).
+
 ### Fixed — a listing under a file-system scope no longer warns per entry it leaves out
 
 - An agent with a file-system scope that listed a folder got two warnings in the log for every entry the listing

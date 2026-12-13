@@ -27,8 +27,8 @@ The settings file of the folder you start it from (`appsettings.json`, or `--set
 } } }
 ```
 
-The token is never in a file. It is read from `ORKEON_BRIDGE_TOKEN`, or from the variable `TokenEnvVar` names (on
-either side). Choose one, then start the bridge with it in its environment:
+The token is never in a file. It is read from the environment variable `TokenEnvVar` names (on either side),
+`ORKEON_BRIDGE_TOKEN` by default. Choose one, then start the bridge with it in its environment:
 
 ```bash
 export ORKEON_BRIDGE_TOKEN="$(openssl rand -hex 32)"

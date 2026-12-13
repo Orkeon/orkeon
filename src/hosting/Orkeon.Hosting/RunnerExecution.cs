@@ -887,7 +887,11 @@ public static partial class RunnerExecution
     /// Without this, Ctrl+C inside the TUI cannot reach the inner crew (TUI mode disables
     /// the runtime SIGINT path that <c>RegisterGracefulShutdown</c> relies on).
     /// </param>
-    /// <returns>Exit code: 0 = success, 1 = config error, 2 = crew failure, 130 = canceled.</returns>
+    /// <returns>
+    /// Exit code: 0 = success, 1 = config error (or a resume under the other decision circuit),
+    /// 2 = crew failure, 69 = a <c>required</c> crew refused with the decision circuit off,
+    /// 75 = waiting for input, 130 = canceled.
+    /// </returns>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Globalization", "CA1303", Justification = "Framework is not localized; literals are CLI diagnostic/console messages.")]
     public static Task<int> RunOneShotAsync(
         RunnerOptionsBase opts,
