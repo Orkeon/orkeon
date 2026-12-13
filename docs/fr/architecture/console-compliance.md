@@ -30,7 +30,7 @@ par l'une de deux catégories, vérifiées par `SuppressionReasonCategoryTests` 
 | Catégorie | Sens | Où |
 |---|---|---|
 | `CONSOLE-ADAPTER` | Une implémentation d'une abstraction de console sur la console du processus | `SystemConsoleAdapter`, `LineEditingConsoleAdapter`, `SystemLineEditorConsole` (`Orkeon.Cli.Abstractions`), `SystemRunnerConsole` (`Orkeon.Hosting`), `SystemTerminalProbe` (`Orkeon.Cli.TerminalGui`) |
-| `CONSOLE-SINK` | L'unique point d'un exécutable qui transmet les vrais flux | `orkeon` (`Program.UseUtf8Console`), `orkeon-repl` (`Program.Main`, `Program.HandleReplayInterrupt` et son `CancelKeyRegistration`, qui tiennent Ctrl+C pendant un replay dans la console simple), `orkeon-host` (`HostConsole`, `StartupFailureReporting.cs`) |
+| `CONSOLE-SINK` | L'unique point d'un exécutable qui transmet les vrais flux | `orkeon` (`Program.UseUtf8Console`), `orkeon-repl` (`Program.Main`, `Program.HandleReplayInterrupt` et son `CancelKeyRegistration`, qui tiennent Ctrl+C pendant un replay dans la console simple), `orkeon-host` (`HostConsole`, `StartupFailureReporting.cs`), le relais agent-cli (`Orkeon.Interop.AgentCli.Relay`, `Program` : son entrée et sa sortie standard sont le protocole MCP de la CLI qui l'a lancé) |
 
 Rien d'autre ne le porte : un nouvel exécutable reçoit un puits, une nouvelle abstraction de console
 un adaptateur.

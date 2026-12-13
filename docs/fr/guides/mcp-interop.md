@@ -14,7 +14,9 @@ abonnements de ressource. Deux façons de le lancer : le test nocturne, et le MC
 démarre `npx -y --prefer-offline @modelcontextprotocol/server-everything@2.2.1` une fois en **stdio** et une fois en **Streamable
 HTTP** (`streamableHttp`, sur un port loopback qu'il choisit), le connecte par `McpToolProvider` et vérifie :
 
-- les outils du serveur sont enregistrés (dont `echo`) ;
+- les outils du serveur sont enregistrés (dont `echo`) et `echo` est appelé ;
+- l'outil `trigger-list-changed` du serveur annonce une nouvelle liste d'outils et le client relit les outils
+  (`tools/list_changed`) ;
 - les prompts sont listés et l'un d'eux, sans argument, est obtenu ;
 - les ressources sont listées (toutes les pages suivies) et l'une est lue ;
 - une ressource abonnée est mise à jour par le serveur (`resources/updated`), ce qui prouve que les notifications que le
@@ -30,8 +32,9 @@ dotnet test tests/core/Orkeon.Infrastructure.Tests/Orkeon.Infrastructure.Tests.c
   --filter "FullyQualifiedName~McpReferenceServerInteropTests"
 ```
 
-`tools/list_changed` n'a pas de déclencheur déterministe sur le serveur de référence : ce chemin est couvert par les
-faux serveurs (`McpToolListChangedTests`, `McpSubscriptionTests`).
+Les faux serveurs couvrent ce que le serveur de référence ne peut pas déclencher : la pagination sur plusieurs pages
+(`McpPaginationTests`) et les chemins d'erreur d'un nouveau listage ou d'un abonnement (`McpToolListChangedTests`,
+`McpSubscriptionTests`).
 
 ## À la main avec le MCP Inspector
 

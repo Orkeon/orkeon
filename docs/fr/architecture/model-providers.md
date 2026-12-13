@@ -21,8 +21,9 @@ chacune garde son propre contrat, et aucune interface n'est commune à toutes
 `ModelProviderCatalog.All` liste chaque fournisseur distant une fois, avec ses catégories, la
 variable d'où se lit sa clé d'API et son endpoint par défaut :
 
-- les 16 fournisseurs de génération, dans l'ordre de `LlmProviderKeys.All` ; OpenAI et Ollama
-  servent aussi `Embedding` ;
+- les 16 fournisseurs de génération, dans l'ordre de `LlmProviderKeys.All` ; OpenAI, Ollama, Azure
+  OpenAI, Mistral et Gemini servent aussi `Embedding`, les cinq fournisseurs d'embeddings
+  ([Fournisseurs LLM](./llm-providers.md#providers-dembeddings)) ;
 - les fournisseurs de décision, qui ne servent que `Decision` : TypeSafe (`TYPESAFE_API_KEY`, `https://api.typesafe.ai/v1`),
   Liquid (`LIQUID_API_KEY`, `https://api.liquid.ai/decisions/v1`) et Kev (aucune clé obligatoire, `http://127.0.0.1:8009/v1`).
 

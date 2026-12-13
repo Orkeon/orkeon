@@ -528,7 +528,9 @@ commandes d'installation du runtime plutôt que d'échouer au premier lancement.
   [Vérifier ce que vous installez](../guides/verify-what-you-install.md).
 - **Graphes de dépendances verrouillés.** Les paquets sont construits à partir de graphes de
   dépendances verrouillés : chaque projet de `Orkeon.sln` hors `examples/` commite un
-  `packages.lock.json` à côté de lui (`Directory.Build.targets`), et la CI restaure en mode
+  `packages.lock.json` à côté de lui (`Directory.Build.targets`), sauf le paquet de contenu
+  `Orkeon.Templates`, qui n'a aucun graphe de dépendances à verrouiller
+  (`RestorePackagesWithLockFile=false`), et la CI restaure en mode
   verrouillé (`RestoreLockedMode` sous la variable `CI`), si bien qu'une restauration qui
   résoudrait autrement un paquet transitif échoue au lieu de dériver. Deux restaurations
   restent volontairement déverrouillées : la voie `build-test-net11` (un autre SDK, pour voir
@@ -536,6 +538,6 @@ commandes d'installation du runtime plutôt que d'échouer au premier lancement.
   `dotnet publish -r` par RID de `package-installers.sh`/`.ps1` et de `Dockerfile.runners` (le
   fichier de verrouillage commité enregistre le graphe sans RID) : une telle restauration écrit
   son propre fichier de verrouillage dans le dossier intermédiaire du projet et ne réécrit
-  jamais celui qui est commité. Le contenu des modèles `dotnet new` ne livre aucun fichier de
-  verrouillage.
+  jamais celui qui est commité. Le contenu des modèles `dotnet new` ne livre pas non plus de
+  fichier de verrouillage.
 - La version provient de `src/Directory.Build.props`, la source de vérité unique : aucun projet ne la surcharge, et le garde-fou de tag du workflow de publication refuse tout tag `v*` qui la contredit. Le canal dev en dérive son `<X.Y.Z>-<pre>.dev.<n>`, un build fait depuis un clone son `<version>.local.<horodatage>` (voir *Canal dev* plus haut).

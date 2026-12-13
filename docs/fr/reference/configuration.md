@@ -133,7 +133,7 @@ une ligne qui nomme la clé — code de sortie `1` pour `orkeon` et `orkeon-repl
   (`Orkeon:LanceDb:Endpoint` pour `lancedb` ; `Orkeon:Pinecone:ApiKey` et `IndexName`, ou `Host`, pour
   `pinecone`) ; `Orkeon:Rag:Profile` ; les `Rerank:Kind`, `QueryTransform:Mode`, `Context:Ordering` et
   `Ingestion:DefaultChunkingStrategy` des options RAG effectives — profil plus surcharges, si bien
-  qu'un hôte sans le reranker ONNX refuse `balanced` et `quality` en nommant `onnx` ;
+  qu'un hôte sans le reranker ONNX refuse `balanced`, `quality` et `adaptive` en nommant `onnx` ;
   `Orkeon:Rag:QueryRouting:Classifier` ; `Orkeon:Embeddings:Provider` ;
   `RaggableTree:Embedding:Provider`. Le `memoryProvider:` d'une crew YAML est vérifié à son chargement.
 - **Un identifiant de modèle vide** : une entrée de `Llm:ModelCapabilities` nommée `""` ou `" "`, ou
@@ -498,9 +498,9 @@ n'est pas celle qui est lue : elle n'est pas jugée. Les réglages jugés, tiré
 
 | Réglages | Correction énoncée |
 |---|---|
-| `Llm:ApiKey`, `Llm:Profiles:<nom>:ApiKey`, `Orkeon:Embeddings:ApiKey` | écrire `"ApiKeyEnvVar": "<NOM>"` à la place |
-| `Llm:ApiKeyEnvVar`, `Llm:Profiles:<nom>:ApiKeyEnvVar`, `Orkeon:Rag:WebFallback:ApiKeyEnvVar`, `Orkeon:Embeddings:ApiKeyEnvVar`, `Orkeon:Host:Discord:TokenEnvironmentVariable`, `Orkeon:Host:Teams:SecretEnvironmentVariable`, `Orkeon:Host:Teams:CertificatePathEnvironmentVariable`, `Orkeon:Tools:Bridge:TokenEnvVar`, `Orkeon:Bridge:TokenEnvVar`, `A2A:Security:ApiKeySecretNames:<i>`, `Orkeon:Encryption:SecretName`, `Orkeon:Tools:GitHub:TokenVariable` | écrire le nom seul, sans `${` ni `}` |
-| `MCP:Servers:<id>:Command`, `:Args:<i>`, `:Url` ; `Llm:AgentCli:Command` ; `Orkeon:Redis:ConnectionString`, `Orkeon:Sqlite:ConnectionString` ; `RaggableTree:Embedding:ApiKey`, `Orkeon:Pinecone:ApiKey`, `Orkeon:LanceDb:ApiKey` ; `Llm:BaseUrl`, `Llm:Profiles:<nom>:BaseUrl`, `RaggableTree:Embedding:BaseUrl`, `Orkeon:ChromaDb:BaseUrl`, `Orkeon:Pinecone:Host`, `Orkeon:LanceDb:Endpoint`, `Orkeon:Embeddings:Endpoint`, `Orkeon:Rag:WebFallback:Endpoint`, `Telemetry:OtlpEndpoint` ; `Security:Vault:AzureKeyVaultUri`, `A2A:Security:AzureAD:Authority`, `A2A:Security:Oidc:Authority` ; `Orkeon:Tools:GitHub:Token` | écrire la valeur, ou la garder hors du fichier par la couche d'environnement `ORKEON_<chemin avec __>` |
+| `Llm:ApiKey`, `Llm:Profiles:<nom>:ApiKey`, `Orkeon:Embeddings:ApiKey`, `Orkeon:TypeSafe:ApiKey`, `Orkeon:Liquid:ApiKey`, `Orkeon:Kev:ApiKey` | écrire `"ApiKeyEnvVar": "<NOM>"` à la place |
+| `Llm:ApiKeyEnvVar`, `Llm:Profiles:<nom>:ApiKeyEnvVar`, `Orkeon:Rag:WebFallback:ApiKeyEnvVar`, `Orkeon:Embeddings:ApiKeyEnvVar`, `Orkeon:Host:Discord:TokenEnvironmentVariable`, `Orkeon:Host:Teams:SecretEnvironmentVariable`, `Orkeon:Host:Teams:CertificatePathEnvironmentVariable`, `A2A:Security:ApiKeySecretNames:<i>`, `Orkeon:Host:Api:Security:ApiKeySecretNames:<i>`, `Orkeon:Encryption:SecretName`, `Orkeon:Tools:GitHub:TokenVariable`, `MCP:Servers:<id>:Auth:ClientSecretEnv`, `Orkeon:TypeSafe:ApiKeyEnvVar`, `Orkeon:Liquid:ApiKeyEnvVar`, `Orkeon:Kev:ApiKeyEnvVar` | écrire le nom seul, sans `${` ni `}` |
+| `MCP:Servers:<id>:Command`, `:Args:<i>`, `:Url`, `:Auth:TokenUrl`, `:Auth:DeviceAuthorizationUrl` ; `Llm:AgentCli:Command` ; `Orkeon:Redis:ConnectionString`, `Orkeon:Sqlite:ConnectionString`, `Orkeon:Checkpointing:ConnectionString` ; `RaggableTree:Embedding:ApiKey`, `Orkeon:Pinecone:ApiKey`, `Orkeon:LanceDb:ApiKey` ; `Llm:BaseUrl`, `Llm:Profiles:<nom>:BaseUrl`, `RaggableTree:Embedding:BaseUrl`, `Orkeon:ChromaDb:BaseUrl`, `Orkeon:Pinecone:Host`, `Orkeon:LanceDb:Endpoint`, `Orkeon:Embeddings:Endpoint`, `Orkeon:Rag:WebFallback:Endpoint`, `Telemetry:OtlpEndpoint` ; `Security:Vault:AzureKeyVaultUri`, `A2A:Security:AzureAD:Authority`, `A2A:Security:Oidc:Authority` ; `Orkeon:Tools:GitHub:Token` ; `Orkeon:TypeSafe:BaseUrl`, `Orkeon:Liquid:BaseUrl`, `Orkeon:Kev:BaseUrl` | écrire la valeur, ou la garder hors du fichier par la couche d'environnement `ORKEON_<chemin avec __>` |
 | `MCP:Servers:<id>:Env:<nom>` | retirer l'entrée : le serveur hérite de l'environnement où tourne Orkeon, y poser la variable |
 | `Secrets:<nom>` | retirer l'entrée et poser `ORKEON_<nom>`, que la chaîne des secrets lit en premier |
 | `BRAVE_API_KEY` | retirer l'entrée, Orkeon lit la variable |
@@ -515,7 +515,9 @@ en contient une, ou un compte chat dont `Auth:ClientId` ou `Auth:Tenant` en cont
 Un hôte peut offrir plusieurs fournisseurs. Chaque enfant de `Llm:Profiles` est un **profil** :
 un nom, et un fournisseur décrit avec exactement les clés de la section `Llm` (`BaseUrl`,
 `ApiKeyEnvVar`, `ApiKey`, `Model`, `Temperature`, `MaxTokens`, `TimeoutSeconds`, `MaxRetries`,
-`Thinking`, `Cache`, `Grammar`, `CallMode`, `MaxRateLimitWait`, `StreamIdleSeconds`). La section `Llm` elle-même reste le profil **par défaut** — celui de tout agent qui
+`Thinking`, `Cache`, `Grammar`, `CallMode`, `MaxRateLimitWait`, `StreamIdleSeconds`, `WorkspaceId`,
+`ContextWindowTokens`, `Provider`, `Responses`), et en outre `Fallback` et `FallbackBudgetSeconds`, que
+la section `Llm` n'a pas. La section `Llm` elle-même reste le profil **par défaut** — celui de tout agent qui
 n'en nomme pas d'autre. Une crew choisit un profil **par son nom**, jamais par une clé ou une URL :
 `llm: { profile: claude }` sur la crew, un agent ou le `llm_override` d'une tâche en YAML,
 `llm.profile("claude")` sur un agent et `taskBuilder().withProfile("claude")` sur une tâche en `.ork.ts` ([YAML et builders](../getting-started/yaml-and-builders.md#un-fournisseur-par-agent-profils)).
@@ -1183,17 +1185,20 @@ Cache d'embeddings. Liée comme [`Orkeon:Embeddings`](#orkeonembeddings).
 
 ### `Orkeon:VectorSearch`
 
-Options de recherche vectorielle. Liée par `AddOrkeonVectorSearch(configuration)`, qu'appelle
-`AddOrkeonInfrastructure(configuration)`.
+Options de recherche vectorielle. **Obsolète** : retirée à la prochaine version majeure. Liée par
+`AddOrkeonVectorSearch(configuration)`, qu'appelle `AddOrkeonInfrastructure(configuration)`, et
+déclarée ; aucun composant n'en lit les valeurs, pas même dans un hôte C#, si bien que ses trois clés
+sont sans effet. `VectorSearchOptions` est marquée `[Obsolete]` ; une recherche en mémoire reçoit son
+`topK` et son `minScore` en arguments.
 
 <!-- settings:Orkeon:VectorSearch -->
 **Lue par** : un hôte écrit en C# seulement, par `AddOrkeonVectorSearch()` — aucun binaire livré ne lit cette section.
 
 | Clé | Type | Défaut | Sens |
 |---|---|---|---|
-| `DefaultMinScore` | nombre | `0.7` | Le seuil minimal de score de similarité par défaut. |
-| `DefaultTopK` | entier | `10` | Le nombre de meilleurs résultats renvoyés par défaut. |
-| `PreferVectorSearch` | booléen | `true` | S'il faut préférer la recherche vectorielle à la recherche textuelle quand elle est disponible. |
+| `DefaultMinScore` | nombre | `0.7` | Le seuil minimal de score de similarité par défaut. Obsolète : aucun composant ne le lit, et il est sans effet. |
+| `DefaultTopK` | entier | `10` | Le nombre de meilleurs résultats renvoyés par défaut. Obsolète : aucun composant ne le lit, et il est sans effet. |
+| `PreferVectorSearch` | booléen | `true` | S'il faut préférer la recherche vectorielle à la recherche textuelle quand elle est disponible. Obsolète : aucun composant ne la lit, et elle est sans effet. |
 <!-- /settings -->
 
 ## RAG
@@ -1248,7 +1253,7 @@ Le pipeline de requête, étape par étape :
 | `Generation:Temperature` | nombre | — | Température d'échantillonnage passée au client de chat. |
 | `Groundedness:Enabled` | booléen | `false` — sous le profil par défaut, `fast` : chaque profil règle le sien | Si la réponse est vérifiée contre le contexte récupéré après la génération. Requiert l'enregistrement d'un `IGroundednessChecker` ; activée sans lui, l'étape est tracée comme sautée. |
 | `LlmProfile` | chaîne | — | Le profil LLM de l'hôte (`Llm:Profiles:<nom>`) vers lequel va chaque appel au modèle du sous-système — génération ancrée, transformateurs de requête, reranker listwise, évaluateur et vérificateur d'ancrage du graphe correctif, classifieur `llm` et juge d'évaluation. Null, vide ou `default` : le profil par défaut de l'hôte. Une clé d'hôte : un seul profil pour tout le sous-système, qu'aucun preset ne règle. |
-| `Profile` | chaîne | `"fast"` | Nom du profil (`fast`, `balanced`, `quality`, `adaptive`, `corrective`). Vaut `fast` par défaut — `balanced` demande le paquet opt-in du reranker ONNX. Un nom inconnu échoue bruyamment. |
+| `Profile` | chaîne | `"fast"` | Nom du profil (`fast`, `balanced`, `quality`, `adaptive`, `corrective`). Vaut `fast` par défaut — `balanced`, `quality` et `adaptive` demandent le paquet opt-in du reranker ONNX. Un nom inconnu échoue bruyamment. |
 | `Provider` | chaîne | — | Le type de provider mémoire qui porte le document store du RAG : `inmemory`, `in-memory`, `redis`, `sqlite`, `chromadb`, `chroma`, `pinecone`, `lancedb`, `lance`. `null` ou vide sélectionne le provider ambiant du conteneur. |
 | `QueryTransform:Mode` | chaîne | `"none"` | Nom du transformateur, résolu par la fabrique de transformateurs de requête : `none` (défaut), `multi-query`, `rag-fusion` ou `hyde`. `none` saute l'étape ; un nom inconnu échoue bruyamment. |
 | `QueryTransform:VariantCount` | entier | `3` | Nombre de variantes demandées aux transformateurs autres que `none`. |
@@ -1799,7 +1804,7 @@ navigateur n'est livré : c'est celui qui est installé sur la machine. La fenê
 | `DeniedProfiles` | liste de chaînes | `[]` |  | Profils avec lesquels aucun navigateur ne démarre jamais, qu'un agent en nomme un ou que `Profile` le fasse : les profils personnels de l'opérateur, par exemple. |
 | `Engine` | chaîne | `"firefox"` |  | Navigateur que l'hôte pilote : `firefox` (par défaut), `chrome`, `edge`, `brave`, `safari` sous macOS, ou `obscura` (expérimental, toujours sans fenêtre). Casse ignorée ; toute autre valeur est refusée. |
 | `ExecutablePath` | chaîne | — |  | Chemin du programme du navigateur, ou son nom sur le PATH. Non renseigné : les noms habituels du moteur sur le PATH, puis le dossier d'installation habituel de la plateforme. |
-| `Headless` | booléen | `false` |  | `true` démarre le navigateur sans fenêtre. Par défaut la fenêtre est visible ; sous Linux sans `DISPLAY` ni `WAYLAND_DISPLAY`, le navigateur démarre quand même sans fenêtre, et un avertissement le dit. Refusé avec `safari`, qui n'a pas ce mode ; ignoré par `obscura`, qui n'a pas de fenêtre. |
+| `Headless` | booléen | `false` |  | `true` démarre le navigateur sans fenêtre. Par défaut la fenêtre est visible ; sous Linux et FreeBSD sans `DISPLAY` ni `WAYLAND_DISPLAY`, le navigateur démarre quand même sans fenêtre, et un avertissement le dit. Refusé avec `safari`, qui n'a pas ce mode ; ignoré par `obscura`, qui n'a pas de fenêtre. |
 | `Lifetime` | énumération | `"Run"` | `Run`, `Host` | Durée de vie d'un navigateur : `Run` (par défaut) le ferme avec l'exécution d'agent qui l'a démarré ; `Host` le garde ouvert, avec ses onglets et son profil, d'une exécution à la suivante, un navigateur par profil, jusqu'à `close`, la fermeture de la fenêtre par l'utilisateur ou l'arrêt de l'hôte. Casse ignorée. |
 | `MaxNodes` | entier | `40` |  | Nombre maximal de nœuds que liste une réponse de `snapshot` ou de `find` ; le reste se lit avec `offset`. |
 | `MaxTextLength` | entier | `3000` |  | Nombre maximal de caractères de texte de page que porte une réponse de `read`. |
@@ -1939,7 +1944,7 @@ moteur Firefox seulement (`Engine` n'y est pas lue), quand `Orkeon:Tools:Browser
 | `DeniedProfiles` | liste de chaînes | `[]` |  | Profils avec lesquels aucun navigateur ne démarre jamais, qu'un agent en nomme un ou que `Profile` le fasse : les profils personnels de l'opérateur, par exemple. |
 | `Engine` | chaîne | `"firefox"` |  | Navigateur que l'hôte pilote : `firefox` (par défaut), `chrome`, `edge`, `brave`, `safari` sous macOS, ou `obscura` (expérimental, toujours sans fenêtre). Casse ignorée ; toute autre valeur est refusée. |
 | `ExecutablePath` | chaîne | — |  | Chemin du programme du navigateur, ou son nom sur le PATH. Non renseigné : les noms habituels du moteur sur le PATH, puis le dossier d'installation habituel de la plateforme. |
-| `Headless` | booléen | `false` |  | `true` démarre le navigateur sans fenêtre. Par défaut la fenêtre est visible ; sous Linux sans `DISPLAY` ni `WAYLAND_DISPLAY`, le navigateur démarre quand même sans fenêtre, et un avertissement le dit. Refusé avec `safari`, qui n'a pas ce mode ; ignoré par `obscura`, qui n'a pas de fenêtre. |
+| `Headless` | booléen | `false` |  | `true` démarre le navigateur sans fenêtre. Par défaut la fenêtre est visible ; sous Linux et FreeBSD sans `DISPLAY` ni `WAYLAND_DISPLAY`, le navigateur démarre quand même sans fenêtre, et un avertissement le dit. Refusé avec `safari`, qui n'a pas ce mode ; ignoré par `obscura`, qui n'a pas de fenêtre. |
 | `Lifetime` | énumération | `"Run"` | `Run`, `Host` | Durée de vie d'un navigateur : `Run` (par défaut) le ferme avec l'exécution d'agent qui l'a démarré ; `Host` le garde ouvert, avec ses onglets et son profil, d'une exécution à la suivante, un navigateur par profil, jusqu'à `close`, la fermeture de la fenêtre par l'utilisateur ou l'arrêt de l'hôte. Casse ignorée. |
 | `MaxNodes` | entier | `40` |  | Nombre maximal de nœuds que liste une réponse de `snapshot` ou de `find` ; le reste se lit avec `offset`. |
 | `MaxTextLength` | entier | `3000` |  | Nombre maximal de caractères de texte de page que porte une réponse de `read`. |
@@ -2451,8 +2456,9 @@ Lue par le transpileur esbuild (`IScriptTranspiler`) d'`orkeon run`, le runner p
 
 ### `Orkeon:Cli:ScriptCommands`
 
-Découverte des commandes CLI TypeScript (`Orkeon.Cli.Commands.Scripting`), et sous `Limits` un
-profil de sandbox plus strict que celui des scripts.
+Découverte des commandes CLI TypeScript (`Orkeon.Cli.Commands.Scripting`), et sous `Limits` le
+profil de sandbox d'une commande : moins de mémoire que celui d'un script, plus de temps et une
+récursion plus profonde.
 
 <!-- settings:Orkeon:Cli:ScriptCommands -->
 **Lue par** : `orkeon-repl`.
@@ -2467,7 +2473,7 @@ profil de sandbox plus strict que celui des scripts.
 | `FallbackCommandName` | chaîne | `"assistant"` | Nom de la commande scriptée qui traite le texte libre (une ligne du REPL sans préfixe `/`, ni une ligne `!` tapée dans un terminal, qui s'exécute dans le shell de l'opérateur). Dans la surface de l'agent de code, c'est l'assistant interactif relié à la crew `main-loop`. Vide ou inconnu ⇒ le texte libre donne le message de commande inconnue au lieu d'être routé. |
 | `Limits:ExecutionTimeout` | durée | `"00:05:00"` | Délai strict d'une invocation de commande. Défaut : 5 minutes. |
 | `Limits:MemoryLimitBytes` | entier | `67108864` | Plafond de mémoire en octets. Défaut : 64 Mo (profil CLI, spec §8.1). |
-| `Limits:RecursionLimit` | entier | `100` | Plafond de profondeur de récursion. Défaut : 100 (hérité de la spec §8.1 — le même que le plafond global). |
+| `Limits:RecursionLimit` | entier | `100` | Plafond de profondeur de récursion. Défaut : 100, au-dessus des 64 des scripts. |
 | `MaxChainDepth` | entier | `8` | Profondeur maximale d'une chaîne de commandes asynchrones lancées depuis des gestionnaires terminés. 8 par défaut. |
 | `MaxScripts` | entier | `200` | Plafond strict du nombre de fichiers `*.cmd.ts` que le chargeur garde ; au-delà, les fichiers suivants, dans l'ordre des chemins, sont ignorés avec un avertissement. 200 par défaut : au-dessus d'un vrai jeu de commandes. |
 <!-- /settings -->
@@ -2565,7 +2571,7 @@ Le démon `orkeon-host`, son canal de discussion, et le protocole A2A — voir
 Le démon (`Orkeon.Host`) :
 
 - **`Crews:<i>`** — chaque crew hébergée : `Name` (unique, sans tenir compte de la casse),
-  `Path`, `Profile:MaxConcurrentRuns` (runs de chat et A2A comptés ensemble), `Mounts` (l'espace
+  `Path`, `Profile:MaxConcurrentRuns` (runs de chat, A2A et API comptés ensemble), `Mounts` (l'espace
   de montages propre à la crew) et `Description` (ce que la compétence A2A de la crew dit qu'elle
   fait).
 - **`RunTimeout`**, **`ShutdownGracePeriod`**.
@@ -2580,6 +2586,10 @@ Le démon (`Orkeon.Host`) :
   pas, un `Host` ou un `Port` mal formé, ou une écoute au-delà de la boucle locale alors que
   `A2A:Security` ne déclare ni schéma d'authentification ni mTLS refuse le démarrage — voir
   [Hôte de service](../architecture/service-host.md#5-autres-agents-a2a).
+- **`Api`** — l'API HTTP des clients mobiles et web, éteinte par défaut (`Api:Enabled`) : son
+  préfixe, sa sécurité, CORS, les flux d'événements et les clés d'idempotence.
+- **`Files`** — les dossiers `/inbox` et `/outbox` de chaque conversation, éteints par défaut
+  (`Files:Enabled`), avec leurs quotas et leur rétention.
 
 <!-- settings:Orkeon:Host -->
 **Lue par** : `orkeon-host`.
@@ -2832,7 +2842,7 @@ configuration reste ouverte ([plus haut](#quand-un-réglage-est-refusé)) : elle
 ### Les variables qu'un binaire lit par leur nom
 
 Ce ne sont pas des réglages : aucune clé de cette page n'en tient lieu, et le binaire nommé lit
-la variable lui-même. La liste est celle que porte le code — un test y tient ce tableau.
+la variable lui-même, et sa valeur change ce que fait Orkeon. La liste est celle que porte le code — un test y tient ce tableau. Elle laisse dehors ce qu'un binaire lit seulement pour se repérer sur la plate-forme, sans rien à régler : `PATH` et `HOME` (plus bas), `WSL_DISTRO_NAME` (le processus tourne-t-il sous WSL, ce que `/proc/sys/kernel/osrelease` dit aussi), `DOTNET_HOST_PATH` (là où le fournisseur `agent-cli` cherche en dernier le `dotnet` qui démarre son relais), les trois sockets de session (plus bas), et `COLORTERM`, par laquelle un terminal annonce ses couleurs à `orkeon-repl`.
 
 | Variable | Lue par | Valeur | Effet |
 |---|---|---|---|
@@ -2845,12 +2855,21 @@ la variable lui-même. La liste est celle que porte le code — un test y tient 
 | `ORKEON_DISCORD_TOKEN` | `orkeon-host` | un jeton de bot Discord | Le jeton du canal Discord : le défaut de `Orkeon:Host:Discord:TokenEnvironmentVariable`, qui peut nommer une autre variable. |
 | `ORKEON_TEAMS_APP_SECRET` | `orkeon-host` | un secret client | Le secret client de l'application du bot du canal Teams : le défaut de `Orkeon:Host:Teams:SecretEnvironmentVariable`, qui peut nommer une autre variable. |
 | `OLLAMA_BASE_URL` | `orkeon`, `orkeon-host`, `orkeon-repl` | l'adresse d'un serveur Ollama | L'adresse que prend le fournisseur Ollama quand on ne lui en donne aucune : `Llm:BaseUrl` l'emporte, et `http://localhost:11434` est ce qui reste sans l'une ni l'autre. |
+| `GITHUB_TOKEN` | `orkeon`, `orkeon-host`, `orkeon-repl` | un jeton GitHub | Le jeton de l'outil `github` quand `Orkeon:Tools:GitHub:Token` est vide : le défaut de `Orkeon:Tools:GitHub:TokenVariable`, qui peut nommer une autre variable. |
+| `GH_TOKEN` | `orkeon`, `orkeon-host`, `orkeon-repl` | un jeton GitHub | Le jeton de l'outil `github` lu en dernier, quand `Orkeon:Tools:GitHub:Token` est vide et que la variable que nomme `Orkeon:Tools:GitHub:TokenVariable` n'en porte aucun. |
 | `TUI_DRIVER` | `orkeon-repl` | `windows`, `dotnet` ou `ansi` | Le pilote Terminal.Gui des interfaces texte, pour le diagnostic. Absente : `windows` sous Windows, `dotnet` ailleurs — `ansi` ne dessine rien sous WSL ni dans bien des terminaux de conteneur. |
 | `TUI_DIAG` | `orkeon-repl` | `1` | La console à deux volets écrit des lignes `[tui-diag]` sur stderr pendant son démarrage : le terminal, le pilote choisi. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `orkeon`, `orkeon-host` | l'adresse d'un collecteur OTLP | Active l'export OpenTelemetry quand `Telemetry:OtlpEndpoint` est vide ; l'exportateur lit lui-même l'adresse, et les autres variables `OTEL_EXPORTER_OTLP_*`. |
+| `DOTNET_RUNNING_IN_CONTAINER` | `orkeon`, `orkeon-host`, `orkeon-repl` | `true` | L'hôte compte pour un conteneur, sa frontière tenant lieu d'isolation : `Orkeon:Tools:Shell:Confinement:Mode` `Auto` laisse le shell non confiné, et `orkeon-host`, `Orkeon:Host:Files` actif, avertit au démarrage que le shell n'est pas confiné. `/.dockerenv` ou `/run/.containerenv` a le même effet. |
+| `DOTNET_ROOT` | `orkeon`, `orkeon-host`, `orkeon-repl` | le dossier d'une installation .NET | Le `dotnet` que l'interpréteur de code lance sur l'hôte, sans Docker (`Orkeon:CodeSandbox:AllowHostExecution`), est celui de ce dossier quand il en contient un ; sinon un dossier d'installation connu, puis `dotnet` du `PATH`. |
 | `XDG_CONFIG_HOME` | `orkeon`, `orkeon-host`, `orkeon-repl` | un dossier, par son chemin absolu | Sous Linux et macOS, la racine des réglages par utilisateur — `$XDG_CONFIG_HOME/Orkeon/appsettings.json`, `~/.config` quand elle est absente — et des unités systemd utilisateur qu'installe `orkeon forge schedule`. |
 | `CI` | `orkeon-repl` | `true` | Aucune interface texte ne s'ouvre : `orkeon-repl` se replie sur sa console simple. |
 | `TERM` | `orkeon-repl` | un type de terminal | Sous Linux, absente ou vide, elle a l'effet de `CI=true` : il n'y a pas de terminal où dessiner. |
+| `NO_COLOR` | `orkeon-repl` | toute valeur non vide | La console à deux volets démarre dans la palette sans couleur quand `Orkeon:Cli:Tui:Theme` est omise. |
+| `DISPLAY` | `orkeon`, `orkeon-host`, `orkeon-repl` | un affichage X | Sous Linux et FreeBSD, vide en même temps que `WAYLAND_DISPLAY` : un navigateur qui peut montrer une fenêtre démarre sans, quoi que dise `Orkeon:Tools:Browser:Headless`. |
+| `WAYLAND_DISPLAY` | `orkeon`, `orkeon-host`, `orkeon-repl` | un affichage Wayland | Sous Linux et FreeBSD, vide en même temps que `DISPLAY` : un navigateur qui peut montrer une fenêtre démarre sans, quoi que dise `Orkeon:Tools:Browser:Headless`. |
+| `SHELL` | `orkeon-repl` | le chemin d'un shell | Hors Windows, le shell avec lequel une ligne `!` d'`orkeon-repl` lance sa commande (`-c`) ; absente ou blanche, `/bin/sh`. |
+| `ComSpec` | `orkeon-repl` | le chemin d'un interpréteur de commandes | Sous Windows, l'interpréteur avec lequel une ligne `!` d'`orkeon-repl` lance sa commande (`/d /s /c`) ; absente ou blanche, `cmd.exe`. |
 
 **Transmises, pas lues.** L'outil `shell_command` remet à la commande qu'il lance une liste fixe
 de variables de l'hôte — `PATH`, `HOME`, la locale, les dossiers temporaires, `DOTNET_ROOT`,
@@ -2870,7 +2889,7 @@ deux ajoutent les noms de `Orkeon:Tools:Shell:Environment:Propagate` qui passent
 secrets. Ni l'un ni l'autre ne les lit comme des réglages, et aucune clé ne passe par là —
 `OPENAI_API_KEY`, `ORKEON_*` et toute autre variable restent derrière. La session shell retire de
 `PATH` ses entrées vides, `.` et relatives. `PATH` est aussi
-l'endroit où un script `.ork.ts` cherche esbuild en dernier ; `HOME` est lue quand le système ne nomme aucun
+l'endroit où un script `.ork.ts` cherche esbuild en dernier, et `DOTNET_ROOT` est lue aussi (tableau ci-dessus) ; `HOME` est lue quand le système ne nomme aucun
 dossier de profil, pour placer les réglages par utilisateur. Les variables écrites sous
 `MCP:Servers:<nom>:Env` sont celles de l'opérateur : Orkeon les remet au serveur qu'il lance et
 n'en lit aucune. L'image de conteneur a ses propres variables, lues par son script d'entrée et
@@ -2903,6 +2922,11 @@ une valeur : le secret reste hors du fichier. `orkeon settings <clé>` décrit c
 | `Orkeon:Host:Teams:SecretEnvironmentVariable` | Le secret client de l'application du bot du canal Teams ; la clé nomme `ORKEON_TEAMS_APP_SECRET` quand rien ne la règle. | L'environnement du processus. |
 | `Orkeon:Tools:Bridge:TokenEnvVar` | Le jeton que l'exécution envoie au pont d'outils ; la clé nomme `ORKEON_BRIDGE_TOKEN` quand rien ne la règle. | L'environnement du processus. |
 | `Orkeon:Bridge:TokenEnvVar` | Le jeton que le serveur du pont d'outils attend de ses appelants ; la clé nomme `ORKEON_BRIDGE_TOKEN` quand rien ne la règle. | L'environnement du processus. |
+
+D'autres clés nomment une variable sans cette terminaison, et leur propre section les décrit :
+`Orkeon:Tools:GitHub:TokenVariable` (par défaut `GITHUB_TOKEN`, puis `GH_TOKEN` est lue), les
+clés `MCP:Servers:<nom>:Auth:TokenEnv`, `ClientSecretEnv`, `UserEnv` et `PasswordEnv`, et une
+valeur `env:VAR` sous `MCP:Servers:<nom>:Headers`.
 
 La variable conventionnelle de chaque fournisseur — `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, … — est
 un nom à écrire dans `ApiKeyEnvVar` :

@@ -29,8 +29,8 @@ Unlike the Sequential mode, where the declared order and the task's `agent:` dec
 |--------|---------|------|
 | `AgentExecutionBudget` | `Autonomous/AgentExecutionBudget.cs` | Multi-dimensional budget: tool calls, delegation depth, wall time, tokens, spawns |
 | `BudgetSnapshot` | `Autonomous/AgentExecutionBudget.cs` | Immutable snapshot for logging and telemetry |
-| `BudgetExhaustedException` | `Autonomous/AgentExecutionBudget.cs` | Typed exception with `BudgetDimension` (ToolCalls, DelegationDepth, WallTime, Tokens, SpawnedAgents) |
-| `BudgetDimension` | `Autonomous/AgentExecutionBudget.cs` | Enum of the 5 budget dimensions |
+| `BudgetExhaustedException` | `Autonomous/AgentExecutionBudget.cs` | Typed exception with `BudgetDimension` (ToolCalls, DelegationDepth, WallTime, Tokens, SpawnedAgents, Cost) |
+| `BudgetDimension` | `Autonomous/AgentExecutionBudget.cs` | Enum of the budget dimensions: the 5 of `AgentExecutionBudget`, plus `Cost` (the host's cost cap, raised by the metered LLM provider) |
 
 The limits are `init`-only; the counters are thread-safe (`Interlocked`). Each `Record*` call (`RecordToolCall`, `RecordDelegation`, `RecordSpawn`, `RecordTokens(n)`) checks the wall time, increments its counter and throws `BudgetExhaustedException` when the counter goes past its limit. `ThrowIfExhausted()` is the pre-flight check that consumes nothing, `AssertWallTime()` checks the clock alone, and `IsExhausted` reports whether any dimension is spent. Unlike `IsExhausted`, `ThrowIfExhausted()` leaves the spawn count out: a spent `MaxSpawnedAgents` refuses the next `RecordSpawn` only, and a spawn it refuses is not counted. The clock is injectable (`TimeProvider`) for tests. `PauseWallClock()` stops the wall clock until the handle it returns is disposed (pauses nest): `ctx.llm.act` holds one while the permission gate waits for an operator's answer, so an approval that takes minutes does not end an agent whose own run stays within `MaxWallTime`.
 
@@ -121,7 +121,7 @@ The budget controls 5 independent dimensions. Each dimension has a thread-safe c
 | MaxTokensConsumed | 16,000 | 8,000 | 64,000 | Running sum of tokens (prompt + completion of every call recorded) |
 | MaxSpawnedAgents | 3 | 1 | 10 | Maximum number of spawned sub-agents |
 
-`AgentExecutionBudget` has a sixth limit, `MaxContextTokens` (default `int.MaxValue`, no limit): the tokens counted with the context counted once, reported under the `Tokens` dimension (`BudgetDimension` keeps its 5 members) and propagated to child budgets. It is set by the `contextTokens` key of an `.ork.ts` budget — the procedural `crewBuilder().budget(...)` and the `budget` option of `crew.runAgent` / `ctx.delegate` ([scripting DSL](../reference/scripting-dsl.md)); the crew `budget:` YAML has no such key, and an autonomous crew's `.ork.ts` budget refuses it.
+`AgentExecutionBudget` has a sixth limit, `MaxContextTokens` (default `int.MaxValue`, no limit): the tokens counted with the context counted once, reported under the `Tokens` dimension (no dimension of its own) and propagated to child budgets. It is set by the `contextTokens` key of an `.ork.ts` budget — the procedural `crewBuilder().budget(...)` and the `budget` option of `crew.runAgent` / `ctx.delegate` ([scripting DSL](../reference/scripting-dsl.md)); the crew `budget:` YAML has no such key, and an autonomous crew's `.ork.ts` budget refuses it.
 
 ### Presets
 

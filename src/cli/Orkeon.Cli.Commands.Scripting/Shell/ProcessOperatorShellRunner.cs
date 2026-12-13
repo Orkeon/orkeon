@@ -164,7 +164,7 @@ internal sealed class ProcessOperatorShellRunner : IOperatorShellRunner
         if (windows)
         {
             // OUT-OF-SCOPE: the operator's command interpreter, probed from the host's environment.
-            var comSpec = Environment.GetEnvironmentVariable("ComSpec");
+            var comSpec = Environment.GetEnvironmentVariable("ComSpec"); // EnvironmentVariableNames.ComSpec (Orkeon.Constants.Configuration)
             info = new ProcessStartInfo(string.IsNullOrWhiteSpace(comSpec) ? "cmd.exe" : comSpec)
             {
                 Arguments = "/d /s /c \"" + command + "\"",
@@ -173,7 +173,7 @@ internal sealed class ProcessOperatorShellRunner : IOperatorShellRunner
         else
         {
             // OUT-OF-SCOPE: the operator's login shell, probed from the host's environment.
-            var shell = Environment.GetEnvironmentVariable("SHELL");
+            var shell = Environment.GetEnvironmentVariable("SHELL"); // EnvironmentVariableNames.Shell (Orkeon.Constants.Configuration)
             if (string.IsNullOrWhiteSpace(shell))
                 shell = "/bin/sh";
             if (setsid is null)

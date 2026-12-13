@@ -2,7 +2,7 @@
 
 # Intégration MCP (Model Context Protocol)
 
-> **Statut** : expérimental (`[Experimental("ORKEXP004")]` sur chaque type MCP — voir
+> **Statut** : expérimental (`[Experimental("ORKEXP004")]` sur les types MCP, hors l'enveloppe JSON-RPC et les types de l'outil `mcp_prompt_get` — voir
 > [APIs expérimentales](../reference/experimental-apis.md)). Bi-génération : client et serveur parlent les deux lignées du protocole.
 > Code : `src/core/Orkeon.Infrastructure/MCP/`.
 
@@ -122,8 +122,10 @@ mauvaise forme donne ce qui a pu être lu, avec un avertissement.
 Les avertissements du client portent un nom d'événement qu'un filtre de journal peut viser :
 `mcp.tool.unreadable` (un outil écarté, son entrée ou son `inputSchema`), `mcp.entry.unreadable` (un prompt ou
 une ressource écarté), `mcp.entry.duplicate` (un outil, un prompt ou une ressource listé deux fois),
-`mcp.listing.unreadable` (un `prompts/list` ou un `resources/list` de la mauvaise forme) et `mcp.tool.rejected`
-(un nom qu'un autre outil détient).
+`mcp.listing.unreadable` (un `prompts/list` ou un `resources/list` de la mauvaise forme), `mcp.tool.rejected`
+(un nom qu'un autre outil détient) et `mcp.tool.held` (une nouvelle liste qui trouve le nom de l'outil détenu par
+une autre instance de lui, qu'un pont d'outils exécute ailleurs : cette instance garde le nom et le changement ne
+lui est pas appliqué).
 
 ### Serveur (`McpServer`) — bi-génération sur un même endpoint
 
@@ -591,9 +593,11 @@ Alignées sur [Limitations connues](../reference/limitations.md) :
 
 ## Statut expérimental
 
-Chaque type MCP porte `[Experimental("ORKEXP004")]` : y faire référence depuis votre code
-est une erreur de compilation tant que le diagnostic n'est pas supprimé — cette
-suppression vaut opt-in et reconnaissance que la surface (notamment les types wire) peut
+Chaque type MCP porte `[Experimental("ORKEXP004")]`, sauf l'enveloppe JSON-RPC (`JsonRpcRequest`,
+`JsonRpcResponse`, `JsonRpcNotification`, `JsonRpcError`, `JsonRpcErrorCodes`), qui est stable, et les types
+de l'outil `mcp_prompt_get` (`McpPromptGetTool` et ses types de requête, de réponse, de résumé et de message) : faire
+référence aux autres depuis votre code est une erreur de compilation tant que le diagnostic n'est pas supprimé —
+cette suppression vaut opt-in et reconnaissance que la surface (notamment les types du protocole moderne) peut
 encore bouger. Voir [APIs expérimentales](../reference/experimental-apis.md).
 
 ---

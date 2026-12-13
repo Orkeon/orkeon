@@ -255,6 +255,23 @@ public sealed class RunsCommandTests
         Assert.True(File.Exists(Path.Combine(work, ".orkeon", "runs", "01ANCIENT00000000000000AAAA.jsonl")));
     }
 
+    [Fact]
+    [Trait("BR", "FWK-08")]
+    public async Task ARunThatStoppedOnAQuestion_IsListedWaitingForInput_SpelledLikeRunFinished()
+    {
+        using var scratch = new ScriptScratch();
+        var work = NewHistoryFolder(scratch, out var settings, out var fs);
+        var sink = new JsonLinesFileRunEventSink(fs, new RunHistoryOptions { Enabled = true }, TimeProvider.System, new RunProcessIdentity(1, "elsewhere", null));
+        var run = new RunEventPublisher([sink], TimeProvider.System, runId: "01WAITING00000000000000AAAA");
+        run.Emit(RunEventKinds.RunStarted, new { target = "crews/asks.yaml" });
+        run.Emit(RunEventKinds.RunFinished, new { success = false, status = RunFinishedStatuses.WaitingForInput });
+
+        var (exit, list, _) = await RunsInAsync(work, settings, "list");
+
+        Assert.Equal(0, exit);
+        Assert.Equal(RunFinishedStatuses.WaitingForInput, Parse(list).Single().GetProperty("status").GetString());
+    }
+
     // ---- the verb itself
 
     [Fact]

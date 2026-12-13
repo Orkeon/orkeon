@@ -32,7 +32,7 @@ operator allows:
 |---|---|---|
 | `drive_accounts` | none | Lists the accounts: name, rights, root folder, whether each is ready |
 | `drive_list` | Read | One page of a folder (the root by default), folders first |
-| `drive_search` | Read | Items matching words, a name, a MIME type, a kind, a date or a folder, inside the root |
+| `drive_search` | Read | Items matching words, a name, a MIME type, a kind, a date or a folder, or a Google Drive `raw_query` clause, inside the root (OneDrive needs `text` or `name_contains`) |
 | `drive_info` | Read | One item's metadata, its browser address included |
 | `drive_read` | Read | The text of a text file or a Google document, screened, in slices |
 | `drive_download` | Read + a writable mount | Saves a file into a virtual directory; Google documents are exported |

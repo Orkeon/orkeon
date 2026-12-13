@@ -10,7 +10,7 @@ Les trois entités principales sont construites via des builders fluides défini
 
 - `AgentBuilder` (`Orkeon.Domain.Agent`) : configure rôle, objectif, backstory, outils, contraintes d'exécution, templates de prompt (`SystemTemplate` remplace la section de rôle par défaut du prompt système de l'agent, `ResponseTemplate` y est ajouté comme format de réponse attendu, et `PromptTemplate` enveloppe le prompt de la tâche à chaque `{{ .Prompt }}` et est refusé par `Build()` sans cette marque), politique d'accès outils, et le fournisseur sur lequel tournent les tours de l'agent quand il porte le sien (`.WithLlm(fournisseur)` — `Agent.Llm`, compté comme le travail de l'agent ; un agent Microsoft Agent Framework par [`.WithAgentFrameworkAgent(agent)`](../reference/agent-framework-interop.md)). `Build()` le refuse avec un profil de l'hôte (`.WithLlmConfig(LlmConfig.OnProfile(nom))`) et, sur un fournisseur qui fait ses propres outils — un agent MAF —, avec `.WithTool` ou `.AllowDelegation()`
 - `CrewTaskBuilder` (`Orkeon.Domain.Task`) : configure description, résultat attendu, priorité, dépendances, schéma JSON de sortie, mode async (`.Async()` — honoré par une crew séquentielle, refusé par `CrewBuilder.Build()` hors Sequential et Parallel), intervention humaine
-- `CrewBuilder` (`Orkeon.Domain.Crew`) : configure nom, objectif, process type, agents, tasks, planification (`.Planning()`, sur le fournisseur que pose `.WithPlanningLlm(fournisseur)` — refusé sans `.Planning()`), mémoire, callbacks, agents dynamiques, et le manager d'une crew hiérarchique — un agent (`.Hierarchical(manager)`, `.WithManager(agent)`), ou un fournisseur à lui (`.WithManagerLlm(fournisseur)`, le `manager_llm` de CrewAI : le manager assigne et revoit dessus, la crew se passe alors d'agent manager et chaque agent travaille). Un agent manager est aussi l'arbitre d'une crew consensuelle ; un LLM manager distribue aussi les tâches d'une crew autonome. `Build()` refuse l'un ou l'autre dans un process qui n'en a pas
+- `CrewBuilder` (`Orkeon.Domain.Crew`) : configure nom, objectif, process type, agents, tasks, planification (`.Planning()`, sur le fournisseur que pose `.WithPlanningLlm(fournisseur)` — refusé sans `.Planning()`), mémoire (`.EnableMemory()`, `.WithMemoryProvider(type)`), débit de requêtes (`.MaxRpm(n)`), budget autonome (`.Budget(...)`), mode de décision (`.DecisionMode(...)`), graphe (`.WithGraphConfig(...)`), agents dynamiques, et le manager d'une crew hiérarchique — un agent (`.Hierarchical(manager)`, `.WithManager(agent)`), ou un fournisseur à lui (`.WithManagerLlm(fournisseur)`, le `manager_llm` de CrewAI : le manager assigne et revoit dessus, la crew se passe alors d'agent manager et chaque agent travaille). Un agent manager est aussi l'arbitre d'une crew consensuelle ; un LLM manager distribue aussi les tâches d'une crew autonome. `Build()` refuse l'un ou l'autre dans un process qui n'en a pas
 
 Chaque builder délègue en interne aux méthodes factory `Agent.Create()`, `CrewTask.Create()`, `Crew.Create()` et lève une `BuilderValidationException` si les champs obligatoires sont absents.
 
@@ -184,6 +184,13 @@ var crew = await crewFactory.CreateFromConfigAsync(config, ct);
 var config = await loader.LoadFromDirectoryAsync("/crews/research/", ct);
 var crew = await crewFactory.CreateFromConfigAsync(config, ct);
 // Charge automatiquement : crew.yaml, agents.yaml, tasks.yaml
+```
+
+**Mode chaîne** : le YAML d'une crew en fichier unique tenu en mémoire, sans montage
+
+```csharp
+var config = await loader.LoadFromStringAsync(yaml, ct);
+var crew = await crewFactory.CreateFromConfigAsync(config, ct);
 ```
 
 **Mode répertoire par entité** : les réglages de la crew dans `config.yaml` (ou

@@ -179,7 +179,7 @@
       "category": "memory-and-vectors",
       "hosts": [],
       "registration": "AddOrkeonVectorSearch",
-      "description": "Configuration options for vector similarity search."
+      "description": "Configuration options for vector similarity search. Obsolete: no component reads them, and they have no effect."
     },
     {
       "path": "Orkeon:Rag",
@@ -1870,21 +1870,21 @@
       "section": "Orkeon:VectorSearch",
       "type": "number",
       "default": 0.7,
-      "description": "The default minimum similarity score threshold."
+      "description": "The default minimum similarity score threshold. Obsolete: no component reads it, and it has no effect."
     },
     {
       "path": "Orkeon:VectorSearch:DefaultTopK",
       "section": "Orkeon:VectorSearch",
       "type": "integer",
       "default": 10,
-      "description": "The default number of top results to return."
+      "description": "The default number of top results to return. Obsolete: no component reads it, and it has no effect."
     },
     {
       "path": "Orkeon:VectorSearch:PreferVectorSearch",
       "section": "Orkeon:VectorSearch",
       "type": "boolean",
       "default": true,
-      "description": "Whether to prefer vector search over text-based search when available."
+      "description": "Whether to prefer vector search over text-based search when available. Obsolete: no component reads it, and it has no effect."
     },
     {
       "path": "Orkeon:Rag:Collection",
@@ -1964,7 +1964,7 @@
       "section": "Orkeon:Rag",
       "type": "string",
       "default": "fast",
-      "description": "Profile name (`fast`, `balanced`, `quality`, `adaptive`, `corrective`). Defaults to `fast` — `balanced` needs the opt-in ONNX reranker package. Unknown names fail loudly."
+      "description": "Profile name (`fast`, `balanced`, `quality`, `adaptive`, `corrective`). Defaults to `fast` — `balanced`, `quality` and `adaptive` need the opt-in ONNX reranker package. Unknown names fail loudly."
     },
     {
       "path": "Orkeon:Rag:Provider",
@@ -3113,7 +3113,7 @@
       "section": "Orkeon:Tools:Browser",
       "type": "boolean",
       "default": false,
-      "description": "`true` starts the browser without a window. The default shows the window; under Linux with neither `DISPLAY` nor `WAYLAND_DISPLAY` the browser starts headless anyway, and a warning says so. Refused with `safari`, which has no such mode; ignored by `obscura`, which has no window."
+      "description": "`true` starts the browser without a window. The default shows the window; under Linux and FreeBSD with neither `DISPLAY` nor `WAYLAND_DISPLAY` the browser starts headless anyway, and a warning says so. Refused with `safari`, which has no such mode; ignored by `obscura`, which has no window."
     },
     {
       "path": "Orkeon:Tools:Browser:Lifetime",
@@ -3634,7 +3634,7 @@
       "section": "Orkeon:Tools:Firefox",
       "type": "boolean",
       "default": false,
-      "description": "`true` starts the browser without a window. The default shows the window; under Linux with neither `DISPLAY` nor `WAYLAND_DISPLAY` the browser starts headless anyway, and a warning says so. Refused with `safari`, which has no such mode; ignored by `obscura`, which has no window."
+      "description": "`true` starts the browser without a window. The default shows the window; under Linux and FreeBSD with neither `DISPLAY` nor `WAYLAND_DISPLAY` the browser starts headless anyway, and a warning says so. Refused with `safari`, which has no such mode; ignored by `obscura`, which has no window."
     },
     {
       "path": "Orkeon:Tools:Firefox:Lifetime",
@@ -4253,7 +4253,7 @@
       "section": "Orkeon:Cli:ScriptCommands",
       "type": "integer",
       "default": 100,
-      "description": "Recursion depth cap. Default: 100 (inherited from spec §8.1 — same as global)."
+      "description": "Recursion depth cap. Default: 100, above the scripts' 64."
     },
     {
       "path": "Orkeon:Cli:ScriptCommands:MaxChainDepth",

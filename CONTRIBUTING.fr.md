@@ -306,7 +306,7 @@ public void ShouldTransitionFromIdleToBusy_WhenStartingTask()
 
     // Assert
     Assert.Equal(AgentStatus.Busy, agent.Status);
-    Assert.Equal(taskId, agent.CurrentTask);
+    Assert.Contains(taskId, agent.CurrentTasks);
 }
 ```
 
@@ -441,8 +441,9 @@ une affaire d'opinion — elle est **consignée dans le dépôt** et vérifiée 
   note de migration.
 - **Les surfaces `[Experimental]` sont hors de cet engagement.** A2A, l'orchestration
   Autonomous, le RAG correctif, l'intégration MCP, les capacités par modèle, la sécurité HTTP de
-  l'hôte et les ports d'historique des exécutions portent des diagnostics
-  `[Experimental("ORKEXP00x")]` : les référencer est une erreur de compilation à
+  l'hôte, les ports d'historique des exécutions, le choix de System One, le port d'élagage de
+  conversation, le fournisseur `agent-cli` et la forge en bibliothèque portent des diagnostics
+  `[Experimental("ORKEXP0xx")]` : les référencer est une erreur de compilation à
   supprimer explicitement — c'est votre opt-in à une surface qui peut changer dans
   n'importe quelle version. Voir
   [docs/fr/reference/experimental-apis.md](docs/fr/reference/experimental-apis.md).

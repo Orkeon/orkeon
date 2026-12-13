@@ -1,4 +1,5 @@
 using Orkeon.Cli.Abstractions.Console;
+using Orkeon.Constants.Configuration;
 using Terminal.Gui.Drawing;
 using Attribute = Terminal.Gui.Drawing.Attribute;
 
@@ -73,7 +74,7 @@ internal static class SchemeFactory
     private const string ColorTermVariable = "COLORTERM";
 
     /// <summary>The convention that asks a program for no colour, whatever its value but an empty one (no-color.org).</summary>
-    private const string NoColorVariable = "NO_COLOR";
+    private const string NoColorVariable = EnvironmentVariableNames.NoColor;
 
     private static readonly Color Default = Color.None;
 

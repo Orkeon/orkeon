@@ -89,7 +89,7 @@ out of the box. Their data is produced by a single generator:
 
 ```bash
 python3 scripts/generate-vitrine-data.py           # (re)generate every showcase data/ folder
-python3 scripts/generate-vitrine-data.py --check   # does not check any file: it prints a notice and exits 0
+python3 scripts/generate-vitrine-data.py --check   # every file the generator writes must exist: names each missing one and exits 1
 ```
 
 The RAG showcases (`rag/*/data/`) and the scripting samples (`scripting/data/`) carry
@@ -120,7 +120,7 @@ require a bundled file include `json_tool` (operates on inline JSON strings),
 `file_write` (writes only), `http_api` / `web_scrape` (fetch remote resources),
 and `relational_database_query` (uses a caller-supplied connection string). An
 example built purely from those needs no mounted data; see
-`examples/09-experimental/97-multi-party-negotiation`, which mounts nothing and takes
+`examples/09-experimental/97-multi-party-negotiation`, which mounts no input data (only `/output`) and takes
 its scenario via `--initial-context` — its `data/procurement-brief.md` is a
 human-readable brief to condense into that flag, read by no tool.
 

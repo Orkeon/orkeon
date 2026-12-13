@@ -356,9 +356,9 @@ Embedding calls are not counted by the token meter ([Known limitations](../refer
 
 #### What the recall does not do
 
-- **No LLM in the recall**: no fact extraction, no LLM-ranked recall, no composite recency/importance
-  score (CrewAI's): the recall is vector-only. The [cognitive memory](#cognitive-memory) is the C# option
-  that analyses with an LLM.
+- **No LLM in the default recall**: no fact extraction, no LLM-ranked recall, no composite recency/importance
+  score (CrewAI's): without the cognitive memory the recall is vector-only. With `Orkeon:CognitiveMemory:Enabled`,
+  the [cognitive memory](#cognitive-memory) ranks the recall by composite score ([In a run](#in-a-run)).
 
 ## Encryption at rest
 

@@ -651,7 +651,7 @@ user quits.
 `TerminalGuiOptions` (an `init`-only record — pass a built instance): `InitialSplitRatio`
 (0.5), `DefaultMinimumLogLevel` (`Information`), `LogsBufferCapacity` (5000 entries, an entry on several lines counting once),
 `LogsPaneTitle` (`Logs`), `LogsVisibleAtStartup` (`false`), `ReplWordWrap` (`true`), `ReplTranscriptCapacity` (10000 lines),
-`BannerEnabled` (`true`), `Banner`, `Glyphs` (`Auto`), `SpinnerVerbs`. The keys: `Ctrl+G` logs
+`BannerEnabled` (`true`), `Banner`, `Theme` (the starting palette; null: none when `NO_COLOR` is set, else the dark one), `Glyphs` (`Auto`), `SpinnerVerbs`, `Terminal` (`SystemTerminalProbe.Instance`, the process console). The keys: `Ctrl+G` logs
 drawer, `Ctrl+R` REPL pane, `Ctrl+L` / `Ctrl+K` clear the logs / the REPL, `Ctrl+F` find in the logs,
 `Ctrl+↑` / `Ctrl+↓` resize, `F2` / `Shift+F2` more / less log detail, `F3` wrap, `↓` (from the
 prompt's last row) or `F4` tasks list, `Ctrl+C` copy the selection, `Ctrl+V` and right-click paste into the input, `Ctrl+Q` quit

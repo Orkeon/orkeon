@@ -183,7 +183,7 @@ Deux surcharges existent et produisent des conteneurs aux capacités **différen
 | Cœur (LLM baseline, mémoire in-memory, sécurité, sérialisation, outils) | ✅ | ✅ |
 | Télémétrie OpenTelemetry                  | ❌                          | ✅ (section `Telemetry`)                  |
 | MCP                                       | ❌                          | ✅                                        |
-| VectorSearch                              | ❌                          | ✅                                        |
+| VectorSearch (fournisseurs d'embeddings ; sa section `Orkeon:VectorSearch` est obsolète, sans effet) | ❌ | ✅ |
 | Store de connaissances (stub in-memory, avertit au premier usage) | ✅  | ✅                                        |
 | Système de fichiers virtuel (`IFileSystemService`) | ❌ (explicite : `AddOrkeonFileSystem(configuration)`) | ❌ (idem) |
 | Sous-système RAG                          | ❌ (opt-in : `AddOrkeonRag` + `AddOrkeonRagTools`) | ❌ (même opt-in)    |
@@ -216,9 +216,10 @@ Deux surcharges existent et produisent des conteneurs aux capacités **différen
 ### Approche 1 : À partir d'un fichier YAML
 
 ```csharp
-// Récupérer les services depuis l'hôte
-var crewFactory = host.Services.GetRequiredService<ICrewFactory>();
-var orchestrator = host.Services.GetRequiredService<ICrewOrchestrationService>();
+// La factory, les repositories et l'orchestrateur sont scopés : les résoudre dans une même portée
+await using var scope = host.Services.CreateAsyncScope();
+var crewFactory = scope.ServiceProvider.GetRequiredService<ICrewFactory>();
+var orchestrator = scope.ServiceProvider.GetRequiredService<ICrewOrchestrationService>();
 
 // Créer la Crew depuis le fichier YAML — un chemin VIRTUEL, lu via le montage /config
 // (CreateFromDirectoryAsync prend de la même façon un répertoire de crew multi-fichiers)
@@ -251,11 +252,12 @@ Console.WriteLine($"\nDurée totale : {output.Duration.TotalSeconds:F2}s");
 ### Approche 2 : À partir du Fluent Builder
 
 ```csharp
-// Récupérer les repositories et l'orchestrator
-var agentRepository = host.Services.GetRequiredService<IAgentRepository>();
-var taskRepository = host.Services.GetRequiredService<ITaskRepository>();
-var crewRepository = host.Services.GetRequiredService<ICrewRepository>();
-var orchestrator = host.Services.GetRequiredService<ICrewOrchestrationService>();
+// Récupérer les repositories et l'orchestrator, tous scopés, depuis une même portée
+await using var scope = host.Services.CreateAsyncScope();
+var agentRepository = scope.ServiceProvider.GetRequiredService<IAgentRepository>();
+var taskRepository = scope.ServiceProvider.GetRequiredService<ITaskRepository>();
+var crewRepository = scope.ServiceProvider.GetRequiredService<ICrewRepository>();
+var orchestrator = scope.ServiceProvider.GetRequiredService<ICrewOrchestrationService>();
 
 // (Après avoir créé analyst, writer, analyzeTask, reportTask, crew avec builders)
 // Persister les entités dans les repositories
@@ -287,9 +289,12 @@ L'exécution d'une Crew utilise les types suivants :
 
 **CrewInput** (`Orkeon.Application.Interfaces.Services`) :
 ```csharp
-public record CrewInput(
+public sealed record CrewInput(
     string? InitialContext,                          // Contexte initial textuel
-    IReadOnlyDictionary<string, object> Variables);  // Variables d'exécution
+    IReadOnlyDictionary<string, object> Variables)   // Variables d'exécution
+{
+    public IReadOnlyList<CrewInputImage> Images { get; init; } = [];  // images jointes au premier tour utilisateur de chaque tâche
+}
 
 // Helpers :
 //   CrewInput.Empty(initialContext)
@@ -300,7 +305,7 @@ public record CrewInput(
 
 **CrewOutput** (`Orkeon.Application.Interfaces.Services`) :
 ```csharp
-public record CrewOutput(
+public sealed record CrewOutput(
     string FinalOutput,                       // Résultat final textuel
     IReadOnlyList<TaskOutput> TaskOutputs,    // Résultats par tâche
     TimeSpan Duration,                        // Durée d'exécution
@@ -308,8 +313,10 @@ public record CrewOutput(
 {
     public bool Succeeded { get; init; } = true;  // false quand l'exécution a échoué
     public string? Error { get; init; }           // l'échec, quand Succeeded vaut false
+    public string? ErrorCode { get; init; }       // le code propre de l'échec, quand il en a un (decision_unavailable, ...)
     public string? ExecutionId { get; init; }     // l'id du run, par lequel un run en échec reprend
     public PendingInputRequest? PendingInput { get; init; } // posé quand le run s'est arrêté sur une question
+    public IReadOnlyList<UnseenImage> UnseenImages { get; init; } = []; // images d'entrée qu'un agent ou une tâche n'a pas vues, et pourquoi
 }
 ```
 

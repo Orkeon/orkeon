@@ -6,6 +6,10 @@ namespace Orkeon.Infrastructure.Configuration;
 
 public sealed partial class YamlCrewMapper
 {
+    // The presets CircuitBreakerPolicyFactory knows; its Strict fallback stays for a GraphConfig built in code.
+    private static readonly HashSet<string> KnownCircuitBreakerPresets =
+        new(["strict", "permissive", "default"], StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// The <c>graph:</c> block as a <see cref="GraphConfig"/> (ADR-018, points 5 to 7). Every fault of the
     /// block is collected and refused together at load, each naming the node or the task it is about: a
@@ -42,6 +46,9 @@ public sealed partial class YamlCrewMapper
         {
             faults.Add($"start '{yaml.Start}' needs nodes or edges: with neither, the crew runs one node per task.");
         }
+
+        if (yaml.CircuitBreakerPreset is { } preset && !KnownCircuitBreakerPresets.Contains(preset))
+            faults.Add($"circuitBreakerPreset '{preset}' is not one of strict, permissive, default.");
 
         if (faults.Count > 0)
             throw new InvalidOperationException($"Crew '{crewName}' graph: " + string.Join(" ", faults));

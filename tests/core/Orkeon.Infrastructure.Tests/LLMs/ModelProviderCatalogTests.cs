@@ -25,6 +25,15 @@ public sealed class ModelProviderCatalogTests
     }
 
     [Fact]
+    public void ShouldListTheShippedEmbeddingProviders_WhenEmbeddingCategory()
+    {
+        // The providers DefaultEmbeddingProviderResolver builds from Orkeon:Embeddings:Provider.
+        Assert.Equal(
+            [LlmProviderKeys.OpenAI, LlmProviderKeys.Ollama, LlmProviderKeys.AzureOpenAI, LlmProviderKeys.Mistral, LlmProviderKeys.Gemini],
+            ModelProviderCatalog.InCategory(ModelProviderCategory.Embedding).Select(p => p.Key).ToList());
+    }
+
+    [Fact]
     public void ShouldNotServeGeneration_WhenDecisionProvider()
     {
         Assert.All(

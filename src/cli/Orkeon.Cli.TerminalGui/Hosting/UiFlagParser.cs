@@ -14,8 +14,10 @@ public static class UiFlagParser
         for (int i = 0; i < args.Length; i++)
         {
             var a = args[i];
-            if (a == "--ui" && i + 1 < args.Length)
-                return ParseValue(args[i + 1]);
+            if (a == "--ui")
+                return i + 1 < args.Length
+                    ? ParseValue(args[i + 1])
+                    : throw new ArgumentException("--ui needs a value: tui|plain|auto.");
             if (a.StartsWith("--ui=", StringComparison.Ordinal))
                 return ParseValue(a[5..]);
         }

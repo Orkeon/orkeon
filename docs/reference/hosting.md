@@ -153,7 +153,7 @@ It composes `Host.CreateDefaultBuilder()` with:
   probe of `orkeon init` — and the REPL compose too): the environment variables without a prefix,
   the `settingsPath` file when it exists, then the `ORKEON_`-prefixed environment
   (`ORKEON_Llm__Model` overrides `Llm:Model`). Neither the `appsettings.json` and
-  `appsettings.{Environment}.json` of the content root — the current directory — nor user secrets
+  `appsettings.{Environment}.json` of the content root — the current directory — nor user secrets are read.
   Then an in-memory layer carrying the mount
   decisions: the `--mount` values placed by virtual root, the internal mounts, the
   `/credentials` mount of the e-mail, drive and chat OAuth tokens, the `/credential-files` mounts of the chat application credential files, and the `PathSecurity:AdditionalAllowedDirectories`
@@ -193,14 +193,17 @@ The registration order is deliberate:
    registers no model of its own: a host that registers none fails at its first LLM resolution, naming
    the missing service.
 3. **Core services** — `AddOrkeonApplication()` then `AddOrkeonInfrastructure()` (the
-   parameterless overload), then `AddOrkeonTelemetry(configuration)` for the `Telemetry`
-   section.
+   parameterless overload), then checkpointing (`AddOrkeonCheckpointing`,
+   `AddCrewExecutionStatePersistence`) and the human-input pause options, then
+   `AddOrkeonTelemetry(configuration)` for the `Telemetry` section.
 4. **Strict tools** — `CrewFactoryOptions.StrictTools` defaults to `true` here (a crew referencing an
    unknown tool fails loudly with `unknown tool(s): …; available: …`); opt out with
    `"Orkeon:CrewFactory:StrictTools": false`. (The library default stays lenient.) The `.ork.ts` sandbox
    limits and the esbuild toolchain (`ScriptingLimitsOptions`, `ScriptingToolchainOptions`) are bound here too and judged at the host's start.
 5. **Permission gate** — `AddOrkeonPermissionGate(configuration)` (config opt-in
-   `Orkeon:Security:PermissionGate:Enabled`; a no-op otherwise).
+   `Orkeon:Security:PermissionGate:Enabled`; a no-op otherwise); then the run history
+   (`Orkeon:RunHistory`), evaluation and benchmarking (`AddOrkeonEvaluation`, `AddOrkeonBenchmarking`),
+   and cognitive memory (`AddOrkeonCognitiveMemory`) when `Orkeon:CognitiveMemory:Enabled`.
 6. **Core tool suites** — file system, data, web, code, abstractions, session tools; then the
    in-memory EventHub plus its agent tools and the EventHub ACL (`AddOrkeonEventHubAcl`,
    permissive default: a crew without a `links:` block sends to any other crew); then the e-mail
@@ -209,7 +212,9 @@ The registration order is deliberate:
    mounted by the configuration step, reached through `PrivilegedFileSystemAccess`; then the drive tools
    (`AddOrkeonDriveTools(configuration)`, inert until an account is declared) and, when the internal
    `/credentials` root is mounted, their token store in a subdirectory of their own; then the chat
-   tools the same way (`AddOrkeonChatTools(configuration)`, tokens in the `chat` subdirectory); then the RAG
+   tools the same way (`AddOrkeonChatTools(configuration)`, tokens in the `chat` subdirectory), and the chat
+   application credential files (`AddOrkeonChatCredentialFiles`) when an internal `/credential-files` root
+   is mounted; then the RAG
    subsystem and its three tools (`AddOrkeonRag`, `AddOrkeonRagTools`).
 7. **VFS mounts** — `AddOrkeonFileSystem` when `Orkeon:FileSystem:Mounts` **or**
    `Orkeon:FileSystem:InternalMounts` exists **and holds at least one entry** (two empty arrays
@@ -226,7 +231,8 @@ The registration order is deliberate:
 9. **MCP** — `AddOrkeonMcp(configuration)` when the `MCP` section declares at least one
    server under `MCP:Servers` and `MCP:Enabled` is not `false`. Registering is not
    connecting: the servers are connected by the flows below, before the crew loads
-   (see [MCP](../architecture/mcp.md#activation)). No setting starts an MCP server.
+   (see [MCP](../architecture/mcp.md#activation)). No setting starts an MCP server. Then the tool
+   bridge (`ToolBridgeStartup.Register`, `Orkeon:Tools:Bridge`), connected right after the MCP servers.
 10. **Decision models** — `RegisterDecisionModels`: one active decision provider (TypeSafe, Liquid or Kev), named by `Orkeon:Decision:Provider` or deduced (the `Orkeon:TypeSafe` or `Orkeon:Liquid` section, even empty, else the one whose key variable is set; none when nothing is present), and the decision profiles of `Orkeon:Decision:Profiles`. The start is refused for an unknown provider name, for TypeSafe and Liquid both present without a named provider (both sections, or no section and both keys; with one section, its provider is chosen) (the message names both and the setting), for a Kev address without an `http` or `https` scheme (`Orkeon:Kev:BaseUrl`), for a Kev key towards a non-local `http` address. The start log names the active provider, its model, its address and how it was chosen; every provider section that is not the active one gets a warning ("is ignored: the active decision provider is …"), the Kev one adding, when no provider is named, that Kev is never deduced and must be named with `Orkeon:Decision:Provider`. See [Decision models](../architecture/decision-models.md).
 11. **Tool registry** — nothing of its own: `AddOrkeonInfrastructure()` already registered the default
     `ToolRegistry`, which reads every `IBaseTool` the steps above registered when it is first resolved.
@@ -257,7 +263,7 @@ code.
 
 | Entry point | Purpose |
 |---|---|
-| `RunOneShotAsync(opts, loggerCategory, configureServices?, externalCt?)` | Runs a single crew kickoff end-to-end. Exit codes: **0** success, **1** config error, **2** crew failure, **75** the run stopped on a question and waits for its answer (`--resume`), **130** canceled. |
+| `RunOneShotAsync(opts, loggerCategory, configureServices?, externalCt?)` | Runs a single crew kickoff end-to-end. Exit codes: **0** success, **1** config error (or a crew resumed under the other decision circuit than the one it started with), **2** crew failure, **69** a crew with `decision.mode: required` refused because the decision circuit is off, **75** the run stopped on a question and waits for its answer (`--resume`), **130** canceled. |
 | `RunInteractiveLoopAsync(opts, loggerCategory, stopWords, kickoffPerInputAsync, onSessionStart, …)` | REPL loop; each input drives a kickoff via the caller-supplied delegate; a stop word ends the loop (exit 0). |
 | `RunListToolsAsync(opts, loggerCategory, configureServices?, externalCt?)` | Builds the host with no crew and prints the sorted, de-duplicated runtime tool names to stdout (logs to stderr) — the runtime tool contract consumed by packaging/lint tooling. |
 | `RunValidateAsync(opts, loggerCategory, configureServices?, externalCt?)` | Dry-run behind `--validate`: builds the host and loads the crew (strict tool resolution) without probing the LLM or running a kickoff. |
@@ -332,9 +338,9 @@ whenever OTLP export is on, the structured logs (formatted message and scopes in
 endpoint. The resource names the service `Orkeon` and gives it the version of the running release (`service.version`), which the activity sources and the meter report too. The span and metric names follow the OpenTelemetry
 GenAI conventions — see [Opt-in subsystems](opt-in-subsystems.md#traces-and-metrics-follow-the-opentelemetry-genai-conventions).
 
-The section also registers three health checks — `llm_provider`, `memory_provider` (which reads a key
+`AddOrkeonInfrastructure()` registers three health checks, whether telemetry is enabled or not — `llm_provider`, `memory_provider` (which reads a key
 that does not exist: every provider serves it, Pinecone and ChromaDB included),
-`system_resources`. `orkeon` serves no HTTP; `orkeon-host` exposes them on its opt-in run API (`Orkeon:Host:Api`): `/healthz` runs `system_resources`, `/readyz` runs `memory_provider` and, when `ReadinessTags` lists `llm`, `llm_provider` (see [the host API](host-api.md#probes)); `Orkeon:Host:Api:Cors` opens it to listed browser origins ([browser clients](host-api.md#browser-clients)).
+`system_resources`. `orkeon` serves no HTTP; `orkeon-host` exposes them on its opt-in run API (`Orkeon:Host:Api`): `/healthz` runs `system_resources`, `/readyz` runs `crew_registry`, `state_store`, `run_history` and `memory_provider` and, when `ReadinessTags` lists `llm`, `llm_provider` (see [the host API](host-api.md#probes)); `Orkeon:Host:Api:Cors` opens it to listed browser origins ([browser clients](host-api.md#browser-clients)).
 
 ## .NET Aspire — `Orkeon.Hosting.Aspire`
 

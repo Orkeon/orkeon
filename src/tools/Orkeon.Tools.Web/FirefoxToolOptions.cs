@@ -37,7 +37,7 @@ public sealed class FirefoxToolOptions
     public string? ExecutablePath { get; set; }
 
     /// <summary>
-    /// `true` starts the browser without a window. The default shows the window; under Linux with neither
+    /// `true` starts the browser without a window. The default shows the window; under Linux and FreeBSD with neither
     /// `DISPLAY` nor `WAYLAND_DISPLAY` the browser starts headless anyway, and a warning says so. Refused with `safari`, which has no such mode; ignored by `obscura`, which has no window.
     /// </summary>
     public bool Headless { get; set; }

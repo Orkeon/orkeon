@@ -27,7 +27,8 @@ The settings file of the folder you start it from (`appsettings.json`, or `--set
 } } }
 ```
 
-The token is never in a file. Choose one, then start the bridge with it in its environment:
+The token is never in a file. It is read from the environment variable `TokenEnvVar` names (on either side),
+`ORKEON_BRIDGE_TOKEN` by default. Choose one, then start the bridge with it in its environment:
 
 ```bash
 export ORKEON_BRIDGE_TOKEN="$(openssl rand -hex 32)"
@@ -156,6 +157,8 @@ travels in clear off the machine.
 
   Naming a tool of the first two kinds bridges it, and each side logs a warning. Naming a tool of the caller's run or
   a delegation tool refuses the start.
+
+  `Deny` (either side) removes names from that selection: a name in `Deny` wins over `Allow`.
 
 ## 5. When it does not start
 

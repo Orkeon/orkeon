@@ -15,7 +15,7 @@ for what interoperates and what does not.
 
 | v1.0 operation | Orkeon endpoint | Status | Notes |
 |---|---|---|---|
-| Send Message | `POST /a2a/tasks/send` | 🟡 Partial | 0.x-era shape (`A2ATaskRequest`: id/skillId/input/inputMode/metadata), not the v1.0 `Message`/`Part` data model. The `skillId` is the `id` of a skill on the agent card; the agent runs and the response carries its output — see [Task execution](#task-execution). |
+| Send Message | `POST /a2a/tasks/send` | 🟡 Partial | 0.x-era shape (`A2ATaskRequest`: id/skillId/input/inputMode/metadata), not the v1.0 `Message`/`Part` data model. The `skillId` is the `id` of a skill on the agent card; the agent runs and the response carries its output — see [Task execution](#task-execution). On this route and the streaming one, a second request with the `id` of a task still running answers `409`; an unreadable body `400`. |
 | Send Streaming Message | `POST /a2a/tasks/sendSubscribe` (SSE) | 🟡 Partial | `Working` → one `Working` update per progress line the router reports, the line in `message` → final update → `[DONE]`; no `TaskStatusUpdateEvent`/`TaskArtifactUpdateEvent` typed events, no keep-alive. |
 | Get Task | `GET /a2a/tasks/{id}` | 🟡 Partial | **Real** when task persistence is enabled (`AddOrkeonA2ATaskPersistence()` over a checkpointing `IStateStore`): 200 with the recorded state, 404 for unknown ids. Without the opt-in: explicit `501` (never fabricated state). |
 | List Tasks | — | 🔴 Absent | |
@@ -28,7 +28,7 @@ for what interoperates and what does not.
 
 | v1.0 concept | Orkeon | Status |
 |---|---|---|
-| Task states (9: incl. `SUBMITTED`, `INPUT_REQUIRED`, `AUTH_REQUIRED`, `REJECTED`) | 5 states (`Pending`, `Working`, `Completed`, `Failed`, `Cancelled`) | 🟡 Terminal states map 1-1; the interrupted states have no equivalent. |
+| Task states (9: incl. `SUBMITTED`, `INPUT_REQUIRED`, `AUTH_REQUIRED`, `REJECTED`) | 6 states (`Pending`, `Working`, `Completed`, `Failed`, `Cancelled`, `InputRequired` — `input-required` on the wire, answered by `orkeon-host` for a run stopped on a question) | 🟡 Terminal states map 1-1, `INPUT_REQUIRED` too; `SUBMITTED`, `AUTH_REQUIRED` and `REJECTED` have no equivalent. |
 | `Message` / `Part` (text, file, data parts) | `input` string + `inputMode` MIME hint | 🟡 Text-first; no multi-part payloads. |
 | Artifacts | `output` string | 🟡 Single textual output. |
 | AgentCard | `GET /.well-known/agent.json` | 🟡 Served with name/description/skills; v1.0 fields (`capabilities`, `securitySchemes`, `securityRequirements`, `supportedInterfaces`, `signatures`) absent. |

@@ -29,8 +29,8 @@ Contrairement au mode Sequential, où l'ordre déclaré et l'`agent:` de la tâc
 |--------|---------|------|
 | `AgentExecutionBudget` | `Autonomous/AgentExecutionBudget.cs` | Budget multi-dimensionnel : appels d'outils, profondeur de délégation, durée, tokens, spawns |
 | `BudgetSnapshot` | `Autonomous/AgentExecutionBudget.cs` | Instantané immuable pour les logs et la télémétrie |
-| `BudgetExhaustedException` | `Autonomous/AgentExecutionBudget.cs` | Exception typée avec `BudgetDimension` (ToolCalls, DelegationDepth, WallTime, Tokens, SpawnedAgents) |
-| `BudgetDimension` | `Autonomous/AgentExecutionBudget.cs` | Enum des 5 dimensions du budget |
+| `BudgetExhaustedException` | `Autonomous/AgentExecutionBudget.cs` | Exception typée avec `BudgetDimension` (ToolCalls, DelegationDepth, WallTime, Tokens, SpawnedAgents, Cost) |
+| `BudgetDimension` | `Autonomous/AgentExecutionBudget.cs` | Enum des dimensions du budget : les 5 d'`AgentExecutionBudget`, plus `Cost` (le plafond de coût de l'hôte, levé par le fournisseur LLM métré) |
 
 Les limites sont en `init` uniquement ; les compteurs sont thread-safe (`Interlocked`). Chaque appel `Record*` (`RecordToolCall`, `RecordDelegation`, `RecordSpawn`, `RecordTokens(n)`) vérifie la durée, incrémente son compteur et lève `BudgetExhaustedException` quand le compteur dépasse sa limite. `ThrowIfExhausted()` est la vérification préalable qui ne consomme rien, `AssertWallTime()` ne vérifie que l'horloge, et `IsExhausted` indique si une dimension est épuisée. Contrairement à `IsExhausted`, `ThrowIfExhausted()` laisse de côté le nombre d'enfants : un `MaxSpawnedAgents` épuisé refuse seulement le `RecordSpawn` suivant, et un lancement refusé n'est pas compté. L'horloge est injectable (`TimeProvider`) pour les tests. `PauseWallClock()` arrête l'horloge murale jusqu'à ce que la poignée qu'elle rend soit libérée (les pauses s'imbriquent) : `ctx.llm.act` en tient une pendant que le contrôle des permissions attend la réponse d'un opérateur, si bien qu'une approbation qui prend des minutes ne met pas fin à un agent dont le propre run reste sous `MaxWallTime`.
 
@@ -121,7 +121,7 @@ Le budget contrôle 5 dimensions indépendantes. Chaque dimension a un compteur 
 | MaxTokensConsumed | 16 000 | 8 000 | 64 000 | Somme courante des tokens (prompt + complétion de chaque appel compté) |
 | MaxSpawnedAgents | 3 | 1 | 10 | Nombre maximal de sous-agents créés |
 
-`AgentExecutionBudget` a une sixième limite, `MaxContextTokens` (défaut `int.MaxValue`, sans limite) : les tokens comptés en ne comptant le contexte qu'une fois, rapportés sous la dimension `Tokens` (`BudgetDimension` garde ses 5 membres) et propagés aux budgets enfants. Elle se fixe par la clé `contextTokens` d'un budget `.ork.ts` — le `crewBuilder().budget(...)` procédural et l'option `budget` de `crew.runAgent` / `ctx.delegate` ([DSL de script](../reference/scripting-dsl.md)) ; le `budget:` YAML de la crew n'a pas cette clé, et le budget `.ork.ts` d'une crew autonome la refuse.
+`AgentExecutionBudget` a une sixième limite, `MaxContextTokens` (défaut `int.MaxValue`, sans limite) : les tokens comptés en ne comptant le contexte qu'une fois, rapportés sous la dimension `Tokens` (sans dimension propre) et propagés aux budgets enfants. Elle se fixe par la clé `contextTokens` d'un budget `.ork.ts` — le `crewBuilder().budget(...)` procédural et l'option `budget` de `crew.runAgent` / `ctx.delegate` ([DSL de script](../reference/scripting-dsl.md)) ; le `budget:` YAML de la crew n'a pas cette clé, et le budget `.ork.ts` d'une crew autonome la refuse.
 
 ### Presets
 

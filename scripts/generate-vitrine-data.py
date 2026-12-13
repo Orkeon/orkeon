@@ -17,7 +17,7 @@ Design goals:
 
 Usage:
     python3 scripts/generate-vitrine-data.py           # generate everything
-    python3 scripts/generate-vitrine-data.py --check    # verify files exist
+    python3 scripts/generate-vitrine-data.py --check    # verify every generated file exists (exit 1 if not)
 
 The script is idempotent: it overwrites the files it owns and never touches
 anything else in an example directory.
@@ -32,6 +32,7 @@ import json
 import os
 import random
 import sys
+import tempfile
 
 # Repo-root-relative base for the examples tree. The script is designed to be
 # run from the repository root (`python3 scripts/generate-vitrine-data.py`).
@@ -601,6 +602,33 @@ GENERATORS = [
 ]
 
 
+def check_files_exist() -> int:
+    """Run every generator into a scratch tree, then require each file it wrote in examples/."""
+    global EXAMPLES
+    real_examples = EXAMPLES
+    missing = []
+    expected = 0
+    with tempfile.TemporaryDirectory() as scratch:
+        EXAMPLES = scratch
+        try:
+            for name, fn in GENERATORS:
+                for f in fn(random.Random(SEED)):
+                    expected += 1
+                    target = os.path.join(real_examples, os.path.relpath(f, scratch))
+                    if not os.path.isfile(target):
+                        missing.append((name, os.path.relpath(target, REPO_ROOT)))
+        finally:
+            EXAMPLES = real_examples
+    for name, rel in missing:
+        print(f"[{name}] missing: {rel}", file=sys.stderr)
+    if missing:
+        print(f"{len(missing)} of {expected} generated file(s) missing: "
+              "run without --check to (re)generate them", file=sys.stderr)
+        return 1
+    print(f"OK: the {expected} generated file(s) exist.")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true",
@@ -608,13 +636,7 @@ def main() -> int:
     args = parser.parse_args()
 
     if args.check:
-        missing = 0
-        for name, _ in GENERATORS:
-            # Cheap existence heuristic: the example dir must have a data/ folder
-            # (except 97 which ships one too). Full validation is the runner's job.
-            pass
-        print("check mode: run without --check to (re)generate files")
-        return 0
+        return check_files_exist()
 
     total = 0
     for name, fn in GENERATORS:

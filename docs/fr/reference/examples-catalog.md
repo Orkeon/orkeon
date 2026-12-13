@@ -33,7 +33,7 @@ cette catégorie. La numérotation est historique et non contiguë.
 | **03 — Finance & Trading** | `03-finance-trading/` | Trading algorithmique, détection de fraude, KYC/AML, consensus de portefeuille, ESG, stress tests |
 | **04 — Santé & Bien-être** | `04-health-wellness/` | Aide au diagnostic, nutrition, essais cliniques, pharmacovigilance, télémédecine |
 | **05 — Éducation** | `05-education/` | Tutorat adaptatif, génération d'examens, notation, gamification, mentorat |
-| **06 — Ingénierie & DevOps** | `06-engineering-devops/` | CI/CD, réponse à incident, migration de base de données, chaos engineering, crews sur des bases de code TypeScript |
+| **06 — Ingénierie & DevOps** | `06-engineering-devops/` | CI/CD, réponse à incident, migration de base de données, chaos engineering, une crew de documentation de bases de code TypeScript |
 | **07 — Créatif & Médias** | `07-creative-media/` | Narration, podcast, musique, direction artistique, worldbuilding, newsletters |
 | **08 — IoT & Systèmes intelligents** | `08-iot-smart-systems/` | Maison connectée, flotte, agriculture de précision, énergie, maintenance prédictive |
 | **09 — Expérimental** | `09-experimental/` | Crews auto-adaptatifs, négociation, jury éthique, crew de crews, orchestration en graphe |
@@ -52,14 +52,14 @@ cette catégorie. La numérotation est historique et non contiguë.
 | `local-embeddings/` | Embeddings BGE-micro-v2 locaux (sans réseau, sans clé API) : trois extraits classés face à une requête par similarité cosinus |
 | `crew-multifile/` | Un crew décrit comme un dossier (`orkeon run <dir>`) |
 | `forge/promote-demo/` | La moitié hors ligne de l'Atelier : une session `orkeon forge` prête, livrée comme workspace — `forge list`, puis `forge promote` vers un dossier ordinaire (aucun LLM requis) |
-| `service-host/` | Le matériel d'exemple du daemon `orkeon-host` : un README et `appsettings.host.json` |
+| `service-host/` | Le matériel d'exemple du daemon `orkeon-host` : un README, `appsettings.host.json` et `conversation-files/` (une crew hébergée qui travaille sur les fichiers qu'on lui envoie dans une conversation de chat et rend un rapport) |
 | `run-events/` | Le protocole `orkeon run --events jsonl` : README, `sample-stream.jsonl`, `watch-run.py` |
 | `aspire/AppHost/` | Un AppHost .NET Aspire (`Orkeon.Hosting.Aspire`) qui lance le crew du quickstart comme ressource, ses spans, métriques et logs dans le tableau de bord |
 | `interop/agent-framework/` | `Orkeon.Interop.AgentFramework` dans les deux sens : un crew enveloppé en `AIAgent` Microsoft Agent Framework, et un agent MAF confié à un agent Orkeon comme outil |
 | `09-experimental/llm-response-format/`, `09-experimental/streaming-demo/` | Deux démos non numérotées dans la catégorie expérimentale : la sortie structurée (`response_format`) et un run de crew diffusé au fil de l'eau (`KickoffStreamingAsync`) |
-| `appsettings/` | La matrice de profils de settings partagée : un `appsettings.json` plus un `*.local.json.example` par fournisseur |
+| `appsettings/` | La matrice de profils de settings partagée : un `appsettings.json` plus un `*.local.json.example` pour plusieurs fournisseurs (Docker Model Runner, OpenAI, DeepSeek, Z.AI GLM, Gemini, Grok, MiniMax, OpenRouter, Mammouth) et un gabarit neutre |
 | `Orkeon.Examples.sln`, `run-example.sh` / `.ps1`, `test-all-examples.sh` / `.ps1` | La solution des exemples C#, le lanceur d'un exemple et le pilote qui teste tous les exemples ; ses rapports vont dans `test-reports/`, un dossier généré que git ignore |
-| `others/` | Le README d'un corpus de benchmark de vingt bases de code TypeScript pour la crew `102` (les bases de code elles-mêmes ne sont pas versionnées) |
+| `others/` | Le README d'un corpus de benchmark de vingt bases de code TypeScript pour la crew `06-engineering-devops/102-ts-codebase-documentation` (les bases de code elles-mêmes ne sont pas versionnées) |
 
 **Vous cherchez l'e-mail ?** Deux exemples, de deux natures différentes :
 

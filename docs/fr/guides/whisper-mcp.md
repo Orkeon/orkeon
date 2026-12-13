@@ -47,7 +47,7 @@ _model = None
 
 
 def model():
-    # Chargé au premier appel, jamais au démarrage : Orkeon attend 30 s la poignée de main.
+    # Chargé au premier appel, jamais au démarrage : Orkeon attend 30 s la poignée de main (`ConnectTimeout`).
     global _model
     if _model is None:
         from faster_whisper import WhisperModel
@@ -165,10 +165,10 @@ outils disponibles.
 | Le serveur est un processus à part : il lit le disque, pas le VFS. Les agents ne connaissent que des chemins virtuels, et le client transmet les arguments tels quels. | `McpToolAdapter.CallAsync` | Il fait correspondre `/audio/…` à son propre dossier et refuse un chemin qui en sort. Le `ro` du montage lie les agents, pas le serveur : le serveur lit et écrit ce que peut son utilisateur système. |
 | Seuls les blocs `text` d'un résultat parviennent à l'agent. | `McpToolAdapter.CallAsync` | Il renvoie du texte. |
 | Un résultat d'outil est coupé à 4000 caractères ; `file_read` a droit à 32 000. | `AgentDefaults.MaxToolResultLength`, `MaxToolResultLengthOverrides` | Il écrit la transcription entière dans un fichier et renvoie son chemin virtuel quand le texte dépasse `INLINE_LIMIT`. |
-| Le handshake doit répondre en 30 s au démarrage. | le pas de démarrage MCP des runners | Il charge le modèle au premier appel. |
+| Le handshake doit répondre en 30 s au démarrage ; pour un serveur plus lent, allongez `ConnectTimeout`. | `McpServerConfig.ConnectTimeout` (`MCP:Servers:<id>:ConnectTimeout`, 30 s par défaut) | Il charge le modèle au premier appel. |
 | Un nom d'outil que le registre détient déjà est refusé ; l'outil antérieur le garde. | `McpToolProvider` | Il nomme son outil `transcribe_audio`, aucun nom d'outil intégré. |
 | Le handshake legacy demande `2025-11-25` et refuse un serveur qui répond `2025-03-26`. | `McpClient.InitializeAsync` | Il demande un paquet `mcp` qui ne répond pas `2025-03-26` (le client accepte `2025-11-25`, `2025-06-18` et `2024-11-05`) ; `uv run --with mcp` prend le dernier. |
-| Le transport HTTP n'envoie un en-tête `Authorization` que depuis `Auth` (un identifiant bearer ou basic lu dans l'environnement) ; pas d'OAuth. | `StreamableHttpMcpTransport`, `IMcpRequestAuthenticator` | Il passe par stdio. |
+| Le transport HTTP n'envoie un en-tête `Authorization` que depuis `Auth` : un identifiant bearer ou basic lu dans l'environnement, ou un jeton OAuth 2.0 (`oauth2-client-credentials`, `oauth2-device`, voir [Intégration MCP](../architecture/mcp.md)). | `StreamableHttpMcpTransport`, `IMcpRequestAuthenticator` | Il passe par stdio. |
 
 Une transcription est une donnée venue de l'extérieur : elle traverse l'assainisseur de résultats
 comme tout résultat d'outil (`Security:ToolResults`), de sorte qu'un enregistrement qui dit

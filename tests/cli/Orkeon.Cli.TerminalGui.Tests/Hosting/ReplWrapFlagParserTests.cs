@@ -44,4 +44,13 @@ public class ReplWrapFlagParserTests
     [Fact]
     public void Parse_throws_on_null_args() =>
         Assert.Throws<ArgumentNullException>(() => ReplWrapFlagParser.Parse(null!));
+
+    private static readonly string[] ArgsEndingWithBareFlag = ["-c", "x", "--repl-wrap"];
+
+    [Fact]
+    public void Parse_throws_when_flag_is_last_without_value()
+    {
+        var ex = Assert.Throws<ArgumentException>(() => ReplWrapFlagParser.Parse(ArgsEndingWithBareFlag));
+        Assert.Equal("--repl-wrap needs a value: on|off.", ex.Message);
+    }
 }

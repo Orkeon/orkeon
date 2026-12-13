@@ -19,7 +19,7 @@ internal interface IContainerDetector
 internal sealed class ContainerDetector(Func<string, bool> fileExists, Func<string, string?> environment) : IContainerDetector
 {
     /// <summary>The environment variable the official .NET container images set to <c>true</c>.</summary>
-    public const string RunningInContainerVariable = "DOTNET_RUNNING_IN_CONTAINER";
+    public const string RunningInContainerVariable = "DOTNET_RUNNING_IN_CONTAINER"; // EnvironmentVariableNames.DotNetRunningInContainer (Orkeon.Constants.Configuration)
 
     /// <summary>The files a container runtime leaves at the root of the container.</summary>
     internal static readonly string[] MarkerFiles = ["/.dockerenv", "/run/.containerenv"];

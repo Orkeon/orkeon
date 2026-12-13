@@ -21,10 +21,13 @@ through fluent builders and literal declarations.
 `Orkeon.Scripting` depends on `Orkeon.Domain`, `Orkeon.Application`,
 `Orkeon.Infrastructure` and `Orkeon.Rag.Abstractions` (the `rag.*` namespace).
 It does not modify those layers: it is an opt-in adapter that translates JS-side
-calls into existing domain invocations. It registers nothing in DI of its own —
-there is no `AddOrkeon*` extension: the CLI, the shared runner and the REPL
+calls into existing domain invocations. The project registers nothing in DI of
+its own: the CLI, the shared runner and the REPL
 (`AddScriptCommands`, see [CLI TypeScript commands](./cli-ts-commands.md))
-construct the `ScriptHost` themselves.
+construct the `ScriptHost` themselves. A .NET application that runs a crew
+in-process uses `AddOrkeonScripting()` (`Orkeon.Hosting`, shipped in the
+`Orkeon.Scripting` package), which registers `ICrewScriptRunner`
+([Hosting — running a crew in-process](../reference/hosting.md#running-a-crew-in-process)).
 
 ```
 src/
@@ -48,7 +51,7 @@ src/
     │   ├── Testing/              ← mock LLM / mock tool doubles (not exposed to scripts)
     │   ├── Toolchain/            ← IScriptTranspiler, PassThroughTranspiler (esbuild behind them, internal)
     │   └── Typings/              ← the *.d.ts declarations
-    └── Orkeon.Scripting.Cli/     ← the `orkeon` tool: `run`, `quickstart`, `init`, `doctor`, `settings`, `llm`, `rag`, `eval`, `forge`, `usecases`, `email`, `drive`, `chat`, `typings`, `mcp`, `runs`
+    └── Orkeon.Scripting.Cli/     ← the `orkeon` tool: `run`, `quickstart`, `init`, `doctor`, `settings`, `llm`, `rag`, `eval`, `forge`, `usecases`, `email`, `drive`, `chat`, `typings`, `mcp`, `bridge`, `runs`
 ```
 
 ## Quick start

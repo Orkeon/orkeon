@@ -9,8 +9,9 @@ namespace Orkeon.Cli.Commands.Scripting.Configuration;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Defaults match spec §8.1: 64 MB / 100 / 5 min — tighter than the global 256 MB
-/// because a CLI command should not load an entire crew into memory.
+/// Defaults match spec §8.1: 64 MB / 100 / 5 min. Less memory than the global 100 MB, because a
+/// CLI command should not load an entire crew into memory; a deeper recursion than the global 64
+/// and more time than its 30 s.
 /// </para>
 /// <para>
 /// Per-script overrides (<c>defineCommand({ limits: ... })</c>) are NOT honoured in v1:
@@ -26,7 +27,7 @@ public sealed record CliScriptLimitsOptions
     /// <summary>Memory cap in bytes. Default: 64 MB (spec §8.1 CLI profile).</summary>
     public long MemoryLimitBytes { get; init; } = 64L * 1024 * 1024;
 
-    /// <summary>Recursion depth cap. Default: 100 (inherited from spec §8.1 — same as global).</summary>
+    /// <summary>Recursion depth cap. Default: 100, above the scripts' 64.</summary>
     public int RecursionLimit { get; init; } = 100;
 
     /// <summary>Hard timeout for a single command invocation. Default: 5 minutes.</summary>
