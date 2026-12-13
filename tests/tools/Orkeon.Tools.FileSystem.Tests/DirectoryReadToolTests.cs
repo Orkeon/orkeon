@@ -121,7 +121,7 @@ public sealed class DirectoryReadToolTests : IDisposable
     public void ShouldHaveCorrectConfiguration_WhenAccessingSchema()
     {
         Assert.Equal("directory_read", _tool.Name);
-        Assert.Equal("File Operations", _tool.Category);
+        Assert.Equal("File System", _tool.Category);
         Assert.True(_tool.Schema.Parameters.ContainsKey(ParamPath));
         Assert.True(_tool.Schema.Parameters[ParamPath].Required);
         Assert.False(_tool.Schema.Parameters["recursive"].Required);

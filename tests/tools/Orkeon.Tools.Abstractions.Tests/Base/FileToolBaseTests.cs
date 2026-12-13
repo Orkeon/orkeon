@@ -1,3 +1,4 @@
+using Orkeon.Domain.Attributes;
 using Orkeon.Domain.FileSystem;
 using Orkeon.Domain.Tools.Protocol;
 using Orkeon.Tests.Shared.FileSystem;
@@ -44,7 +45,30 @@ public class FileToolBaseTests
         Assert.Null(exception);
     }
 
+    [Fact]
+    public void Category_ShouldBeTheContractCategory_WhenTheContractDeclaresOne()
+    {
+        using var tool = new CategorisedFileTool(new FakeFileSystemService());
+
+        Assert.Equal("File System", tool.Category);
+    }
+
+    [Fact]
+    public void Category_ShouldFallBackToFileOperations_WhenTheContractDeclaresNone()
+    {
+        using var uncategorised = new UncategorisedFileTool(new FakeFileSystemService());
+        using var withoutContract = new TestFileToolBase(new FakeFileSystemService());
+
+        Assert.Equal("File Operations", uncategorised.Category);
+        Assert.Equal("File Operations", withoutContract.Category);
+    }
 }
+
+[ToolContract("categorised_file_tool", Category = "File System")]
+internal sealed class CategorisedFileTool(IFileSystemService fs) : TestFileToolBase(fs);
+
+[ToolContract("uncategorised_file_tool")]
+internal sealed class UncategorisedFileTool(IFileSystemService fs) : TestFileToolBase(fs);
 
 internal class TestFileToolBase : FileToolBase
 {

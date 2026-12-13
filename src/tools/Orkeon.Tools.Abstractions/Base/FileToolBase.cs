@@ -1,3 +1,5 @@
+using System.Reflection;
+using Orkeon.Domain.Attributes;
 using Orkeon.Domain.Tools.Security;
 using Orkeon.Tools.Abstractions.Security;
 using Microsoft.Extensions.Logging;
@@ -17,7 +19,14 @@ public abstract partial class FileToolBase : ToolBase
     protected IFileSystemService FileSystemService { get; }
 
     /// <inheritdoc />
-    public override string Category => "File Operations";
+    public override string Category
+    {
+        get
+        {
+            var contract = GetType().GetCustomAttribute<ToolContractAttribute>();
+            return contract?.Category ?? "File Operations";
+        }
+    }
 
     /// <inheritdoc />
     public override bool UsesFileSystem => true;

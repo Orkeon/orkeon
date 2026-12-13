@@ -211,6 +211,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `scripts/lint-example-readmes.py` recognises a launch command cut by a `\` line continuation between its
   words, as its comment said; such a README failed with "no launch command found".
 
+### Changed — outputs the 2026-12-13 documentation audit aligned
+
+- `orkeon runs list` writes the status of a run that stopped on a question `waiting_for_input`, as the
+  `run.finished` event and the host API spell it: its JSON output wrote `waitingForInput`. The other statuses
+  (`running`, `succeeded`, `failed`, `orphaned`) are spelled as before.
+- `FileToolBase.Category` reads the `Category` of the tool's `[ToolContract]` first and falls back to
+  `"File Operations"`, as `HttpToolBase` does with `"Web Operations"`: it returned `"File Operations"` whatever the
+  contract said. Of the shipped tools only `directory_read` declares one: its `Category` is now `"File System"`.
+
 ### Added — nine more variables in `EnvironmentVariableNames.ReadByName`
 
 - `EnvironmentVariableNames` gains `GitHubToken` (`GITHUB_TOKEN`), `GitHubCliToken` (`GH_TOKEN`),
