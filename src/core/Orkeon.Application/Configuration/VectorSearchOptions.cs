@@ -24,7 +24,8 @@ public class VectorSearchOptions
     public float DefaultMinScore { get; set; } = (float)SearchDefaults.DefaultSimilarityThreshold;
 
     /// <summary>
-    /// Whether to prefer vector search over text-based search when available.
+    /// Whether to prefer vector search over text-based search when available. No component
+    /// reads it today: the key is bound and declared, and has no effect.
     /// </summary>
     public bool PreferVectorSearch { get; set; } = true;
 }

@@ -1884,7 +1884,7 @@
       "section": "Orkeon:VectorSearch",
       "type": "boolean",
       "default": true,
-      "description": "Whether to prefer vector search over text-based search when available."
+      "description": "Whether to prefer vector search over text-based search when available. No component reads it today: the key is bound and declared, and has no effect."
     },
     {
       "path": "Orkeon:Rag:Collection",
@@ -1964,7 +1964,7 @@
       "section": "Orkeon:Rag",
       "type": "string",
       "default": "fast",
-      "description": "Profile name (`fast`, `balanced`, `quality`, `adaptive`, `corrective`). Defaults to `fast` — `balanced` needs the opt-in ONNX reranker package. Unknown names fail loudly."
+      "description": "Profile name (`fast`, `balanced`, `quality`, `adaptive`, `corrective`). Defaults to `fast` — `balanced`, `quality` and `adaptive` need the opt-in ONNX reranker package. Unknown names fail loudly."
     },
     {
       "path": "Orkeon:Rag:Provider",
@@ -4253,7 +4253,7 @@
       "section": "Orkeon:Cli:ScriptCommands",
       "type": "integer",
       "default": 100,
-      "description": "Recursion depth cap. Default: 100 (inherited from spec §8.1 — same as global)."
+      "description": "Recursion depth cap. Default: 100, above the scripts' 64."
     },
     {
       "path": "Orkeon:Cli:ScriptCommands:MaxChainDepth",

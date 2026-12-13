@@ -301,7 +301,7 @@ qu'un hôte tué avec ses navigateurs a laissé derrière lui.
 `Orkeon:Tools:Browser` — voir la [référence de configuration](../reference/configuration.md#orkeontoolsbrowser) :
 `Engine`, `ExecutablePath`, `Headless`, `Profile`, `AllowedProfiles`, `DeniedProfiles`, `SharedInstance`,
 `Lifetime`, `ProfileRoot`, `StartupTimeoutSeconds`, `CommandTimeoutSeconds`, `MaxNodes`,
-`MaxTextLength`. `Engine` choisit le navigateur ([Moteurs](#moteurs)) ; un inconnu est
+`MaxTextLength`, `AllowPrivateNetwork` (moteur `obscura` seulement). `Engine` choisit le navigateur ([Moteurs](#moteurs)) ; un inconnu est
 refusé, et rien ne se replie sur Firefox. C'est l'hôte qui le choisit, jamais l'agent. Quand le navigateur est un snap, la racine de profil par défaut est
 `~/snap/<snap>/common/orkeon/profiles` : un snap ne lit pas le dossier temporaire du système.
 

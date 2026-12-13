@@ -31,7 +31,8 @@ Une `DecisionRequest` porte :
 | `box` | des images dans `assets` | une zone dans une image |
 
 Une réponse `choice`, `score` ou `box` porte aussi une `confidence`. Un `DecisionRequestValidator` refuse un jeu de questions
-vide, un `choice` de plus de 255 options, un `score` de plus de dix niveaux, et une `box` sans images.
+vide, un nom de question vide, un `choice` sans options ou de plus de 255, un `score` sans niveaux ou de plus de dix,
+une `box` sans images, et une image qui n'est pas `png`, `jpg` ou `jpeg` ou ne porte aucune donnée.
 
 ## Fournisseurs de décision
 
@@ -103,10 +104,13 @@ vaut pour tous les fournisseurs.
   un autre 4xx sauf 429 est non transitoire et cite le message du fournisseur (un 422 cite le champ
   fautif, un 400 `max_tokens_exceeded` nomme la limite et suggère `longContext` quand la requête ne
   l'a pas demandé, un 413 ou un 415 dit ce que la requête a dépassé). Un 429, un 5xx (529 compris),
-  un 408 ou une adresse injoignable est réessayé avec un backoff exponentiel, jusqu'à `MaxRetries`
-  fois, chaque tentative avec son propre `TimeoutSeconds` ; puis il échoue en nommant le
-  fournisseur, et l'adresse seulement quand elle était injoignable ou n'a pas répondu à temps (un 429, 5xx ou 408
-  persistant donne `<Nom> answered <statut>: ...`, sans adresse). Un `usage` sans compteurs de tokens est mesuré à zéro, pas refusé.
+  un 408 ou une adresse injoignable est réessayé jusqu'à `MaxRetries` fois, après une attente de
+  1 s, 2 s, puis 3 s, 9 s, 27 s (triplée à partir du troisième essai, jamais plus de 30 s ; un 429
+  ou un 529 dont les en-têtes annoncent une fenêtre de remise à zéro attend cette fenêtre), chaque tentative avec son propre `TimeoutSeconds` — sauf un 429 qui nomme un solde de compte épuisé, qui échoue
+  aussitôt (`<Nom> account balance exhausted (429): not retried, ...`) ; puis il échoue en nommant le
+  fournisseur, et l'adresse seulement quand elle était injoignable ou n'a pas répondu à temps : un 429 persistant
+  donne `<Nom> rate limit reached (429) after the retries.`, un 529 `<Nom> is overloaded (529) after the retries.`,
+  un autre 5xx `<Nom> answered <statut>: ...`, un 408 `<Nom> refused the request: ...`, sans adresse. Un `usage` sans compteurs de tokens est mesuré à zéro, pas refusé.
 - **Les en-têtes « danger zone »** se posent selon la requête : `TypeSafe-Danger-Zone-Images`
   quand elle porte des images ou une question `box`, `TypeSafe-Danger-Zone-Long-Context` quand
   `LongContext` est posé.
@@ -133,7 +137,8 @@ compatible System One, ils s'utilisent comme Kev, avec l'adresse de ce serveur d
 `Orkeon:Kev:BaseUrl`. Un d1 servi par llama.cpp n'accepte que les questions oui/non, `choice` et
 `score`.
 
-`AddOrkeonDecisionProvider` enregistre aussi la garde d'entrée et le tool `system_one_decide`.
+`AddOrkeonDecisionProvider` enregistre aussi le tool `system_one_decide`. Le juge de décision du pipeline Guardian
+(`LlmJudgeGuard`, `Orkeon:Guardian:Llm`, désactivé par défaut) utilise le même modèle quand il est activé.
 
 ## Des étapes de décision autour d'un appel au LLM
 
@@ -239,16 +244,17 @@ appel de `ctx.llm` avec `{ llm: { profile: "cascade" } }`, et ses étapes jugent
 
 L'hôte vérifie la section à sa construction et nomme la clé à corriger : un `Kind` autre que
 `route`, `guard` ou `verify`, un `Target`, des `Routes`, des `Risks` ou un `EscalateTo` manquant,
-une probabilité hors de [0, 1], et un profil de décision nommé comme cible, route, repli ou
+une probabilité hors de [0, 1], un profil de décision nommé comme cible, route, repli ou
 escalade (un profil de décision ne nomme que des profils LLM, aucun cycle ne peut donc se
-former). Un profil qui nomme un profil LLM inexistant échoue à sa première résolution.
+former), un profil sans `Stages`, un profil nommé `auto` (réservé), une `Phase` autre que `request`, `response` ou
+`both`, et un `Steps` autre que `final` ou `all`. Un profil qui nomme un profil LLM inexistant échoue à sa première résolution.
 
 ### Panne et streaming
 
 - Quand le modèle de décision échoue, l'étape donne `Continue` et un avertissement ; avec
   `"FailClosed": true` sur le profil, elle donne `Block`.
 - Sans étape de réponse, un flux passe sans être touché. Avec une étape de réponse, le flux est
-  bufferisé, jugé, puis rejoué ; un flux de texte bloqué lève `InvalidOperationException`.
+  bufferisé, jugé, puis rejoué ; un flux de texte bloqué lève `DecisionBlockedException`.
 
 ### Une étape personnalisée
 
@@ -271,8 +277,8 @@ une réponse typée et calibrée au lieu d'un appel LLM. La syntaxe est dans la
 
 - Une tâche de décision n'a ni agent, ni outil, ni mémoire, et n'écrit aucun texte. Sa sortie est les
   réponses en JSON compact, pour qu'une tâche LLM suivante les lise comme contexte : pour chaque
-  question, l'option `chosen` (choix seulement), le `score` ou la `probability` d'un oui/non, les `probabilities` et la
-  `confidence`, plus `"defaulted": true` quand le repli a répondu (`defaulted` est une clé réservée : aucune question ne peut porter ce nom). Une question de score a une seule
+  question, l'option `chosen` (un choix, ou `yes`/`no` pour un oui/non), le `score` d'un score ou la `probability` d'un
+  oui/non, les `probabilities` (vides pour un oui/non auquel le modèle a répondu) et la `confidence`, plus `"defaulted": true` quand le repli a répondu (`defaulted` est une clé réservée : aucune question ne peut porter ce nom). Une question de score a une seule
   forme : ses réponses sont indexées par position de niveau et elle ne porte pas de `chosen`, repli
   compris. Une dépendance rejouée est lue à sa dernière sortie réussie, sinon à sa dernière tentative.
   Le `TokensUsed` de la tâche est l'usage que le modèle rapporte.
@@ -281,7 +287,8 @@ une réponse typée et calibrée au lieu d'un appel LLM. La syntaxe est dans la
   (`Crew.StartExecution`), crew de script comprise.
   Une tâche sautée ne prend aucun tour d'agent en round-robin.
 - La tâche envoie son état et **toutes ses questions en une seule requête**. L'état est la sortie de
-  chaque tâche dont elle dépend qui a tourné, étiquetée de la clé de la tâche, ou seulement des tâches
+  chaque tâche dont elle dépend qui a tourné, étiquetée de la clé de la tâche (sa description quand elle n'en a pas, comme une crew construite en C# peut
+  l'être), ou seulement des tâches
   que `state` liste. Les seules répétitions sont les nouvelles tentatives de l'adaptateur sur cette même
   requête, sur un 429, un 5xx, un 408 ou une erreur réseau.
 - La requête est mesurée une fois, sous `decision`, comme toute requête au modèle ; une tâche en repli ne
@@ -516,8 +523,9 @@ soit décidée à nouveau : la vérification se fait au lancement, avant qu'aucu
 et elles sont comparées au circuit du run qui reprend : coupé quand son exécuteur n'a pas de modèle de décision. Un run qui
 n'a encore enregistré aucune décision reprend sous l'un ou l'autre circuit, et une crew sans mode n'est jamais refusée pour son circuit : ses décisions
 enregistrées sont rejouées, un repli `defaulted` compris, même quand le run reprend avec System One revenu.
-Une décision n'est rejouée que tant que sa tâche est inchangée : ses questions, son repli et son relais comptent dans
-l'empreinte de la tâche au checkpoint, à côté de sa description et de ses dépendances ; une tâche de décision modifiée
+Une décision n'est rejouée que tant que sa tâche est inchangée : ses questions, son `minConfidence`, son `state`, son
+`longContext`, son repli et son relais comptent dans l'empreinte de la tâche au checkpoint, à côté de sa description,
+de son résultat attendu et de ses dépendances ; une tâche de décision modifiée
 depuis le run est donc décidée à nouveau, et les tâches qui la suivent tournent à nouveau. L'empreinte lit les
 options d'un choice et le repli par leur contenu, pas par leur ordre : les réordonner seulement ne fait pas décider la
 tâche à nouveau, mais change l'option qui l'emporte à égalité la prochaine fois qu'elle est décidée.

@@ -31,7 +31,8 @@ A `DecisionRequest` carries:
 | `box` | images in `assets` | a box in one image |
 
 A `choice`, `score` or `box` answer also carries a `confidence`. A `DecisionRequestValidator` refuses an empty question
-set, a `choice` of more than 255 options, a `score` of more than ten levels, and a `box` without images.
+set, a blank question name, a `choice` without options or of more than 255, a `score` without levels or of more than
+ten, a `box` without images, and an image that is not `png`, `jpg` or `jpeg` or carries no data.
 
 ## Decision providers
 
@@ -100,9 +101,13 @@ is not reported). `--no-decision` (a run without decisions) holds for every prov
   except 429 is non-transient and quotes the provider's message (a 422 cites the field at fault, a
   400 `max_tokens_exceeded` names the limit and suggests `longContext` when the request did not
   ask for it, a 413 or 415 says what the request exceeded). A 429, a 5xx (529 included), a 408 or
-  an unreachable address is retried with an exponential backoff, up to `MaxRetries` times, each
-  attempt with its own `TimeoutSeconds`; then it fails naming the provider, and the address only when it was unreachable or did not
-  answer in time (a persistent 429, 5xx or 408 gives `<Name> answered <status>: ...`, with no address).
+  an unreachable address is retried up to `MaxRetries` times, after a wait of 1 s, 2 s, then 3 s,
+  9 s, 27 s (tripled from the third retry, never more than 30 s; a 429 or a 529 whose headers
+  announce a reset window waits that window instead), each attempt with its own `TimeoutSeconds` — except a 429 that names an exhausted account balance, which fails at once
+  (`<Name> account balance exhausted (429): not retried, ...`); then it fails naming the provider, and the address only when it was unreachable or did not
+  answer in time: a persistent 429 gives `<Name> rate limit reached (429) after the retries.`, a 529
+  `<Name> is overloaded (529) after the retries.`, another 5xx `<Name> answered <status>: ...`, a 408
+  `<Name> refused the request: ...`, with no address.
   A `usage` without token counts is metered as zero, not refused.
 - **The danger-zone headers** are set from the request: `TypeSafe-Danger-Zone-Images` when it
   carries images or a `box` question, `TypeSafe-Danger-Zone-Long-Context` when `LongContext` is set.
@@ -128,7 +133,8 @@ Orkeon does not serve the d1 weights itself. Served behind Kev or another System
 local server, they are used as Kev, with that server's address in `Orkeon:Kev:BaseUrl`. A d1 served
 by llama.cpp takes only yes/no, `choice` and `score` questions.
 
-`AddOrkeonDecisionProvider` also registers the input guard and the `system_one_decide` tool.
+`AddOrkeonDecisionProvider` also registers the `system_one_decide` tool. The decision judge of the Guardian
+pipeline (`LlmJudgeGuard`, `Orkeon:Guardian:Llm`, off by default) uses the same model when it is enabled.
 
 ## Decision stages around an LLM call
 
@@ -232,8 +238,10 @@ with `{ llm: { profile: "cascade" } }`, and its stages judge that call.
 
 The host checks the section when it builds and names the key to fix: a stage `Kind` other than
 `route`, `guard` or `verify`, a missing `Target`, `Routes`, `Risks` or `EscalateTo`, a
-probability outside [0, 1], and a decision profile named as a target, route, fallback or
-escalation (a decision profile names LLM profiles only, so no cycle can form). A profile that
+probability outside [0, 1], a decision profile named as a target, route, fallback or
+escalation (a decision profile names LLM profiles only, so no cycle can form), a profile without `Stages`, a profile
+named `auto` (reserved), a `Phase` other than `request`, `response` or `both`, and a `Steps` other than `final` or
+`all`. A profile that
 names an LLM profile which does not exist fails when it is first resolved.
 
 ### Failure and streaming
@@ -241,7 +249,7 @@ names an LLM profile which does not exist fails when it is first resolved.
 - When the decision model fails, the stage gives `Continue` and a warning; with
   `"FailClosed": true` on the profile, it gives `Block`.
 - With no response stage, a stream passes through untouched. With one, the stream is buffered,
-  judged, then replayed; a blocked text stream throws `InvalidOperationException`.
+  judged, then replayed; a blocked text stream throws `DecisionBlockedException`.
 
 ### A custom stage
 
@@ -263,8 +271,8 @@ calibrated answer instead of an LLM call. The syntax is in the
 
 - A decision task has no agent, no tool and no memory, and writes no text. Its output is the
   answers as compact JSON, so that a later LLM task reads them as context: for each question the
-  `chosen` option (a choice only), the `score` or the `probability` of a yes-no, the `probabilities` and the
-  `confidence`, plus `"defaulted": true` when the fallback answered (`defaulted` is a reserved key: no question may take that name). A score question has one form: its
+  `chosen` option (a choice, or `yes`/`no` for a yes-no), the `score` of a score or the `probability` of a yes-no, the
+  `probabilities` (empty for a yes-no the model answered) and the `confidence`, plus `"defaulted": true` when the fallback answered (`defaulted` is a reserved key: no question may take that name). A score question has one form: its
   answers are keyed by level position and it carries no `chosen`, the fallback included. A dependency
   that was retried is read at its last successful output, else at its last attempt. The task's
   `TokensUsed` is the usage the model reports.
@@ -273,7 +281,8 @@ calibrated answer instead of an LLM call. The syntax is in the
   included. A skipped task
   takes no agent turn in round-robin.
 - The task sends its state and **all its questions in one request**. The state is the output of
-  each task it depends on that ran, labelled with the task's key, or only the tasks `state` lists.
+  each task it depends on that ran, labelled with the task's key (its description when it has none, as a crew built in C# may), or only the tasks
+  `state` lists.
   The only repeats are the adapter's retries of that same request on a 429, a 5xx, a 408 or a network error.
 - The request is metered once, as `decision`, like every request to the model; a defaulted task
   makes no request and counts nothing.
@@ -496,8 +505,8 @@ definition changed under the same key still counts, though it would be decided a
 before any task's fingerprint is compared), and they are compared with the circuit of the run that resumes: off when its runner has no decision model. A run that recorded no decision yet resumes under either
 circuit, and a crew with no mode is never refused for its circuit: its recorded decisions are replayed, a
 `defaulted` fallback included, even when the run resumes with System One back. A decision is replayed only while its task is
-unchanged: its questions, fallback and relay count in the task's checkpoint fingerprint, beside its description and
-dependencies, so a decision task edited since the run is decided again, and the tasks after it run again. The
+unchanged: its questions, `minConfidence`, `state`, `longContext`, fallback and relay count in the task's checkpoint
+fingerprint, beside its description, expected output and dependencies, so a decision task edited since the run is decided again, and the tasks after it run again. The
 fingerprint reads a choice's options and the fallback by their content, not their order: reordering them alone does
 not decide the task again, though it changes which option wins a tie the next time it is decided.
 

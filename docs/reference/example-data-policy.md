@@ -120,7 +120,7 @@ require a bundled file include `json_tool` (operates on inline JSON strings),
 `file_write` (writes only), `http_api` / `web_scrape` (fetch remote resources),
 and `relational_database_query` (uses a caller-supplied connection string). An
 example built purely from those needs no mounted data; see
-`examples/09-experimental/97-multi-party-negotiation`, which mounts nothing and takes
+`examples/09-experimental/97-multi-party-negotiation`, which mounts no input data (only `/output`) and takes
 its scenario via `--initial-context` — its `data/procurement-brief.md` is a
 human-readable brief to condense into that flag, read by no tool.
 

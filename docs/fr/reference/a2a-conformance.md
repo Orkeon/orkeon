@@ -15,7 +15,7 @@ Cette page est la référence de ce qui interopère et de ce qui n'interopère p
 
 | Opération v1.0 | Endpoint Orkeon | Statut | Notes |
 |---|---|---|---|
-| Send Message | `POST /a2a/tasks/send` | 🟡 Partiel | Forme d'ère 0.x (`A2ATaskRequest` : id/skillId/input/inputMode/metadata), pas le modèle `Message`/`Part` v1.0. Le `skillId` est l'`id` d'une skill de la carte d'agent ; l'agent s'exécute et la réponse porte sa sortie — voir [Exécution des tâches](#exécution-des-tâches). |
+| Send Message | `POST /a2a/tasks/send` | 🟡 Partiel | Forme d'ère 0.x (`A2ATaskRequest` : id/skillId/input/inputMode/metadata), pas le modèle `Message`/`Part` v1.0. Le `skillId` est l'`id` d'une skill de la carte d'agent ; l'agent s'exécute et la réponse porte sa sortie — voir [Exécution des tâches](#exécution-des-tâches). Sur cette route et sur celle en flux, une seconde requête portant l'`id` d'une tâche encore en cours répond `409` ; un corps illisible, `400`. |
 | Send Streaming Message | `POST /a2a/tasks/sendSubscribe` (SSE) | 🟡 Partiel | `Working` → une mise à jour `Working` par ligne de progression que rapporte le routeur, la ligne dans `message` → update final → `[DONE]` ; pas d'événements typés `TaskStatusUpdateEvent`/`TaskArtifactUpdateEvent`, pas de keep-alive. |
 | Get Task | `GET /a2a/tasks/{id}` | 🟡 Partiel | **Réel** quand la persistance des tâches est activée (`AddOrkeonA2ATaskPersistence()` sur un `IStateStore` de checkpointing) : 200 avec l'état enregistré, 404 pour un id inconnu. Sans l'opt-in : `501` explicite (jamais d'état fabriqué). |
 | List Tasks | — | 🔴 Absent | |
@@ -28,7 +28,7 @@ Cette page est la référence de ce qui interopère et de ce qui n'interopère p
 
 | Concept v1.0 | Orkeon | Statut |
 |---|---|---|
-| États de tâche (9 : dont `SUBMITTED`, `INPUT_REQUIRED`, `AUTH_REQUIRED`, `REJECTED`) | 5 états (`Pending`, `Working`, `Completed`, `Failed`, `Cancelled`) | 🟡 Les états terminaux se mappent 1-1 ; les états interrompus n'ont pas d'équivalent. |
+| États de tâche (9 : dont `SUBMITTED`, `INPUT_REQUIRED`, `AUTH_REQUIRED`, `REJECTED`) | 6 états (`Pending`, `Working`, `Completed`, `Failed`, `Cancelled`, `InputRequired` — `input-required` sur le fil, répondu par `orkeon-host` pour un run arrêté sur une question) | 🟡 Les états terminaux se mappent 1-1, `INPUT_REQUIRED` aussi ; `SUBMITTED`, `AUTH_REQUIRED` et `REJECTED` n'ont pas d'équivalent. |
 | `Message` / `Part` (parts texte, fichier, données) | chaîne `input` + indice MIME `inputMode` | 🟡 Text-first ; pas de payloads multi-parts. |
 | Artifacts | chaîne `output` | 🟡 Sortie textuelle unique. |
 | AgentCard | `GET /.well-known/agent.json` | 🟡 Servie avec name/description/skills ; champs v1.0 (`capabilities`, `securitySchemes`, `securityRequirements`, `supportedInterfaces`, `signatures`) absents. |

@@ -26,7 +26,7 @@ public sealed record CliScriptLimitsOptions
     /// <summary>Memory cap in bytes. Default: 64 MB (spec §8.1 CLI profile).</summary>
     public long MemoryLimitBytes { get; init; } = 64L * 1024 * 1024;
 
-    /// <summary>Recursion depth cap. Default: 100 (inherited from spec §8.1 — same as global).</summary>
+    /// <summary>Recursion depth cap. Default: 100, above the scripts' 64.</summary>
     public int RecursionLimit { get; init; } = 100;
 
     /// <summary>Hard timeout for a single command invocation. Default: 5 minutes.</summary>

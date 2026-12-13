@@ -277,7 +277,7 @@ and that are more than ten minutes old: what a host killed with its browsers lef
 `Orkeon:Tools:Browser` — see the [configuration reference](../reference/configuration.md#orkeontoolsbrowser):
 `Engine`, `ExecutablePath`, `Headless`, `Profile`, `AllowedProfiles`, `DeniedProfiles`, `SharedInstance`,
 `Lifetime`, `ProfileRoot`, `StartupTimeoutSeconds`, `CommandTimeoutSeconds`, `MaxNodes`,
-`MaxTextLength`. `Engine` picks the browser ([Engines](#engines)); an unknown one is
+`MaxTextLength`, `AllowPrivateNetwork` (the `obscura` engine only). `Engine` picks the browser ([Engines](#engines)); an unknown one is
 refused, and nothing falls back to Firefox. The host chooses it, never the agent. When the browser is a snap, the default profile root is `~/snap/<snap>/common/orkeon/profiles`: a
 snap cannot read the system's temp folder.
 

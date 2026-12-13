@@ -14,7 +14,9 @@ resource subscriptions. Two ways to run it: the nightly test, and the MCP Inspec
 starts `npx -y --prefer-offline @modelcontextprotocol/server-everything@2.2.1` once over **stdio** and once over **Streamable
 HTTP** (`streamableHttp`, on a loopback port it picks), connects it through `McpToolProvider` and checks:
 
-- the server's tools are registered (`echo` among them);
+- the server's tools are registered (`echo` among them) and `echo` is called;
+- the server's `trigger-list-changed` tool announces a new tool list and the client lists the tools again
+  (`tools/list_changed`);
 - the prompts are listed and one without arguments is fetched;
 - the resources are listed (all pages followed) and one is read;
 - a subscribed resource is updated by the server (`resources/updated`), which proves that the notifications the
@@ -30,8 +32,8 @@ dotnet test tests/core/Orkeon.Infrastructure.Tests/Orkeon.Infrastructure.Tests.c
   --filter "FullyQualifiedName~McpReferenceServerInteropTests"
 ```
 
-`tools/list_changed` has no deterministic trigger on the reference server: that path is covered by the fake servers
-(`McpToolListChangedTests`, `McpSubscriptionTests`).
+The fake servers (`McpToolListChangedTests`, `McpSubscriptionTests`) cover what the reference server cannot trigger:
+pagination over several pages and the error paths.
 
 ## By hand with the MCP Inspector
 

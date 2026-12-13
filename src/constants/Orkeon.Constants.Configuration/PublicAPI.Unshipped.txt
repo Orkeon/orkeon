@@ -1,1 +1,7 @@
 #nullable enable
+const Orkeon.Constants.Configuration.EnvironmentVariableNames.Display = "DISPLAY" -> string!
+const Orkeon.Constants.Configuration.EnvironmentVariableNames.DotNetRunningInContainer = "DOTNET_RUNNING_IN_CONTAINER" -> string!
+const Orkeon.Constants.Configuration.EnvironmentVariableNames.GitHubCliToken = "GH_TOKEN" -> string!
+const Orkeon.Constants.Configuration.EnvironmentVariableNames.GitHubToken = "GITHUB_TOKEN" -> string!
+const Orkeon.Constants.Configuration.EnvironmentVariableNames.NoColor = "NO_COLOR" -> string!
+const Orkeon.Constants.Configuration.EnvironmentVariableNames.WaylandDisplay = "WAYLAND_DISPLAY" -> string!

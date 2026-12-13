@@ -211,9 +211,10 @@ Two overloads exist and produce containers with **different** capabilities:
 ### Approach 1: From a YAML file
 
 ```csharp
-// Retrieve the services from the host
-var crewFactory = host.Services.GetRequiredService<ICrewFactory>();
-var orchestrator = host.Services.GetRequiredService<ICrewOrchestrationService>();
+// The factory, the repositories and the orchestrator are scoped: resolve them in one scope
+await using var scope = host.Services.CreateAsyncScope();
+var crewFactory = scope.ServiceProvider.GetRequiredService<ICrewFactory>();
+var orchestrator = scope.ServiceProvider.GetRequiredService<ICrewOrchestrationService>();
 
 // Create the Crew from the YAML file — a VIRTUAL path, read through the /config mount
 // (CreateFromDirectoryAsync takes a multi-file crew directory the same way)
@@ -246,11 +247,12 @@ Console.WriteLine($"\nTotal duration: {output.Duration.TotalSeconds:F2}s");
 ### Approach 2: From the Fluent Builder
 
 ```csharp
-// Retrieve the repositories and the orchestrator
-var agentRepository = host.Services.GetRequiredService<IAgentRepository>();
-var taskRepository = host.Services.GetRequiredService<ITaskRepository>();
-var crewRepository = host.Services.GetRequiredService<ICrewRepository>();
-var orchestrator = host.Services.GetRequiredService<ICrewOrchestrationService>();
+// Retrieve the repositories and the orchestrator, all scoped, from one scope
+await using var scope = host.Services.CreateAsyncScope();
+var agentRepository = scope.ServiceProvider.GetRequiredService<IAgentRepository>();
+var taskRepository = scope.ServiceProvider.GetRequiredService<ITaskRepository>();
+var crewRepository = scope.ServiceProvider.GetRequiredService<ICrewRepository>();
+var orchestrator = scope.ServiceProvider.GetRequiredService<ICrewOrchestrationService>();
 
 // (After creating analyst, writer, analyzeTask, reportTask, crew with builders)
 // Persist the entities in the repositories
@@ -282,9 +284,12 @@ Running a Crew uses the following types:
 
 **CrewInput** (`Orkeon.Application.Interfaces.Services`):
 ```csharp
-public record CrewInput(
+public sealed record CrewInput(
     string? InitialContext,                          // Initial textual context
-    IReadOnlyDictionary<string, object> Variables);  // Execution variables
+    IReadOnlyDictionary<string, object> Variables)   // Execution variables
+{
+    public IReadOnlyList<CrewInputImage> Images { get; init; } = [];  // images joined to the first user turn of each task
+}
 
 // Helpers:
 //   CrewInput.Empty(initialContext)
@@ -295,7 +300,7 @@ public record CrewInput(
 
 **CrewOutput** (`Orkeon.Application.Interfaces.Services`):
 ```csharp
-public record CrewOutput(
+public sealed record CrewOutput(
     string FinalOutput,                       // Final textual result
     IReadOnlyList<TaskOutput> TaskOutputs,    // Results per task
     TimeSpan Duration,                        // Execution duration
@@ -303,8 +308,10 @@ public record CrewOutput(
 {
     public bool Succeeded { get; init; } = true;  // false when the run failed
     public string? Error { get; init; }           // the failure, when Succeeded is false
+    public string? ErrorCode { get; init; }       // the failure's own code, when it has one (decision_unavailable, ...)
     public string? ExecutionId { get; init; }     // the run's id, which a failed run is resumed by
     public PendingInputRequest? PendingInput { get; init; } // set when the run stopped on a question
+    public IReadOnlyList<UnseenImage> UnseenImages { get; init; } = []; // input images an agent or task was not shown, and why
 }
 ```
 

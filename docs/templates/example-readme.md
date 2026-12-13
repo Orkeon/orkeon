@@ -18,7 +18,7 @@
 > that has a `config.yaml` or a `main.ork.ts`): the README exists; a launch heading
 > (`## Run`, `## Run it`, `## Running`, `## Usage`, `## Lancement`, `## Lancer`, `## Exécuter` — any level
 > from `##` to `######`) holds an `orkeon run <config>` command, or the from-source
-> `dotnet run --project …Scripting.Cli -- run <config>`, whose `.yaml`/`.ork.ts` path —
+> `dotnet run --project …Scripting.Cli -- run <config>`, the `<config>` path on the same line as `run`, whose `.yaml`/`.ork.ts` path —
 > written from the repository root — exists (a command outside such a heading is only a
 > warning); every relative link resolves; the category README mentions the example; and
 > `examples/INDEX.md` / `examples/usecases.json` are fresh. The section list above is
@@ -91,8 +91,7 @@ To only confirm the crew loads and its mounts are accepted (no LLM call), append
 **From a source checkout** (no install — runs your local code):
 
 ```bash
-dotnet run --project src/scripting/Orkeon.Scripting.Cli -- run \
-  examples/<path>/config.yaml \
+dotnet run --project src/scripting/Orkeon.Scripting.Cli -- run examples/<path>/config.yaml \
   --settings examples/appsettings/appsettings.<provider>.local.json \
   --mount ./out:/output:rw
 ```

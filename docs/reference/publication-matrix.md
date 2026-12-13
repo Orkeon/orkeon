@@ -502,12 +502,13 @@ print the runtime install commands rather than failing at first launch.
   [Verify what you install](../guides/verify-what-you-install.md).
 - **Locked dependency graphs.** The packages are built from locked dependency graphs: every
   project of `Orkeon.sln` outside `examples/` commits a `packages.lock.json` next to it
-  (`Directory.Build.targets`), and CI restores in locked mode (`RestoreLockedMode` under the
+  (`Directory.Build.targets`), save the `Orkeon.Templates` content package, which has no
+  dependency graph to lock (`RestorePackagesWithLockFile=false`), and CI restores in locked mode (`RestoreLockedMode` under the
   `CI` variable), so a restore that would resolve a transitive package differently fails
   instead of drifting. Two restores are deliberately unlocked: the `build-test-net11` lane
   (another SDK, to see what it resolves) and every restore with a runtime identifier — the
   per-RID `dotnet publish -r` of `package-installers.sh`/`.ps1` and of `Dockerfile.runners`
   (the committed lock file records the RID-less graph): such a restore writes its own lock file
   under the project's intermediate folder and never rewrites the committed one. The
-  `dotnet new` template content ships no lock file.
+  `dotnet new` template content ships no lock file either.
 - Version flows from `src/Directory.Build.props`, the single source of truth: no project overrides it, and the publish workflow's tag guard refuses any `v*` tag that disagrees with it. The dev channel derives its `<X.Y.Z>-<pre>.dev.<n>` from it, a build made from a checkout its `<version>.local.<stamp>` (see *Dev channel* above).

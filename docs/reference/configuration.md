@@ -124,7 +124,7 @@ refusals on the same file, one `runner-settings` row each. What is refused:
   (`Orkeon:LanceDb:Endpoint` for `lancedb`; `Orkeon:Pinecone:ApiKey` and `IndexName`, or `Host`, for
   `pinecone`); `Orkeon:Rag:Profile`; the `Rerank:Kind`, `QueryTransform:Mode`, `Context:Ordering`
   and `Ingestion:DefaultChunkingStrategy` of the effective RAG options — profile plus overrides, so
-  a host without the ONNX reranker refuses `balanced` and `quality`, naming `onnx`;
+  a host without the ONNX reranker refuses `balanced`, `quality` and `adaptive`, naming `onnx`;
   `Orkeon:Rag:QueryRouting:Classifier`; `Orkeon:Embeddings:Provider`;
   `RaggableTree:Embedding:Provider`. A YAML crew's `memoryProvider:` is checked when the crew loads.
 - **A blank model id**: an entry of `Llm:ModelCapabilities` named `""` or `" "`, or `:Vision` (a key with
@@ -471,9 +471,9 @@ covers is not the one read, so it is not judged. The settings judged, from
 
 | Settings | Correction stated |
 |---|---|
-| `Llm:ApiKey`, `Llm:Profiles:<name>:ApiKey`, `Orkeon:Embeddings:ApiKey` | write `"ApiKeyEnvVar": "<NAME>"` instead |
-| `Llm:ApiKeyEnvVar`, `Llm:Profiles:<name>:ApiKeyEnvVar`, `Orkeon:Rag:WebFallback:ApiKeyEnvVar`, `Orkeon:Embeddings:ApiKeyEnvVar`, `Orkeon:Host:Discord:TokenEnvironmentVariable`, `Orkeon:Host:Teams:SecretEnvironmentVariable`, `Orkeon:Host:Teams:CertificatePathEnvironmentVariable`, `Orkeon:Tools:Bridge:TokenEnvVar`, `Orkeon:Bridge:TokenEnvVar`, `A2A:Security:ApiKeySecretNames:<i>`, `Orkeon:Encryption:SecretName`, `Orkeon:Tools:GitHub:TokenVariable` | write the name alone, without `${` and `}` |
-| `MCP:Servers:<id>:Command`, `:Args:<i>`, `:Url`; `Llm:AgentCli:Command`; `Orkeon:Redis:ConnectionString`, `Orkeon:Sqlite:ConnectionString`; `RaggableTree:Embedding:ApiKey`, `Orkeon:Pinecone:ApiKey`, `Orkeon:LanceDb:ApiKey`; `Llm:BaseUrl`, `Llm:Profiles:<name>:BaseUrl`, `RaggableTree:Embedding:BaseUrl`, `Orkeon:ChromaDb:BaseUrl`, `Orkeon:Pinecone:Host`, `Orkeon:LanceDb:Endpoint`, `Orkeon:Embeddings:Endpoint`, `Orkeon:Rag:WebFallback:Endpoint`, `Telemetry:OtlpEndpoint`; `Security:Vault:AzureKeyVaultUri`, `A2A:Security:AzureAD:Authority`, `A2A:Security:Oidc:Authority`; `Orkeon:Tools:GitHub:Token` | write the value, or keep it out of the file through the environment layer `ORKEON_<path with __>` |
+| `Llm:ApiKey`, `Llm:Profiles:<name>:ApiKey`, `Orkeon:Embeddings:ApiKey`, `Orkeon:TypeSafe:ApiKey`, `Orkeon:Liquid:ApiKey`, `Orkeon:Kev:ApiKey` | write `"ApiKeyEnvVar": "<NAME>"` instead |
+| `Llm:ApiKeyEnvVar`, `Llm:Profiles:<name>:ApiKeyEnvVar`, `Orkeon:Rag:WebFallback:ApiKeyEnvVar`, `Orkeon:Embeddings:ApiKeyEnvVar`, `Orkeon:Host:Discord:TokenEnvironmentVariable`, `Orkeon:Host:Teams:SecretEnvironmentVariable`, `Orkeon:Host:Teams:CertificatePathEnvironmentVariable`, `A2A:Security:ApiKeySecretNames:<i>`, `Orkeon:Host:Api:Security:ApiKeySecretNames:<i>`, `Orkeon:Encryption:SecretName`, `Orkeon:Tools:GitHub:TokenVariable`, `MCP:Servers:<id>:Auth:ClientSecretEnv`, `Orkeon:TypeSafe:ApiKeyEnvVar`, `Orkeon:Liquid:ApiKeyEnvVar`, `Orkeon:Kev:ApiKeyEnvVar` | write the name alone, without `${` and `}` |
+| `MCP:Servers:<id>:Command`, `:Args:<i>`, `:Url`, `:Auth:TokenUrl`, `:Auth:DeviceAuthorizationUrl`; `Llm:AgentCli:Command`; `Orkeon:Redis:ConnectionString`, `Orkeon:Sqlite:ConnectionString`, `Orkeon:Checkpointing:ConnectionString`; `RaggableTree:Embedding:ApiKey`, `Orkeon:Pinecone:ApiKey`, `Orkeon:LanceDb:ApiKey`; `Llm:BaseUrl`, `Llm:Profiles:<name>:BaseUrl`, `RaggableTree:Embedding:BaseUrl`, `Orkeon:ChromaDb:BaseUrl`, `Orkeon:Pinecone:Host`, `Orkeon:LanceDb:Endpoint`, `Orkeon:Embeddings:Endpoint`, `Orkeon:Rag:WebFallback:Endpoint`, `Telemetry:OtlpEndpoint`; `Security:Vault:AzureKeyVaultUri`, `A2A:Security:AzureAD:Authority`, `A2A:Security:Oidc:Authority`; `Orkeon:Tools:GitHub:Token`; `Orkeon:TypeSafe:BaseUrl`, `Orkeon:Liquid:BaseUrl`, `Orkeon:Kev:BaseUrl` | write the value, or keep it out of the file through the environment layer `ORKEON_<path with __>` |
 | `MCP:Servers:<id>:Env:<name>` | remove the entry: the server inherits the environment Orkeon runs in, set the variable there |
 | `Secrets:<name>` | remove the entry and set `ORKEON_<name>`, which the secret chain reads first |
 | `BRAVE_API_KEY` | remove the entry, Orkeon reads the variable |
@@ -489,7 +489,9 @@ start refusal: the account is set aside, with its problem ([e-mail guide](../gui
 A host can offer more than one provider. Each child of `Llm:Profiles` is a **profile**: a
 name, and a provider described with exactly the keys of the `Llm` section (`BaseUrl`,
 `ApiKeyEnvVar`, `ApiKey`, `Model`, `Temperature`, `MaxTokens`, `TimeoutSeconds`, `MaxRetries`,
-`Thinking`, `Cache`, `Grammar`, `CallMode`, `MaxRateLimitWait`, `StreamIdleSeconds`).
+`Thinking`, `Cache`, `Grammar`, `CallMode`, `MaxRateLimitWait`, `StreamIdleSeconds`, `WorkspaceId`,
+`ContextWindowTokens`, `Provider`, `Responses`), plus `Fallback` and `FallbackBudgetSeconds`, which
+the `Llm` section does not have.
 The `Llm` section itself stays the **default** profile — the one every agent runs on unless it
 names another. A crew picks a profile **by name**, never by key or endpoint: `llm: { profile:
 claude }` on the crew, an agent or a task's `llm_override` in YAML, `llm.profile("claude")` on an
@@ -1137,7 +1139,8 @@ Embedding cache. Bound like [`Orkeon:Embeddings`](#orkeonembeddings).
 ### `Orkeon:VectorSearch`
 
 Vector search options. Bound by `AddOrkeonVectorSearch(configuration)`, which
-`AddOrkeonInfrastructure(configuration)` calls.
+`AddOrkeonInfrastructure(configuration)` calls. No component reads their values today, not even
+in a C# host: the three keys are bound and declared, and have no effect.
 
 <!-- settings:Orkeon:VectorSearch -->
 **Read by**: a host written in C# only, through `AddOrkeonVectorSearch()` — no shipped binary reads this section.
@@ -1146,7 +1149,7 @@ Vector search options. Bound by `AddOrkeonVectorSearch(configuration)`, which
 |---|---|---|---|
 | `DefaultMinScore` | number | `0.7` | The default minimum similarity score threshold. |
 | `DefaultTopK` | integer | `10` | The default number of top results to return. |
-| `PreferVectorSearch` | boolean | `true` | Whether to prefer vector search over text-based search when available. |
+| `PreferVectorSearch` | boolean | `true` | Whether to prefer vector search over text-based search when available. No component reads it today: the key is bound and declared, and has no effect. |
 <!-- /settings -->
 
 ## RAG
@@ -1200,7 +1203,7 @@ The query pipeline, stage by stage:
 | `Generation:Temperature` | number | — | Sampling temperature passed to the chat client. |
 | `Groundedness:Enabled` | boolean | `false` — under the default profile, `fast`: each profile sets its own | Whether the answer is verified against the retrieved context after generation. Requires an `IGroundednessChecker` registration; enabled without one, the stage is traced as skipped. |
 | `LlmProfile` | string | — | The host LLM profile (`Llm:Profiles:<name>`) every model call of the subsystem goes to — grounded generation, the query transformers, the listwise reranker, the corrective graph's evaluator and groundedness checker, the `llm` classifier and the evaluation judge. Null, blank or `default` is the host's default profile. A host key: one profile for the whole subsystem, which no preset sets. |
-| `Profile` | string | `"fast"` | Profile name (`fast`, `balanced`, `quality`, `adaptive`, `corrective`). Defaults to `fast` — `balanced` needs the opt-in ONNX reranker package. Unknown names fail loudly. |
+| `Profile` | string | `"fast"` | Profile name (`fast`, `balanced`, `quality`, `adaptive`, `corrective`). Defaults to `fast` — `balanced`, `quality` and `adaptive` need the opt-in ONNX reranker package. Unknown names fail loudly. |
 | `Provider` | string | — | The memory-provider type backing the RAG document store: `inmemory`, `in-memory`, `redis`, `sqlite`, `chromadb`, `chroma`, `pinecone`, `lancedb`, `lance`. `null` or empty selects the ambient container provider. |
 | `QueryTransform:Mode` | string | `"none"` | Transformer name resolved through the query-transformer factory: `none` (default), `multi-query`, `rag-fusion` or `hyde`. `none` skips the stage; unknown names fail loudly. |
 | `QueryTransform:VariantCount` | integer | `3` | Number of variants requested from non-`none` transformers. |
@@ -2374,8 +2377,8 @@ the esbuild transpiler (`IScriptTranspiler`) of `orkeon run`, the shared runner,
 
 ### `Orkeon:Cli:ScriptCommands`
 
-TypeScript CLI command discovery (`Orkeon.Cli.Commands.Scripting`), and under `Limits` a sandbox
-profile tighter than the scripts' own.
+TypeScript CLI command discovery (`Orkeon.Cli.Commands.Scripting`), and under `Limits` the sandbox
+profile of a command: less memory than a script's, more time and a deeper recursion.
 
 <!-- settings:Orkeon:Cli:ScriptCommands -->
 **Read by**: `orkeon-repl`.
@@ -2390,7 +2393,7 @@ profile tighter than the scripts' own.
 | `FallbackCommandName` | string | `"assistant"` | Name of the scripted command that handles free text (a REPL line not prefixed with `/`, nor a `!` line typed at a terminal, which runs in the operator's own shell). In the coding-agent surface this is the interactive assistant wired to the `main-loop` crew. Empty/unknown ⇒ free text yields the unknown-command message instead of being routed. |
 | `Limits:ExecutionTimeout` | duration | `"00:05:00"` | Hard timeout for a single command invocation. Default: 5 minutes. |
 | `Limits:MemoryLimitBytes` | integer | `67108864` | Memory cap in bytes. Default: 64 MB (spec §8.1 CLI profile). |
-| `Limits:RecursionLimit` | integer | `100` | Recursion depth cap. Default: 100 (inherited from spec §8.1 — same as global). |
+| `Limits:RecursionLimit` | integer | `100` | Recursion depth cap. Default: 100, above the scripts' 64. |
 | `MaxChainDepth` | integer | `8` | Maximum depth of a chain of async commands launched from completed handlers. |
 | `MaxScripts` | integer | `200` | Hard cap on the number of `*.cmd.ts` files the loader keeps; past it, the remaining files, in path order, are dropped with a warning. Default 200: above a real command set. |
 <!-- /settings -->
@@ -2487,7 +2490,7 @@ The daemon `orkeon-host`, its chat channel, and the A2A protocol — see
 The daemon (`Orkeon.Host`):
 
 - **`Crews:<i>`** — each hosted crew: `Name` (unique, case-insensitively), `Path`,
-  `Profile:MaxConcurrentRuns` (chat and A2A runs counted together), `Mounts` (the per-crew mount
+  `Profile:MaxConcurrentRuns` (chat, A2A and API runs counted together), `Mounts` (the per-crew mount
   namespace) and `Description` (what the crew's A2A skill says it does).
 - **`RunTimeout`**, **`ShutdownGracePeriod`**.
 - **`LlmProfiles`** — the allow-list of `Llm:Profiles` the hosted crews may name — their agents,
@@ -2500,6 +2503,10 @@ The daemon (`Orkeon.Host`):
   no crew or a crew `Crews` does not declare, a malformed `Host` or `Port`, or a listener beyond
   the loopback while `A2A:Security` declares no authentication scheme nor mutual TLS refuses the
   start — see [Service host](../architecture/service-host.md#5-other-agents-a2a).
+- **`Api`** — the HTTP API of mobile and web clients, off by default (`Api:Enabled`): its prefix,
+  security, CORS, event streams and idempotency keys.
+- **`Files`** — the `/inbox` and `/outbox` folders of each conversation, off by default
+  (`Files:Enabled`), with their quotas and retention.
 
 <!-- settings:Orkeon:Host -->
 **Read by**: `orkeon-host`.
@@ -2763,12 +2770,18 @@ variable itself. The list is the one the code carries — a test holds this tabl
 | `ORKEON_DISCORD_TOKEN` | `orkeon-host` | a Discord bot token | The token of the Discord channel: the default of `Orkeon:Host:Discord:TokenEnvironmentVariable`, which may name another variable. |
 | `ORKEON_TEAMS_APP_SECRET` | `orkeon-host` | a client secret | The client secret of the Teams channel's bot application: the default of `Orkeon:Host:Teams:SecretEnvironmentVariable`, which may name another variable. |
 | `OLLAMA_BASE_URL` | `orkeon`, `orkeon-host`, `orkeon-repl` | the address of an Ollama server | The address the Ollama provider uses when it is given none: `Llm:BaseUrl` wins over it, and `http://localhost:11434` is what remains without either. |
+| `GITHUB_TOKEN` | `orkeon`, `orkeon-host`, `orkeon-repl` | a GitHub token | The token of the `github` tool when `Orkeon:Tools:GitHub:Token` is empty: the default of `Orkeon:Tools:GitHub:TokenVariable`, which may name another variable. |
+| `GH_TOKEN` | `orkeon`, `orkeon-host`, `orkeon-repl` | a GitHub token | The token of the `github` tool read last, after the variable `Orkeon:Tools:GitHub:TokenVariable` names. |
 | `TUI_DRIVER` | `orkeon-repl` | `windows`, `dotnet` or `ansi` | The Terminal.Gui driver of the text interfaces, for diagnosis. Unset: `windows` under Windows, `dotnet` elsewhere — `ansi` draws nothing under WSL and in many container terminals. |
 | `TUI_DIAG` | `orkeon-repl` | `1` | The split-pane console writes `[tui-diag]` lines on stderr while it starts: the terminal, the driver chosen. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `orkeon`, `orkeon-host` | the address of an OTLP collector | Turns the OpenTelemetry export on when `Telemetry:OtlpEndpoint` is empty; the exporter reads the address, and the other `OTEL_EXPORTER_OTLP_*` variables, by itself. |
+| `DOTNET_RUNNING_IN_CONTAINER` | `orkeon`, `orkeon-host`, `orkeon-repl` | `true` | The host counts as a container, its boundary being the isolation: `Orkeon:Tools:Shell:Confinement:Mode` `Auto` leaves the shell unconfined. `/.dockerenv` or `/run/.containerenv` has the same effect. |
 | `XDG_CONFIG_HOME` | `orkeon`, `orkeon-host`, `orkeon-repl` | an absolute directory | Under Linux and macOS, the root of the per-user settings — `$XDG_CONFIG_HOME/Orkeon/appsettings.json`, `~/.config` when it is unset — and of the systemd user units `orkeon forge schedule` installs. |
 | `CI` | `orkeon-repl` | `true` | No text interface opens: `orkeon-repl` falls back to its plain console. |
 | `TERM` | `orkeon-repl` | a terminal type | Under Linux, unset or empty has the effect of `CI=true`: there is no terminal to draw in. |
+| `NO_COLOR` | `orkeon-repl` | any value but an empty one | The split-pane console starts in the palette without colour when `Orkeon:Cli:Tui:Theme` is left out. |
+| `DISPLAY` | `orkeon`, `orkeon-host`, `orkeon-repl` | an X display | Under Linux, empty along with `WAYLAND_DISPLAY`: the browser starts without a window, whatever `Orkeon:Tools:Browser:Headless` says. |
+| `WAYLAND_DISPLAY` | `orkeon`, `orkeon-host`, `orkeon-repl` | a Wayland display | Under Linux, empty along with `DISPLAY`: the browser starts without a window, whatever `Orkeon:Tools:Browser:Headless` says. |
 
 **Passed on, not read.** The `shell_command` tool hands the command it starts a fixed list of the
 host's variables — `PATH`, `HOME`, the locale, the temporary folders, `DOTNET_ROOT`,
@@ -2819,6 +2832,11 @@ value: the secret stays out of the file. `orkeon settings <key>` describes each.
 | `Orkeon:Host:Teams:SecretEnvironmentVariable` | The client secret of the Teams channel's bot application; the key names `ORKEON_TEAMS_APP_SECRET` when nothing sets it. | The process environment. |
 | `Orkeon:Tools:Bridge:TokenEnvVar` | The token the run sends to the tool bridge; the key names `ORKEON_BRIDGE_TOKEN` when nothing sets it. | The process environment. |
 | `Orkeon:Bridge:TokenEnvVar` | The token the tool bridge server expects from its callers; the key names `ORKEON_BRIDGE_TOKEN` when nothing sets it. | The process environment. |
+
+Other keys name a variable without that ending, and their own sections describe them:
+`Orkeon:Tools:GitHub:TokenVariable` (default `GITHUB_TOKEN`, then `GH_TOKEN` is read), the
+`MCP:Servers:<name>:Auth:TokenEnv`, `ClientSecretEnv`, `UserEnv` and `PasswordEnv` keys, and an
+`env:VAR` value under `MCP:Servers:<name>:Headers`.
 
 The conventional variable of each provider — `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, … — is a
 name to write in `ApiKeyEnvVar`:

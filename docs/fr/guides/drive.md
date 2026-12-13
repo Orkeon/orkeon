@@ -33,7 +33,7 @@ déplace, renomme, supprime et partage — dans les limites de ce qu'autorise l'
 |---|---|---|
 | `drive_accounts` | aucun | Liste les comptes : nom, droits, dossier racine, si chacun est prêt |
 | `drive_list` | Read | Une page d'un dossier (la racine par défaut), dossiers en tête |
-| `drive_search` | Read | Les éléments qui correspondent à des mots, un nom, un type MIME, une nature, une date ou un dossier, dans la racine |
+| `drive_search` | Read | Les éléments qui correspondent à des mots, un nom, un type MIME, une nature, une date ou un dossier, ou une clause Google Drive `raw_query`, dans la racine (OneDrive demande `text` ou `name_contains`) |
 | `drive_info` | Read | Les métadonnées d'un élément, son adresse dans le navigateur comprise |
 | `drive_read` | Read | Le texte d'un fichier texte ou d'un document Google, filtré, par tranches |
 | `drive_download` | Read + un montage accessible en écriture | Enregistre un fichier dans un répertoire virtuel ; les documents Google sont exportés |

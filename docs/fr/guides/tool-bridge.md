@@ -29,7 +29,8 @@ Le fichier de réglages du dossier d'où vous le lancez (`appsettings.json`, ou 
 } } }
 ```
 
-Le jeton n'est jamais dans un fichier. Choisissez-en un, puis lancez le pont avec lui dans son environnement :
+Le jeton n'est jamais dans un fichier. Il se lit dans `ORKEON_BRIDGE_TOKEN`, ou dans la variable que nomme
+`TokenEnvVar` (d'un côté comme de l'autre). Choisissez-en un, puis lancez le pont avec lui dans son environnement :
 
 ```bash
 export ORKEON_BRIDGE_TOKEN="$(openssl rand -hex 32)"
@@ -167,6 +168,8 @@ ne voyage jamais en clair hors de la machine.
 
   Nommer un outil des deux premières sortes le ponte, et chaque côté journalise un avertissement. Nommer un outil de
   l'exécution de l'appelant ou un outil de délégation refuse le démarrage.
+
+  `Deny` (d'un côté comme de l'autre) retire des noms de cette sélection : un nom dans `Deny` l'emporte sur `Allow`.
 
 ## 5. Quand il ne démarre pas
 

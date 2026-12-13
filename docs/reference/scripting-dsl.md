@@ -182,7 +182,7 @@ callback returns, under the agent's state mutex — so carry the fields you are 
 await ctx.state.with(prev => ({ ...prev, count: prev.count + 1 }));
 ```
 
-Assigning directly (`ctx.state.count = 1`) throws `StateMutationOutsideWithException`. The
+Assigning directly (`ctx.state.count = 1`) throws a `StateMutationOutsideWithError` (`clrType` `"StateMutationOutsideWithException"`). The
 state is a JS `Proxy` whose `set` trap exists to make that loud rather than lost.
 
 `ctx.signal` is a **.NET `CancellationToken` projected through interop**, not a DOM

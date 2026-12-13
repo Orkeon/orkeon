@@ -53,7 +53,7 @@ Every other legitimately-raw file relies on a narrow `[SuppressVfsCompliance]` a
 
 ## Opt-out: `[SuppressVfsCompliance]`
 
-For documented exceptions that do not match a path-based exemption, apply the attribute declared in `src/core/Orkeon.Domain/Attributes/SuppressVfsComplianceAttribute.cs` (namespace `Orkeon.Compliance.Vfs`). The analyzer matches it by its full name, not by assembly, so a project that does not reference `Orkeon.Domain` declares its own `internal` copy — `Orkeon.Hosting.Aspire` does:
+For documented exceptions that do not match a path-based exemption, apply the attribute declared in `src/core/Orkeon.Domain/Attributes/SuppressVfsComplianceAttribute.cs` (namespace `Orkeon.Compliance.Vfs`). The analyzer matches it by its full name, not by assembly, so a project that does not reference `Orkeon.Domain` declares its own `internal` copy — `Orkeon.Hosting.Aspire` and `Orkeon.Interop.AgentCli.Relay` do:
 
 ```csharp
 [Orkeon.Compliance.Vfs.SuppressVfsCompliance("EXCEPTION-BOOTSTRAP: provisions the physical directory the /sandbox mount points at")]
@@ -90,6 +90,14 @@ These accesses cannot go through the VFS by nature and are **permanently** allow
 | Toolchain | `Scripting/Toolchain/EsbuildTranspiler.cs` | `OUT-OF-SCOPE` | Locates the `esbuild` binary + transpile temp files; host toolchain |
 | Toolchain (type check) | `Scripting/Toolchain/TscTypeChecker.cs` | `OUT-OF-SCOPE` (locating `tsc`), `EXCEPTION-BOOTSTRAP` (the scratch folder) | `tsc` is an external process that reads and prints physical paths, so the checker writes a scratch folder (typings roll-up, tsconfig, copies of the script and of its imported modules with the `orkeon-script` pragma blanked) under the temp directory, outside the VFS and unmounted: nothing in the framework reads it back. Every path of the compiler's output and of a failure message is mapped to its virtual path before display; the folder is deleted at the end, also on cancellation |
 | Host applications (pre-DI) | `orkeon-host` (`CrewHostService`, `HostCrewMounts`, `HostStartup`, `Files/HostFilesStartup`, `Files/ConversationStore`), `Hosting/CrewDirectoryLayout`, the `orkeon` entrypoint (`Orkeon.Scripting.Cli`, assembly-wide), the REPL's `Program` | `EXCEPTION-BOOTSTRAP` | Validate or classify operator-supplied crew, script and settings paths before any mount exists; make and list the conversations' folders, which `/inbox` and `/outbox` are then mounted on |
+| Host applications (other) | `Hosting/McpCrewToolHost` (crew paths typed on the command line); `Hosting/InstallChannelReader` (the packaging marker in the executable's install directory), `Host/Files/CrewFileFolders` (compares the folders two operator mounts lead to, opens nothing), `Hosting.Aspire/OrkeonResourceBuilderExtensions` (an AppHost composes host paths for the processes it launches) | `EXCEPTION-BOOTSTRAP` (`McpCrewToolHost`), `OUT-OF-SCOPE` (the others) | Before any VFS exists, or outside every mount |
+| Tool bridge scratch | `Hosting/ToolBridge/ToolBridgeScratch.cs` | `EXCEPTION-BOOTSTRAP` | Creates, fills, reads and removes the scratch folder of one bridged call, around the mounts that present it |
+| Operator shell | `Cli.Commands.Scripting/Shell/ProcessOperatorShellRunner.cs` | `OUT-OF-SCOPE` | Probes `PATH` for the `setsid` binary |
+| Build validation | `Analysis/Core/Editing/DotnetBuildValidator.cs` | `OUT-OF-SCOPE` | Probes the host for the project that owns an edited file |
+| Shell confinement | `Tools.Code/Confinement/` (`BubblewrapProbe`, `SeatbeltProbe`, `ContainerDetector`, `WslInterop`), `Tools.Code/Sessions/` (`SeatbeltShellSandbox`, `AppContainerShellSandbox`, `Windows/AclGrants`, `Windows/AclIsolation`, `Windows/ShellSessionLedgerStore`, `Windows/WindowsShellSession`) | `OUT-OF-SCOPE` (probes, scratch folders, `PATH` lookup); `EXCEPTION-BOOTSTRAP` (AppContainer TEMP folder, ACLs, session ledger) | Find `bwrap`, `sandbox-exec`, a container's markers or WSL; read the physical paths the VFS already resolved to build the kernel's view of the mounts; provision the OS-level view of a confined session below the VFS. The confined process, not the framework, uses them |
+| Browser engines | `Tools.Web/Chromium/` (`ChromiumEngine`, `ChromiumProfile`), `Tools.Web/Firefox/` (`FirefoxEngine`, `FirefoxProfile`), `Tools.Web/Obscura/ObscuraEngine`, `Tools.Web/Safari/SafariEngine` | `OUT-OF-SCOPE` | Probe the host for the browser program; the browser's own profile folders sit outside every mount, and the browser, not the framework, reads and writes there |
+| agent-cli provider | `Interop.AgentCli/Process/AgentCliProcessLauncher.cs`, `Interop.AgentCli.Relay/Program.cs` | `OUT-OF-SCOPE` | The agent CLI is a process of the user's machine: its prompt file, socket, working folder and the relay's scratch folder are its own, never a mount of the run |
+| Forge | `Forge/ForgeFiles.cs`, `Forge/ForgeScheduleAdapters.cs`, `Forge/UseCases/UseCaseLocalModel.cs` | `OUT-OF-SCOPE` | Moves, renames and sets the mode bits of paths the forge's `IFileSystemService` already resolved and validated (the service has no such operation); writes, reads and deletes systemd user units in the operating system's own unit directory; probes the tool's install directory for packaged model files |
 | Security primitive | `Security/PathValidator.cs` | (allowlist) | symlink/realpath resolution is its job |
 | Watcher bridge | `Analysis/.../FileSystemWatcherCodebaseWatcher.cs` | `EXCEPTION-WATCHER-BRIDGE` | Adapts `System.IO.FileSystemWatcher` to `ICodebaseWatcher` |
 | RaggableTree probe | `Analysis/Core/FileSystemDiscoverer.cs` (diagnostic probe only) | `OUT-OF-SCOPE` | The *batch discovery itself* runs on `EnumerateFilesAsync`; the probe deliberately counts physical entries to distinguish "VFS yielded nothing" from "disk empty" |
@@ -110,7 +118,8 @@ These accesses cannot go through the VFS by nature and are **permanently** allow
 `GetEntryKindAsync`, `TryGetEntryAsync`, `TryReadAllTextAsync` / `TryReadAllBytesAsync`,
 `OpenReadStreamAsync`, `WriteAllTextAsync` / `WriteAllBytesAsync` / `AppendAllTextAsync`,
 `OpenWriteStreamAsync` / `OpenAppendStreamAsync`, `CreateDirectoryAsync`, `DeleteAsync`,
-`CopyAsync`. Change notifications come from the separate `IVirtualFileSystemWatcher`.
+`CopyAsync`, `MoveAsync` (an atomic rename on one volume), and the `WorkingDirectory` and
+`WriteDirectory` properties. Change notifications come from the separate `IVirtualFileSystemWatcher`.
 `AddOrkeonFileSystem(configuration)` registers both.
 
 A mount is declared as a string — `[<ulid>|]<physical>:<virtual>:<rights>[;<subpath>:<rights>…]`:
@@ -287,7 +296,7 @@ Absent, nothing changes: the mounts (and the `working_root`, if any) alone confi
 ### The file system in the prompt
 
 An agent with a file-system tool (`IBaseTool.UsesFileSystem`: the file, search, RAG, attachment tools,
-`email_parser`, `image_generation`, `browser`, `index_codebase`, `incremental_reindex`, `list_mounts`,
+`email_parser`, `json_tool`, `image_generation`, `browser`, `index_codebase`, `incremental_reindex`, `list_mounts`,
 `shell_command`) gets a `## File system` section in its system prompt: its scope's entries, else the
 run's agent-facing mounts (internal ones never), each with its rights and sub-path overrides, sorted by
 virtual path so the prompt is the same from run to run; then its working root, or the directory relative
@@ -375,7 +384,7 @@ scope*. A registry composed of the execution's own mounts alone would leave the 
 
 **Who enters one today.** `orkeon-host` is the one shipped runner host that does, once per
 hosted crew, from `Orkeon:Host:Crews:*:Mounts` — so two hosted crews may each address their own
-`/output` over different folders, which the single flat boot registry cannot express. The `orkeon forge` trial (`ForgeTrialScope`) enters one too, over its trial folders. Every other
+`/output` over different folders, which the single flat boot registry cannot express. The `orkeon forge` trial (`ForgeTrialScope`) enters one too, over its trial folders. `orkeon bridge serve` enters one per bridged call, over the call's scratch folders and its own internal mounts only — on purpose, it does not carry its agent-facing mounts forward ([Tool bridge](security.md#tool-bridge)). Every other
 runner keeps the boot mounts: one process per launch makes the question moot for them.
 
 The guards apply to scoped mounts exactly as to boot mounts, because they run per operation over

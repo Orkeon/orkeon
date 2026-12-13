@@ -123,7 +123,7 @@ eux-mêmes de fichier embarqué : `json_tool` (opère sur des chaînes JSON inli
 `file_write` (écrit seulement), `http_api` / `web_scrape` (ressources distantes) et
 `relational_database_query` (chaîne de connexion fournie par l'appelant). Un exemple
 bâti uniquement sur ceux-là n'a besoin d'aucune donnée montée ; voir
-`examples/09-experimental/97-multi-party-negotiation`, qui ne monte rien et reçoit
+`examples/09-experimental/97-multi-party-negotiation`, qui ne monte aucune donnée d'entrée (seulement `/output`) et reçoit
 son scénario via `--initial-context` — son `data/procurement-brief.md` est un brief
 lisible à condenser dans ce flag, qu'aucun outil ne lit.
 

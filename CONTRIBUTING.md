@@ -295,7 +295,7 @@ public void ShouldTransitionFromIdleToBusy_WhenStartingTask()
 
     // Assert
     Assert.Equal(AgentStatus.Busy, agent.Status);
-    Assert.Equal(taskId, agent.CurrentTask);
+    Assert.Contains(taskId, agent.CurrentTasks);
 }
 ```
 
@@ -423,8 +423,9 @@ matter of opinion — it is **recorded in the repository** and enforced at build
   a `**[breaking]**` CHANGELOG entry with a migration note.
 - **`[Experimental]` surfaces are outside this commitment.** A2A, Autonomous
   orchestration, corrective RAG, the MCP integration, per-model capabilities, host HTTP
-  security and the run history ports carry
-  `[Experimental("ORKEXP00x")]` diagnostics: referencing them is a compile error you
+  security, the run history ports, System One's pick, the conversation pruning port,
+  the `agent-cli` provider and the forge library carry
+  `[Experimental("ORKEXP0xx")]` diagnostics: referencing them is a compile error you
   suppress explicitly, which is your opt-in to a surface that may change in any
   release. See [docs/reference/experimental-apis.md](docs/reference/experimental-apis.md).
 - **Stability commitment for the 1.x line**: no breaking change to a non-experimental

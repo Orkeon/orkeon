@@ -2,7 +2,7 @@
 
 # MCP Integration (Model Context Protocol)
 
-> **Status**: Experimental (`[Experimental("ORKEXP004")]` on every MCP type — see
+> **Status**: Experimental (`[Experimental("ORKEXP004")]` on the MCP types, the JSON-RPC envelope and the `mcp_prompt_get` tool's types aside — see
 > [Experimental APIs](../reference/experimental-apis.md)). Dual-era: client and server speak both protocol lineages.
 > Code: `src/core/Orkeon.Infrastructure/MCP/`.
 
@@ -115,7 +115,9 @@ listings, so one of the wrong shape lists what could be read, with a warning.
 The client's warnings carry an event name a log filter can match: `mcp.tool.unreadable` (a tool set aside, its
 entry or its `inputSchema`), `mcp.entry.unreadable` (a prompt or a resource set aside), `mcp.entry.duplicate`
 (a tool, a prompt or a resource listed twice), `mcp.listing.unreadable` (a `prompts/list` or `resources/list` of
-the wrong shape) and `mcp.tool.rejected` (a name another tool holds).
+the wrong shape), `mcp.tool.rejected` (a name another tool holds) and `mcp.tool.held` (a re-listing that finds the
+tool's name held by another instance of it, which a tool bridge runs elsewhere: that instance keeps the name and
+the change is not applied).
 
 ### Server (`McpServer`) — dual-era on one endpoint
 
@@ -556,9 +558,11 @@ Aligned with [Known limitations](../reference/limitations.md):
 
 ## Experimental status
 
-Every MCP type carries `[Experimental("ORKEXP004")]`: referencing them from your code is a
-compiler error until you suppress the diagnostic — that suppression is your opt-in
-acknowledgement that the surface (notably the wire types) may still move. See
+Every MCP type carries `[Experimental("ORKEXP004")]`, except the JSON-RPC envelope (`JsonRpcRequest`,
+`JsonRpcResponse`, `JsonRpcNotification`, `JsonRpcError`, `JsonRpcErrorCodes`), which is stable, and the
+`mcp_prompt_get` tool's types (`McpPromptGetTool` and its request, response and message types): referencing the
+others from your code is a compiler error until you suppress the diagnostic — that suppression is your opt-in
+acknowledgement that the surface (notably the modern protocol types) may still move. See
 [Experimental APIs](../reference/experimental-apis.md).
 
 ---

@@ -194,7 +194,7 @@ changez pas :
 await ctx.state.with(prev => ({ ...prev, count: prev.count + 1 }));
 ```
 
-Affecter directement (`ctx.state.count = 1`) lève `StateMutationOutsideWithException`. L'état
+Affecter directement (`ctx.state.count = 1`) lève une `StateMutationOutsideWithError` (`clrType` `"StateMutationOutsideWithException"`). L'état
 est un `Proxy` JS dont le trap `set` existe pour rendre cela bruyant plutôt que perdu.
 
 `ctx.signal` est un **`CancellationToken` .NET projeté par interop**, pas un `AbortSignal` du

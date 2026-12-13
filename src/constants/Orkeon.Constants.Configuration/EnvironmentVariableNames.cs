@@ -60,6 +60,24 @@ public static class EnvironmentVariableNames
     /// <summary>The address of Ollama when the provider is given none.</summary>
     public const string OllamaBaseUrl = "OLLAMA_BASE_URL";
 
+    /// <summary>The token of the github tool, unless the settings name another variable.</summary>
+    public const string GitHubToken = "GITHUB_TOKEN";
+
+    /// <summary>The token of the github tool read last, the second name the GitHub CLI reads.</summary>
+    public const string GitHubCliToken = "GH_TOKEN";
+
+    /// <summary>Set to <c>true</c> by the official .NET container images: the host is a container.</summary>
+    public const string DotNetRunningInContainer = "DOTNET_RUNNING_IN_CONTAINER";
+
+    /// <summary>The X display: under Linux, with <see cref="WaylandDisplay"/>, whether a browser can open a window.</summary>
+    public const string Display = "DISPLAY";
+
+    /// <summary>The Wayland display: under Linux, with <see cref="Display"/>, whether a browser can open a window.</summary>
+    public const string WaylandDisplay = "WAYLAND_DISPLAY";
+
+    /// <summary>Asks a program for no colour, whatever its value but an empty one (no-color.org).</summary>
+    public const string NoColor = "NO_COLOR";
+
     /// <summary>The Terminal.Gui driver of the text interfaces.</summary>
     public const string TuiDriver = "TUI_DRIVER";
 
@@ -110,6 +128,11 @@ public static class EnvironmentVariableNames
         new(OllamaBaseUrl, [Cli, ServiceHost, Repl], "the address of an Ollama server",
             "The address the Ollama provider uses when it is given none: `Llm:BaseUrl` wins over it, and " +
             "`http://localhost:11434` is what remains without either."),
+        new(GitHubToken, [Cli, ServiceHost, Repl], "a GitHub token",
+            "The token of the `github` tool when `Orkeon:Tools:GitHub:Token` is empty: the default of " +
+            "`Orkeon:Tools:GitHub:TokenVariable`, which may name another variable."),
+        new(GitHubCliToken, [Cli, ServiceHost, Repl], "a GitHub token",
+            "The token of the `github` tool read last, after the variable `Orkeon:Tools:GitHub:TokenVariable` names."),
         new(TuiDriver, [Repl], "`windows`, `dotnet` or `ansi`",
             "The Terminal.Gui driver of the text interfaces, for diagnosis. Unset: `windows` under Windows, `dotnet` " +
             "elsewhere — `ansi` draws nothing under WSL and in many container terminals."),
@@ -118,6 +141,9 @@ public static class EnvironmentVariableNames
         new(OtlpEndpoint, [Cli, ServiceHost], "the address of an OTLP collector",
             "Turns the OpenTelemetry export on when `Telemetry:OtlpEndpoint` is empty; the exporter reads the address, " +
             "and the other `OTEL_EXPORTER_OTLP_*` variables, by itself."),
+        new(DotNetRunningInContainer, [Cli, ServiceHost, Repl], "`true`",
+            "The host counts as a container, its boundary being the isolation: `Orkeon:Tools:Shell:Confinement:Mode` " +
+            "`Auto` leaves the shell unconfined. `/.dockerenv` or `/run/.containerenv` has the same effect."),
         new(XdgConfigHome, [Cli, ServiceHost, Repl], "an absolute directory",
             "Under Linux and macOS, the root of the per-user settings — `$XDG_CONFIG_HOME/Orkeon/appsettings.json`, " +
             "`~/.config` when it is unset — and of the systemd user units `orkeon forge schedule` installs."),
@@ -125,6 +151,14 @@ public static class EnvironmentVariableNames
             "No text interface opens: `orkeon-repl` falls back to its plain console."),
         new(Terminal, [Repl], "a terminal type",
             "Under Linux, unset or empty has the effect of `CI=true`: there is no terminal to draw in."),
+        new(NoColor, [Repl], "any value but an empty one",
+            "The split-pane console starts in the palette without colour when `Orkeon:Cli:Tui:Theme` is left out."),
+        new(Display, [Cli, ServiceHost, Repl], "an X display",
+            "Under Linux, empty along with `WAYLAND_DISPLAY`: the browser starts without a window, whatever " +
+            "`Orkeon:Tools:Browser:Headless` says."),
+        new(WaylandDisplay, [Cli, ServiceHost, Repl], "a Wayland display",
+            "Under Linux, empty along with `DISPLAY`: the browser starts without a window, whatever " +
+            "`Orkeon:Tools:Browser:Headless` says."),
     ];
 
     /// <summary>

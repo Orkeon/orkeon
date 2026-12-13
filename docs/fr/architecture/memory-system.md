@@ -366,9 +366,10 @@ Les appels d'embedding ne sont pas comptés par le compteur de jetons ([Limites 
 
 #### Ce que le rappel ne fait pas
 
-- **Pas de LLM dans le rappel** : ni extraction de faits, ni rappel classé par LLM, ni score composite
-  récence/importance (celui de CrewAI) : le rappel est vectoriel. La [mémoire cognitive](#mémoire-cognitive)
-  est l'option C# qui analyse par LLM.
+- **Pas de LLM dans le rappel par défaut** : ni extraction de faits, ni rappel classé par LLM, ni score composite
+  récence/importance (celui de CrewAI) : sans la mémoire cognitive, le rappel est vectoriel. Avec
+  `Orkeon:CognitiveMemory:Enabled`, la [mémoire cognitive](#mémoire-cognitive) classe le rappel par score composite
+  ([Dans un run](#dans-un-run)).
 
 ## Chiffrement au repos
 

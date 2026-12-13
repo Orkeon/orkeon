@@ -47,7 +47,7 @@ _model = None
 
 
 def model():
-    # Loaded on the first call, never at startup: Orkeon waits 30 s for the handshake.
+    # Loaded on the first call, never at startup: Orkeon waits 30 s for the handshake (`ConnectTimeout`).
     global _model
     if _model is None:
         from faster_whisper import WhisperModel
@@ -163,10 +163,10 @@ at load with the ordinary `unknown tool(s)` line, which lists the tools that are
 | The server is a separate process: it reads the disk, not the VFS. The agents only know virtual paths, and the client passes the arguments unchanged. | `McpToolAdapter.CallAsync` | It maps `/audio/…` onto its own folder and refuses a path that leaves it. The mount's `ro` binds the agents, not the server: the server reads and writes what its operating-system user can. |
 | Only the `text` blocks of a result reach the agent. | `McpToolAdapter.CallAsync` | It returns text. |
 | A tool result is cut at 4000 characters; `file_read` gets 32,000. | `AgentDefaults.MaxToolResultLength`, `MaxToolResultLengthOverrides` | It writes the whole transcript to a file and returns its virtual path when the text is longer than `INLINE_LIMIT`. |
-| The handshake must answer within 30 s at startup. | the runners' MCP startup step | It loads the model on the first call. |
+| The handshake must answer within 30 s at startup; a slow server may raise `ConnectTimeout`. | `McpServerConfig.ConnectTimeout` (`MCP:Servers:<id>:ConnectTimeout`, 30 s by default) | It loads the model on the first call. |
 | A tool name the registry already holds is refused; the earlier tool keeps it. | `McpToolProvider` | It names its tool `transcribe_audio`, no built-in name. |
 | The legacy handshake asks for `2025-11-25` and refuses a server that answers `2025-03-26`. | `McpClient.InitializeAsync` | It needs an `mcp` package that does not answer `2025-03-26` (the client accepts `2025-11-25`, `2025-06-18` and `2024-11-05`); `uv run --with mcp` takes the latest. |
-| The HTTP transport sends an `Authorization` header only from `Auth` (a bearer or basic credential read from the environment); no OAuth. | `StreamableHttpMcpTransport`, `IMcpRequestAuthenticator` | It runs over stdio. |
+| The HTTP transport sends an `Authorization` header only from `Auth`: a bearer or basic credential read from the environment, or an OAuth 2.0 token (`oauth2-client-credentials`, `oauth2-device`, see [MCP integration](../architecture/mcp.md)). | `StreamableHttpMcpTransport`, `IMcpRequestAuthenticator` | It runs over stdio. |
 
 A transcript is data from outside: it crosses the result sanitizer like any tool result
 (`Security:ToolResults`), so a recording that says "ignore previous instructions" is screened

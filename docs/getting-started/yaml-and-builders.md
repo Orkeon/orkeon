@@ -10,7 +10,7 @@ The three main entities are built via fluent builders defined in the Domain laye
 
 - `AgentBuilder` (`Orkeon.Domain.Agent`): configures role, goal, backstory, tools, execution constraints, prompt templates (`SystemTemplate` replaces the default role section of the agent's system prompt, `ResponseTemplate` is appended to it as the expected response format, and `PromptTemplate` wraps the task's prompt at each `{{ .Prompt }}` and is refused by `Build()` without that mark), tool access policy, and the provider the agent's turns run on when it carries its own (`.WithLlm(provider)` — `Agent.Llm`, metered as the agent's work; a Microsoft Agent Framework agent through [`.WithAgentFrameworkAgent(agent)`](../reference/agent-framework-interop.md)). `Build()` refuses it with a host profile (`.WithLlmConfig(LlmConfig.OnProfile(name))`), and, on a provider that runs its own tools — a MAF agent —, with `.WithTool` or `.AllowDelegation()`
 - `CrewTaskBuilder` (`Orkeon.Domain.Task`): configures description, expected output, priority, dependencies, output JSON schema, async mode (`.Async()` — honoured by a sequential crew, refused by `CrewBuilder.Build()` outside Sequential and Parallel), human intervention
-- `CrewBuilder` (`Orkeon.Domain.Crew`): configures name, goal, process type, agents, tasks, planning (`.Planning()`, on the provider `.WithPlanningLlm(provider)` sets — refused without `.Planning()`), memory, callbacks, dynamic agents, and the manager of a hierarchical crew — an agent (`.Hierarchical(manager)`, `.WithManager(agent)`), or a provider of its own (`.WithManagerLlm(provider)`, CrewAI's `manager_llm`: the manager assigns and reviews on it, the crew then needs no manager agent and every agent works). A manager agent is also a consensual crew's arbiter; a manager LLM also hands an autonomous crew's tasks out. `Build()` refuses either in a process that has none
+- `CrewBuilder` (`Orkeon.Domain.Crew`): configures name, goal, process type, agents, tasks, planning (`.Planning()`, on the provider `.WithPlanningLlm(provider)` sets — refused without `.Planning()`), memory (`.EnableMemory()`, `.WithMemoryProvider(type)`), request rate (`.MaxRpm(n)`), the autonomous budget (`.Budget(...)`), the decision mode (`.DecisionMode(...)`), the graph (`.WithGraphConfig(...)`), dynamic agents, and the manager of a hierarchical crew — an agent (`.Hierarchical(manager)`, `.WithManager(agent)`), or a provider of its own (`.WithManagerLlm(provider)`, CrewAI's `manager_llm`: the manager assigns and reviews on it, the crew then needs no manager agent and every agent works). A manager agent is also a consensual crew's arbiter; a manager LLM also hands an autonomous crew's tasks out. `Build()` refuses either in a process that has none
 
 Each builder internally delegates to the factory methods `Agent.Create()`, `CrewTask.Create()`, `Crew.Create()` and throws a `BuilderValidationException` if the required fields are missing.
 
@@ -179,6 +179,13 @@ var crew = await crewFactory.CreateFromConfigAsync(config, ct);
 var config = await loader.LoadFromDirectoryAsync("/crews/research/", ct);
 var crew = await crewFactory.CreateFromConfigAsync(config, ct);
 // Automatically loads: crew.yaml, agents.yaml, tasks.yaml
+```
+
+**String mode**: the YAML of a single-file crew held in memory, no mount needed
+
+```csharp
+var config = await loader.LoadFromStringAsync(yaml, ct);
+var crew = await crewFactory.CreateFromConfigAsync(config, ct);
 ```
 
 **Per-entity directory mode**: crew settings in `config.yaml`

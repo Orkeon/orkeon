@@ -18,7 +18,7 @@
 > numéroté qui a un `config.yaml` ou un `main.ork.ts`) : le README existe ; un titre de
 > lancement (`## Run`, `## Run it`, `## Running`, `## Usage`, `## Lancement`, `## Lancer`, `## Exécuter` — à
 > n'importe quel niveau de `##` à `######`) contient une commande `orkeon run <config>`, ou
-> la forme depuis les sources `dotnet run --project …Scripting.Cli -- run <config>`, dont le
+> la forme depuis les sources `dotnet run --project …Scripting.Cli -- run <config>`, le chemin `<config>` sur la même ligne que `run`, dont le
 > chemin `.yaml`/`.ork.ts` — écrit depuis la racine du dépôt — existe (une commande hors
 > d'un tel titre n'est qu'un avertissement) ; chaque lien relatif se résout ; le README
 > de la catégorie mentionne l'exemple ; et `examples/INDEX.md` / `examples/usecases.json`
@@ -93,8 +93,7 @@ appel LLM), ajoutez `--validate`.
 **Depuis un checkout des sources** (sans installation — exécute votre code local) :
 
 ```bash
-dotnet run --project src/scripting/Orkeon.Scripting.Cli -- run \
-  examples/<chemin>/config.yaml \
+dotnet run --project src/scripting/Orkeon.Scripting.Cli -- run examples/<chemin>/config.yaml \
   --settings examples/appsettings/appsettings.<provider>.local.json \
   --mount ./out:/output:rw
 ```

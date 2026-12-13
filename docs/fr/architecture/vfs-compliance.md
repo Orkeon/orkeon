@@ -53,7 +53,7 @@ Tout autre fichier légitimement « brut » s'appuie sur un `[SuppressVfsComplia
 
 ## Opt-out : `[SuppressVfsCompliance]`
 
-Pour les exceptions documentées qui ne correspondent à aucune exemption par chemin, appliquer l'attribut déclaré dans `src/core/Orkeon.Domain/Attributes/SuppressVfsComplianceAttribute.cs` (espace de noms `Orkeon.Compliance.Vfs`). L'analyseur le reconnaît à son nom complet, pas à son assembly : un projet qui ne référence pas `Orkeon.Domain` en déclare sa propre copie `internal` — c'est ce que fait `Orkeon.Hosting.Aspire` :
+Pour les exceptions documentées qui ne correspondent à aucune exemption par chemin, appliquer l'attribut déclaré dans `src/core/Orkeon.Domain/Attributes/SuppressVfsComplianceAttribute.cs` (espace de noms `Orkeon.Compliance.Vfs`). L'analyseur le reconnaît à son nom complet, pas à son assembly : un projet qui ne référence pas `Orkeon.Domain` en déclare sa propre copie `internal` — c'est ce que font `Orkeon.Hosting.Aspire` et `Orkeon.Interop.AgentCli.Relay` :
 
 ```csharp
 [Orkeon.Compliance.Vfs.SuppressVfsCompliance("EXCEPTION-BOOTSTRAP: provisions the physical directory the /sandbox mount points at")]
@@ -90,6 +90,14 @@ Ces accès ne peuvent pas passer par le VFS par nature et sont **définitivement
 | Toolchain | `Scripting/Toolchain/EsbuildTranspiler.cs` | `OUT-OF-SCOPE` | Localise le binaire `esbuild` + fichiers temp de transpilation ; chaîne d'outils hôte |
 | Toolchain (vérification de types) | `Scripting/Toolchain/TscTypeChecker.cs` | `OUT-OF-SCOPE` (localiser `tsc`), `EXCEPTION-BOOTSTRAP` (le dossier de travail) | `tsc` est un processus externe qui lit et imprime des chemins physiques : le vérificateur écrit un dossier de travail (roll-up des typings, tsconfig, copies du script et de ses modules importés dont le pragma `orkeon-script` est blanchi) sous le répertoire temporaire, hors du VFS et non monté : rien dans le framework ne le relit. Chaque chemin de la sortie du compilateur et d'un message d'échec est remappé vers son chemin virtuel avant affichage ; le dossier est supprimé à la fin, y compris sur annulation |
 | Applications hôtes (pré-DI) | `orkeon-host` (`CrewHostService`, `HostCrewMounts`, `HostStartup`, `Files/HostFilesStartup`, `Files/ConversationStore`), `Hosting/CrewDirectoryLayout`, le point d'entrée `orkeon` (`Orkeon.Scripting.Cli`, à l'échelle de l'assembly), le `Program` du REPL | `EXCEPTION-BOOTSTRAP` | Valident ou classent les chemins de crew, de script et de settings fournis par l'opérateur avant qu'aucun mount n'existe ; créent et listent les dossiers des conversations, sur lesquels `/inbox` et `/outbox` sont ensuite montés |
+| Applications hôtes (autres) | `Hosting/McpCrewToolHost` (chemins de crew tapés sur la ligne de commande) ; `Hosting/InstallChannelReader` (le marqueur de l'empaquetage dans le dossier d'installation de l'exécutable), `Host/Files/CrewFileFolders` (compare les dossiers où mènent deux montages de l'opérateur, n'ouvre rien), `Hosting.Aspire/OrkeonResourceBuilderExtensions` (un AppHost compose les chemins hôte des processus qu'il lance) | `EXCEPTION-BOOTSTRAP` (`McpCrewToolHost`), `OUT-OF-SCOPE` (les autres) | Avant qu'aucun VFS n'existe, ou hors de tout montage |
+| Dossier de travail du pont d'outils | `Hosting/ToolBridge/ToolBridgeScratch.cs` | `EXCEPTION-BOOTSTRAP` | Crée, remplit, lit et supprime le dossier de travail d'un appel ponté, autour des montages qui le présentent |
+| Shell de l'opérateur | `Cli.Commands.Scripting/Shell/ProcessOperatorShellRunner.cs` | `OUT-OF-SCOPE` | Cherche le binaire `setsid` sur le `PATH` |
+| Validation de build | `Analysis/Core/Editing/DotnetBuildValidator.cs` | `OUT-OF-SCOPE` | Cherche sur l'hôte le projet qui possède un fichier modifié |
+| Confinement du shell | `Tools.Code/Confinement/` (`BubblewrapProbe`, `SeatbeltProbe`, `ContainerDetector`, `WslInterop`), `Tools.Code/Sessions/` (`SeatbeltShellSandbox`, `AppContainerShellSandbox`, `Windows/AclGrants`, `Windows/AclIsolation`, `Windows/ShellSessionLedgerStore`, `Windows/WindowsShellSession`) | `OUT-OF-SCOPE` (sondes, dossiers de travail, recherche sur le `PATH`) ; `EXCEPTION-BOOTSTRAP` (dossier TEMP de l'AppContainer, ACL, registre des sessions) | Trouvent `bwrap`, `sandbox-exec`, les marqueurs d'un conteneur ou WSL ; lisent les chemins physiques que le VFS a déjà résolus pour bâtir la vue des montages du noyau ; provisionnent sous le VFS la vue système d'une session confinée. Le processus confiné, pas le framework, s'en sert |
+| Moteurs de navigateur | `Tools.Web/Chromium/` (`ChromiumEngine`, `ChromiumProfile`), `Tools.Web/Firefox/` (`FirefoxEngine`, `FirefoxProfile`), `Tools.Web/Obscura/ObscuraEngine`, `Tools.Web/Safari/SafariEngine` | `OUT-OF-SCOPE` | Cherchent le programme du navigateur sur l'hôte ; les dossiers de profil du navigateur sont hors de tout montage, et c'est le navigateur, pas le framework, qui y lit et écrit |
+| Fournisseur agent-cli | `Interop.AgentCli/Process/AgentCliProcessLauncher.cs`, `Interop.AgentCli.Relay/Program.cs` | `OUT-OF-SCOPE` | Le CLI d'agent est un processus de la machine de l'utilisateur : son fichier de prompt, sa socket, son dossier de travail et le dossier de travail du relais sont les siens, jamais un montage du run |
+| Forge | `Forge/ForgeFiles.cs`, `Forge/ForgeScheduleAdapters.cs`, `Forge/UseCases/UseCaseLocalModel.cs` | `OUT-OF-SCOPE` | Déplace, renomme et règle les bits de mode de chemins que l'`IFileSystemService` de la forge a déjà résolus et validés (le service n'a pas ces opérations) ; écrit, lit et supprime des unités utilisateur systemd dans le dossier d'unités du système ; cherche les fichiers de modèle empaquetés dans le dossier d'installation de l'outil |
 | Primitive sécurité | `Security/PathValidator.cs` | (allowlist) | résolution symlink/realpath = son rôle |
 | Watcher bridge | `Analysis/.../FileSystemWatcherCodebaseWatcher.cs` | `EXCEPTION-WATCHER-BRIDGE` | Adapte `System.IO.FileSystemWatcher` vers `ICodebaseWatcher` |
 | Sonde RaggableTree | `Analysis/Core/FileSystemDiscoverer.cs` (sonde diagnostique uniquement) | `OUT-OF-SCOPE` | La *découverte batch elle-même* utilise `EnumerateFilesAsync` ; la sonde compte délibérément les entrées physiques pour distinguer « le VFS n'a rien renvoyé » de « le disque est vide » |
@@ -110,7 +118,8 @@ requis), `ToVirtualPath`, `GetAvailableMounts`, `EnumerateFilesAsync`, `ExistsAs
 `GetEntryKindAsync`, `TryGetEntryAsync`, `TryReadAllTextAsync` / `TryReadAllBytesAsync`,
 `OpenReadStreamAsync`, `WriteAllTextAsync` / `WriteAllBytesAsync` / `AppendAllTextAsync`,
 `OpenWriteStreamAsync` / `OpenAppendStreamAsync`, `CreateDirectoryAsync`, `DeleteAsync`,
-`CopyAsync`. Les notifications de changement viennent de l'interface distincte
+`CopyAsync`, `MoveAsync` (un renommage atomique sur un même volume), et les propriétés
+`WorkingDirectory` et `WriteDirectory`. Les notifications de changement viennent de l'interface distincte
 `IVirtualFileSystemWatcher`. `AddOrkeonFileSystem(configuration)` enregistre les deux.
 
 Un mount se déclare par une chaîne — `[<ulid>|]<physique>:<virtuel>:<droits>[;<sous-chemin>:<droits>…]` :
@@ -303,7 +312,7 @@ Absent, rien ne change : les mounts (et la `working_root`, s'il y en a une) conf
 ### Le système de fichiers dans le prompt
 
 Un agent qui a un outil de fichiers (`IBaseTool.UsesFileSystem` : les outils fichier, de recherche, RAG,
-de pièces jointes, `email_parser`, `image_generation`, `browser`, `index_codebase`, `incremental_reindex`,
+de pièces jointes, `email_parser`, `json_tool`, `image_generation`, `browser`, `index_codebase`, `incremental_reindex`,
 `list_mounts`, `shell_command`) reçoit une section `## File system` dans son prompt système : les entrées
 de son périmètre, sinon les mounts du run visibles des agents (jamais les internes), chacun avec ses
 droits et ses surcharges de sous-chemin, triés par chemin virtuel pour que le prompt soit le même d'un run
@@ -398,7 +407,7 @@ comme un échec de run générique.
 **Qui en entre un aujourd'hui.** `orkeon-host` est le seul hôte de runner livré qui le
 fasse, une fois par crew hébergé, depuis `Orkeon:Host:Crews:*:Mounts` — deux crews hébergés peuvent
 donc adresser chacun son `/output` sur des dossiers différents, ce que l'unique registre de boot,
-plat, ne sait pas exprimer. L'essai de `orkeon forge` (`ForgeTrialScope`) en entre un aussi, sur ses dossiers d'essai. Tous les autres runners gardent les mounts de boot : un processus par
+plat, ne sait pas exprimer. L'essai de `orkeon forge` (`ForgeTrialScope`) en entre un aussi, sur ses dossiers d'essai. `orkeon bridge serve` en entre un par appel ponté, sur les dossiers de travail de l'appel et ses seuls montages internes — à dessein, il ne reporte pas ses montages exposés aux agents ([Pont d'outils](security.md#pont-doutils)). Tous les autres runners gardent les mounts de boot : un processus par
 lancement rend la question sans objet chez eux.
 
 Les gardes s'appliquent aux mounts scopés exactement comme aux mounts de démarrage, car elles
