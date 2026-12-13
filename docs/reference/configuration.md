@@ -1138,18 +1138,20 @@ Embedding cache. Bound like [`Orkeon:Embeddings`](#orkeonembeddings).
 
 ### `Orkeon:VectorSearch`
 
-Vector search options. Bound by `AddOrkeonVectorSearch(configuration)`, which
-`AddOrkeonInfrastructure(configuration)` calls. No component reads their values today, not even
-in a C# host: the three keys are bound and declared, and have no effect.
+Vector search options. **Obsolete**: removed at the next major version. Bound by
+`AddOrkeonVectorSearch(configuration)`, which `AddOrkeonInfrastructure(configuration)` calls, and
+declared; no component reads their values, not even in a C# host, so the three keys have no effect.
+`VectorSearchOptions` is marked `[Obsolete]`; a memory search takes its `topK` and `minScore` as
+arguments.
 
 <!-- settings:Orkeon:VectorSearch -->
 **Read by**: a host written in C# only, through `AddOrkeonVectorSearch()` — no shipped binary reads this section.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `DefaultMinScore` | number | `0.7` | The default minimum similarity score threshold. |
-| `DefaultTopK` | integer | `10` | The default number of top results to return. |
-| `PreferVectorSearch` | boolean | `true` | Whether to prefer vector search over text-based search when available. No component reads it today: the key is bound and declared, and has no effect. |
+| `DefaultMinScore` | number | `0.7` | The default minimum similarity score threshold. Obsolete: no component reads it, and it has no effect. |
+| `DefaultTopK` | integer | `10` | The default number of top results to return. Obsolete: no component reads it, and it has no effect. |
+| `PreferVectorSearch` | boolean | `true` | Whether to prefer vector search over text-based search when available. Obsolete: no component reads it, and it has no effect. |
 <!-- /settings -->
 
 ## RAG

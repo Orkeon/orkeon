@@ -183,7 +183,7 @@ Deux surcharges existent et produisent des conteneurs aux capacités **différen
 | Cœur (LLM baseline, mémoire in-memory, sécurité, sérialisation, outils) | ✅ | ✅ |
 | Télémétrie OpenTelemetry                  | ❌                          | ✅ (section `Telemetry`)                  |
 | MCP                                       | ❌                          | ✅                                        |
-| VectorSearch                              | ❌                          | ✅                                        |
+| VectorSearch (fournisseurs d'embeddings ; sa section `Orkeon:VectorSearch` est obsolète, sans effet) | ❌ | ✅ |
 | Store de connaissances (stub in-memory, avertit au premier usage) | ✅  | ✅                                        |
 | Système de fichiers virtuel (`IFileSystemService`) | ❌ (explicite : `AddOrkeonFileSystem(configuration)`) | ❌ (idem) |
 | Sous-système RAG                          | ❌ (opt-in : `AddOrkeonRag` + `AddOrkeonRagTools`) | ❌ (même opt-in)    |

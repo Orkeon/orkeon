@@ -179,7 +179,7 @@ Two overloads exist and produce containers with **different** capabilities:
 | Core (baseline LLM, in-memory memory, security, serialization, tools) | ✅ | ✅ |
 | OpenTelemetry telemetry                   | ❌                          | ✅ (`Telemetry` section)                  |
 | MCP                                       | ❌                          | ✅                                        |
-| VectorSearch                              | ❌                          | ✅                                        |
+| VectorSearch (embedding providers; its `Orkeon:VectorSearch` section is obsolete, without effect) | ❌ | ✅ |
 | Knowledge store (in-memory stub, warns on first use) | ✅            | ✅                                        |
 | Virtual file system (`IFileSystemService`) | ❌ (explicit: `AddOrkeonFileSystem(configuration)`) | ❌ (same)          |
 | RAG subsystem                             | ❌ (opt-in: `AddOrkeonRag` + `AddOrkeonRagTools`) | ❌ (same opt-in)     |

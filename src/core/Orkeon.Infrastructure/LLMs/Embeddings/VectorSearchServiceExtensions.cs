@@ -30,9 +30,11 @@ public static class VectorSearchServiceExtensions
             .Bind(configuration.GetSection(DefaultEmbeddingProviderResolver.EmbeddingsSectionKey))
             .DeclareSettings(DefaultEmbeddingProviderResolver.EmbeddingsSectionKey)
             .ValidateSettings(DefaultEmbeddingProviderResolver.ProviderProblem);
+#pragma warning disable CS0618 // VectorSearchOptions is obsolete (read by no component): still bound and declared until the next major version.
         services.AddOptions<VectorSearchOptions>()
             .Bind(configuration.GetSection(VectorSearchSectionKey))
             .DeclareSettings(VectorSearchSectionKey);
+#pragma warning restore CS0618
         services.AddOptions<EmbeddingCacheOptions>()
             .Bind(configuration.GetSection(DefaultEmbeddingProviderResolver.EmbeddingCacheSectionKey))
             .DeclareSettings(DefaultEmbeddingProviderResolver.EmbeddingCacheSectionKey);

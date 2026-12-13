@@ -1185,18 +1185,20 @@ Cache d'embeddings. Liée comme [`Orkeon:Embeddings`](#orkeonembeddings).
 
 ### `Orkeon:VectorSearch`
 
-Options de recherche vectorielle. Liée par `AddOrkeonVectorSearch(configuration)`, qu'appelle
-`AddOrkeonInfrastructure(configuration)`. Aucun composant n'en lit les valeurs aujourd'hui, pas
-même dans un hôte C# : ses trois clés sont liées et déclarées, et sans effet.
+Options de recherche vectorielle. **Obsolète** : retirée à la prochaine version majeure. Liée par
+`AddOrkeonVectorSearch(configuration)`, qu'appelle `AddOrkeonInfrastructure(configuration)`, et
+déclarée ; aucun composant n'en lit les valeurs, pas même dans un hôte C#, si bien que ses trois clés
+sont sans effet. `VectorSearchOptions` est marquée `[Obsolete]` ; une recherche en mémoire reçoit son
+`topK` et son `minScore` en arguments.
 
 <!-- settings:Orkeon:VectorSearch -->
 **Lue par** : un hôte écrit en C# seulement, par `AddOrkeonVectorSearch()` — aucun binaire livré ne lit cette section.
 
 | Clé | Type | Défaut | Sens |
 |---|---|---|---|
-| `DefaultMinScore` | nombre | `0.7` | Le seuil minimal de score de similarité par défaut. |
-| `DefaultTopK` | entier | `10` | Le nombre de meilleurs résultats renvoyés par défaut. |
-| `PreferVectorSearch` | booléen | `true` | S'il faut préférer la recherche vectorielle à la recherche textuelle quand elle est disponible. Aucun composant ne la lit aujourd'hui : la clé est liée et déclarée, et sans effet. |
+| `DefaultMinScore` | nombre | `0.7` | Le seuil minimal de score de similarité par défaut. Obsolète : aucun composant ne le lit, et il est sans effet. |
+| `DefaultTopK` | entier | `10` | Le nombre de meilleurs résultats renvoyés par défaut. Obsolète : aucun composant ne le lit, et il est sans effet. |
+| `PreferVectorSearch` | booléen | `true` | S'il faut préférer la recherche vectorielle à la recherche textuelle quand elle est disponible. Obsolète : aucun composant ne la lit, et elle est sans effet. |
 <!-- /settings -->
 
 ## RAG

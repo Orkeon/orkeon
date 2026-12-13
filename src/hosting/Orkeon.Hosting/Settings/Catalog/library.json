@@ -179,7 +179,7 @@
       "category": "memory-and-vectors",
       "hosts": [],
       "registration": "AddOrkeonVectorSearch",
-      "description": "Configuration options for vector similarity search."
+      "description": "Configuration options for vector similarity search. Obsolete: no component reads them, and they have no effect."
     },
     {
       "path": "Orkeon:Rag",
@@ -1870,21 +1870,21 @@
       "section": "Orkeon:VectorSearch",
       "type": "number",
       "default": 0.7,
-      "description": "The default minimum similarity score threshold."
+      "description": "The default minimum similarity score threshold. Obsolete: no component reads it, and it has no effect."
     },
     {
       "path": "Orkeon:VectorSearch:DefaultTopK",
       "section": "Orkeon:VectorSearch",
       "type": "integer",
       "default": 10,
-      "description": "The default number of top results to return."
+      "description": "The default number of top results to return. Obsolete: no component reads it, and it has no effect."
     },
     {
       "path": "Orkeon:VectorSearch:PreferVectorSearch",
       "section": "Orkeon:VectorSearch",
       "type": "boolean",
       "default": true,
-      "description": "Whether to prefer vector search over text-based search when available. No component reads it today: the key is bound and declared, and has no effect."
+      "description": "Whether to prefer vector search over text-based search when available. Obsolete: no component reads it, and it has no effect."
     },
     {
       "path": "Orkeon:Rag:Collection",

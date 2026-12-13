@@ -220,6 +220,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `"File Operations"`, as `HttpToolBase` does with `"Web Operations"`: it returned `"File Operations"` whatever the
   contract said. Of the shipped tools only `directory_read` declares one: its `Category` is now `"File System"`.
 
+### Deprecated — `VectorSearchOptions` and the `Orkeon:VectorSearch` section
+
+- **Deprecated**, removed at the next major version: `VectorSearchOptions` is marked `[Obsolete]`. No component reads
+  the `Orkeon:VectorSearch` section, not even in a C# host: a memory search takes its `topK` and `minScore` as
+  arguments (`IMemoryProvider.SearchSimilarAsync`). Nothing else changes: `AddOrkeonVectorSearch` still binds and
+  declares the section and registers the embedding providers, and a binary still warns at its start that no
+  component reads it ([configuration](docs/reference/configuration.md#orkeonvectorsearch)). A C# host that reads
+  `VectorSearchOptions` gets the compiler warning `CS0618`.
+
 ### Added — nine more variables in `EnvironmentVariableNames.ReadByName`
 
 - `EnvironmentVariableNames` gains `GitHubToken` (`GITHUB_TOKEN`), `GitHubCliToken` (`GH_TOKEN`),

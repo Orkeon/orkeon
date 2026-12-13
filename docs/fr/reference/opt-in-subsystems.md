@@ -22,7 +22,9 @@ la limite, le budget ou le filtrage qu'elle décrit. Le binaire le dit à son d�
 sur stderr par section, qui nomme l'extension par laquelle un hôte écrit en C# la lit — et
 `orkeon doctor` le rapporte en ligne `warn` de `runner-settings`. Il démarre quand même : un
 fichier de réglages partagé avec un hôte C# est légitime. Voir
-[Quand un réglage est refusé](./configuration.md#quand-un-réglage-est-refusé).
+[Quand un réglage est refusé](./configuration.md#quand-un-réglage-est-refusé). `Orkeon:VectorSearch`
+est sans effet dans un hôte C# aussi : elle est obsolète, et retirée à la prochaine version majeure
+([`Orkeon:VectorSearch`](./configuration.md#orkeonvectorsearch)).
 
 Chaque extension d'activation est **autoporteuse** : elle enregistre (via `TryAdd*`)
 toutes les dépendances dont le sous-système a besoin et qui ne sont pas déjà

@@ -22,7 +22,9 @@ limit, the budget or the screening it describes. The binary says so at its start
 stderr per section, naming the extension a host written in C# reads it through — and
 `orkeon doctor` reports it as a `warn` line of `runner-settings`. It starts all the same: a
 settings file shared with a C# host is a legitimate one. See
-[When a setting is refused](./configuration.md#when-a-setting-is-refused).
+[When a setting is refused](./configuration.md#when-a-setting-is-refused). `Orkeon:VectorSearch` has
+no effect in a C# host either: it is obsolete, and removed at the next major version
+([`Orkeon:VectorSearch`](./configuration.md#orkeonvectorsearch)).
 
 Each activation extension is **self-contained**: it registers (via `TryAdd*`)
 all the dependencies the subsystem needs that are not already provided by
