@@ -36,7 +36,7 @@ SonarQube: `SONAR_TOKEN=<your-token> bash scripts/sonar-analyze.sh` starts the s
 
 ### Before a pull request is opened or updated
 
-`bash scripts/pre-pr-check.sh` runs before every `gh pr create` and before every push to a branch with an open pull request: it catches what the CI refuses and a local build accepts (the .NET 11 SDK's analyzers, the CodeQL rules that have fired, the gitleaks scan of the history), listed in `.github/pre-pr-checks.md`. A `FAIL` line is fixed before the push; a `note` line is read against that file's tables. After the push, read `gh pr checks <n>` until every check has ended. When the CI refuses something the script let through, add the rule to the file, its pattern to the script and its case to `bash scripts/pre-pr-check.sh --self-test` in the same pull request.
+`bash scripts/pre-pr-check.sh` runs before every `gh pr create` and before every push to a branch with an open pull request: it catches what the CI refuses and a local build accepts (the .NET 11 SDK's analyzers, the CodeQL rules that have fired, the gitleaks scan of the history), listed in `.github/pre-pr-checks.md`. A `FAIL` line is fixed before the push; a `note` line is read against that file's tables. A run with no `FAIL` records its pass, `quick` or `full`, for the commit it checked (`.git/pre-pr-check/<sha>`); a branch that changes C# or MSBuild files needs `--full` (the Release build without incremental, where a stale project hides a warning, and the fast tests). After the push, read `gh pr checks <n>` until every check has ended. When the CI refuses something the script let through, add the rule to the file, its pattern to the script and its case to `bash scripts/pre-pr-check.sh --self-test` in the same pull request.
 
 ### File I/O goes through the VFS
 

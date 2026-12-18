@@ -4,6 +4,7 @@
 #   bash scripts/pre-pr-check.sh [--full] [base]   base: the branch the pull request targets (origin/main)
 #   bash scripts/pre-pr-check.sh --self-test       plants every pattern in a throw-away repository
 # FAIL: the CI refuses it for sure. note: code to read against the tables of .github/pre-pr-checks.md.
+# A run with no FAIL records `quick` or `full` in <git common dir>/pre-pr-check/<HEAD sha>.
 # --full runs, in their order, the steps of the ci.yml job build-test that run here. It cannot run:
 # "Free up runner disk space" (runner only); `dotnet restore` (run it yourself when a dependency
 # changed); test-smoke-notices.ps1 without pwsh; test-build-apt-index.sh without apt-ftparchive; the
@@ -254,4 +255,9 @@ else
   note "build, tests and the other build-test steps not run: pass --full"
 fi
 note "not checked here: the .NET 11 build and CodeQL beyond the patterns above (.github/pre-pr-checks.md)"
+# A pass is recorded for the commit it checked, `quick` or `full`, so that a push hook can ask for it.
+if [ "$failed" -eq 0 ]; then
+  stamps="$(git rev-parse --path-format=absolute --git-common-dir)/pre-pr-check"
+  mkdir -p "$stamps" && { [ "$full" -eq 1 ] && echo full || echo quick; } > "$stamps/$(git rev-parse HEAD)"
+fi
 exit "$failed"
