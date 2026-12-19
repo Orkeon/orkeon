@@ -6199,3 +6199,5 @@ Orkeon.Application.Interfaces.Ports.IHumanInputProvider.GetFormAsync(Orkeon.Doma
 static Orkeon.Application.Interfaces.Ports.HumanInputForms.AskOneByOneAsync(Orkeon.Application.Interfaces.Ports.IHumanInputProvider! provider, Orkeon.Domain.HumanInput.HumanInputContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Orkeon.Domain.HumanInput.HumanInputFormResult!>!
 static Orkeon.Application.Interfaces.Ports.HumanInputForms.NoteNoReply() -> void
 static Orkeon.Application.Interfaces.Ports.HumanInputForms.ListenForNoReplyAsync<T>(System.Func<System.Threading.Tasks.Task<T>!>! ask) -> System.Threading.Tasks.Task<(T Value, bool NoReply)>!
+[ORKEXP007]Orkeon.Application.Runs.RunQuery.Status.get -> Orkeon.Application.Runs.RunStatus?
+[ORKEXP007]Orkeon.Application.Runs.RunQuery.Status.init -> void

@@ -667,3 +667,5 @@ Orkeon.Tools.Web.FirefoxToolOptions.Engine.get -> string!
 Orkeon.Tools.Web.FirefoxToolOptions.Engine.set -> void
 override Orkeon.Tools.Web.FirefoxTool.Description.get -> string!
 override Orkeon.Tools.Web.FirefoxTool.Name.get -> string!
+Orkeon.Tools.Web.FirefoxToolOptions.AllowPrivateNetwork.get -> bool
+Orkeon.Tools.Web.FirefoxToolOptions.AllowPrivateNetwork.set -> void

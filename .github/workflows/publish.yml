@@ -351,13 +351,14 @@ jobs:
       # The version must reach the dependencies between the packages too: a dev
       # Orkeon.Tools declaring `Orkeon >= <props version>` would restore the last
       # released Orkeon under it, silently mixing two builds.
+      # `[<version>]` is the exact pin of a package that uses another's internals (#534).
       - name: Check the Orkeon dependencies name the dev version
         env:
           VERSION: ${{ steps.ver.outputs.version }}
         run: |
           stale=$(for f in artifacts/*.nupkg; do
                     unzip -p "$f" '*.nuspec' | grep -o '<dependency id="Orkeon[^"]*" version="[^"]*"' \
-                      | grep -vF "version=\"$VERSION\"" | sed "s|^|${f##*/}: |"
+                      | grep -vF -e "version=\"$VERSION\"" -e "version=\"[$VERSION]\"" | sed "s|^|${f##*/}: |"
                   done || true)
           if [ -n "$stale" ]; then
             echo "::error::Orkeon dependencies not on $VERSION:"; echo "$stale"; exit 1

@@ -5943,3 +5943,6 @@ static Orkeon.Domain.HumanInput.HumanInputOption.operator !=(Orkeon.Domain.Human
 static Orkeon.Domain.HumanInput.HumanInputOption.operator ==(Orkeon.Domain.HumanInput.HumanInputOption? left, Orkeon.Domain.HumanInput.HumanInputOption? right) -> bool
 static Orkeon.Domain.HumanInput.HumanInputQuestion.operator !=(Orkeon.Domain.HumanInput.HumanInputQuestion? left, Orkeon.Domain.HumanInput.HumanInputQuestion? right) -> bool
 static Orkeon.Domain.HumanInput.HumanInputQuestion.operator ==(Orkeon.Domain.HumanInput.HumanInputQuestion? left, Orkeon.Domain.HumanInput.HumanInputQuestion? right) -> bool
+Orkeon.Domain.FileSystem.FileSystemRegistry.FindUnmountedRealPath(string! virtualPath) -> string?
+Orkeon.Domain.FileSystem.FileSystemRegistry.MountsShareOneTrustDomain.get -> bool
+Orkeon.Domain.FileSystem.FileSystemRegistry.MountsShareOneTrustDomain.init -> void
