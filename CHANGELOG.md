@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.6.0] - 2026-12-19
+## [1.6.0] - 2026-12-20
 
 A minor release: it adds public members (`PublicAPI.Shipped.txt` grows) and a package, `Orkeon.Forge`. No line of
 the frozen surface of [the stability policy](docs/reference/stability.md) is removed or changed. Behaviours to check
