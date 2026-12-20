@@ -140,7 +140,7 @@ jobs:
       # divergences had accumulated before this existed, most of them silent at run time
       # (see the script's header). esbuild cannot catch them: it strips types, it does not
       # check them.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v4
         with: { node-version: '22' }
       - name: Typecheck the scripting examples against the shipped typings
         run: bash scripts/check-scripting-typings.sh
