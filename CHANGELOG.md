@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-20
+
+A minor release: it adds public members (`PublicAPI.Shipped.txt` grows) and a package, `Orkeon.Forge`. No line of
+the frozen surface of [the stability policy](docs/reference/stability.md) is removed or changed. Behaviours to check
+when upgrading, each detailed in its entry below:
+
+- `Orkeon`, `Orkeon.Tools`, `Orkeon.Scripting` and `Orkeon.Forge` are pinned to one another at the exact version:
+  upgrade them together (#534).
+- `orkeon runs list` writes `waiting_for_input` in its JSON output, where it wrote `waitingForInput`: a script that
+  compares the status takes the new spelling.
+- A crew YAML whose `graph.circuitBreakerPreset` is not `strict`, `permissive` or `default` is refused when it loads:
+  correct the value.
+- `orkeon-repl` refuses a `--ui` or `--repl-wrap` given without a value: give one, or drop the option.
+- `orkeon forge --events jsonl` says on the stream refusals it wrote on stderr alone, and refuses a session slug that
+  is not a folder name (#532).
+- `VectorSearchOptions` is `[Obsolete]`: code that names it gets the warning `CS0618`.
+
 ### Added — `GET /crews` on the host API (#544)
 
 - `GET /crews` lists the crews the host serves: `name`, `description` (from `Orkeon:Host:Crews[].Description`, absent when none), `max_concurrent_runs` and `running` (runs in flight in this process). Same authentication as `/runs`; works with the run history off. See [the host API](docs/reference/host-api.md).
@@ -14374,7 +14391,8 @@ Initial public development snapshot. Core domain model established in C# followi
 - Standalone mode (no Redis required)
 - Console application entry point
 
-[Unreleased]: https://github.com/Orkeon/orkeon/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/Orkeon/orkeon/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/Orkeon/orkeon/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/Orkeon/orkeon/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/Orkeon/orkeon/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/Orkeon/orkeon/compare/v1.2.0...v1.3.0
