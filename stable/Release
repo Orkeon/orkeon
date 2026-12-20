@@ -1,9 +1,9 @@
 Acquire-By-Hash: yes
 Architectures: amd64 arm64
-Date: Tue, 01 Dec 2026 19:33:11 +0000
+Date: Sun, 20 Dec 2026 14:07:41 +0000
 Label: Orkeon
 Origin: Orkeon
 Suite: raw/apt/stable
 SHA256:
- ccfdd2dd884f6d0f1f14b82849d4f3fb54bdf7d37a2295a2e21c626d7142b146            18207 Packages
- c2d9bec97c150d1fc1b66b28ab9e5b4de8c17a93052ad92e33a383eb97f09d49             1911 Packages.gz
+ 90bf176ee25637be6156d605ce85a032bd9c516ee959a149468a9f5a0e5d0d47            21122 Packages
+ f87e0da414a2e8a17331900bfdeb1348097b89420a823cbac30ed3917c93c73a             2050 Packages.gz
