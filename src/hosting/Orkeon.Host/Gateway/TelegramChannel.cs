@@ -57,7 +57,6 @@ internal sealed partial class TelegramChannel : IChatChannel, IAsyncDisposable, 
     /// <param name="api">Builds the Bot API over the token; a fake in the tests, <see cref="TelegramBotApi"/> otherwise.</param>
     /// <param name="fileCommands">Whether the host keeps the conversations' files.</param>
     /// <param name="spacing">How long the messages of one chat are spaced out; one second unless a test says.</param>
-    [SuppressMessage("Reliability", "CA2000", Justification = "The HttpClient owns its handler and is disposed with the channel.")]
     public TelegramChannel(
         IOptions<TelegramChannelOptions> options,
         ILogger<TelegramChannel> logger,
@@ -74,8 +73,7 @@ internal sealed partial class TelegramChannel : IChatChannel, IAsyncDisposable, 
         _allowed = new HashSet<string>(_options.AllowedUserIds, StringComparer.Ordinal);
         if (api is null)
         {
-            // No redirect and no trace of the address: the token is part of it. The timeout holds a long poll and a 50 MB upload.
-            _http = new HttpClient(DiscordAttachmentSource.NewHandler()) { Timeout = TimeSpan.FromMinutes(10) };
+            _http = NewHttpClient();
             var http = _http;
             api = token => new TelegramBotApi(token, _options.ApiBaseUrl, http);
         }
@@ -85,6 +83,13 @@ internal sealed partial class TelegramChannel : IChatChannel, IAsyncDisposable, 
         _replies = new TelegramResponder(Api, _conversations, _time, logger, spacing);
         Responder = new ThrottledResponder(_replies, _options.ProgressInterval, _time);
     }
+
+    /// <summary>
+    /// The client of the Bot API. No redirect, and no diagnostic activity: the token is part of every address, and a
+    /// span of the request would carry it to the traces (<c>url.full</c>). The timeout holds a long poll and a 50 MB upload.
+    /// </summary>
+    [SuppressMessage("Reliability", "CA2000", Justification = "The HttpClient owns its handler; the caller disposes the client.")]
+    internal static HttpClient NewHttpClient() => new(DiscordAttachmentSource.NewHandler()) { Timeout = TimeSpan.FromMinutes(10) };
 
     /// <inheritdoc />
     public string Name => "telegram";
