@@ -17,7 +17,7 @@ using Orkeon.Tools.Chat.Tools;
 
 namespace Orkeon.Tools.Chat.DependencyInjection;
 
-/// <summary>Registers the chat tool family (Microsoft Teams).</summary>
+/// <summary>Registers the chat tool family (Microsoft Teams, Telegram bots).</summary>
 public static class ChatToolsServiceCollectionExtensions
 {
     /// <summary>

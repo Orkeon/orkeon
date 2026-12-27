@@ -296,7 +296,7 @@ accounts keep the forms [below](#places).
 | `chat_list` | the chats the account's places name, each described by Telegram; `kind` defaults to `chats`, the only kind a bot has | `Read` |
 | `chat_members` | a group's administrators, or the person of a private chat. `person` is refused: there is no directory | `Read` |
 | `chat_read`, `chat_search` | `NotSupportedByAccount` | `Read` |
-| `chat_meetings` | refused with `RightMissing`: it needs `Meetings`, which a Telegram account cannot be granted | — |
+| `chat_meetings` | `NotSupportedByAccount`: a bot has no meeting, and a Telegram account cannot be granted `Meetings` | — |
 
 ```ts
 const sent = await tools.chatSend({ account: "telegram-bot", place: "chat:-1001234567890", text: "**Build** is green." });
@@ -327,8 +327,9 @@ await tools.chatReact({ account: "telegram-bot", place: sent.place, message_id: 
 ### The token
 
 The token is the whole of the bot's credential, and the Bot API carries it in the address of every
-request. The HTTP client of the bot logs no request, the LLM exchange log does not capture it, and no
-error, log line or event carries the token or the transport's own message.
+request. The HTTP client of the bot logs no request and makes no trace span of one, the LLM exchange
+log does not capture it, and no error, log line or event carries the token or the transport's own
+message.
 
 ## Settings reference
 

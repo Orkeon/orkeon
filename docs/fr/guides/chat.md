@@ -309,7 +309,7 @@ reste du groupe. Les comptes Teams gardent les formes [plus bas](#lieux).
 | `chat_list` | les conversations que les lieux du compte nomment, chacune décrite par Telegram ; `kind` vaut par défaut `chats`, la seule sorte qu'ait un bot | `Read` |
 | `chat_members` | les administrateurs d'un groupe, ou la personne d'une conversation privée. `person` est refusé : il n'y a pas d'annuaire | `Read` |
 | `chat_read`, `chat_search` | `NotSupportedByAccount` | `Read` |
-| `chat_meetings` | refusé avec `RightMissing` : il exige `Meetings`, qu'un compte Telegram ne peut recevoir | — |
+| `chat_meetings` | `NotSupportedByAccount` : un bot n'a pas de réunion, et un compte Telegram ne peut recevoir `Meetings` | — |
 
 ```ts
 const sent = await tools.chatSend({ account: "telegram-bot", place: "chat:-1001234567890", text: "**Build** is green." });
@@ -341,8 +341,9 @@ await tools.chatReact({ account: "telegram-bot", place: sent.place, message_id: 
 ### Le jeton
 
 Le jeton est tout l'identifiant du bot, et l'API Bot le porte dans l'adresse de chaque requête. Le
-client HTTP du bot ne journalise aucune requête, le journal des échanges LLM ne le capture pas, et
-aucune erreur, ligne de journal ou événement ne porte le jeton ni le message du transport.
+client HTTP du bot ne journalise aucune requête et n'en fait aucun span de trace, le journal des
+échanges LLM ne le capture pas, et aucune erreur, ligne de journal ou événement ne porte le jeton ni
+le message du transport.
 
 ## Référence des réglages
 

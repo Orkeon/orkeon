@@ -402,8 +402,8 @@ celle des deux autres :
 - **L'adresse d'un webhook est le secret.** Un compte `TeamsWebhook` nomme la variable qui la contient ;
   elle doit être en `https`, elle est lue à chaque publication, et aucun journal, aucune erreur, aucun
   événement, aucune trace ne la porte : son client ne crée aucune activité de diagnostic, dont le span
-  exporterait l'adresse (`url.full`). Il publie dans le seul lieu de l'adresse, une fois par appel, sans suivre de
-  redirection ni lire la réponse.
+  exporterait l'adresse (`url.full`). Il publie dans le seul lieu de l'adresse, une fois par appel,
+  sans suivre de redirection ni lire la réponse.
 - **Le jeton d'un bot Telegram est son secret.** Un compte `Telegram` nomme la variable qui le
   contient, lue à chaque appel. L'API Bot le porte dans l'adresse de chaque requête : le client ne
   journalise aucune requête, n'en fait aucun span et ne suit aucune redirection, le journal des échanges LLM ne le capture

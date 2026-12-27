@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security — no chat webhook address in the traces (#554)
 
-- The chat tools' webhook client (`orkeon.chat.webhook`: a `TeamsWebhook` account's posts, a `Telegram` account's calls) makes no diagnostic activity: with `Telemetry:Enabled`, the OpenTelemetry HTTP instrumentation exported each post's span with `url.full`, the webhook's secret address. Its requests are still unlogged; the family's other client keeps its spans.
+- The chat tools' webhook client (`orkeon.chat.webhook`: a `TeamsWebhook` account's posts, a `Telegram` account's calls) makes no diagnostic activity: with `Telemetry:Enabled`, the OpenTelemetry HTTP instrumentation exported each request's span with `url.full`: a Telegram bot's token, and the path of a Teams webhook's address (its signature, in the query, was already redacted by .NET). Its requests are still unlogged; the family's other client keeps its spans.
 
 ### Security — YamlDotNet pinned to 18.1.2
 
