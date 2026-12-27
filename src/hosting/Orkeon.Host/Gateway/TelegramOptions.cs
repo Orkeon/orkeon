@@ -161,11 +161,13 @@ internal sealed record TelegramChannelOptions
         if (!Uri.TryCreate(ApiBaseUrl, UriKind.Absolute, out var uri)
             || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp)
             || uri.UserInfo.Length > 0
+            || uri.AbsolutePath != "/"
             || uri.Query.Length > 0
             || uri.Fragment.Length > 0)
         {
             throw new HostConfigurationException(
-                $"Telegram:ApiBaseUrl is '{ApiBaseUrl}': write the address of a Bot API server, such as '{DefaultApiBaseUrl}'.");
+                $"Telegram:ApiBaseUrl is '{ApiBaseUrl}': write the address of a Bot API server, scheme, host and port without a "
+                + $"path, such as '{DefaultApiBaseUrl}'.");
         }
 
         if (uri.Scheme == Uri.UriSchemeHttp && !uri.IsLoopback)

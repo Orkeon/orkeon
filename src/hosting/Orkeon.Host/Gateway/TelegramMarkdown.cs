@@ -158,7 +158,11 @@ internal static partial class TelegramMarkdown
         line = CodeSpan().Replace(line, m => Keep($"<code>{Escape(m.Groups[2].Value)}</code>"));
         line = Link().Replace(line, m => Keep($"<a href=\"{Escape(m.Groups[2].Value)}\">{Emphasis(Escape(m.Groups[1].Value))}</a>"));
         line = Emphasis(Escape(line));
-        return HeldMark().Replace(line, m => held[int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)]);
+
+        // A link may hold a code span: what is put back may hold a mark in its turn, which is put back on the next pass.
+        for (var pass = 0; pass < 2 && line.Contains(Hold, StringComparison.Ordinal); pass++)
+            line = HeldMark().Replace(line, m => held[int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)]);
+        return line;
     }
 
     private static string Emphasis(string escaped)

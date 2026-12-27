@@ -29,6 +29,9 @@ internal sealed partial class TelegramChannel : IChatChannel, IAsyncDisposable, 
     /// <summary>The longest pause after a failed poll.</summary>
     internal static readonly TimeSpan MaxPollPause = TimeSpan.FromMinutes(1);
 
+    /// <summary>How long the first file of an album waits for the others.</summary>
+    internal static readonly TimeSpan AlbumWait = TimeSpan.FromSeconds(1);
+
     private static readonly TimeSpan s_teardown = TimeSpan.FromSeconds(5);
 
     private readonly TelegramChannelOptions _options;
@@ -40,6 +43,7 @@ internal sealed partial class TelegramChannel : IChatChannel, IAsyncDisposable, 
     private readonly TelegramConversations _conversations;
     private readonly TelegramResponder _replies;
     private readonly ConcurrentDictionary<long, Task> _work = new();
+    private readonly ConcurrentDictionary<(long Chat, string Group), List<Message>> _albums = new();
     private readonly Func<string, ITelegramBotApi> _createApi;
     private TelegramWebhookListener? _webhook;
     private ITelegramBotApi? _api;
@@ -168,6 +172,9 @@ internal sealed partial class TelegramChannel : IChatChannel, IAsyncDisposable, 
         }
     }
 
+    /// <summary>Completes once the updates handed over so far are handled: what a test waits for before it counts.</summary>
+    internal Task WhenIdleAsync() => Task.WhenAll(_work.Values);
+
     private ITelegramBotApi Api() => _api ?? throw new InvalidOperationException("The Telegram channel is not running.");
 
     private async Task PollAsync(ITelegramBotApi api, Func<InboundMessage, CancellationToken, Task> onMessage, CancellationToken ct)
@@ -194,6 +201,8 @@ internal sealed partial class TelegramChannel : IChatChannel, IAsyncDisposable, 
             catch (Exception ex) when (ex is IOException or OperationCanceledException)
             {
                 // 409 is another process polling with the same token, or a webhook set since: said, and tried again.
+                if (ex is TelegramApiException { RetryAfter: { } asked } && asked > pause)
+                    pause = asked;
                 LogPollFailed(ex, pause);
                 await Task.Delay(pause, _time, ct).ConfigureAwait(false);
                 pause = TimeSpan.FromTicks(Math.Min(pause.Ticks * 2, MaxPollPause.Ticks));
@@ -227,6 +236,16 @@ internal sealed partial class TelegramChannel : IChatChannel, IAsyncDisposable, 
         var text = message.Text ?? message.Caption ?? string.Empty;
         var files = FilesOf(message);
 
+        // Files sent together arrive one update each: the first waits for the others, which join it, and the album is one
+        // message, as the person sent it.
+        if (message.MediaGroupId is { } group)
+        {
+            if (await AlbumOfAsync(message, group, ct).ConfigureAwait(false) is not { } album)
+                return;
+            text = album.Select(m => m.Caption).FirstOrDefault(c => !string.IsNullOrEmpty(c)) ?? string.Empty;
+            files = [.. album.SelectMany(FilesOf)];
+        }
+
         // A sticker, a join, a pinned message: nothing to work on, and nothing to say.
         if (text.Length == 0 && files.Count == 0)
             return;
@@ -237,7 +256,10 @@ internal sealed partial class TelegramChannel : IChatChannel, IAsyncDisposable, 
 
         var senderId = sender.Id.ToString(CultureInfo.InvariantCulture);
         var inGroup = TelegramConversations.IsGroup(message.Chat);
-        if (inGroup && !_allowed.Contains(senderId) && typed is null && !IsAddressed(message, text, me))
+
+        // In a group, a stranger is answered only when they address the bot: a command that names it, a reply to it, a
+        // mention. A bare /stop may be meant for another bot of the group.
+        if (inGroup && !_allowed.Contains(senderId) && !(typed is { NamesTheBot: true } || IsAddressed(message, text, me)))
             return;
 
         var source = new TelegramAttachmentSource(Api, files.ToDictionary(f => f.Attachment.Id, f => f.FileId, StringComparer.Ordinal));
@@ -250,6 +272,28 @@ internal sealed partial class TelegramChannel : IChatChannel, IAsyncDisposable, 
 
         await onMessage(Inbound(message, _conversations.Of(message), senderId, room, WithoutMention(text, me.Username), files, source), ct)
             .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The messages of an album, to the first of them once the others had <see cref="AlbumWait"/> to arrive; null to the
+    /// others, which joined it.
+    /// </summary>
+    private async Task<IReadOnlyList<Message>?> AlbumOfAsync(Message message, string group, CancellationToken ct)
+    {
+        var key = (message.Chat.Id, group);
+        var album = new List<Message> { message };
+        var held = _albums.GetOrAdd(key, album);
+        if (!ReferenceEquals(held, album))
+        {
+            lock (held)
+                held.Add(message);
+            return null;
+        }
+
+        await Task.Delay(AlbumWait, _time, ct).ConfigureAwait(false);
+        _albums.TryRemove(key, out _);
+        lock (album)
+            return [.. album.OrderBy(m => m.Id)];
     }
 
     private TelegramInboundMessage Inbound(
@@ -276,7 +320,7 @@ internal sealed partial class TelegramChannel : IChatChannel, IAsyncDisposable, 
         Message message, string command, string argument, string senderId, string room, IReadOnlyList<TelegramFile> files, IAttachmentSource source, CancellationToken ct)
     {
         var conversation = _conversations.Find(message);
-        var inbound = Inbound(message, conversation ?? room, senderId, room, string.Empty, files, source);
+        var inbound = Inbound(message, conversation ?? room, senderId, room, string.Empty, files, source) with { AnswersJoin = conversation is not null };
         if (conversation is null)
         {
             await _replies.CompleteAsync(
@@ -310,14 +354,19 @@ internal sealed partial class TelegramChannel : IChatChannel, IAsyncDisposable, 
         await _replies.CompleteAsync(inbound, text, ct).ConfigureAwait(false);
     }
 
-    /// <summary>The stop button: <c>/stop</c> with a different finger, same invocation, same authorization.</summary>
+    /// <summary>
+    /// The stop button: <c>/stop</c> with a different finger, same invocation, same authorization. It stops the run it was
+    /// posted for, and nothing else: a button left behind (an edit that failed, a restart) answers that its run has ended.
+    /// </summary>
     private async Task OnButtonAsync(CallbackQuery query, CancellationToken ct)
     {
-        var conversation = query.Message is { } pressed && string.Equals(query.Data, TelegramBotApi.StopData, StringComparison.Ordinal)
-            ? _conversations.Find(pressed)
-            : null;
+        var conversation = query.Message is { } pressed
+            && StopTriggerOf(query.Data) is { } trigger
+            && _replies.IsRunning(pressed.Chat.Id, trigger)
+                ? _conversations.Find(pressed)
+                : null;
         var answer = conversation is null
-            ? "This button belongs to a run the host no longer knows."
+            ? "This run has ended."
             : (await AskAsync(new CommandInvocation(
                 ChatCommands.Stop, conversation, query.From.Id.ToString(CultureInfo.InvariantCulture))
             {
@@ -335,6 +384,14 @@ internal sealed partial class TelegramChannel : IChatChannel, IAsyncDisposable, 
         }
     }
 
+    /// <summary>The message that started the run a stop button belongs to, or null when the data is no stop button's.</summary>
+    internal static int? StopTriggerOf(string? data) =>
+        data is not null
+        && data.StartsWith(TelegramBotApi.StopPrefix, StringComparison.Ordinal)
+        && int.TryParse(data.AsSpan(TelegramBotApi.StopPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var trigger)
+            ? trigger
+            : null;
+
     private async Task<CommandReply> AskAsync(CommandInvocation invocation)
     {
         var answering = CommandInvoked?.Invoke(invocation);
@@ -345,7 +402,8 @@ internal sealed partial class TelegramChannel : IChatChannel, IAsyncDisposable, 
     /// <param name="Name">The command, or null for a command addressed to another bot.</param>
     /// <param name="Argument">What follows it.</param>
     /// <param name="ForAnotherBot">Whether it names another bot (<c>/stop@other_bot</c>): not this one's to answer.</param>
-    internal sealed record TypedCommand(string? Name, string Argument, bool ForAnotherBot);
+    /// <param name="NamesTheBot">Whether it names this bot (<c>/stop@orkeon_bot</c>).</param>
+    internal sealed record TypedCommand(string? Name, string Argument, bool ForAnotherBot, bool NamesTheBot = false);
 
     /// <summary>
     /// The command a text opens with, null when it opens with none this channel offers: an unknown <c>/word</c> is a
@@ -367,6 +425,8 @@ internal sealed partial class TelegramChannel : IChatChannel, IAsyncDisposable, 
             word = word[..at];
         }
 
+        var named = at >= 0;
+
         string? name = word.ToUpperInvariant() switch
         {
             "STATUS" or "START" or "HELP" => ChatCommands.Status,
@@ -376,7 +436,7 @@ internal sealed partial class TelegramChannel : IChatChannel, IAsyncDisposable, 
             "PUT" => ChatCommands.Put,
             _ => null,
         };
-        return name is null ? null : new TypedCommand(name, rest, ForAnotherBot: false);
+        return name is null ? null : new TypedCommand(name, rest, ForAnotherBot: false, named);
     }
 
     private static string? ArgumentOf(string command) => command switch
@@ -428,22 +488,26 @@ internal sealed partial class TelegramChannel : IChatChannel, IAsyncDisposable, 
         if (message.Photo is { Length: > 0 } sizes)
         {
             var photo = sizes.MaxBy(p => p.FileSize ?? (long)p.Width * p.Height)!;
-            return
-            [
-                new TelegramFile(
-                    new InboundAttachment
-                    {
-                        Id = photo.FileUniqueId,
-                        Name = $"photo-{photo.FileUniqueId}.jpg",
-                        ContentType = "image/jpeg",
-                        Size = photo.FileSize,
-                    },
-                    photo.FileId),
-            ];
+            return [File(photo.FileId, photo.FileUniqueId, $"photo-{photo.FileUniqueId}.jpg", "image/jpeg", photo.FileSize)];
         }
 
+        // Sounds and videos are files like any other: the crew decides what it can do with them.
+        if (message.Audio is { } audio)
+            return [File(audio.FileId, audio.FileUniqueId, audio.FileName ?? $"audio-{audio.FileUniqueId}.mp3", audio.MimeType, audio.FileSize)];
+        if (message.Voice is { } voice)
+            return [File(voice.FileId, voice.FileUniqueId, $"voice-{voice.FileUniqueId}.ogg", voice.MimeType ?? "audio/ogg", voice.FileSize)];
+        if (message.Video is { } video)
+            return [File(video.FileId, video.FileUniqueId, video.FileName ?? $"video-{video.FileUniqueId}.mp4", video.MimeType, video.FileSize)];
+        if (message.VideoNote is { } note)
+            return [File(note.FileId, note.FileUniqueId, $"video-note-{note.FileUniqueId}.mp4", "video/mp4", note.FileSize)];
+        if (message.Animation is { } animation)
+            return [File(animation.FileId, animation.FileUniqueId, animation.FileName ?? $"animation-{animation.FileUniqueId}.mp4", animation.MimeType, animation.FileSize)];
         return [];
     }
+
+    private static TelegramFile File(string fileId, string uniqueId, string name, string? type, long? size) => new(
+        new InboundAttachment { Id = uniqueId, Name = string.IsNullOrWhiteSpace(name) ? "file" : name, ContentType = type, Size = size },
+        fileId);
 
     private async Task RegisterCommandsAsync(CancellationToken ct)
     {

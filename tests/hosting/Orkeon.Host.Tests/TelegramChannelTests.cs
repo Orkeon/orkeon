@@ -198,10 +198,15 @@ public sealed class TelegramChannelTests : IAsyncDisposable
         Send(Text("chatting among ourselves", Group, from: Stranger, type: ChatType.Supergroup));
         Send(Text("@orkeon_bot do this", Group, from: Stranger, type: ChatType.Supergroup));
 
-        // The second, addressed to the bot, reaches the gateway, which refuses it; the first never does.
+        Send(Text("/stop", Group, from: Stranger, type: ChatType.Supergroup));
+
+        // The second, addressed to the bot, reaches the gateway, which refuses it; the first and the bare command never do.
         var message = await ReceivedAsync();
+        await Polling.WaitUntilAsync(() => _api.Offsets.Contains(4));
+        await _channel!.WhenIdleAsync();
         Assert.Equal("do this", message.Text);
         Assert.Single(_received);
+        Assert.Empty(_commands);
     }
 
     [Fact]
@@ -218,6 +223,8 @@ public sealed class TelegramChannelTests : IAsyncDisposable
         Send(Text("real", Person));
 
         Assert.Equal("real", (await ReceivedAsync()).Text);
+        await Polling.WaitUntilAsync(() => _api.Offsets.Contains(4));
+        await _channel!.WhenIdleAsync();
         Assert.Single(_received);
     }
 
@@ -273,24 +280,97 @@ public sealed class TelegramChannelTests : IAsyncDisposable
         Assert.Contains("reply", Assert.Single(_api.Texts).Text, StringComparison.Ordinal);
     }
 
+    private void Press(Message pressed, string data) => _api.Queue(new Update
+    {
+        Id = _nextUpdate++,
+        CallbackQuery = new CallbackQuery { Id = $"q{_nextUpdate}", From = new User { Id = Stranger, FirstName = "B" }, Message = pressed, Data = data },
+    });
+
     [Fact]
     public async Task ShouldStopTheConversation_WhenItsStopButtonIsPressed()
     {
-        await StartAsync();
-        var ack = new Message { Id = 77, Chat = new Chat { Id = Person, Type = ChatType.Private } };
+        var channel = await StartAsync();
+        Send(Text("work", Person));
+        var trigger = (TelegramInboundMessage)await ReceivedAsync();
+        await channel.Responder.AcknowledgeAsync(trigger, "Working on it", TestContext.Current.CancellationToken);
+        var ack = Assert.Single(_api.Texts);
 
-        _api.Queue(new Update
-        {
-            Id = _nextUpdate++,
-            CallbackQuery = new CallbackQuery { Id = "q1", From = new User { Id = Stranger, FirstName = "B" }, Message = ack, Data = "stop" },
-        });
+        Press(new Message { Id = ack.Id, Chat = new Chat { Id = Person, Type = ChatType.Private } }, ack.StopData!);
         await Polling.WaitUntilAsync(() => !_api.CallbackAnswers.IsEmpty);
 
         var invocation = Assert.Single(_commands);
         Assert.Equal(ChatCommands.Stop, invocation.CommandName);
         Assert.Equal("123456789", invocation.ConversationId);
         Assert.Equal("555", invocation.SenderId);
-        Assert.Equal(("q1", "Answer to stop."), Assert.Single(_api.CallbackAnswers));
+        Assert.Equal("Answer to stop.", Assert.Single(_api.CallbackAnswers).Text);
+    }
+
+    [Fact]
+    public async Task ShouldStopNothing_WhenTheButtonBelongsToARunThatEnded()
+    {
+        var channel = await StartAsync();
+        Send(Text("work", Person));
+        var trigger = (TelegramInboundMessage)await ReceivedAsync();
+        await channel.Responder.AcknowledgeAsync(trigger, "Working on it", TestContext.Current.CancellationToken);
+        await channel.Responder.CompleteAsync(trigger, "Done.", TestContext.Current.CancellationToken);
+        var ack = _api.Texts.First();
+
+        Press(new Message { Id = ack.Id, Chat = new Chat { Id = Person, Type = ChatType.Private } }, ack.StopData!);
+        Press(new Message { Id = ack.Id, Chat = new Chat { Id = Person, Type = ChatType.Private } }, "stop");
+        await Polling.WaitUntilAsync(() => _api.CallbackAnswers.Count == 2);
+
+        Assert.Empty(_commands);
+        Assert.All(_api.CallbackAnswers, a => Assert.Equal("This run has ended.", a.Text));
+    }
+
+    [Fact]
+    public async Task ShouldMakeOneMessageOfAnAlbum_WhenFilesAreSentTogether()
+    {
+        await StartAsync();
+        Message Part(string fileId, string? caption)
+        {
+            var part = Text(string.Empty, Person);
+            part.Text = null;
+            part.Caption = caption;
+            part.MediaGroupId = "album-1";
+            part.Document = new TgFile { FileId = fileId, FileUniqueId = "u-" + fileId, FileName = fileId + ".pdf" };
+            return part;
+        }
+
+        Send(Part("a", "compare these"));
+        Send(Part("b", null));
+        Send(Part("c", null));
+
+        var message = await ReceivedAsync();
+        await Polling.WaitUntilAsync(() => _api.Offsets.Contains(4));
+        await _channel!.WhenIdleAsync();
+
+        Assert.Single(_received);
+        Assert.Equal("compare these", message.Text);
+        Assert.Equal(["a.pdf", "b.pdf", "c.pdf"], message.Attachments.Select(a => a.Name).Order());
+    }
+
+    [Fact]
+    public async Task ShouldKeepPolling_WhenTelegramFailsOrAsksToWait()
+    {
+        _api.PollFailures.Enqueue(new IOException("Telegram could not be reached."));
+        _api.PollFailures.Enqueue(new TelegramApiException(409, "Conflict: terminated by other getUpdates request"));
+        await StartAsync();
+
+        Send(Text("after the failures", Person));
+
+        Assert.Equal("after the failures", (await ReceivedAsync()).Text);
+    }
+
+    [Fact]
+    public void ShouldTakeTheVoice_WhenAMessageCarriesOne()
+    {
+        var message = Text("listen", Person);
+        message.Voice = new Voice { FileId = "v1", FileUniqueId = "uv1", Duration = 3, FileSize = 4000 };
+
+        var file = Assert.Single(TelegramChannel.FilesOf(message));
+
+        Assert.Equal(("v1", "voice-uv1.ogg", "audio/ogg"), (file.FileId, file.Attachment.Name, file.Attachment.ContentType));
     }
 
     [Fact]

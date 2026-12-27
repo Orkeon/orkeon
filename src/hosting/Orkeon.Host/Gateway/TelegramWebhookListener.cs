@@ -29,6 +29,9 @@ internal sealed partial class TelegramWebhookListener : IDisposable
     private static readonly TimeSpan s_bodyDeadline = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan s_acceptPause = TimeSpan.FromMilliseconds(200);
 
+    /// <summary>The least time between two warnings about refused requests: their senders are not authenticated.</summary>
+    private static readonly long s_refusalLogInterval = (long)TimeSpan.FromMinutes(1).TotalMilliseconds;
+
     private readonly string _prefix;
     private readonly string _path;
     private readonly byte[] _secret;
@@ -36,6 +39,7 @@ internal sealed partial class TelegramWebhookListener : IDisposable
     private readonly SemaphoreSlim _slots = new(MaxRequests, MaxRequests);
     [SuppressMessage("Usage", "CA2213", Justification = "Aborted: Close() after Stop() binds the port again for an instant.")]
     private HttpListener? _listener;
+    private long _refusalLoggedAt = long.MinValue / 2;
 
     /// <summary>Builds the listener over its prefix and the secret Telegram must send.</summary>
     public TelegramWebhookListener(string prefix, string secret, ILogger logger)
@@ -158,7 +162,8 @@ internal sealed partial class TelegramWebhookListener : IDisposable
             return (HttpStatusCode.MethodNotAllowed, null);
         if (!IsSecret(request.Headers[SecretHeader]))
         {
-            LogSecretRefused();
+            if (MayLogRefusal())
+                LogSecretRefused();
             return (HttpStatusCode.Forbidden, null);
         }
 
@@ -166,6 +171,13 @@ internal sealed partial class TelegramWebhookListener : IDisposable
         if (body is null)
             return (HttpStatusCode.RequestEntityTooLarge, null);
         return Parse(body) is { } update ? (HttpStatusCode.OK, update) : (HttpStatusCode.BadRequest, null);
+    }
+
+    private bool MayLogRefusal()
+    {
+        var now = Environment.TickCount64;
+        var last = Interlocked.Read(ref _refusalLoggedAt);
+        return now - last >= s_refusalLogInterval && Interlocked.CompareExchange(ref _refusalLoggedAt, now, last) == last;
     }
 
     /// <summary>Whether the header holds the secret, compared in constant time.</summary>
@@ -242,7 +254,7 @@ internal sealed partial class TelegramWebhookListener : IDisposable
     [LoggerMessage(Level = LogLevel.Warning, Message = "A Telegram webhook connection failed")]
     private partial void LogAcceptFailed(Exception ex);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Refused a request to the Telegram webhook: it does not carry the secret")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Refused a request to the Telegram webhook: it does not carry the secret (said once a minute at most)")]
     private partial void LogSecretRefused();
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A request to the Telegram webhook failed")]

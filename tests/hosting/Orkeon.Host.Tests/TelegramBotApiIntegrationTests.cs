@@ -48,8 +48,8 @@ public sealed class TelegramBotApiIntegrationTests : IDisposable
         var api = new TelegramBotApi(Token!, TelegramChannelOptions.DefaultApiBaseUrl, _http);
         var place = new TelegramPlace(long.Parse(chat!, System.Globalization.CultureInfo.InvariantCulture), null);
 
-        var id = await api.SendTextAsync(place, TelegramMarkdown.ToMessages("**Orkeon** integration test")[0], html: true, replyTo: null, stopButton: true, ct);
-        await api.EditTextAsync(place.ChatId, id, "<b>Orkeon</b> integration test, edited", html: true, stopButton: false, ct);
+        var id = await api.SendTextAsync(place, TelegramMarkdown.ToMessages("**Orkeon** integration test")[0], html: true, replyTo: null, stopData: TelegramResponder.StopData(1), ct);
+        await api.EditTextAsync(place.ChatId, id, "<b>Orkeon</b> integration test, edited", html: true, stopData: null, ct);
         using var content = new MemoryStream("a,b\n1,2\n"u8.ToArray());
         await api.SendDocumentAsync(place, content, "orkeon-test.csv", id, ct);
 

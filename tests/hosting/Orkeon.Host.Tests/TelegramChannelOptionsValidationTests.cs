@@ -60,6 +60,10 @@ public sealed class TelegramChannelOptionsValidationTests : IDisposable
     public void ShouldRefuse_WhenTheBotApiServerIsPlainHttpBeyondTheLoopback() =>
         AssertRefused(Valid() with { ApiBaseUrl = "http://bot-api.internal:8081" }, "plain http");
 
+    [Fact]
+    public void ShouldRefuse_WhenTheBotApiServerHasAPath() =>
+        AssertRefused(Valid() with { ApiBaseUrl = "https://proxy.example.org/telegram" }, "without a path");
+
     [Theory]
     [InlineData("http://bot.example.org/telegram")]
     [InlineData("https://bot.example.org:8080/telegram")]

@@ -12,6 +12,7 @@ public sealed class TelegramMarkdownTests
     [InlineData("call `a < b && c`", "call <code>a &lt; b &amp;&amp; c</code>")]
     [InlineData("see [the docs](https://example.org/a_b_c)", "see <a href=\"https://example.org/a_b_c\">the docs</a>")]
     [InlineData("**bold with _italic_ inside**", "<b>bold with <i>italic</i> inside</b>")]
+    [InlineData("[`README`](https://x.org)", "<a href=\"https://x.org\"><code>README</code></a>")]
     public void ShouldRenderEmphasis_WhenProseUsesWhatTelegramKnows(string markdown, string html) =>
         Assert.Equal(html, Assert.Single(TelegramMarkdown.ToMessages(markdown)));
 

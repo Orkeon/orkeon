@@ -37,10 +37,10 @@ public sealed class TelegramResponderTests
         await _responder.ProgressAsync(message, "reading the files", ct);
 
         var ack = Assert.Single(_api.Texts);
-        Assert.True(ack.StopButton);
+        Assert.Equal("stop:7", ack.StopData);
         Assert.Equal(7, ack.ReplyTo);
         var edit = Assert.Single(_api.Edits);
-        Assert.Equal((Group, ack.Id, true), (edit.ChatId, edit.MessageId, edit.StopButton));
+        Assert.Equal((Group, ack.Id, "stop:7"), (edit.ChatId, edit.MessageId, edit.StopData));
         Assert.Equal("Working on it\n\nreading the files", edit.Text);
     }
 
@@ -56,9 +56,9 @@ public sealed class TelegramResponderTests
         Assert.Equal(2, _api.Texts.Count);
         var answer = _api.Texts.Last();
         Assert.Equal("<b>Done.</b>", answer.Text);
-        Assert.False(answer.StopButton);
+        Assert.Null(answer.StopData);
         var edit = Assert.Single(_api.Edits);
-        Assert.False(edit.StopButton);
+        Assert.Null(edit.StopData);
         Assert.Equal(_api.Texts.First().Id, edit.MessageId);
     }
 
@@ -71,7 +71,28 @@ public sealed class TelegramResponderTests
         await _responder.CompleteAsync(Message(id: 8), "This conversation is already running.", ct);
         await _responder.ProgressAsync(Message(id: 7), "still going", ct);
 
-        Assert.Single(_api.Edits, e => e.StopButton && e.Text.EndsWith("still going", StringComparison.Ordinal));
+        Assert.Single(_api.Edits, e => e.StopData == "stop:7" && e.Text.EndsWith("still going", StringComparison.Ordinal));
+        Assert.True(_responder.IsRunning(Group, 7));
+    }
+
+    [Fact]
+    public async Task ShouldSendNoProgressOfItsOwn_WhenNoRunWasAcknowledged()
+    {
+        await _responder.ProgressAsync(Message(id: 9), "a line of a run", TestContext.Current.CancellationToken);
+
+        Assert.Empty(_api.Texts);
+        Assert.Empty(_api.Edits);
+    }
+
+    [Fact]
+    public async Task ShouldStillSendTheAnswer_WhenTheHostIsStopping()
+    {
+        using var stopping = new CancellationTokenSource();
+        await stopping.CancelAsync();
+
+        await _responder.CompleteAsync(Message(), "the answer", stopping.Token);
+
+        Assert.Equal("the answer", Assert.Single(_api.Texts).Text);
     }
 
     [Fact]

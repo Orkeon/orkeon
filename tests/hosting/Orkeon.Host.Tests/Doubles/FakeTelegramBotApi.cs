@@ -12,10 +12,10 @@ namespace Orkeon.Host.Tests.Doubles;
 internal sealed class FakeTelegramBotApi : ITelegramBotApi
 {
     /// <summary>One text sent.</summary>
-    public sealed record SentText(int Id, TelegramPlace Place, string Text, bool Html, int? ReplyTo, bool StopButton);
+    public sealed record SentText(int Id, TelegramPlace Place, string Text, bool Html, int? ReplyTo, string? StopData);
 
     /// <summary>One edit.</summary>
-    public sealed record EditedText(long ChatId, int MessageId, string Text, bool Html, bool StopButton);
+    public sealed record EditedText(long ChatId, int MessageId, string Text, bool Html, string? StopData);
 
     /// <summary>One document sent, with its bytes.</summary>
     public sealed record SentDocument(TelegramPlace Place, string Name, byte[] Content, int? ReplyTo);
@@ -53,6 +53,9 @@ internal sealed class FakeTelegramBotApi : ITelegramBotApi
     /// <summary>Thrown by <see cref="EditTextAsync"/> for the texts it matches, when set.</summary>
     public Func<string, bool, Exception?> EditFailure = (_, _) => null;
 
+    /// <summary>Thrown by the next polls, one each, before updates are given again.</summary>
+    public ConcurrentQueue<Exception> PollFailures { get; } = new();
+
     /// <summary>Thrown by <see cref="OpenFileAsync"/> when set.</summary>
     public Exception? OpenFailure;
 
@@ -82,6 +85,8 @@ internal sealed class FakeTelegramBotApi : ITelegramBotApi
     {
         Calls.Enqueue("getUpdates");
         Offsets.Enqueue(offset);
+        if (PollFailures.TryDequeue(out var failure))
+            throw failure;
         var first = await _updates.Reader.ReadAsync(ct);
         var batch = new List<Update> { first };
         while (_updates.Reader.TryRead(out var next))
@@ -96,20 +101,20 @@ internal sealed class FakeTelegramBotApi : ITelegramBotApi
         return Task.CompletedTask;
     }
 
-    public Task<int> SendTextAsync(TelegramPlace place, string text, bool html, int? replyTo, bool stopButton, CancellationToken ct)
+    public Task<int> SendTextAsync(TelegramPlace place, string text, bool html, int? replyTo, string? stopData, CancellationToken ct)
     {
         if (SendFailure(text, html) is { } failure)
             return Task.FromException<int>(failure);
         var id = Interlocked.Increment(ref _nextId);
-        Texts.Enqueue(new SentText(id, place, text, html, replyTo, stopButton));
+        Texts.Enqueue(new SentText(id, place, text, html, replyTo, stopData));
         return Task.FromResult(id);
     }
 
-    public Task EditTextAsync(long chatId, int messageId, string text, bool html, bool stopButton, CancellationToken ct)
+    public Task EditTextAsync(long chatId, int messageId, string text, bool html, string? stopData, CancellationToken ct)
     {
         if (EditFailure(text, html) is { } failure)
             return Task.FromException(failure);
-        Edits.Enqueue(new EditedText(chatId, messageId, text, html, stopButton));
+        Edits.Enqueue(new EditedText(chatId, messageId, text, html, stopData));
         return Task.CompletedTask;
     }
 

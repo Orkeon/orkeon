@@ -37,13 +37,17 @@ internal sealed class TelegramApiException : IOException
     {
     }
 
-    /// <summary>A refusal, with Telegram's code and description.</summary>
-    public TelegramApiException(int code, string description)
+    /// <summary>A refusal, with Telegram's code and description, and how long to wait on a 429.</summary>
+    public TelegramApiException(int code, string description, int? retryAfterSeconds = null)
         : base(FormattableString.Invariant($"Telegram answered {code}: {description}"))
     {
         Code = code;
         Description = description;
+        RetryAfter = retryAfterSeconds is > 0 ? TimeSpan.FromSeconds(retryAfterSeconds.Value) : null;
     }
+
+    /// <summary>How long Telegram asks to wait before the next request (a 429); null when it asks nothing.</summary>
+    public TimeSpan? RetryAfter { get; }
 
     /// <summary>The code Telegram answered with: 400, 401, 403, 409, 429…</summary>
     public int Code { get; }
@@ -79,11 +83,14 @@ internal interface ITelegramBotApi
     /// <summary>The commands a person's client offers (<c>setMyCommands</c>).</summary>
     Task SetCommandsAsync(IReadOnlyList<(string Name, string Description)> commands, CancellationToken ct);
 
-    /// <summary>Sends a text, in Telegram's HTML or plain; the answer is the message's id (<c>sendMessage</c>).</summary>
-    Task<int> SendTextAsync(TelegramPlace place, string text, bool html, int? replyTo, bool stopButton, CancellationToken ct);
+    /// <summary>
+    /// Sends a text, in Telegram's HTML or plain, with a stop button carrying <paramref name="stopData"/> when there is
+    /// one; the answer is the message's id (<c>sendMessage</c>).
+    /// </summary>
+    Task<int> SendTextAsync(TelegramPlace place, string text, bool html, int? replyTo, string? stopData, CancellationToken ct);
 
-    /// <summary>Changes the text of a message the bot sent (<c>editMessageText</c>).</summary>
-    Task EditTextAsync(long chatId, int messageId, string text, bool html, bool stopButton, CancellationToken ct);
+    /// <summary>Changes the text of a message the bot sent, and its stop button (<c>editMessageText</c>).</summary>
+    Task EditTextAsync(long chatId, int messageId, string text, bool html, string? stopData, CancellationToken ct);
 
     /// <summary>Answers a button press, to the person who pressed it alone (<c>answerCallbackQuery</c>).</summary>
     Task AnswerCallbackAsync(string callbackId, string text, CancellationToken ct);
@@ -105,8 +112,11 @@ internal sealed class TelegramBotApi : ITelegramBotApi
     /// <summary>What the bot asks Telegram for: messages and button presses, nothing else.</summary>
     internal static readonly UpdateType[] Updates = [UpdateType.Message, UpdateType.CallbackQuery];
 
-    /// <summary>The data of the stop button.</summary>
-    internal const string StopData = "stop";
+    /// <summary>How the data of a stop button opens; the id of the message that started its run follows.</summary>
+    internal const string StopPrefix = "stop:";
+
+    /// <summary>How long a download may send nothing before it is given up.</summary>
+    internal static readonly TimeSpan DownloadIdle = TimeSpan.FromSeconds(30);
 
     private static readonly LinkPreviewOptions s_noPreview = new() { IsDisabled = true };
 
@@ -121,8 +131,8 @@ internal sealed class TelegramBotApi : ITelegramBotApi
             ? null
             : apiBaseUrl.TrimEnd('/');
 
-        // A 429 whose retry_after is under a minute is waited out by the library, three times at most.
-        _client = new TelegramBotClient(new TelegramBotClientOptions(token, server) { RetryThreshold = 60, RetryCount = 3 }, http);
+        // A 429 is waited out by the library, as long as Telegram asks up to five minutes, three times at most.
+        _client = new TelegramBotClient(new TelegramBotClientOptions(token, server) { RetryThreshold = 300, RetryCount = 3 }, http);
     }
 
     /// <inheritdoc />
@@ -149,14 +159,14 @@ internal sealed class TelegramBotApi : ITelegramBotApi
         CallAsync(() => _client.SetMyCommands(commands.Select(c => new BotCommand { Command = c.Name, Description = c.Description }), cancellationToken: ct));
 
     /// <inheritdoc />
-    public Task<int> SendTextAsync(TelegramPlace place, string text, bool html, int? replyTo, bool stopButton, CancellationToken ct) => CallAsync(async () =>
+    public Task<int> SendTextAsync(TelegramPlace place, string text, bool html, int? replyTo, string? stopData, CancellationToken ct) => CallAsync(async () =>
     {
         var sent = await _client.SendMessage(
             place.ChatId,
             text,
             parseMode: html ? ParseMode.Html : ParseMode.None,
             replyParameters: ReplyTo(replyTo),
-            replyMarkup: stopButton ? StopButton() : null,
+            replyMarkup: StopButton(stopData),
             linkPreviewOptions: s_noPreview,
             messageThreadId: place.ThreadId,
             cancellationToken: ct).ConfigureAwait(false);
@@ -164,13 +174,13 @@ internal sealed class TelegramBotApi : ITelegramBotApi
     });
 
     /// <inheritdoc />
-    public Task EditTextAsync(long chatId, int messageId, string text, bool html, bool stopButton, CancellationToken ct) =>
+    public Task EditTextAsync(long chatId, int messageId, string text, bool html, string? stopData, CancellationToken ct) =>
         CallAsync(() => _client.EditMessageText(
             chatId,
             messageId,
             text,
             parseMode: html ? ParseMode.Html : ParseMode.None,
-            replyMarkup: stopButton ? StopButton() : null,
+            replyMarkup: StopButton(stopData),
             linkPreviewOptions: s_noPreview,
             cancellationToken: ct));
 
@@ -179,20 +189,23 @@ internal sealed class TelegramBotApi : ITelegramBotApi
         CallAsync(() => _client.AnswerCallbackQuery(callbackId, text, cancellationToken: ct));
 
     /// <inheritdoc />
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The stream returned owns the source, and disposes it.")]
     public async Task<Stream> OpenFileAsync(string fileId, CancellationToken ct)
     {
         var file = await CallAsync(() => _client.GetFile(fileId, ct)).ConfigureAwait(false);
         if (string.IsNullOrEmpty(file.FilePath))
             throw new AttachmentRefusedException("Telegram did not say where the file is");
 
-        // The library writes the file into a stream; the reader takes it from the other end of a pipe, as it comes.
+        // The library writes the file into a stream; the reader takes it from the other end of a pipe, as it comes. The
+        // download stops when the reader is disposed, and a download that sends nothing for a while is given up.
         var pipe = new Pipe();
+        var download = CancellationTokenSource.CreateLinkedTokenSource(ct);
         _ = Task.Run(
             async () =>
             {
                 try
                 {
-                    await CallAsync(() => _client.DownloadFile(file.FilePath, pipe.Writer.AsStream(leaveOpen: true), ct)).ConfigureAwait(false);
+                    await CallAsync(() => _client.DownloadFile(file.FilePath, pipe.Writer.AsStream(leaveOpen: true), download.Token)).ConfigureAwait(false);
                     await pipe.Writer.CompleteAsync().ConfigureAwait(false);
                 }
 #pragma warning disable CA1031 // The failure goes to the reader, which owns the stream.
@@ -203,7 +216,64 @@ internal sealed class TelegramBotApi : ITelegramBotApi
                 }
             },
             CancellationToken.None);
-        return pipe.Reader.AsStream();
+        return new DownloadStream(pipe.Reader.AsStream(), download, DownloadIdle);
+    }
+
+    /// <summary>The reading end of a download: given up when it sends nothing for a while, stopped when disposed.</summary>
+    private sealed class DownloadStream(Stream content, CancellationTokenSource download, TimeSpan idle) : Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            using var bound = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            bound.CancelAfter(idle);
+            try
+            {
+                return await content.ReadAsync(buffer, bound.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new IOException("Telegram stopped sending the file.");
+            }
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override void Flush() => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                download.Cancel();
+                download.Dispose();
+                content.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
     }
 
     /// <inheritdoc />
@@ -219,7 +289,8 @@ internal sealed class TelegramBotApi : ITelegramBotApi
     private static ReplyParameters? ReplyTo(int? messageId) =>
         messageId is { } id ? new ReplyParameters { MessageId = id, AllowSendingWithoutReply = true } : null;
 
-    private static InlineKeyboardMarkup StopButton() => new(InlineKeyboardButton.WithCallbackData("Stop", StopData));
+    private static InlineKeyboardMarkup? StopButton(string? data) =>
+        data is null ? null : new(InlineKeyboardButton.WithCallbackData("Stop", data));
 
     private static async Task CallAsync(Func<Task> call) =>
         await CallAsync(async () =>
@@ -236,7 +307,7 @@ internal sealed class TelegramBotApi : ITelegramBotApi
         }
         catch (ApiRequestException ex)
         {
-            throw new TelegramApiException(ex.ErrorCode, ex.Message);
+            throw new TelegramApiException(ex.ErrorCode, ex.Message, ex.Parameters?.RetryAfter);
         }
         catch (RequestException ex)
         {

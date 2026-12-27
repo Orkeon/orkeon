@@ -15,6 +15,12 @@ internal sealed record TelegramInboundMessage : InboundMessage
 
     /// <summary>Whether it was sent in a group, where the answers reply to it so people see what they answer.</summary>
     public bool InGroup { get; init; }
+
+    /// <summary>
+    /// Whether the answers join its conversation, so the replies to them stay there (a reply chain). False for an answer
+    /// that belongs to no conversation.
+    /// </summary>
+    public bool AnswersJoin { get; init; } = true;
 }
 
 /// <summary>
@@ -100,9 +106,17 @@ internal sealed partial class TelegramResponder : IChatResponder
         if (message is not TelegramInboundMessage telegram)
             return;
 
-        if (await SendAsync(telegram, TelegramMarkdown.ToMessages(text)[0], stopButton: true, ct).ConfigureAwait(false) is { } id)
-            _acks[(telegram.Place.ChatId, telegram.MessageId)] = new Acknowledgement(id, text);
+        var stop = StopData(telegram.MessageId);
+        if (await SendAsync(telegram, TelegramMarkdown.ToMessages(text)[0], stop).ConfigureAwait(false) is { } id)
+            _acks[(telegram.Place.ChatId, telegram.MessageId)] = new Acknowledgement(id, text, stop);
     }
+
+    /// <summary>The data of the stop button of the run <paramref name="trigger"/> started: what a press is checked against.</summary>
+    internal static string StopData(int trigger) =>
+        TelegramBotApi.StopPrefix + trigger.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>Whether the run the message <paramref name="trigger"/> of <paramref name="chat"/> started still runs here.</summary>
+    public bool IsRunning(long chat, int trigger) => _acks.ContainsKey((chat, trigger));
 
     /// <inheritdoc />
     public async Task ProgressAsync(InboundMessage message, string text, CancellationToken ct)
@@ -111,11 +125,10 @@ internal sealed partial class TelegramResponder : IChatResponder
         if (message is not TelegramInboundMessage telegram)
             return;
 
+        // Progress belongs to a run's acknowledgement. Without one (a message refused while a run goes on, whose reply
+        // carries the run's last line) it would be a message of its own, notifying everyone for a line of progress.
         if (!_acks.TryGetValue((telegram.Place.ChatId, telegram.MessageId), out var ack))
-        {
-            await SendAsync(telegram, TelegramMarkdown.ToMessages(text)[0], stopButton: false, ct).ConfigureAwait(false);
             return;
-        }
 
         // A progress line coalesced already: one that finds the acknowledgement being edited is dropped, not queued.
         if (!ack.Gate.Wait(0, CancellationToken.None))
@@ -125,7 +138,7 @@ internal sealed partial class TelegramResponder : IChatResponder
             if (ack.Closed)
                 return;
             var shown = $"{ack.Text}\n\n{FileNotices.Inline(text, ProgressLimit)}";
-            await EditAsync(telegram.Place.ChatId, ack.MessageId, shown, stopButton: true, ct).ConfigureAwait(false);
+            await EditAsync(telegram.Place.ChatId, ack.MessageId, shown, ack.StopData).ConfigureAwait(false);
             ack.Shown = shown;
         }
         finally
@@ -148,19 +161,18 @@ internal sealed partial class TelegramResponder : IChatResponder
             try
             {
                 // The button leaves the acknowledgement: nothing runs any more.
-                await EditAsync(telegram.Place.ChatId, ack.MessageId, ack.Shown, stopButton: false, ct).ConfigureAwait(false);
+                await EditAsync(telegram.Place.ChatId, ack.MessageId, ack.Shown, stopData: null).ConfigureAwait(false);
             }
             finally
             {
                 ack.Gate.Release();
-                ack.Gate.Dispose();
             }
         }
 
         // A message not sent leaves the rest unsent: they would read as the whole answer.
         foreach (var html in TelegramMarkdown.ToMessages(text))
         {
-            if (await SendAsync(telegram, html, stopButton: false, ct).ConfigureAwait(false) is null)
+            if (await SendAsync(telegram, html, stopData: null).ConfigureAwait(false) is null)
                 return;
         }
     }
@@ -234,31 +246,30 @@ internal sealed partial class TelegramResponder : IChatResponder
 
     /// <summary>
     /// Sends one message of HTML and remembers it in its conversation; null when it was not sent. A text Telegram refuses
-    /// as HTML is sent again as the plain text it shows.
+    /// as HTML is sent again as the plain text it shows. The stop of the host does not cut it: an answer being sent is
+    /// sent, in the time the host gives its channels, and the transport stops it beyond.
     /// </summary>
-    private async Task<int?> SendAsync(TelegramInboundMessage message, string html, bool stopButton, CancellationToken ct)
+    private async Task<int?> SendAsync(TelegramInboundMessage message, string html, string? stopData)
     {
+        var ct = CancellationToken.None;
         try
         {
             await _pacing.WaitAsync(message.Place.ChatId, ct).ConfigureAwait(false);
             int id;
             try
             {
-                id = await _api().SendTextAsync(message.Place, html, html: true, ReplyTo(message), stopButton, ct).ConfigureAwait(false);
+                id = await _api().SendTextAsync(message.Place, html, html: true, ReplyTo(message), stopData, ct).ConfigureAwait(false);
             }
             catch (TelegramApiException ex) when (ex.IsMarkupRefused)
             {
                 id = await _api()
-                    .SendTextAsync(message.Place, TelegramMarkdown.ToPlain(html), html: false, ReplyTo(message), stopButton, ct)
+                    .SendTextAsync(message.Place, TelegramMarkdown.ToPlain(html), html: false, ReplyTo(message), stopData, ct)
                     .ConfigureAwait(false);
             }
 
-            _conversations.Remember(message.Place.ChatId, id, message.ConversationId);
+            if (message.AnswersJoin)
+                _conversations.Remember(message.Place.ChatId, id, message.ConversationId);
             return id;
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            return null;
         }
 #pragma warning disable CA1031 // A chat that refuses a reply must not fail the run.
         catch (Exception ex)
@@ -269,28 +280,25 @@ internal sealed partial class TelegramResponder : IChatResponder
         }
     }
 
-    private async Task EditAsync(long chat, int messageId, string text, bool stopButton, CancellationToken ct)
+    private async Task EditAsync(long chat, int messageId, string text, string? stopData)
     {
+        var ct = CancellationToken.None;
         try
         {
             await _pacing.WaitAsync(chat, ct).ConfigureAwait(false);
             var html = TelegramMarkdown.ToMessages(text)[0];
             try
             {
-                await _api().EditTextAsync(chat, messageId, html, html: true, stopButton, ct).ConfigureAwait(false);
+                await _api().EditTextAsync(chat, messageId, html, html: true, stopData, ct).ConfigureAwait(false);
             }
             catch (TelegramApiException ex) when (ex.IsMarkupRefused)
             {
-                await _api().EditTextAsync(chat, messageId, TelegramMarkdown.ToPlain(html), html: false, stopButton, ct).ConfigureAwait(false);
+                await _api().EditTextAsync(chat, messageId, TelegramMarkdown.ToPlain(html), html: false, stopData, ct).ConfigureAwait(false);
             }
         }
         catch (TelegramApiException ex) when (ex.IsNotModified)
         {
             // The same words again: nothing to change.
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            // The host is stopping.
         }
 #pragma warning disable CA1031 // A progress line that cannot be shown must not fail the run.
         catch (Exception ex)
@@ -303,8 +311,10 @@ internal sealed partial class TelegramResponder : IChatResponder
     private static int? ReplyTo(TelegramInboundMessage message) => message.InGroup ? message.MessageId : null;
 
     /// <summary>The acknowledgement of a run: the message progress edits.</summary>
-    private sealed class Acknowledgement(int messageId, string text)
+    private sealed class Acknowledgement(int messageId, string text, string stopData)
     {
+        public string StopData { get; } = stopData;
+
         public int MessageId { get; } = messageId;
 
         public string Text { get; } = text;
