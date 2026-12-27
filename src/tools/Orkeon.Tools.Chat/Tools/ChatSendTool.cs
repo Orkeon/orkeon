@@ -66,6 +66,9 @@ internal sealed partial class ChatSendTool : ToolBase<ChatSendRequest, ChatSendR
         }
 
         var html = MessageBody.Render(request.Text, request.Format);
+        // What Telegram would refuse is refused before the post takes a turn of the hour.
+        if (session.Account.IsTelegram)
+            _ = Providers.Telegram.TelegramHtml.FromHtml(html);
         var target = await session.Gate.AdmitAsync(place, PlaceUse.Send, cancellationToken).ConfigureAwait(false);
         var mentions = await MessageBody.MentionsAsync(session.Provider, request.Mentions, cancellationToken).ConfigureAwait(false);
 

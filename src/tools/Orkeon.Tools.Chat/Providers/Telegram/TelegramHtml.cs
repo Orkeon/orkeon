@@ -40,6 +40,7 @@ internal static partial class TelegramHtml
         ArgumentNullException.ThrowIfNull(html);
         var output = new StringBuilder(html.Length);
         var lists = new Stack<int>();
+        var links = new Stack<bool>();
         var cell = 0;
         var at = 0;
         foreach (Match tag in Tag().Matches(html))
@@ -49,14 +50,15 @@ internal static partial class TelegramHtml
             var closing = tag.Groups["close"].Success;
             // The renderer writes its tags in lower case: another is none of its own, and loses its tag.
             var name = tag.Groups["name"].Value;
-            output.Append(Rewrite(name, closing, tag.Groups["attributes"].Value, lists, ref cell));
+            output.Append(Rewrite(name, closing, tag.Groups["attributes"].Value, lists, links, ref cell));
             // The renderer ends the line after a block's tag: the rewritten tag says where lines go.
             if (Blocks.Contains(name) && at < html.Length && html[at] == '\n')
                 at++;
         }
 
         output.Append(html, at, html.Length - at);
-        var text = QuoteEnd().Replace(Blank().Replace(output.ToString(), "\n\n"), "</blockquote>").Trim();
+        // Blank lines are gathered outside a preformatted block alone: inside, they are the code's.
+        var text = QuoteEnd().Replace(Blank().Replace(output.ToString(), match => match.Value.StartsWith('<') ? match.Value : "\n\n"), "</blockquote>").Trim();
         var shown = WebUtility.HtmlDecode(Tag().Replace(text, string.Empty)).Length;
         if (shown == 0)
             throw new ChatToolException(ChatErrorCode.InvalidRequest, "`text` renders to an empty message; nothing was posted.");
@@ -67,7 +69,7 @@ internal static partial class TelegramHtml
                 string.Create(CultureInfo.InvariantCulture, $"The message shows {shown} characters, and Telegram takes {TelegramChatProvider.MaxMessageChars} at most; nothing was posted. Shorten it, or split it."));
     }
 
-    private static string Rewrite(string name, bool closing, string attributes, Stack<int> lists, ref int cell)
+    private static string Rewrite(string name, bool closing, string attributes, Stack<int> lists, Stack<bool> links, ref int cell)
     {
         if (Kept.TryGetValue(name, out var kept))
         {
@@ -81,8 +83,13 @@ internal static partial class TelegramHtml
         switch (name)
         {
             case "a":
-                // The renderer keeps the address of a web link alone: anything else lost its tag already.
-                return closing ? "</a>" : Href().Match(attributes) is { Success: true } href ? $"<a href=\"{href.Groups[1].Value}\">" : string.Empty;
+                // A link whose address is not a plain web one keeps its text and loses its tag, the closing one too:
+                // Telegram refuses a whole message over one unbalanced tag.
+                if (closing)
+                    return links.TryPop(out var opened) && opened ? "</a>" : string.Empty;
+                var href = Href().Match(attributes);
+                links.Push(href.Success);
+                return href.Success ? $"<a href=\"{href.Groups[1].Value}\">" : string.Empty;
             case "p":
                 return closing ? "\n\n" : string.Empty;
             case "br":
@@ -139,7 +146,7 @@ internal static partial class TelegramHtml
     [GeneratedRegex("<(?<close>/)?(?<name>[a-zA-Z][a-zA-Z0-9]*)(?<attributes>[^>]*)>")]
     private static partial Regex Tag();
 
-    [GeneratedRegex("\\n{3,}")]
+    [GeneratedRegex("<pre>[\\s\\S]*?</pre>|\\n{3,}")]
     private static partial Regex Blank();
 
     [GeneratedRegex("\\s+</blockquote>")]

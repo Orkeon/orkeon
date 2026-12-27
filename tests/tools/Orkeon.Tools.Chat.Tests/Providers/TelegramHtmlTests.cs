@@ -18,6 +18,8 @@ public sealed class TelegramHtmlTests
     [InlineData("[bad](javascript:alert(1))", "bad")]
     [InlineData("| a | b |\n|---|---|\n| 1 | 2 |", "a | b\n1 | 2")]
     [InlineData("<script>x</script>", "&lt;script&gt;x&lt;/script&gt;")]
+    [InlineData("[x](< https://example.org>) after", "x after")]
+    [InlineData("```\na\n\n\n\nb\n```", "<pre><code>a\n\n\n\nb\n</code></pre>")]
     public void ShouldKeepOnlyTheTagsTelegramTakes_WhenMarkdownIsRendered(string markdown, string expected) =>
         Assert.Equal(expected, TelegramHtml.FromHtml(MarkdownRenderer.FromMarkdown(markdown)));
 

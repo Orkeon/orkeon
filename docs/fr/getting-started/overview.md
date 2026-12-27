@@ -283,7 +283,7 @@ Orkeon.sln
 │   ├── tools/                      # 11 packs d'outils
 │   │   ├── Orkeon.Tools.Abstractions/     # Classes de base des outils
 │   │   ├── Orkeon.Tools.Analysis/         # Outils agents RaggableTree (29)
-│   │   ├── Orkeon.Tools.Chat/             # Outils chat (Microsoft Teams)
+│   │   ├── Orkeon.Tools.Chat/             # Outils chat (Microsoft Teams, Telegram)
 │   │   ├── Orkeon.Tools.Code/             # Outils code (ShellCommand)
 │   │   ├── Orkeon.Tools.Data/             # Outils données (CSV, PDF, JSON, SQL, MongoDB…)
 │   │   ├── Orkeon.Tools.Drive/            # Outils Google Drive et OneDrive

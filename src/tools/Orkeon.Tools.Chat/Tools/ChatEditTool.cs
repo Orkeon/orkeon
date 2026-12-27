@@ -55,6 +55,8 @@ internal sealed partial class ChatEditTool : ToolBase<ChatEditRequest, ChatMessa
             throw new ChatToolException(ChatErrorCode.NotSupportedByAccount, "Microsoft Graph edits messages in the worldwide cloud alone; nothing was changed.");
 
         var html = MessageBody.Render(request.Text, request.Format);
+        if (session.Account.IsTelegram)
+            _ = Providers.Telegram.TelegramHtml.FromHtml(html);
         var target = await MessageWrites.AdmitAsync(session, place, cancellationToken).ConfigureAwait(false);
         var message = await MessageWrites.OwnAsync(session, target, request.Thread, request.MessageId, cancellationToken).ConfigureAwait(false);
         if (message.Attachments.Count > 0 || message.HasImages)

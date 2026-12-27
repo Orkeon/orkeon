@@ -8,8 +8,9 @@
 > [ADR-021](../adr/ADR-021-chat-tool-family.md) · [Back to index](../INDEX.md)
 
 The chat family lets agents read and post where a team talks. The tools are named after the
-function (`chat_*`) and their first provider is **Microsoft Teams**, with a work or school account,
-through Microsoft Graph v1.0 in plain HTTP, with no vendor SDK. An agent lists teams, channels and
+function (`chat_*`). Two services are served: **Microsoft Teams** and **Telegram**, the latter
+through a bot that posts and reads no history ([below](#a-telegram-bot)). Teams is served with a
+work or school account, through Microsoft Graph v1.0 in plain HTTP, with no vendor SDK. On it, an agent lists teams, channels and
 chats, reads and searches messages, looks people up, posts, edits, deletes, reacts and reads meeting
 transcripts, within what the operator allows:
 
@@ -30,9 +31,12 @@ transcripts, within what the operator allows:
   ([below](#an-application-that-only-reads)).
 - **A webhook account signs in nowhere**: it posts into one place, and its address is the secret
   ([below](#a-webhook-to-post-into-one-place)).
+- **A Telegram bot signs in nowhere either**: its token is read from an environment variable
+  ([below](#a-telegram-bot)).
 
-> **Test coverage.** The family is tested offline, against a scripted Microsoft Graph. It has not
-> been run on a real Microsoft 365 tenant. Report what differs.
+> **Test coverage.** The family is tested offline, against a scripted Microsoft Graph and a fake of
+> the Telegram Bot API. It has not been run on a real Microsoft 365 tenant, and the Telegram
+> provider has not been run on a real bot. Report what differs.
 
 ## The ten tools
 
@@ -49,7 +53,8 @@ transcripts, within what the operator allows:
 | `chat_react` | React | Sets or removes a reaction on a message of an allowed chat |
 | `chat_meetings` | Meetings (and `AdminGranted`) | Lists the transcripts of a meeting and reads the text of one, with who speaks, screened |
 
-Ids are Microsoft's own and opaque: pass them back exactly as `chat_list` or `chat_read` gave them.
+The table and the sections up to the Telegram one describe Teams. Ids are the service's own: pass
+them back exactly as `chat_list`, `chat_read` or `chat_send` gave them.
 
 ## Register an application in Microsoft Entra
 
@@ -220,6 +225,111 @@ application post as a user.
   `Meetings` alone; `Meetings` without `Read`, `Send:AllowedPlaces` and `Send:MaxPerHour` are refused. A message is returned without its author's address.
 - The clouds are those of the other accounts. Not tried on a real tenant.
 
+## A Telegram bot
+
+An account with `"Provider": "Telegram"` is a bot, reached through the
+[Bot API](https://core.telegram.org/bots/api) of Telegram's own server (the account has no setting
+for another one). It posts, rewrites, deletes and reacts, describes the chats its places name and
+lists a group's administrators. It reads no history and searches nothing: a bot only receives
+messages as they come, which is what the
+[Telegram channel of `orkeon-host`](../architecture/service-host.md#the-telegram-channel) does.
+
+### Create the bot
+
+1. Talk to [@BotFather](https://t.me/BotFather): `/newbot` creates the bot and gives its token.
+   Put the token in an environment variable of the host that runs the crews, never in the settings.
+2. Add the bot to each group or channel it is to post in, with the right to post. A person who is to
+   receive private messages starts the bot first: **a bot cannot write first**.
+3. Note the numeric ids: a chat's (negative for a group or a channel), a user's, and for a forum
+   topic the `message_thread_id` of its messages. The
+   [channel's section](../architecture/service-host.md#the-telegram-channel) says where to find them.
+
+The account and the host's channel may use the same bot, and so the same variable: the tools never
+call `getUpdates`, so they take no update from the channel.
+
+### Declare the account
+
+```json
+"telegram-bot": {
+  "Provider": "Telegram",
+  "Rights": "Read, Send, Edit, Delete, React",
+  "Bot": { "TokenEnvVar": "ORKEON_TELEGRAM_TOKEN" },
+  "Read": { "AllowedPlaces": ["chat:-1001234567890"] },
+  "Send": { "AllowedPlaces": ["chat:-1001234567890", "user:123456789"], "MaxPerHour": 30 }
+}
+```
+
+- **`Bot:TokenEnvVar`** is the NAME of the variable, and is refused on any other provider. The
+  variable is read again for each call, and must hold a token of the shape BotFather gives
+  (`<bot id>:<secret>`).
+- **`Auth`, `Cloud`, `Webhook:UrlEnvVar` and the `Meetings` right are refused** for this provider.
+- **`Read` is what `chat_list` and `chat_members` need**, with their places in `Read:AllowedPlaces`.
+  It opens no history.
+
+There is nothing to sign in: `orkeon chat login` is refused, and `logout` has nothing to revoke
+(BotFather's `/revoke` replaces the token). `orkeon chat check <account>` asks Telegram who the bot
+is (`getMe`), then, for each granted right, describes the chats its places name (`getChat`) and says
+which cannot be reached. Nothing is posted. `*` names no chat to check.
+
+### Places
+
+| Form | What it names |
+|---|---|
+| `chat:<id>` | a chat: a private one, a group, a supergroup or a channel (negative id for a group or a channel) |
+| `chat:<id>/topic:<n>` | one topic of a forum |
+| `user:<id>` | the private chat with a user who started the bot: the same chat as `chat:<id>` |
+| `*` | every chat the bot can reach |
+
+Places are written by ids alone: no `@username`, no name, no `team:` form. A group allowed whole
+(`chat:<id>`) covers its topics; a topic allowed alone does not open the rest of the group. Teams
+accounts keep the forms [below](#places).
+
+### What the tools do
+
+| Tool | With a Telegram bot | Right |
+|---|---|---|
+| `chat_accounts` | the same as for Teams | none |
+| `chat_send` | posts in a chat, a topic or a user's private chat. `reply_to` quotes a message; `mentions` is refused, write `@username` in the text | `Send` |
+| `chat_edit` | rewrites a message **this process sent** | `Edit` |
+| `chat_delete` | deletes a message this process sent, within 48 hours. The deletion is final | `Delete` |
+| `chat_react` | sets the bot's one reaction on a message, an emoji of Telegram's own set, written without a variation selector (`❤️` goes as Telegram's `❤`), or removes it (`remove`) | `React` |
+| `chat_list` | the chats the account's places name, each described by Telegram; `kind` defaults to `chats`, the only kind a bot has | `Read` |
+| `chat_members` | a group's administrators, or the person of a private chat. `person` is refused: there is no directory | `Read` |
+| `chat_read`, `chat_search` | `NotSupportedByAccount` | `Read` |
+| `chat_meetings` | refused with `RightMissing`: it needs `Meetings`, which a Telegram account cannot be granted | — |
+
+```ts
+const sent = await tools.chatSend({ account: "telegram-bot", place: "chat:-1001234567890", text: "**Build** is green." });
+await tools.chatEdit({ account: "telegram-bot", place: sent.place, message_id: sent.message_id, text: "**Build** is green, deployed." });
+await tools.chatReact({ account: "telegram-bot", place: sent.place, message_id: sent.message_id, reaction: "👍" });
+```
+
+- **A bot knows its own messages by having sent them.** It reads none, so `chat_edit` and
+  `chat_delete` act only on what the current process posted (the last 10,000): a restart, or another
+  `orkeon run`, forgets them.
+- **A message id belongs to the whole group, not to a topic.** Through a topic's place
+  (`chat:<id>/topic:<n>`), `reply_to`, `chat_react`, `chat_edit` and `chat_delete` take only a message
+  this process sent in that topic. Through the group's place, `reply_to` and `chat_react` take any
+  message of the group.
+- **The text is sent in Telegram's HTML subset**: bold, italic, strikethrough, code, preformatted
+  blocks, quotes and web links. Headings become bold lines, lists and tables become lines of text,
+  and link previews are off. A message that would show more than **4,096 characters is refused**, not
+  split: shorten it or send several.
+- **`chat_list` lists named places only**: a bot cannot list the chats it is in, and `*` names
+  none. A chat that Telegram does not describe is listed with the kind `unreachable`; a topic, with
+  the kind `topic`.
+- A crew that lists `chat_read`, `chat_search` or `chat_meetings` while only Telegram accounts are
+  ready is refused at start, as for any missing right.
+- `Send:MaxPerHour` and the pace of one post per second and per place apply as for Teams. A `429`
+  answers `Throttled` with the delay Telegram asks for, and is not retried. A post whose answer did
+  not come is not sent again, and the error says it may be there.
+
+### The token
+
+The token is the whole of the bot's credential, and the Bot API carries it in the address of every
+request. The HTTP client of the bot logs no request, the LLM exchange log does not capture it, and no
+error, log line or event carries the token or the transport's own message.
+
 ## Settings reference
 
 | Key (under `Orkeon:Tools:Chat`) | Meaning |
@@ -227,8 +337,8 @@ application post as a user.
 | `DefaultAccount` | The account a call uses when it names none; optional with a single account |
 | `CredentialsDirectory` | Where the tokens are kept (its `chat` subdirectory); default: `credentials` next to the user settings |
 | `Screening:WithholdRejected` | Withhold the text of a message the prompt-injection screen rejects (default `false`: flag only) |
-| `Accounts:<name>:Provider` | `Teams` or `TeamsWebhook`, mandatory |
-| `Accounts:<name>:Rights` | Any of `Read`, `Send`, `Edit`, `Delete`, `React` and `Meetings`, mandatory. With `OAuth2`, `Meetings` also needs `AdminGranted: ["Meetings"]`. A `TeamsWebhook` takes `Send` alone, an application `Read` and `Meetings` |
+| `Accounts:<name>:Provider` | `Teams`, `TeamsWebhook` or `Telegram`, mandatory |
+| `Accounts:<name>:Rights` | Any of `Read`, `Send`, `Edit`, `Delete`, `React` and `Meetings`, mandatory. With `OAuth2`, `Meetings` also needs `AdminGranted: ["Meetings"]`. A `TeamsWebhook` takes `Send` alone, an application `Read` and `Meetings`, a `Telegram` bot anything but `Meetings` |
 | `Accounts:<name>:Auth:ClientId` | The Microsoft Entra application, mandatory |
 | `Accounts:<name>:Auth:Tenant` | `organizations` (default), a tenant id or a tenant domain; `consumers` is refused, and `ClientCredentials` takes no alias |
 | `Accounts:<name>:Auth:Method` | `OAuth2` (default), or `ClientCredentials` for an application that only reads |
@@ -236,6 +346,7 @@ application post as a user.
 | `Accounts:<name>:Auth:AdminGranted` | The administrator permissions the tenant granted. `ChannelMessages` opens the reading of channel messages; `ChannelMembers`, the list of a channel's members; `ChannelEdit`, with `ChannelMessages`, editing and deleting in a channel; `Meetings`, `chat_meetings` |
 | `Accounts:<name>:Cloud` | `Global` (default), `UsGov` or `UsGovDoD`; the China cloud is refused |
 | `Accounts:<name>:Webhook:UrlEnvVar` | The NAME of the variable that holds the address of a `TeamsWebhook` account |
+| `Accounts:<name>:Bot:TokenEnvVar` | The NAME of the variable that holds the token of a `Telegram` account |
 | `Accounts:<name>:Read:AllowedPlaces` | Where the account may read; empty: nowhere |
 | `Accounts:<name>:Send:AllowedPlaces` | Where the account may post, edit, delete and react; empty: nowhere |
 | `Accounts:<name>:Send:MaxPerHour` | Most posts, edits, deletions and reactions attempted in a sliding hour, for this process; unset: no cap |
@@ -277,7 +388,8 @@ is fixed.
 
 ## Places
 
-A place is written one way, in the settings and in a call:
+A place is written one way, in the settings and in a call. These are the forms of a Teams account; a
+Telegram account has [its own](#a-telegram-bot):
 
 | Form | What it names | In a call |
 |---|---|---|
@@ -447,6 +559,8 @@ orkeon chat logout <account>                  # deletes every stored token of th
 ```
 
 Every verb takes `--settings <file>`; `login` and `check` take `--events jsonl`.
+For a `Telegram` account, `login` is refused, `logout` revokes nothing and `check` calls Telegram
+([above](#a-telegram-bot)).
 
 `accounts --json` writes one object per account: `name`, `provider`, `rights`, `application`, `cloud`,
 `default`, `ready`, `problem`, `configuration_problems`, `credential_problem`, `token_endpoint`. `check` reports
@@ -481,15 +595,17 @@ name it with `CredentialsDirectory`.
 | `SignInRequired` | No usable token: run `orkeon chat login <account>` |
 | `Throttled` | Microsoft or `MaxPerHour` asks to wait, or too many posts wait in the place; a `Retry-After` of five seconds or less is waited for |
 | `NotFound` | No such place, message or person, or no chat yet with that person |
-| `NotSupportedByAccount` | The provider cannot do it: replies or a `thread` of a chat message, a chat with oneself, a reaction in a channel, a message the account did not send, an edit in a government cloud or of a message with attachments, images or a quote, a search by an author without an address, a meeting of a channel, a transcript or text too long to read; a person, a one-to-one chat, a search, the mentions of the user, a write, a `join_link` or a meeting whose organizer is unknown for an application; anything but `chat_send`, or `place`, `reply_to` and `mentions`, for a webhook; `login` for either |
+| `NotSupportedByAccount` | The provider cannot do it: replies or a `thread` of a chat message, a chat with oneself, a reaction in a channel, a message the account did not send, an edit in a government cloud or of a message with attachments, images or a quote, a search by an author without an address, a meeting of a channel, a transcript or text too long to read; a person, a one-to-one chat, a search, the mentions of the user, a write, a `join_link` or a meeting whose organizer is unknown for an application; anything but `chat_send`, or `place`, `reply_to` and `mentions`, for a webhook; history, search, teams, channels, a person lookup, `mentions` and a deletion past 48 hours for a Telegram bot; `login` for any of the three |
 | `InvalidRequest`, `ServerError` | The call is malformed; the service or the network failed |
 
 ## Limits
 
 - **Not run on a real tenant.** Neither the sign-in nor the tools were tried on one, in any cloud.
-- **Teams only, as a signed-in user, as an application that reads, or by a webhook that posts.** A
-  Teams user who talks to a crew goes through the bot channel of `orkeon-host`, apart from these
-  accounts ([service host](../architecture/service-host.md)).
+- **Teams, as a signed-in user, as an application that reads, or by a webhook that posts; and
+  Telegram, as a bot.** A person who talks to a crew on Teams or Telegram goes through the channel of
+  `orkeon-host`, apart from these accounts ([service host](../architecture/service-host.md)).
+- **A Telegram bot reads no history.** Reading a chat's history takes a user account
+  ([#555](https://github.com/Orkeon/orkeon/issues/555)). The provider was not tried on a real bot.
 - **Channel reactions, and edits in the government clouds.** `chat_react` refuses a channel and
   `chat_edit` the government clouds, until tried on a real tenant. The search window is bounded, see
   [Using the tools](#using-the-tools).

@@ -19,9 +19,12 @@ public sealed class TelegramChatProviderTests
         ChatRights rights = ChatRights.Read | ChatRights.Send | ChatRights.Edit | ChatRights.Delete | ChatRights.React,
         string[]? read = null,
         string[]? send = null,
-        bool withToken = true)
+        bool withToken = true,
+        int? maxPerHour = null)
     {
-        var fixture = new ChatFixture(TestChatAccounts.Telegram(rights, read ?? [$"chat:{Group}"], send ?? [$"chat:{Group}", $"user:{Person}"]));
+        var options = TestChatAccounts.Telegram(rights, read ?? [$"chat:{Group}"], send ?? [$"chat:{Group}", $"user:{Person}"]);
+        options.Send.MaxPerHour = maxPerHour;
+        var fixture = new ChatFixture(options);
         if (withToken)
             fixture.Variables[TestChatAccounts.BotVariable] = TestChatAccounts.BotToken;
         fixture.Hook.Map(HttpMethod.Post, Api + "getMe", Ok("""{"id":123456789,"is_bot":true,"first_name":"Orkeon","username":"orkeon_bot"}"""));
@@ -154,6 +157,22 @@ public sealed class TelegramChatProviderTests
         Assert.Empty(fixture.Hook.RequestsTo(HttpMethod.Post, Api + "deleteMessage"));
     }
 
+    [Theory]
+    [InlineData("\u2764\uFE0F", "\u2764")]
+    [InlineData("\U0001F937\u200D\u2642\uFE0F", "\U0001F937\u200D\u2642")]
+    [InlineData("\u2603\uFE0E", "\u2603")]
+    [InlineData("\U0001F44D", "\U0001F44D")]
+    public async Task ShouldReactWithTelegramsOwnEmoji_WhenTheAgentWritesAVariationSelector(string written, string sent)
+    {
+        using var fixture = Create();
+        fixture.Hook.Map(HttpMethod.Post, Api + "setMessageReaction", Ok("true"));
+
+        await fixture.ResultAsync("chat_react", ("place", $"chat:{Group}"), ("message_id", "5"), ("reaction", written));
+
+        var call = Body(Assert.Single(fixture.Hook.RequestsTo(HttpMethod.Post, Api + "setMessageReaction")));
+        Assert.Equal(sent, (string?)call["reaction"]![0]!["emoji"]);
+    }
+
     [Fact]
     public async Task ShouldSetThenTakeOffTheReaction_WhenTheAgentReacts()
     {
@@ -172,6 +191,7 @@ public sealed class TelegramChatProviderTests
     [Theory]
     [InlineData("chat_read")]
     [InlineData("chat_search")]
+    [InlineData("chat_meetings")]
     public async Task ShouldReadNothing_WhenTheAccountIsABot(string tool)
     {
         using var fixture = Create();
@@ -179,6 +199,7 @@ public sealed class TelegramChatProviderTests
         var error = await fixture.ErrorAsync(tool, ("place", $"chat:{Group}"), ("text", "x"));
 
         Assert.Contains("is a Telegram bot", error, StringComparison.Ordinal);
+        Assert.DoesNotContain("Rights", error, StringComparison.Ordinal);
         Assert.Empty(fixture.Hook.Requests);
     }
 
@@ -281,5 +302,62 @@ public sealed class TelegramChatProviderTests
         Assert.Contains("nothing to sign in", login.Message, StringComparison.Ordinal);
         Assert.Contains("BotFather", logout.Notice, StringComparison.Ordinal);
         Assert.Empty(fixture.Hook.Requests);
+    }
+
+    [Fact]
+    public async Task ShouldReachNoOtherTopic_WhenOneTopicAloneIsAllowed()
+    {
+        using var fixture = Create(send: [$"chat:{Group}/topic:5"]);
+        fixture.Hook.Map(HttpMethod.Post, Api + "setMessageReaction", Ok("true"));
+        var own = await SendAsync(fixture, $"chat:{Group}/topic:5", 20);
+
+        var group = await fixture.ErrorAsync("chat_send", ("place", $"chat:{Group}"), ("text", "x"));
+        var other = await fixture.ErrorAsync("chat_send", ("place", $"chat:{Group}/topic:9"), ("text", "x"));
+        var foreignReply = await fixture.ErrorAsync("chat_send", ("place", $"chat:{Group}/topic:5"), ("text", "x"), ("reply_to", "99"));
+        fixture.Time.Advance(TimeSpan.FromSeconds(5));
+        var foreignReaction = await fixture.ErrorAsync("chat_react", ("place", $"chat:{Group}/topic:5"), ("message_id", "99"), ("reaction", "👍"));
+        fixture.Time.Advance(TimeSpan.FromSeconds(5));
+        await fixture.ResultAsync("chat_react", ("place", $"chat:{Group}/topic:5"), ("message_id", own), ("reaction", "👍"));
+
+        Assert.Contains("is not a place", group, StringComparison.Ordinal);
+        Assert.Contains("is not a place", other, StringComparison.Ordinal);
+        Assert.Contains("whole group's", foreignReply, StringComparison.Ordinal);
+        Assert.Contains("whole group's", foreignReaction, StringComparison.Ordinal);
+        Assert.Single(fixture.Hook.RequestsTo(HttpMethod.Post, Api + "sendMessage"));
+        Assert.Single(fixture.Hook.RequestsTo(HttpMethod.Post, Api + "setMessageReaction"));
+    }
+
+    [Fact]
+    public async Task ShouldChangeNothing_WhenTheMessageWasSentInAnotherChat()
+    {
+        using var fixture = Create();
+        var id = await SendAsync(fixture, $"user:{Person}", 30);
+
+        var error = await fixture.ErrorAsync("chat_delete", ("place", $"chat:{Group}"), ("message_id", id));
+
+        Assert.Contains("reads no message", error, StringComparison.Ordinal);
+        Assert.Empty(fixture.Hook.RequestsTo(HttpMethod.Post, Api + "deleteMessage"));
+    }
+
+    [Fact]
+    public async Task ShouldWarnThatItMayHaveBeenPosted_WhenTelegramFailsAfterTheRequestLeft()
+    {
+        using var fixture = Create();
+        fixture.Hook.Map(HttpMethod.Post, Api + "sendMessage", Refused(HttpStatusCode.BadGateway, "Bad Gateway"));
+
+        var error = await fixture.ErrorAsync("chat_send", ("place", $"chat:{Group}"), ("text", "x"));
+
+        Assert.Contains("may have been posted", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ShouldTakeNoTurnOfTheHour_WhenTheMessageIsTooLongForTelegram()
+    {
+        using var fixture = Create(maxPerHour: 1);
+
+        var error = await fixture.ErrorAsync("chat_send", ("place", $"chat:{Group}"), ("text", new string('a', TelegramChatProvider.MaxMessageChars + 1)));
+        await SendAsync(fixture, $"chat:{Group}", 40);
+
+        Assert.Contains("4096", error, StringComparison.Ordinal);
     }
 }

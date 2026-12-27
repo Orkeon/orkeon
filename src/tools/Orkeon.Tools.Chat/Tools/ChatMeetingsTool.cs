@@ -56,6 +56,9 @@ internal sealed class ChatMeetingsTool : ToolBase<ChatMeetingsRequest, ChatMeeti
     {
         ArgumentNullException.ThrowIfNull(request);
         var byPlace = !string.IsNullOrWhiteSpace(request.Place);
+        // A bot has no meeting: the right it would lack is one no Telegram account may hold.
+        if (_access.IsTelegram(request.Account))
+            throw new ChatToolException(ChatErrorCode.NotSupportedByAccount, "This chat account is a Telegram bot, which has no meeting to read.");
         var session = _access.Authorize(request.Account, ChatRights.Meetings);
         ChatAccess.DemandMeetings(session.Account);
         var (meeting, chat) = byPlace

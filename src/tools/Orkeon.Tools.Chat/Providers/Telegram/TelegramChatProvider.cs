@@ -36,7 +36,9 @@ internal sealed class TelegramChatProvider : IChatProvider
     private readonly TimeProvider _time;
 
     // What this process sent, by chat and message: the only messages a bot that reads nothing can tell are its own.
-    private readonly ConcurrentDictionary<(long Chat, int Message), DateTimeOffset> _sent = new();
+    // A message id is the chat's, whatever its topic: the topic it was sent in is kept, so that a place allowed as one
+    // topic reaches none of the others.
+    private readonly ConcurrentDictionary<(long Chat, int Message), (DateTimeOffset At, int? Topic)> _sent = new();
     private ChatPerson? _self;
 
     /// <summary>Creates the provider of <paramref name="account"/>.</summary>
@@ -177,6 +179,8 @@ internal sealed class TelegramChatProvider : IChatProvider
         var (chat, topic) = Place(target.ChatId ?? throw NotSupported("has chats and no channels"));
         var text = TelegramHtml.FromHtml(message.Html);
         int? replyTo = message.ReplyTo is { } reply ? MessageId(reply) : null;
+        if (replyTo is { } answered)
+            RequireInTopic(chat, topic, answered, "reply to");
         var sent = await CallAsync(
             client => client.SendMessage(
                 chat,
@@ -189,7 +193,7 @@ internal sealed class TelegramChatProvider : IChatProvider
             "post",
             write: true).ConfigureAwait(false);
         // The 48 hours of a deletion are counted on this host's clock, which the next call reads too.
-        Remember(chat, sent.Id, _time.GetUtcNow());
+        Remember(chat, sent.Id, _time.GetUtcNow(), topic);
         return new ChatSent(sent.Id.ToString(CultureInfo.InvariantCulture), new DateTimeOffset(DateTime.SpecifyKind(sent.Date, DateTimeKind.Utc)));
     }
 
@@ -200,8 +204,8 @@ internal sealed class TelegramChatProvider : IChatProvider
     public async Task<ChatMessage> GetMessageAsync(ChatTarget target, string? thread, string messageId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(target);
-        var (chat, _) = Place(target.ChatId ?? throw NotSupported("has chats and no channels"));
-        if (!_sent.TryGetValue((chat, MessageId(messageId)), out var at))
+        var (chat, topic) = Place(target.ChatId ?? throw NotSupported("has chats and no channels"));
+        if (!_sent.TryGetValue((chat, MessageId(messageId)), out var sent) || (topic is not null && sent.Topic != topic))
         {
             throw new ChatToolException(
                 ChatErrorCode.NotFound,
@@ -209,7 +213,7 @@ internal sealed class TelegramChatProvider : IChatProvider
         }
 
         var self = await GetSelfAsync(cancellationToken).ConfigureAwait(false);
-        return new ChatMessage { Id = messageId, Author = new ChatAuthor(self.Id, self.Name, IsApplication: false, IsExternal: false), Created = at };
+        return new ChatMessage { Id = messageId, Author = new ChatAuthor(self.Id, self.Name, IsApplication: false, IsExternal: false), Created = sent.At };
     }
 
     /// <inheritdoc />
@@ -235,7 +239,7 @@ internal sealed class TelegramChatProvider : IChatProvider
         ArgumentNullException.ThrowIfNull(target);
         var (chat, _) = Place(target.ChatId ?? throw NotSupported("has chats and no channels"));
         var id = MessageId(messageId);
-        if (_sent.TryGetValue((chat, id), out var at) && _time.GetUtcNow() - at >= DeleteWindow)
+        if (_sent.TryGetValue((chat, id), out var sent) && _time.GetUtcNow() - sent.At >= DeleteWindow)
         {
             throw new ChatToolException(
                 ChatErrorCode.NotSupportedByAccount,
@@ -253,13 +257,23 @@ internal sealed class TelegramChatProvider : IChatProvider
         _sent.TryRemove((chat, id), out _);
     }
 
+    /// <summary>
+    /// An emoji as Telegram's set writes it: without the variation selectors U+FE0E and U+FE0F, which a model or a
+    /// keyboard adds ("❤️" is U+2764 U+FE0F, Telegram's heart is U+2764 alone) and Telegram's list never carries.
+    /// </summary>
+    internal static string TelegramEmoji(string emoji) =>
+        emoji.Contains('\uFE0F', StringComparison.Ordinal) || emoji.Contains('\uFE0E', StringComparison.Ordinal)
+            ? emoji.Replace("\uFE0F", string.Empty, StringComparison.Ordinal).Replace("\uFE0E", string.Empty, StringComparison.Ordinal)
+            : emoji;
+
     /// <summary>Sets the bot's one reaction on a message, or takes it off. Telegram takes the emoji of its own set alone.</summary>
     public async Task ReactAsync(ChatTarget target, string messageId, string reaction, bool remove, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(target);
-        var (chat, _) = Place(target.ChatId ?? throw NotSupported("has chats and no channels"));
+        var (chat, topic) = Place(target.ChatId ?? throw NotSupported("has chats and no channels"));
         var id = MessageId(messageId);
-        ReactionType[] reactions = remove ? [] : [new ReactionTypeEmoji { Emoji = reaction }];
+        RequireInTopic(chat, topic, id, "react to");
+        ReactionType[] reactions = remove ? [] : [new ReactionTypeEmoji { Emoji = TelegramEmoji(reaction) }];
         await CallAsync(
             async client =>
             {
@@ -282,14 +296,29 @@ internal sealed class TelegramChatProvider : IChatProvider
     /// <inheritdoc />
     public Task<ChatTranscriptText> ReadTranscriptAsync(ChatMeeting meeting, string transcriptId, CancellationToken cancellationToken) => throw NotSupported("has no meetings");
 
-    private void Remember(long chat, int message, DateTimeOffset at)
+    private void Remember(long chat, int message, DateTimeOffset at, int? topic)
     {
-        _sent[(chat, message)] = at;
+        _sent[(chat, message)] = (at, topic);
         if (_sent.Count <= MaxRemembered)
             return;
-        // The oldest go first: they are the nearest to the end of the 48 hours of a deletion.
-        foreach (var old in _sent.OrderBy(entry => entry.Value).Take(_sent.Count - MaxRemembered).Select(entry => entry.Key).ToList())
+        // The oldest go first: they are the nearest to the end of the 48 hours of a deletion. A snapshot, since other
+        // posts add to the record meanwhile.
+        var snapshot = _sent.ToArray();
+        foreach (var old in snapshot.OrderBy(entry => entry.Value.At).Take(snapshot.Length - MaxRemembered).Select(entry => entry.Key))
             _sent.TryRemove(old, out _);
+    }
+
+    /// <summary>
+    /// Refuses a message of another topic than the place's: a message id is the group's, and Telegram does not check
+    /// that it belongs to the topic. In a topic, a bot that reads nothing knows the messages it sent there alone.
+    /// </summary>
+    private void RequireInTopic(long chat, int? topic, int message, string what)
+    {
+        if (topic is null || (_sent.TryGetValue((chat, message), out var sent) && sent.Topic == topic))
+            return;
+        throw new ChatToolException(
+            ChatErrorCode.NotSupportedByAccount,
+            string.Create(CultureInfo.InvariantCulture, $"Message '{message}' is not one chat account '{_account.Name}' sent in topic {topic}: a message id is the whole group's, and a bot that reads nothing cannot tell which topic another message is in. In a topic, it may {what} its own messages alone. Nothing was changed."));
     }
 
     private ChatToolException NotSupported(string what) => new(
@@ -350,7 +379,7 @@ internal sealed class TelegramChatProvider : IChatProvider
         }
         catch (ApiRequestException ex)
         {
-            throw Describe(ex, what);
+            throw Describe(ex, what, write);
         }
         catch (RequestException ex)
         {
@@ -364,7 +393,7 @@ internal sealed class TelegramChatProvider : IChatProvider
         }
     }
 
-    private ChatToolException Describe(ApiRequestException ex, string what)
+    private ChatToolException Describe(ApiRequestException ex, string what, bool write)
     {
         // Telegram's description names what it refused, never the token.
         var said = string.Create(CultureInfo.InvariantCulture, $"Telegram refused to {what} (HTTP {ex.ErrorCode}: {ex.Message})");
@@ -383,7 +412,7 @@ internal sealed class TelegramChatProvider : IChatProvider
                 $"{said}: the bot is not in that chat, was blocked, or may not write there. A user starts a private chat with a bot; a group adds it. Nothing was changed."),
             400 when ex.Message.Contains("not found", StringComparison.OrdinalIgnoreCase) => new ChatToolException(ChatErrorCode.NotFound, $"{said}. Nothing was changed."),
             400 => new ChatToolException(ChatErrorCode.InvalidRequest, $"{said}. Nothing was changed."),
-            _ => new ChatToolException(ChatErrorCode.ServerError, $"{said}."),
+            _ => new ChatToolException(ChatErrorCode.ServerError, $"{said}.{(write ? MayHaveBeenPosted : string.Empty)}"),
         };
     }
 }

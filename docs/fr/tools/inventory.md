@@ -238,13 +238,20 @@ pour les deux fournisseurs, modèle de sécurité et commandes `orkeon drive` :
 ## Tools chat (`Orkeon.Tools.Chat`) — `AddOrkeonChatTools(configuration)`
 
 Dix tools sur les comptes chat qu'un opérateur déclare sous `Orkeon:Tools:Chat` : Microsoft Teams
-via Microsoft Graph, en HTTP simple. Tant qu'un compte n'est pas déclaré et connecté
-(`orkeon chat login` ; un webhook ou une application ne se connecte pas), chaque tool sauf `chat_accounts` refuse tout appel en disant quoi faire. Un
+via Microsoft Graph, en HTTP simple, et un bot Telegram via l'API Bot. Tant qu'un compte n'est pas déclaré et connecté
+(`orkeon chat login` ; un webhook, une application ou un bot Telegram ne se connecte pas), chaque tool sauf `chat_accounts` refuse tout appel en disant quoi faire. Un
 agent nomme un compte (`account`, ou celui par défaut) — jamais un client ni un jeton — et les
 `Rights` du compte décident de ce qu'il peut faire ; `Read:AllowedPlaces` et `Send:AllowedPlaces`
 disent où, et une liste vide n'autorise aucun lieu. Un lieu est un canal
 (`team:<équipe>/channel:<canal>`), une conversation (`chat:<id>`) ou une personne
-(`user:<adresse ou id>`). Enregistrement, droits et portées, modèle de sécurité et commandes
+(`user:<adresse ou id>`).
+
+Le tableau ci-dessous décrit un compte Teams. Un compte **Telegram** (`"Provider": "Telegram"`,
+`Bot:TokenEnvVar`) prend `chat:<id>`, `chat:<id>/topic:<n>` et `user:<id>` ; il envoie, modifie et
+supprime ce que ce processus a envoyé (dans les 48 heures pour une suppression), réagit, liste les
+conversations que ses lieux nomment et les administrateurs d'un groupe, et répond
+`NotSupportedByAccount` à `chat_read` et `chat_search`
+([ce que fait chaque tool](../guides/chat.md#un-bot-telegram)). Enregistrement, droits et portées, modèle de sécurité et commandes
 `orkeon chat` : [Outils chat](../guides/chat.md).
 
 | Tool | Classe | Droit requis | Accès | Cas d'usage | Exemple d'appel |
