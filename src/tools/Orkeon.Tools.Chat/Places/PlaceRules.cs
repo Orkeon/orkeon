@@ -42,8 +42,11 @@ internal sealed record PlaceRules
     public bool ShowsTeam(string team) =>
         Any || Teams.Contains(team) || Channels.Any(entry => SameId(entry.Team, team));
 
-    /// <summary>Whether a chat is allowed by its id.</summary>
-    public bool AllowsChat(string chat) => Any || Chats.Contains(chat);
+    /// <summary>Whether a chat is allowed by its id. A Telegram group allowed whole covers its forum topics.</summary>
+    public bool AllowsChat(string chat) =>
+        Any
+        || Chats.Contains(chat)
+        || (chat.IndexOf(ChatIds.TopicSeparator, StringComparison.Ordinal) is > 0 and var cut && Chats.Contains(chat[..cut]));
 
     // A directory id is a GUID, whose case means nothing.
     private static bool SameId(string left, string right) => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);

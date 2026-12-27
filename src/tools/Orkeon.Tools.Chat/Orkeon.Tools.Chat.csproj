@@ -31,6 +31,8 @@
   <ItemGroup>
     <PackageReference Include="HtmlAgilityPack" />
     <PackageReference Include="Markdig" />
+    <!-- The Telegram provider calls the Bot API through it, as orkeon-host's Telegram channel does (#554). -->
+    <PackageReference Include="Telegram.Bot" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Http" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />

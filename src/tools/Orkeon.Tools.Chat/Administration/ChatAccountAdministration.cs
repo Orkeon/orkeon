@@ -170,7 +170,7 @@ public sealed class ChatAccountAdministration
                 Name = name,
                 Provider = account.Provider.ToString(),
                 Rights = account.Rights.ToString(),
-                Cloud = account.IsWebhook ? null : account.Cloud.ToString(),
+                Cloud = account.CallsGraph ? account.Cloud.ToString() : null,
                 ReadPlaces = account.ReadPlaces.Count,
                 // A webhook posts into the one place of its address.
                 Application = account.IsApplication,
@@ -179,7 +179,7 @@ public sealed class ChatAccountAdministration
                 Ready = problem is null,
                 Problem = problem,
                 CredentialProblem = problem,
-                TokenEndpoint = account.IsWebhook ? null : account.OAuth.TokenEndpoint.AbsoluteUri,
+                TokenEndpoint = account.CallsGraph ? account.OAuth.TokenEndpoint.AbsoluteUri : null,
             });
         }
 
@@ -199,6 +199,13 @@ public sealed class ChatAccountAdministration
             throw new ChatToolException(
                 ChatErrorCode.NotSupportedByAccount,
                 $"Chat account '{resolved.Name}' is a webhook: there is nothing to sign in. Its address comes from the environment variable {resolved.WebhookUrlEnvVar}.");
+        }
+
+        if (resolved.IsTelegram)
+        {
+            throw new ChatToolException(
+                ChatErrorCode.NotSupportedByAccount,
+                $"Chat account '{resolved.Name}' is a Telegram bot: there is nothing to sign in. Its token comes from the environment variable {resolved.BotTokenEnvVar}; run `orkeon chat check {resolved.Name}`.");
         }
 
         if (resolved.Application is { } application)
@@ -248,6 +255,16 @@ public sealed class ChatAccountAdministration
                 Deleted = await ForgetUnstoredAsync(name, account: null).ConfigureAwait(false),
                 Revoked = false,
                 Notice = "The account is a webhook: there is nothing to revoke. Whoever made the workflow deletes it, or makes a new address.",
+            };
+        }
+
+        if (resolved?.IsTelegram == true)
+        {
+            return new ChatLogoutResult
+            {
+                Deleted = await ForgetUnstoredAsync(name, account: null).ConfigureAwait(false),
+                Revoked = false,
+                Notice = "The account is a Telegram bot: its token is the operator's, in an environment variable. BotFather revokes it (/revoke) and gives another.",
             };
         }
 
@@ -331,6 +348,8 @@ public sealed class ChatAccountAdministration
             return await CheckWebhookAsync(resolved, cancellationToken).ConfigureAwait(false);
         if (resolved.IsApplication)
             return await CheckApplicationAsync(resolved, cancellationToken).ConfigureAwait(false);
+        if (resolved.IsTelegram)
+            return await CheckTelegramAsync(resolved, cancellationToken).ConfigureAwait(false);
         var session = _sessions.Get(resolved);
         var user = await UserAsync(session, cancellationToken).ConfigureAwait(false);
         var tokens = await _credentials.StoredAsync(resolved, cancellationToken).ConfigureAwait(false);
@@ -368,6 +387,33 @@ public sealed class ChatAccountAdministration
             Missing = [problem ?? "nothing was sent: whether the workflow accepts a message is known at the first one"],
         };
         return new ChatCheckResult { Account = account.Name, Contacted = false, Rights = [send] };
+    }
+
+    /// <summary>
+    /// Asks Telegram who the bot is, then describes each chat the places name: what a bot may not see is said, right by
+    /// right. Nothing is posted.
+    /// </summary>
+    private async Task<ChatCheckResult> CheckTelegramAsync(ResolvedChatAccount account, CancellationToken cancellationToken)
+    {
+        var session = _sessions.Get(account);
+        var self = await session.Provider.GetSelfAsync(cancellationToken).ConfigureAwait(false);
+        var rights = new List<ChatRightStatus>();
+        foreach (var right in Enum.GetValues<ChatRights>().Where(right => right != ChatRights.None && account.Grants(right)))
+        {
+            var blocking = new List<string>();
+            var use = right == ChatRights.Read ? PlaceUse.Read : PlaceUse.Send;
+            var places = use == PlaceUse.Read ? account.ReadPlaces : account.SendPlaces;
+            if (places.Count == 0)
+                blocking.Add($"{use}:AllowedPlaces is empty, which allows no place");
+            else
+                blocking.AddRange(await Providers.Telegram.TelegramChatProvider.UnreachableAsync(session.Provider, places, cancellationToken).ConfigureAwait(false));
+            var notes = right == ChatRights.Read
+                ? ["a bot reads no history and searches nothing: chat_list describes its chats and chat_members a group's administrators"]
+                : Array.Empty<string>();
+            rights.Add(new ChatRightStatus { Right = right.ToString(), Ready = blocking.Count == 0, Missing = [.. blocking, .. notes] });
+        }
+
+        return new ChatCheckResult { Account = account.Name, User = self.Address ?? self.Name, Rights = rights };
     }
 
     /// <summary>

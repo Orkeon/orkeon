@@ -4,6 +4,7 @@ using Orkeon.Tools.Chat.Configuration;
 using Orkeon.Tools.Chat.Places;
 using Orkeon.Tools.Chat.Providers.Teams;
 using Orkeon.Tools.Chat.Providers.TeamsWebhook;
+using Orkeon.Tools.Chat.Providers.Telegram;
 
 namespace Orkeon.Tools.Chat.Providers;
 
@@ -23,11 +24,17 @@ internal sealed class ChatSessions : IDisposable
         _open = open;
     }
 
-    /// <summary>Sessions over the provider each account declares.</summary>
+    /// <summary>
+    /// Sessions over the provider each account declares. A webhook and a bot carry their secret in the address they
+    /// call: they go through <paramref name="webhookHttp"/>, whose requests are not logged.
+    /// </summary>
     public static ChatSessions Over(ChatCredentialProvider credentials, Func<HttpClient> http, TimeProvider time, Func<HttpClient>? webhookHttp = null) =>
-        new(account => account.IsWebhook
-            ? new TeamsWebhookProvider(webhookHttp ?? http, account, credentials, time)
-            : new TeamsProvider(new GraphClient(http, account, credentials, time)));
+        new(account => account.Provider switch
+        {
+            ChatProvider.TeamsWebhook => new TeamsWebhookProvider(webhookHttp ?? http, account, credentials, time),
+            ChatProvider.Telegram => new TelegramChatProvider(webhookHttp ?? http, account, credentials, time),
+            _ => new TeamsProvider(new GraphClient(http, account, credentials, time)),
+        });
 
     /// <summary>The session of <paramref name="account"/>.</summary>
     public ChatSession Get(ResolvedChatAccount account)

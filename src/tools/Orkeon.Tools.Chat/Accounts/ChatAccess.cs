@@ -37,10 +37,40 @@ internal sealed class ChatAccess
             $"An operator adds it under {ChatDefaults.SectionName}:Accounts:{resolved.Name}:Rights.");
     }
 
-    /// <summary>The place a call writes; a refusal that shows the syntax when it is not one.</summary>
-    public static PlaceReference Place(string? place) => PlaceReference.TryParse(place, out var parsed)
-        ? parsed
-        : throw new ChatToolException(ChatErrorCode.InvalidRequest, $"`place` is not a place: {PlaceReference.Syntax}");
+    /// <summary>Whether the account a call names, or the default one, is a Telegram bot; false when none resolves.</summary>
+    public bool IsTelegram(string? account)
+    {
+        try
+        {
+            return _accounts.Resolve(account).IsTelegram;
+        }
+        catch (ChatToolException)
+        {
+            // Authorize says what is wrong with it.
+            return false;
+        }
+    }
+
+    /// <summary>The place a call writes, in the forms of <paramref name="account"/>'s service; a refusal that shows them when it is not one.</summary>
+    public static PlaceReference Place(string? place, ResolvedChatAccount account)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        return PlaceReference.TryParse(place, out var parsed, account.Provider)
+            ? parsed
+            : throw new ChatToolException(ChatErrorCode.InvalidRequest, $"`place` is not a place for chat account '{account.Name}': {PlaceReference.SyntaxOf(account.Provider)}");
+    }
+
+    /// <summary>Refuses, before any request, what a Telegram bot cannot do: the Bot API serves no history and no search.</summary>
+    public static void DemandHistory(ResolvedChatAccount account, string what)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        if (account.IsTelegram)
+        {
+            throw new ChatToolException(
+                ChatErrorCode.NotSupportedByAccount,
+                $"Chat account '{account.Name}' is a Telegram bot, and the Bot API lets a bot {what} no chat: it receives messages as they come, which orkeon-host's Telegram channel does.");
+        }
+    }
 
     /// <summary>Refuses to read transcripts the administrator has not opened, before any request.</summary>
     public static void DemandMeetings(ResolvedChatAccount account)

@@ -51,7 +51,7 @@ public static class ChatToolsServiceCollectionExtensions
         // No redirect is followed: a token or a message never goes to a host that was not chosen here.
         services.AddHttpClient(ChatDefaults.HttpClientName)
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
-        // The address of a webhook is its secret: the client logs no request either.
+        // The address of a webhook is its secret, and a Telegram bot's holds its token: the client logs no request either.
         services.AddHttpClient(ChatDefaults.WebhookHttpClientName)
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false })
             .RemoveAllLoggers();

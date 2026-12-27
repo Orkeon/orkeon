@@ -15,7 +15,7 @@ namespace Orkeon.Tools.Chat.Tools;
 /// <summary>Lists the places an account may use.</summary>
 [ToolContract("chat_list",
     Name = "chat_list",
-    Description = "List the places of a chat account that the operator allowed: its teams, the channels of a team, or its chats (one-to-one, group, meeting), with the `place` to pass to chat_read and chat_send (a team is not one: list its channels with `team`). `left_out` counts what the allowed places leave out, so an empty list with `left_out` is not an empty account. Chats need the Read right; teams and channels the Read or the Send right.",
+    Description = "List the places of a chat account that the operator allowed: its teams, the channels of a team, or its chats (one-to-one, group, meeting), with the `place` to pass to chat_read and chat_send (a team is not one: list its channels with `team`). `left_out` counts what the allowed places leave out, so an empty list with `left_out` is not an empty account. A Telegram bot has chats alone, those its allowed places name. Chats need the Read right; teams and channels the Read or the Send right.",
     Category = "Chat")]
 internal sealed class ChatListTool : ToolBase<ChatListRequest, ChatListResponse>
 {
@@ -57,9 +57,18 @@ internal sealed class ChatListTool : ToolBase<ChatListRequest, ChatListResponse>
     {
         ArgumentNullException.ThrowIfNull(request);
         var kind = Kind(request);
+        if (string.IsNullOrWhiteSpace(request.Kind) && string.IsNullOrWhiteSpace(request.Team) && _access.IsTelegram(request.Account))
+            kind = Chats;
         var session = kind == Chats
             ? _access.Authorize(request.Account, ChatRights.Read)
             : _access.Authorize(request.Account, ChatRights.Read, ChatRights.Send);
+        if (session.Account.IsTelegram && kind != Chats)
+        {
+            throw new ChatToolException(
+                ChatErrorCode.NotSupportedByAccount,
+                $"Chat account '{session.Account.Name}' is a Telegram bot, which has chats and no teams: pass `kind` chats.");
+        }
+
         var read = session.Account.Grants(ChatRights.Read) ? await session.Gate.RulesAsync(PlaceUse.Read, cancellationToken).ConfigureAwait(false) : new PlaceRules();
         var send = session.Account.Grants(ChatRights.Send) ? await session.Gate.RulesAsync(PlaceUse.Send, cancellationToken).ConfigureAwait(false) : new PlaceRules();
 

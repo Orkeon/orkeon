@@ -42,19 +42,22 @@ internal sealed class ChatScreeningOptions
 /// <summary>One account as declared in the settings.</summary>
 internal sealed class ChatAccountOptions
 {
-    /// <summary><c>Teams</c>, or <c>TeamsWebhook</c> to post into one place with no sign-in. Mandatory.</summary>
+    /// <summary><c>Teams</c>, <c>TeamsWebhook</c> to post into one place with no sign-in, or <c>Telegram</c> for a bot. Mandatory.</summary>
     public ChatProvider? Provider { get; set; }
 
     /// <summary>What an agent may do, e.g. <c>"Read, Send"</c>. Mandatory.</summary>
     public ChatRights Rights { get; set; }
 
-    /// <summary>How the account authenticates. Not read for a <c>TeamsWebhook</c>.</summary>
+    /// <summary>How the account authenticates. Not read for a <c>TeamsWebhook</c> or a <c>Telegram</c> account.</summary>
     public ChatAuthOptions Auth { get; } = new();
 
     /// <summary>The webhook of a <c>TeamsWebhook</c> account.</summary>
     public ChatWebhookOptions Webhook { get; } = new();
 
-    /// <summary>The Microsoft cloud: <c>Global</c> (default), <c>UsGov</c> or <c>UsGovDoD</c>; <c>China</c> is refused. Not read for a <c>TeamsWebhook</c>.</summary>
+    /// <summary>The bot of a <c>Telegram</c> account.</summary>
+    public ChatBotOptions Bot { get; } = new();
+
+    /// <summary>The Microsoft cloud: <c>Global</c> (default), <c>UsGov</c> or <c>UsGovDoD</c>; <c>China</c> is refused. Not read for a <c>TeamsWebhook</c> or a <c>Telegram</c> account.</summary>
     public ChatCloud? Cloud { get; set; }
 
     /// <summary>What an agent may read.</summary>
@@ -97,6 +100,13 @@ internal sealed class ChatWebhookOptions
 {
     /// <summary>Name of the environment variable holding the address of the Workflows webhook, never the address itself.</summary>
     public string? UrlEnvVar { get; set; }
+}
+
+/// <summary>The bot of a Telegram account. Its token is a secret, and is never written here.</summary>
+internal sealed class ChatBotOptions
+{
+    /// <summary>Name of the environment variable holding the bot's token, from BotFather, never the token itself.</summary>
+    public string? TokenEnvVar { get; set; }
 }
 
 /// <summary>What an agent may read.</summary>

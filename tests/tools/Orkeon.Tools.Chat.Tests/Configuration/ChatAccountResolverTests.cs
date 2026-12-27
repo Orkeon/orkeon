@@ -65,7 +65,7 @@ public sealed class ChatAccountResolverTests
     public void Should_collect_every_problem_of_an_empty_account() => Assert.Equal(
         [
             "the account name may only hold letters, digits, '.', '_' and '-', starts with a letter or a digit, and has 64 characters at most",
-            "Provider is required: Teams or TeamsWebhook",
+            "Provider is required: Teams, TeamsWebhook or Telegram",
             "Rights is required and says what an agent may do, e.g. \"Rights\": \"Read, Send\"",
             "Auth:ClientId is required (the id of your Microsoft Entra application)",
         ],
@@ -194,5 +194,53 @@ public sealed class ChatAccountResolverTests
         }
 
         Assert.Equal([problem], ChatAccountResolver.Resolve("work", options).Problems);
+    }
+
+    [Fact]
+    public void Should_resolve_a_telegram_bot_by_the_variable_of_its_token()
+    {
+        var account = TestChatAccounts.Resolve(TestChatAccounts.Telegram(read: ["chat:-1001"], send: ["chat:-1001/topic:3", "user:42"]));
+
+        Assert.True(account.IsTelegram);
+        Assert.False(account.CallsGraph);
+        Assert.Equal(TestChatAccounts.BotVariable, account.BotTokenEnvVar);
+        Assert.Equal(["-1001/topic:3", "42"], account.SendPlaces.Select(place => place.Value));
+        Assert.Throws<InvalidOperationException>(() => account.OAuth);
+    }
+
+    [Theory]
+    [InlineData("meetings", "Rights holds Meetings, and a Telegram bot has no meeting to read: leave it out")]
+    [InlineData("none", "Rights is required and says what an agent may do, e.g. \"Rights\": \"Send, Edit\"")]
+    [InlineData("missing", "Bot:TokenEnvVar is required: the NAME of the environment variable holding the bot's token, from BotFather, never the token itself")]
+    [InlineData("123456:secret", "Bot:TokenEnvVar is the NAME of an environment variable (letters, digits and '_'), never its value nor a reference to it")]
+    [InlineData("auth", "Auth is not read for a Telegram account, whose bot signs in with its token alone: leave it out and set Bot:TokenEnvVar")]
+    [InlineData("cloud", "Cloud is a Microsoft setting, and a Telegram account has none: leave it out")]
+    [InlineData("webhook", "Webhook:UrlEnvVar goes with Provider TeamsWebhook alone")]
+    [InlineData("teams-place", "Send:AllowedPlaces entry 'team:Platform' is not a place: write chat:<id> (a number, negative for a group or a channel), chat:<id>/topic:<n> (a forum topic), user:<id> (the private chat with a user who started the bot) or *")]
+    public void Should_say_what_is_wrong_in_a_telegram_bot(string wrong, string problem)
+    {
+        var options = TestChatAccounts.Telegram();
+        switch (wrong)
+        {
+            case "meetings": options.Rights |= ChatRights.Meetings; break;
+            case "none": options.Rights = ChatRights.None; break;
+            case "missing": options.Bot.TokenEnvVar = " "; break;
+            case "auth": options.Auth.ClientId = TestChatAccounts.ClientId; break;
+            case "cloud": options.Cloud = ChatCloud.Global; break;
+            case "webhook": options.Webhook.UrlEnvVar = "HOOK"; break;
+            case "teams-place": options.Send.AllowedPlaces.Add("team:Platform"); break;
+            default: options.Bot.TokenEnvVar = wrong; break;
+        }
+
+        Assert.Equal([problem], ChatAccountResolver.Resolve("work", options).Problems);
+    }
+
+    [Fact]
+    public void Should_refuse_a_bot_token_variable_on_another_provider()
+    {
+        var options = TestChatAccounts.Teams();
+        options.Bot.TokenEnvVar = TestChatAccounts.BotVariable;
+
+        Assert.Equal(["Bot:TokenEnvVar goes with Provider Telegram alone"], ChatAccountResolver.Resolve("work", options).Problems);
     }
 }

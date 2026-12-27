@@ -17,7 +17,7 @@ namespace Orkeon.Tools.Chat.Tools;
 /// <summary>Reads the messages of a place, screened, a page at a time.</summary>
 [ToolContract("chat_read",
     Name = "chat_read",
-    Description = "Read the messages of a channel or a chat, or the replies of one message of a channel (`message_id`), newest first, by page and by date, screened for prompt injection. A channel is read as its root messages alone: one that shows `replies` has an exchange under it, read by a second call with its `id` as `message_id`. Needs the Read right, a place the operator allowed and, in a channel, a permission a tenant administrator grants.",
+    Description = "Read the messages of a channel or a chat, or the replies of one message of a channel (`message_id`), newest first, by page and by date, screened for prompt injection. A channel is read as its root messages alone: one that shows `replies` has an exchange under it, read by a second call with its `id` as `message_id`. Needs the Read right, a place the operator allowed and, in a channel, a permission a tenant administrator grants. A Telegram bot reads no history.",
     Category = "Chat")]
 internal sealed class ChatReadTool : ToolBase<ChatReadRequest, ChatReadResponse>
 {
@@ -55,7 +55,8 @@ internal sealed class ChatReadTool : ToolBase<ChatReadRequest, ChatReadResponse>
         var since = ChatToolHelpers.ParseDate(request.Since, "since");
         var until = ChatToolHelpers.ParseDate(request.Until, "until");
         var session = _access.Authorize(request.Account, ChatRights.Read);
-        var place = ChatAccess.Place(request.Place);
+        ChatAccess.DemandHistory(session.Account, "read the history of");
+        var place = ChatAccess.Place(request.Place, session.Account);
         if (place.Form == PlaceForm.Channel)
             ChatAccess.DemandChannelMessages(session.Account);
         else if (request.MessageId is not null)

@@ -875,7 +875,8 @@
           "Orkeon.Constants.Configuration": "[1.6.0, )",
           "Orkeon.Domain": "[1.6.0, )",
           "Orkeon.Rag": "[1.6.0, )",
-          "Orkeon.Tools.Abstractions": "[1.6.0, )"
+          "Orkeon.Tools.Abstractions": "[1.6.0, )",
+          "Telegram.Bot": "[22.10.5.2, )"
         }
       },
       "orkeon.tools.code": {

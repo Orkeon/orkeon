@@ -1,3 +1,4 @@
+using Orkeon.Tools.Chat.Configuration;
 using Orkeon.Tools.Chat.Places;
 using Orkeon.Tools.Chat.Providers.Teams;
 using Orkeon.Tools.Chat.Tests.Fixtures;
@@ -81,4 +82,54 @@ public sealed class PlaceReferenceTests
     [InlineData("19:x@thread.v2", "19%3Ax%40thread.v2")]
     [InlineData("a?b#c%", "a%3Fb%23c%25")]
     public void Should_escape_an_id_as_one_path_segment(string id, string segment) => Assert.Equal(segment, GraphClient.Segment(id));
+
+    [Theory]
+    [InlineData("*", "Any", "*")]
+    [InlineData("chat:-1001234567890", "Chat", "-1001234567890")]
+    [InlineData(" CHAT: -42 ", "Chat", "-42")]
+    [InlineData("chat:42", "Chat", "42")]
+    [InlineData("chat:-1001234567890/topic:5", "Chat", "-1001234567890/topic:5")]
+    [InlineData("chat:-1001234567890/TOPIC:5", "Chat", "-1001234567890/topic:5")]
+    [InlineData("user:42", "User", "42")]
+    public void Should_read_a_telegram_place(string text, string form, string value)
+    {
+        Assert.True(PlaceReference.TryParse(text, out var place, ChatProvider.Telegram));
+        Assert.Equal((form, value), (place.Form.ToString(), place.Value));
+    }
+
+    [Theory]
+    [InlineData("chat:0")]
+    [InlineData("chat:-0")]
+    [InlineData("chat:007")]
+    [InlineData("chat:+42")]
+    [InlineData("chat:abc")]
+    [InlineData("chat:19:abc@thread.v2")]
+    [InlineData("chat:42/topic:5")]
+    [InlineData("chat:-42/topic:0")]
+    [InlineData("chat:-42/topic:")]
+    [InlineData("chat:-42/topic:-1")]
+    [InlineData("chat:-42/topic:5/topic:6")]
+    [InlineData("chat:99999999999999999999")]
+    [InlineData("user:-42")]
+    [InlineData("user:@ada")]
+    [InlineData("user:ada@example.org")]
+    [InlineData("user:*@example.org")]
+    [InlineData("team:Platform")]
+    [InlineData("team:Platform/channel:builds")]
+    public void Should_refuse_what_is_not_a_telegram_place(string text) => Assert.False(PlaceReference.TryParse(text, out _, ChatProvider.Telegram));
+
+    [Theory]
+    [InlineData("chat:-1001234567890")]
+    [InlineData("user:42")]
+    public void Should_keep_the_teams_forms_for_a_teams_account(string text) => Assert.False(PlaceReference.TryParse(text, out _));
+
+    [Fact]
+    public void Should_let_a_whole_group_cover_its_topics()
+    {
+        var rules = new PlaceRules { Chats = new HashSet<string>(StringComparer.Ordinal) { "-42" } };
+
+        Assert.True(rules.AllowsChat("-42/topic:7"));
+        Assert.False(rules.AllowsChat("-43/topic:7"));
+        Assert.False(new PlaceRules { Chats = new HashSet<string>(StringComparer.Ordinal) { "-42/topic:7" } }.AllowsChat("-42"));
+    }
 }

@@ -31,7 +31,7 @@ public sealed class ChatAccountAdministrationTests
 
         Assert.Equal(["broken", "work"], statuses.Select(status => status.Name));
         Assert.Equal(("?", false), (statuses[0].Provider, statuses[0].Ready));
-        Assert.Contains("Provider is required: Teams or TeamsWebhook", statuses[0].ConfigurationProblems);
+        Assert.Contains("Provider is required: Teams, TeamsWebhook or Telegram", statuses[0].ConfigurationProblems);
         Assert.Null(statuses[0].TokenEndpoint);
         var work = statuses[1];
         Assert.Equal(("Teams", "Read, Send", "Global", true, false), (work.Provider, work.Rights, work.Cloud, work.IsDefault, work.Ready));
@@ -351,6 +351,21 @@ public sealed class ChatAccountAdministrationTests
 
         Assert.Equal(enough ? 0 : 1, check.Check([tool, tool], [status]).Count);
         Assert.Equal(tool is "chat_accounts" or "web_search" ? 0 : 1, check.Check([tool], [status with { Ready = false }]).Count);
+    }
+
+    [Theory]
+    [InlineData("chat_send", true)]
+    [InlineData("chat_list", true)]
+    [InlineData("chat_members", true)]
+    [InlineData("chat_read", false)]
+    [InlineData("chat_search", false)]
+    public void Should_tell_what_a_telegram_bot_lacks(string tool, bool enough)
+    {
+        using var fixture = new ChatFixture(TestChatAccounts.Teams());
+        var check = new ChatRightsCheck(fixture.Administration);
+        var bot = new ChatAccountStatus { Name = "bot", Provider = "Telegram", Rights = "Read, Send", Ready = true, ReadPlaces = 1, SendPlaces = 1 };
+
+        Assert.Equal(enough ? 0 : 1, check.Check([tool], [bot]).Count);
     }
 
     [Fact]

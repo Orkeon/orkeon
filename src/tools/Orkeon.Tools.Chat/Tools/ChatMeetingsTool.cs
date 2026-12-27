@@ -80,7 +80,7 @@ internal sealed class ChatMeetingsTool : ToolBase<ChatMeetingsRequest, ChatMeeti
 
     private static async Task<(ChatMeeting Meeting, ChatTarget Chat)> OfChatAsync(ChatSession session, string text, CancellationToken cancellationToken)
     {
-        var place = ChatAccess.Place(text);
+        var place = ChatAccess.Place(text, session.Account);
         if (place.Form != PlaceForm.Chat)
             throw new ChatToolException(ChatErrorCode.InvalidRequest, "`place` must be the chat of the meeting: chat:<id>, from chat_list.");
         if (!session.Account.Grants(ChatRights.Read))
