@@ -51,6 +51,8 @@
          only, and loaded only when a Discord channel is configured — a deployment that
          hosts no chat channel pays the assembly on disk and nothing else. -->
     <PackageReference Include="Discord.Net" />
+    <!-- #554: the Telegram channel, loaded only when it is configured, as Discord.Net is. -->
+    <PackageReference Include="Telegram.Bot" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" />

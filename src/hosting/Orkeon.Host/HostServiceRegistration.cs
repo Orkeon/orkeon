@@ -34,7 +34,7 @@ internal static class HostServiceRegistration
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(crewPlan);
 
-        // The daemon's sections — Orkeon:Host with its A2A, and Discord and Teams below — are read once,
+        // The daemon's sections — Orkeon:Host with its A2A, and Discord, Teams and Telegram below — are read once,
         // here, and their instances are what the services get (GAP-35). Bound lazily, a value the
         // binder could not convert escaped the start as a crash when the host built its services.
         // Read now, it refuses the start, naming its key (exit 78).
@@ -47,6 +47,7 @@ internal static class HostServiceRegistration
         services.DeclareSettingsShape(OrkeonHostOptions.SectionName, typeof(OrkeonHostOptions));
         services.DeclareSettingsShape(Gateway.DiscordChannelOptions.SectionName, typeof(Gateway.DiscordChannelOptions));
         services.DeclareSettingsShape(Gateway.TeamsChannelOptions.SectionName, typeof(Gateway.TeamsChannelOptions));
+        services.DeclareSettingsShape(Gateway.TelegramChannelOptions.SectionName, typeof(Gateway.TelegramChannelOptions));
 
         // The crew→virtual-path map travels with the mounts that made it true: CrewRunner
         // loads a hosted crew by its virtual spelling, never by the operator's disk path.
@@ -124,6 +125,8 @@ internal static class HostServiceRegistration
             HostStartup.ReadSection<Gateway.DiscordChannelOptions>(configuration, Gateway.DiscordChannelOptions.SectionName)));
         services.AddSingleton(Options.Create(
             HostStartup.ReadSection<Gateway.TeamsChannelOptions>(configuration, Gateway.TeamsChannelOptions.SectionName)));
+        services.AddSingleton(Options.Create(
+            HostStartup.ReadSection<Gateway.TelegramChannelOptions>(configuration, Gateway.TelegramChannelOptions.SectionName)));
 
         // The bounds of the images a run's tasks are shown (Orkeon:MultiModal).
         Orkeon.Infrastructure.MultiModal.MultiModalServiceExtensions.AddOrkeonMultiModal(services, configuration);

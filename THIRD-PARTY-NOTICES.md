@@ -1077,7 +1077,7 @@ Every package the applications this repository ships redistribute: `orkeon`, `or
 and `orkeon-host`. A package is listed when its restored target puts at least one file in
 the build output: a managed or satellite assembly, a native or RID-specific library, a
 content file copied to the output. Compilers, analyzers and meta-packages put none there
-and are left out. 151 package versions of 151 packages.
+and are left out. 152 package versions of 152 packages.
 
 Everything is read from each package's `.nuspec` and the files beside it, in the NuGet
 cache the restore filled, never from the network. **License**: the nuspec's SPDX
@@ -1089,7 +1089,7 @@ hand-written section above also covers points to it (§).
 
 | License | Package versions |
 |---|---|
-| MIT | 114 |
+| MIT | 115 |
 | Apache-2.0 | 21 |
 | BSD-3-Clause | 5 |
 | a file the package ships | 5 |
@@ -1240,6 +1240,7 @@ hand-written section above also covers points to it (§).
 | System.Security.Cryptography.ProtectedData | 10.0.13 | MIT | © Microsoft Corporation. All rights reserved. | <https://dot.net/> | orkeon, orkeon-repl, orkeon-host | N2 |
 | System.ServiceProcess.ServiceController | 10.0.13 | MIT | © Microsoft Corporation. All rights reserved. | <https://dot.net/> | orkeon-host | N2 |
 | System.Threading.RateLimiting | 10.0.13 | MIT | © Microsoft Corporation. All rights reserved. | <https://dot.net/> | orkeon, orkeon-repl, orkeon-host | N2 |
+| Telegram.Bot | 22.10.5.2 | MIT | Copyright © TelegramBots 2016-2026 | <https://github.com/TelegramBots/Telegram.Bot> | orkeon-host | — |
 | Terminal.Gui | 2.5.0 | MIT | — | <https://github.com/tui-cs/Terminal.Gui> | orkeon-repl | — |
 | TestableIO.System.IO.Abstractions | 22.2.0 | MIT | Copyright © Tatham Oddie & friends 2010-2026 | <https://github.com/TestableIO/System.IO.Abstractions> | orkeon-repl | — |
 | TestableIO.System.IO.Abstractions.Wrappers | 22.2.0 | MIT | Copyright © Tatham Oddie & friends 2010-2026 | <https://github.com/TestableIO/System.IO.Abstractions> | orkeon-repl | — |
