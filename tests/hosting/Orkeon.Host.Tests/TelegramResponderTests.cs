@@ -137,7 +137,8 @@ public sealed class TelegramResponderTests
             OpenAsync = _ =>
             {
                 opened++;
-                return Task.FromResult<Stream>(new MemoryStream([1, 2, 3]));
+                Stream stream = new MemoryStream([1, 2, 3]);
+                return Task.FromResult(stream);
             },
         };
 

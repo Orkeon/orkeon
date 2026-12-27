@@ -128,9 +128,12 @@ internal sealed class FakeTelegramBotApi : ITelegramBotApi
     {
         if (OpenFailure is { } failure)
             return Task.FromException<Stream>(failure);
-        return Files.TryGetValue(fileId, out var bytes)
-            ? Task.FromResult<Stream>(new MemoryStream(bytes))
-            : Task.FromException<Stream>(new TelegramApiException(400, "Bad Request: invalid file_id"));
+        if (!Files.TryGetValue(fileId, out var bytes))
+            return Task.FromException<Stream>(new TelegramApiException(400, "Bad Request: invalid file_id"));
+
+        // The caller owns the stream and disposes it.
+        Stream stream = new MemoryStream(bytes);
+        return Task.FromResult(stream);
     }
 
     public async Task SendDocumentAsync(TelegramPlace place, Stream content, string name, int? replyTo, CancellationToken ct)
