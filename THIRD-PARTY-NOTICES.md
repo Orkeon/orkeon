@@ -1250,7 +1250,7 @@ hand-written section above also covers points to it (§).
 | TreeSitter.DotNet | 1.3.0 | MIT | Copyright (c) 2025 Marius Greuel | <https://github.com/mariusgreuel/tree-sitter-dotnet-bindings> | orkeon, orkeon-repl, orkeon-host | — |
 | Ulid | 1.4.1 | MIT | © Cysharp, Inc. | <https://github.com/Cysharp/Ulid> | orkeon, orkeon-repl, orkeon-host | — |
 | Wcwidth | 4.0.1 | MIT | — | <https://github.com/spectreconsole/wcwidth> | orkeon-repl | — |
-| YamlDotNet | 18.1.0 | MIT | Copyright (c) Antoine Aubry and contributors | <https://github.com/aaubry/YamlDotNet/wiki> | orkeon, orkeon-repl, orkeon-host | — |
+| YamlDotNet | 18.1.2 | MIT | Copyright (c) Antoine Aubry and contributors | <https://github.com/aaubry/YamlDotNet/wiki> | orkeon, orkeon-repl, orkeon-host | — |
 | ZstdSharp.Port | 0.7.3 | MIT | Copyright Oleg Stepanischev 2023 | <https://github.com/oleg-st/ZstdSharp> | orkeon, orkeon-repl, orkeon-host | — |
 
 ### License files shipped in the packages

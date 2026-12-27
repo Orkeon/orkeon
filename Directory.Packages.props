@@ -116,7 +116,9 @@
     <PackageVersion Include="Testcontainers.MongoDb" Version="4.16.0" />
   </ItemGroup>
   <ItemGroup Label="Serialization">
-    <PackageVersion Include="YamlDotNet" Version="18.1.0" />
+    <!-- 2026-12: security pin (NU1903 GHSA-r5w3-c3gf-w53h, recursive node hashing, fixed in 18.1.2). Aspire.Hosting
+         reaches 18.1.0 transitively: Orkeon.Hosting.Aspire and its package reference it directly, as MessagePack. -->
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
     <PackageVersion Include="CsvHelper" Version="33.1.0" />
     <PackageVersion Include="Markdig" Version="1.5.0" />
   </ItemGroup>
