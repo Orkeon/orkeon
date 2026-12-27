@@ -406,6 +406,18 @@ public sealed class TelegramChannelTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task ShouldRefuseTheFile_WhenTelegramSaysItIsTooBigWithoutItsSizeAnnounced()
+    {
+        _api.OpenFailure = new TelegramApiException(400, "Bad Request: file is too big");
+        var source = new TelegramAttachmentSource(() => _api, new Dictionary<string, string> { ["u1"] = "file-1" });
+
+        var refusal = await Assert.ThrowsAsync<AttachmentRefusedException>(
+            () => source.OpenAsync(new InboundAttachment { Id = "u1", Name = "big.bin" }, TestContext.Current.CancellationToken));
+
+        Assert.Contains("20 MB", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ShouldTakeTheLargestSize_WhenAMessageCarriesAPhoto()
     {
         var message = Text("look", Person);
