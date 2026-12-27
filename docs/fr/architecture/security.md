@@ -438,7 +438,8 @@ ouvre : des octets choisis par quiconque figure sur la liste d'un canal, sur le 
   prises, et une rétention. Ce qui dépasse une limite est refusé seul, avec sa raison.
 - **Un téléchargement est tenu à un lieu.** Les fichiers de Discord viennent de `cdn.discordapp.com`, ceux de Teams des
   hôtes SharePoint de `SharePointNames` et, pour une image collée, du Bot Connector : HTTPS, aucune redirection, aucune
-  adresse journalisée.
+  adresse journalisée. Ceux de Telegram viennent du serveur Bot API de `Telegram:ApiBaseUrl`, dont les adresses portent le
+  jeton du bot et ne sont pas journalisées non plus.
 - **Ce qui sort est demandé.** Rien n'est envoyé sans demande, sauf par
   [`chat_attach`](./service-host.md#les-fichiers-quenvoie-un-agent), qui ne prend aucune adresse : il envoie dans la
   conversation de son run, sous des plafonds par run. `/outbox` est ouvert au téléchargement ; tout autre dossier est fermé
@@ -460,7 +461,7 @@ des deux premiers ; [confinez le shell](#confinement-du-shell), et ne donnez auc
 faites-la tourner sur un hôte à elle. Rien ne plafonne ce qu'un run écrit dans `/outbox` pendant qu'il tourne : les limites
 sont vérifiées quand un fichier arrive et quand le run suivant démarre ; le disque a besoin de son propre quota. La règle de téléchargement suit le chemin, pas le contenu : un agent qui peut lire un dossier et écrire dans `/outbox` peut y copier un fichier et envoyer la copie, puisque rien ne retient d'où vient un contenu. Un dossier monté en `ro` et non déclaré `download` n'est empêché de sortir que si la crew ne tient aucun outil qui écrit (`file_write`, un shell), et la carte de consentement de Teams est répondue par la personne qui a demandé : elle ne garde rien contre elle. Un fichier
 n'est ni analysé contre les logiciels malveillants ni décodé : son extension est ce que son expéditeur a écrit. La règle des
-chemins des adresses de Teams est déduite, Microsoft n'en documentant aucune, et aucun des deux canaux n'est vérifié contre
+chemins des adresses de Teams est déduite, Microsoft n'en documentant aucune, et aucun canal n'est vérifié contre
 le vrai service en CI. Le reste est dans [les limites](../reference/limitations.md).
 
 ### Pont d'outils

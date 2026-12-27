@@ -234,10 +234,10 @@ qu'elle accepte quand leur liste est fermée, et son sens.
 | [Outils](#outils) | [`BRAVE_API_KEY`](#brave_api_key), [`MCP`](#mcp), [`MCP:Server`](#mcpserver), [`Orkeon:Bridge`](#orkeonbridge), [`Orkeon:MultiModal`](#orkeonmultimodal), [`Orkeon:Tools:Bridge`](#orkeontoolsbridge), [`Orkeon:Tools:Browser`](#orkeontoolsbrowser), [`Orkeon:Tools:Chat`](#orkeontoolschat), [`Orkeon:Tools:Drive`](#orkeontoolsdrive), [`Orkeon:Tools:Email`](#orkeontoolsemail), [`Orkeon:Tools:Firefox`](#orkeontoolsfirefox), [`Orkeon:Tools:GitHub`](#orkeontoolsgithub), [`Orkeon:Tools:ResultLimits`](#orkeontoolsresultlimits), [`Orkeon:Tools:Shell`](#orkeontoolsshell), [`Plugins`](#plugins), [`RaggableTree`](#raggabletree) | 165 |
 | [Orchestration et persistance](#orchestration-et-persistance) | [`Orkeon:Checkpointing`](#orkeoncheckpointing), [`Orkeon:Compaction`](#orkeoncompaction), [`Orkeon:Compaction:Prune`](#orkeoncompactionprune), [`Orkeon:Consensus`](#orkeonconsensus), [`Orkeon:CrewFactory`](#orkeoncrewfactory), [`Orkeon:ExecutionState:Persistence`](#orkeonexecutionstatepersistence), [`Orkeon:HumanInput`](#orkeonhumaninput), [`Orkeon:RunHistory`](#orkeonrunhistory), [`Orkeon:Skills`](#orkeonskills) | 39 |
 | [Scripts et console](#scripts-et-console) | [`Orkeon:Cli:ConsoleStreaming`](#orkeoncliconsolestreaming), [`Orkeon:Cli:Memory`](#orkeonclimemory), [`Orkeon:Cli:Repl:ShellPrefix`](#orkeonclireplshellprefix), [`Orkeon:Cli:ScriptCommands`](#orkeoncliscriptcommands), [`Orkeon:Cli:ScriptHost`](#orkeoncliscripthost), [`Orkeon:Cli:Session`](#orkeonclisession), [`Orkeon:Cli:Tui`](#orkeonclitui), [`Orkeon:Scripting:AgentInstances`](#orkeonscriptingagentinstances), [`Orkeon:Scripting:AgentMemory`](#orkeonscriptingagentmemory), [`Orkeon:Scripting:Limits`](#orkeonscriptinglimits), [`Orkeon:Scripting:Toolchain`](#orkeonscriptingtoolchain) | 37 |
-| [Hôte de service et A2A](#hôte-de-service-et-a2a) | [`A2A`](#a2a), [`A2A:Security`](#a2asecurity), [`A2A:Security:AzureAD`](#a2asecurityazuread), [`A2A:Security:Oidc`](#a2asecurityoidc), [`Orkeon:Host`](#orkeonhost), [`Orkeon:Host:Discord`](#orkeonhostdiscord), [`Orkeon:Host:Teams`](#orkeonhostteams) | 87 |
+| [Hôte de service et A2A](#hôte-de-service-et-a2a) | [`A2A`](#a2a), [`A2A:Security`](#a2asecurity), [`A2A:Security:AzureAD`](#a2asecurityazuread), [`A2A:Security:Oidc`](#a2asecurityoidc), [`Orkeon:Host`](#orkeonhost), [`Orkeon:Host:Discord`](#orkeonhostdiscord), [`Orkeon:Host:Teams`](#orkeonhostteams), [`Orkeon:Host:Telegram`](#orkeonhosttelegram) | 99 |
 | [Observabilité](#observabilité) | [`Logging`](#logging), [`Orkeon:Monitoring`](#orkeonmonitoring), [`Telemetry`](#telemetry) | 8 |
 
-92 sections, 640 clés. Lues par aucun binaire livré, seulement par un hôte écrit en C# (5) : [`TokenBudget`](#tokenbudget), [`ToolRateLimiting`](#toolratelimiting), [`Orkeon:VectorSearch`](#orkeonvectorsearch), [`Orkeon:Dlp`](#orkeondlp), [`Orkeon:Monitoring`](#orkeonmonitoring).
+93 sections, 652 clés. Lues par aucun binaire livré, seulement par un hôte écrit en C# (5) : [`TokenBudget`](#tokenbudget), [`ToolRateLimiting`](#toolratelimiting), [`Orkeon:VectorSearch`](#orkeonvectorsearch), [`Orkeon:Dlp`](#orkeondlp), [`Orkeon:Monitoring`](#orkeonmonitoring).
 <!-- /settings-index -->
 
 Lire un tableau :
@@ -499,8 +499,8 @@ n'est pas celle qui est lue : elle n'est pas jugée. Les réglages jugés, tiré
 | Réglages | Correction énoncée |
 |---|---|
 | `Llm:ApiKey`, `Llm:Profiles:<nom>:ApiKey`, `Orkeon:Embeddings:ApiKey`, `Orkeon:TypeSafe:ApiKey`, `Orkeon:Liquid:ApiKey`, `Orkeon:Kev:ApiKey` | écrire `"ApiKeyEnvVar": "<NOM>"` à la place |
-| `Llm:ApiKeyEnvVar`, `Llm:Profiles:<nom>:ApiKeyEnvVar`, `Orkeon:Rag:WebFallback:ApiKeyEnvVar`, `Orkeon:Embeddings:ApiKeyEnvVar`, `Orkeon:Host:Discord:TokenEnvironmentVariable`, `Orkeon:Host:Teams:SecretEnvironmentVariable`, `Orkeon:Host:Teams:CertificatePathEnvironmentVariable`, `A2A:Security:ApiKeySecretNames:<i>`, `Orkeon:Host:Api:Security:ApiKeySecretNames:<i>`, `Orkeon:Encryption:SecretName`, `Orkeon:Tools:GitHub:TokenVariable`, `MCP:Servers:<id>:Auth:ClientSecretEnv`, `Orkeon:TypeSafe:ApiKeyEnvVar`, `Orkeon:Liquid:ApiKeyEnvVar`, `Orkeon:Kev:ApiKeyEnvVar` | écrire le nom seul, sans `${` ni `}` |
-| `MCP:Servers:<id>:Command`, `:Args:<i>`, `:Url`, `:Auth:TokenUrl`, `:Auth:DeviceAuthorizationUrl` ; `Llm:AgentCli:Command` ; `Orkeon:Redis:ConnectionString`, `Orkeon:Sqlite:ConnectionString`, `Orkeon:Checkpointing:ConnectionString` ; `RaggableTree:Embedding:ApiKey`, `Orkeon:Pinecone:ApiKey`, `Orkeon:LanceDb:ApiKey` ; `Llm:BaseUrl`, `Llm:Profiles:<nom>:BaseUrl`, `RaggableTree:Embedding:BaseUrl`, `Orkeon:ChromaDb:BaseUrl`, `Orkeon:Pinecone:Host`, `Orkeon:LanceDb:Endpoint`, `Orkeon:Embeddings:Endpoint`, `Orkeon:Rag:WebFallback:Endpoint`, `Telemetry:OtlpEndpoint` ; `Security:Vault:AzureKeyVaultUri`, `A2A:Security:AzureAD:Authority`, `A2A:Security:Oidc:Authority` ; `Orkeon:Tools:GitHub:Token` ; `Orkeon:TypeSafe:BaseUrl`, `Orkeon:Liquid:BaseUrl`, `Orkeon:Kev:BaseUrl` | écrire la valeur, ou la garder hors du fichier par la couche d'environnement `ORKEON_<chemin avec __>` |
+| `Llm:ApiKeyEnvVar`, `Llm:Profiles:<nom>:ApiKeyEnvVar`, `Orkeon:Rag:WebFallback:ApiKeyEnvVar`, `Orkeon:Embeddings:ApiKeyEnvVar`, `Orkeon:Host:Discord:TokenEnvironmentVariable`, `Orkeon:Host:Teams:SecretEnvironmentVariable`, `Orkeon:Host:Teams:CertificatePathEnvironmentVariable`, `Orkeon:Host:Telegram:TokenEnvironmentVariable`, `Orkeon:Host:Telegram:Webhook:SecretEnvironmentVariable`, `A2A:Security:ApiKeySecretNames:<i>`, `Orkeon:Host:Api:Security:ApiKeySecretNames:<i>`, `Orkeon:Encryption:SecretName`, `Orkeon:Tools:GitHub:TokenVariable`, `MCP:Servers:<id>:Auth:ClientSecretEnv`, `Orkeon:TypeSafe:ApiKeyEnvVar`, `Orkeon:Liquid:ApiKeyEnvVar`, `Orkeon:Kev:ApiKeyEnvVar` | écrire le nom seul, sans `${` ni `}` |
+| `MCP:Servers:<id>:Command`, `:Args:<i>`, `:Url`, `:Auth:TokenUrl`, `:Auth:DeviceAuthorizationUrl` ; `Llm:AgentCli:Command` ; `Orkeon:Redis:ConnectionString`, `Orkeon:Sqlite:ConnectionString`, `Orkeon:Checkpointing:ConnectionString` ; `RaggableTree:Embedding:ApiKey`, `Orkeon:Pinecone:ApiKey`, `Orkeon:LanceDb:ApiKey` ; `Llm:BaseUrl`, `Llm:Profiles:<nom>:BaseUrl`, `RaggableTree:Embedding:BaseUrl`, `Orkeon:ChromaDb:BaseUrl`, `Orkeon:Pinecone:Host`, `Orkeon:LanceDb:Endpoint`, `Orkeon:Embeddings:Endpoint`, `Orkeon:Rag:WebFallback:Endpoint`, `Telemetry:OtlpEndpoint` ; `Orkeon:Host:Telegram:ApiBaseUrl`, `Orkeon:Host:Telegram:Webhook:PublicUrl` ; `Security:Vault:AzureKeyVaultUri`, `A2A:Security:AzureAD:Authority`, `A2A:Security:Oidc:Authority` ; `Orkeon:Tools:GitHub:Token` ; `Orkeon:TypeSafe:BaseUrl`, `Orkeon:Liquid:BaseUrl`, `Orkeon:Kev:BaseUrl` | écrire la valeur, ou la garder hors du fichier par la couche d'environnement `ORKEON_<chemin avec __>` |
 | `MCP:Servers:<id>:Env:<nom>` | retirer l'entrée : le serveur hérite de l'environnement où tourne Orkeon, y poser la variable |
 | `Secrets:<nom>` | retirer l'entrée et poser `ORKEON_<nom>`, que la chaîne des secrets lit en premier |
 | `BRAVE_API_KEY` | retirer l'entrée, Orkeon lit la variable |
@@ -2686,6 +2686,33 @@ préfixe qui ne peut pas être pris ou une route qui ne peut pas être tenue ref
 | `TenantId` | chaîne | `""` | Le tenant Entra où le bot est inscrit (mono-tenant). Une activité d'un autre tenant est refusée. |
 <!-- /settings -->
 
+### `Orkeon:Host:Telegram`
+
+Le canal Telegram ([ce qu'il faut préparer](../architecture/service-host.md#le-canal-telegram)). `Routes` associe un
+identifiant numérique de chat (négatif pour un groupe) au nom d'une crew ; `DefaultCrew` est la crew qu'atteint un chat sans
+route. Les clés `Webhook` ne sont lues qu'en mode `Webhook`. Un `AllowedUserIds` vide, un identifiant qui n'est pas un
+identifiant numérique d'utilisateur, un jeton non défini, un `ApiBaseUrl`, une adresse ou un secret de webhook qui ne peuvent
+pas marcher, un port déjà pris ou une route qui ne peut pas être tenue refusent le démarrage.
+
+<!-- settings:Orkeon:Host:Telegram -->
+**Lue par** : `orkeon-host`.
+
+| Clé | Type | Défaut | Valeurs | Sens |
+|---|---|---|---|---|
+| `AllowedUserIds` | liste de chaînes | `[]` |  | Identifiants numériques des utilisateurs Telegram autorisés à parler au bot, jamais des `@usernames`, qui changent de mains. **Vide refuse tout le monde**, et un canal allumé refuse le démarrage. Dans un groupe, c'est l'expéditeur qui est vérifié, pas le groupe. |
+| `ApiBaseUrl` | chaîne | `"https://api.telegram.org"` |  | Le serveur Bot API : celui de Telegram, ou un serveur hébergé par l'opérateur (`tdlib/telegram-bot-api`, sans son mode `--local`). Le http en clair n'est pris que sur la boucle locale : le jeton fait partie de chaque adresse. |
+| `DefaultCrew` | chaîne | — |  | La crew qu'atteint une conversation sans route. Absente, c'est la première crew déclarée sous `Orkeon:Host:Crews` ; présente, elle doit nommer l'une d'elles. |
+| `Enabled` | booléen | `false` |  | Si le canal est allumé. Éteint tant qu'un déploiement ne dit pas le contraire. |
+| `GroupConversations` | énumération | `"Group"` | `Group`, `ReplyChain` | Ce qu'est une conversation dans un groupe sans sujets : le groupe entier tant que le déploiement ne dit pas le contraire. |
+| `Mode` | énumération | `"LongPolling"` | `LongPolling`, `Webhook` | Comment les mises à jour arrivent : `LongPolling` tant que le déploiement ne dit pas le contraire. |
+| `ProgressInterval` | durée | `"00:00:05"` |  | L'espacement des mises à jour de progression. La progression édite un seul message, et un bot peut envoyer 20 messages par minute dans un groupe. |
+| `Routes:<nom>` | chaîne | — |  | Quelle crew atteint chaque conversation : un identifiant numérique de chat (négatif pour un groupe) associé au nom d'une crew hébergée. Tout autre chat atteint `DefaultCrew`. |
+| `TokenEnvironmentVariable` | chaîne | `"ORKEON_TELEGRAM_TOKEN"` |  | Nom de la variable d'environnement qui contient le jeton du bot donné par BotFather. |
+| `Webhook:Prefix` | chaîne | `"http://127.0.0.1:8088/telegram/"` |  | Le préfixe de l'écouteur : schéma, hôte, port, un chemin et une barre finale. |
+| `Webhook:PublicUrl` | chaîne | — |  | L'adresse que Telegram appelle, donnée à `setWebhook` : HTTPS, sur le port 443, 80, 88 ou 8443, le reverse proxy qui transmet à `Prefix`. |
+| `Webhook:SecretEnvironmentVariable` | chaîne | `"ORKEON_TELEGRAM_WEBHOOK_SECRET"` |  | Nom de la variable d'environnement qui contient le secret que Telegram renvoie dans l'en-tête `X-Telegram-Bot-Api-Secret-Token` de chaque mise à jour ; une requête sans lui est refusée. |
+<!-- /settings -->
+
 ### `A2A`
 
 Serveur et client A2A ; `EnableServer` enregistre aussi le service hébergé qui démarre le serveur
@@ -2854,6 +2881,8 @@ la variable lui-même, et sa valeur change ce que fait Orkeon. La liste est cell
 | `BRAVE_API_KEY` | `orkeon`, `orkeon-host` | une clé d'API Brave Search | Inscrit l'outil `brave_search`. Elle est lue d'abord comme une clé de configuration : le fichier de réglages et `ORKEON_BRAVE_API_KEY` la donnent aussi. |
 | `ORKEON_DISCORD_TOKEN` | `orkeon-host` | un jeton de bot Discord | Le jeton du canal Discord : le défaut de `Orkeon:Host:Discord:TokenEnvironmentVariable`, qui peut nommer une autre variable. |
 | `ORKEON_TEAMS_APP_SECRET` | `orkeon-host` | un secret client | Le secret client de l'application du bot du canal Teams : le défaut de `Orkeon:Host:Teams:SecretEnvironmentVariable`, qui peut nommer une autre variable. |
+| `ORKEON_TELEGRAM_TOKEN` | `orkeon-host` | un jeton de bot Telegram | Le jeton du canal Telegram : le défaut de `Orkeon:Host:Telegram:TokenEnvironmentVariable`, qui peut nommer une autre variable. |
+| `ORKEON_TELEGRAM_WEBHOOK_SECRET` | `orkeon-host` | 1 à 256 lettres, chiffres, `_` ou `-` | Le secret du webhook Telegram : le défaut de `Orkeon:Host:Telegram:Webhook:SecretEnvironmentVariable`, qui peut nommer une autre variable. |
 | `OLLAMA_BASE_URL` | `orkeon`, `orkeon-host`, `orkeon-repl` | l'adresse d'un serveur Ollama | L'adresse que prend le fournisseur Ollama quand on ne lui en donne aucune : `Llm:BaseUrl` l'emporte, et `http://localhost:11434` est ce qui reste sans l'une ni l'autre. |
 | `GITHUB_TOKEN` | `orkeon`, `orkeon-host`, `orkeon-repl` | un jeton GitHub | Le jeton de l'outil `github` quand `Orkeon:Tools:GitHub:Token` est vide : le défaut de `Orkeon:Tools:GitHub:TokenVariable`, qui peut nommer une autre variable. |
 | `GH_TOKEN` | `orkeon`, `orkeon-host`, `orkeon-repl` | un jeton GitHub | Le jeton de l'outil `github` lu en dernier, quand `Orkeon:Tools:GitHub:Token` est vide et que la variable que nomme `Orkeon:Tools:GitHub:TokenVariable` n'en porte aucun. |
@@ -2920,6 +2949,8 @@ une valeur : le secret reste hors du fichier. `orkeon settings <clé>` décrit c
 | `Orkeon:Host:Discord:TokenEnvironmentVariable` | Le jeton de bot du canal Discord ; la clé nomme `ORKEON_DISCORD_TOKEN` quand rien ne la règle. | L'environnement du processus. |
 | `Orkeon:Host:Teams:CertificatePathEnvironmentVariable` | Le chemin absolu du fichier PEM, certificat et clé, de l'application du canal Teams. Son dossier est monté en interne et en lecture seule au démarrage, et doit être un dossier à lui. | L'environnement du processus. |
 | `Orkeon:Host:Teams:SecretEnvironmentVariable` | Le secret client de l'application du bot du canal Teams ; la clé nomme `ORKEON_TEAMS_APP_SECRET` quand rien ne la règle. | L'environnement du processus. |
+| `Orkeon:Host:Telegram:TokenEnvironmentVariable` | Le jeton de bot du canal Telegram ; la clé nomme `ORKEON_TELEGRAM_TOKEN` quand rien ne la règle. | L'environnement du processus. |
+| `Orkeon:Host:Telegram:Webhook:SecretEnvironmentVariable` | Le secret que Telegram envoie avec chaque requête du webhook ; la clé nomme `ORKEON_TELEGRAM_WEBHOOK_SECRET` quand rien ne la règle. | L'environnement du processus. |
 | `Orkeon:Tools:Bridge:TokenEnvVar` | Le jeton que l'exécution envoie au pont d'outils ; la clé nomme `ORKEON_BRIDGE_TOKEN` quand rien ne la règle. | L'environnement du processus. |
 | `Orkeon:Bridge:TokenEnvVar` | Le jeton que le serveur du pont d'outils attend de ses appelants ; la clé nomme `ORKEON_BRIDGE_TOKEN` quand rien ne la règle. | L'environnement du processus. |
 

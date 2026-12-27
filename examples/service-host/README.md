@@ -1,7 +1,7 @@
 # Host a crew as a service (configuration example)
 
 `appsettings.host.json` is a complete configuration for `orkeon-host`: one hosted crew, a
-Discord channel, the same crew offered to other agents over A2A, mounts, and an LLM provider.
+Discord channel (and a Telegram one, switched off), the same crew offered to other agents over A2A, mounts, and an LLM provider.
 Copy it, fill in the three things only you know, and the daemon runs.
 
 Full explanation: [The service host and the chat gateway](../../docs/architecture/service-host.md).
