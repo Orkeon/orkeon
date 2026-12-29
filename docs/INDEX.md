@@ -55,7 +55,7 @@ Giving agents a mailbox is one of the most requested features: the tutorial gets
 
 | File | Description |
 |------|-------------|
-| [Chat tools](./guides/chat.md) | Give agents Microsoft Teams: registering the Entra application, `orkeon chat login` in the browser or with `--device-code`, rights and scopes, places closed by default, administrator consent, what a message may and may not do to an agent |
+| [Chat tools](./guides/chat.md) | Give agents Microsoft Teams: registering the Entra application, `orkeon chat login` in the browser or with `--device-code`, rights and scopes, places closed by default, administrator consent, what a message may and may not do to an agent; and a Telegram bot, which posts and reads no history |
 | [`orkeon chat` commands](./reference/cli.md#orkeon-chat) | `accounts`, `check` (what the account can do, right by right), `login` / `logout` — options and exit codes |
 | [ADR-021 — the chat tool family](./adr/ADR-021-chat-tool-family.md) | Why tools named after the function, and why places are closed by default |
 | [ADR-023 — `chat_attach`](./adr/ADR-023-chat-attach-tool.md) | Why an agent of a hosted run sends files to the conversation of its run, and why that tool lives in the host |

@@ -1240,7 +1240,7 @@ hand-written section above also covers points to it (§).
 | System.Security.Cryptography.ProtectedData | 10.0.13 | MIT | © Microsoft Corporation. All rights reserved. | <https://dot.net/> | orkeon, orkeon-repl, orkeon-host | N2 |
 | System.ServiceProcess.ServiceController | 10.0.13 | MIT | © Microsoft Corporation. All rights reserved. | <https://dot.net/> | orkeon-host | N2 |
 | System.Threading.RateLimiting | 10.0.13 | MIT | © Microsoft Corporation. All rights reserved. | <https://dot.net/> | orkeon, orkeon-repl, orkeon-host | N2 |
-| Telegram.Bot | 22.10.5.2 | MIT | Copyright © TelegramBots 2016-2026 | <https://github.com/TelegramBots/Telegram.Bot> | orkeon-host | — |
+| Telegram.Bot | 22.10.5.2 | MIT | Copyright © TelegramBots 2016-2026 | <https://github.com/TelegramBots/Telegram.Bot> | orkeon, orkeon-repl, orkeon-host | — |
 | Terminal.Gui | 2.5.0 | MIT | — | <https://github.com/tui-cs/Terminal.Gui> | orkeon-repl | — |
 | TestableIO.System.IO.Abstractions | 22.2.0 | MIT | Copyright © Tatham Oddie & friends 2010-2026 | <https://github.com/TestableIO/System.IO.Abstractions> | orkeon-repl | — |
 | TestableIO.System.IO.Abstractions.Wrappers | 22.2.0 | MIT | Copyright © Tatham Oddie & friends 2010-2026 | <https://github.com/TestableIO/System.IO.Abstractions> | orkeon-repl | — |

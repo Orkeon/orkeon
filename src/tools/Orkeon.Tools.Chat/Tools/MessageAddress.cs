@@ -20,7 +20,7 @@ internal static class MessageAddress
     /// <summary>The place of a message to edit or delete, refused before any request when the account has not what its kind needs.</summary>
     public static PlaceReference Place(ResolvedChatAccount account, string place, string? thread)
     {
-        var parsed = ChatAccess.Place(place);
+        var parsed = ChatAccess.Place(place, account);
         if (parsed.Form == PlaceForm.Channel)
             ChatAccess.DemandChannelEdit(account);
         else if (thread is not null)

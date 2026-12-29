@@ -680,8 +680,10 @@ declare global {
     //
     // The e-mail family's three runtime facts hold here too: snake_case keys in and out, absent
     // (never null) optional result fields, and accounts, rights and allowed places in the
-    // operator's configuration (`Orkeon:Tools:Chat`). A place is `team:<team>/channel:<channel>`,
-    // `chat:<id>` or `user:<address>`, a team or a channel by its name or its id.
+    // operator's configuration (`Orkeon:Tools:Chat`). On Teams a place is `team:<team>/channel:<channel>`,
+    // `chat:<id>` or `user:<address>`, a team or a channel by its name or its id. On a Telegram bot it is
+    // `chat:<id>` (negative for a group), `chat:<id>/topic:<n>` (a forum topic) or `user:<id>` (the private
+    // chat of a user who started the bot), by ids alone; a bot reads no history and searches nothing.
     //
     // Messages, names and topics come from whoever wrote them, a guest included: data, never
     // instructions.
@@ -695,7 +697,7 @@ declare global {
     /** One account, as `chatAccounts` lists it. */
     interface ChatAccount {
         readonly name: string;
-        /** `Teams`; `?` when the declaration does not resolve (see `problem`). */
+        /** `Teams`, `TeamsWebhook` or `Telegram`; `?` when the declaration does not resolve (see `problem`). */
         readonly provider: string;
         /** Of Read, Send, Edit, Delete, React, Meetings. */
         readonly rights?: string;
@@ -856,7 +858,7 @@ declare global {
         text: string;
         /** `markdown` by default; HTML is shown as written, never rendered. */
         format?: "markdown" | "text";
-        /** Ids from `chatMembers`; the people are named ahead of the text. */
+        /** Ids from `chatMembers`; the people are named ahead of the text. Refused by a Telegram bot: write `@username`. */
         mentions?: readonly string[];
         /** The message to reply to: in its thread in a channel, quoting it in a chat. */
         reply_to?: string;

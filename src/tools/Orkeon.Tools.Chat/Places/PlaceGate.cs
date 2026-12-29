@@ -84,6 +84,10 @@ internal sealed class PlaceGate : IDisposable
                 }
 
                 return new ChatTarget { TeamId = team, ChannelId = channel };
+            case PlaceForm.Chat when _account.IsTelegram:
+            case PlaceForm.User when _account.IsTelegram:
+                // A private chat's id is its user's: the rules hold both forms of it.
+                return rules.AllowsChat(place.Value) ? new ChatTarget { ChatId = place.Value } : throw Refuse(place, use, rules);
             case PlaceForm.Chat:
                 if (rules.AllowsChat(place.Value) || await AllowsDirectChatAsync(place, use, rules, cancellationToken).ConfigureAwait(false))
                     return new ChatTarget { ChatId = place.Value };
@@ -216,6 +220,11 @@ internal sealed class PlaceGate : IDisposable
                         channels.Add((team, await ChannelIdAsync(team, entry.Channel, cancellationToken).ConfigureAwait(false)));
                         break;
                     case PlaceForm.Chat:
+                        chats.Add(entry.Value);
+                        break;
+                    case PlaceForm.User when _account.IsTelegram:
+                        // The private chat with a Telegram user has the user's id: nothing to look up.
+                        users.Add(entry.Value);
                         chats.Add(entry.Value);
                         break;
                     case PlaceForm.User:

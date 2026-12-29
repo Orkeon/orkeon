@@ -37,8 +37,12 @@ internal static class ChatAccountResolver
             problems.Add("the account name may only hold letters, digits, '.', '_' and '-', starts with a letter or a digit, and has 64 characters at most");
 
         if (options.Provider is null)
-            problems.Add("Provider is required: Teams or TeamsWebhook");
-        else if (options.Provider == ChatProvider.TeamsWebhook)
+            problems.Add("Provider is required: Teams, TeamsWebhook or Telegram");
+        else if (options.Provider == ChatProvider.Telegram)
+            return ResolveTelegram(name, options, problems);
+        if (!string.IsNullOrWhiteSpace(options.Bot.TokenEnvVar))
+            problems.Add("Bot:TokenEnvVar goes with Provider Telegram alone");
+        if (options.Provider == ChatProvider.TeamsWebhook)
             return ResolveWebhook(name, options, problems);
         if (!string.IsNullOrWhiteSpace(options.Webhook.UrlEnvVar))
             problems.Add("Webhook:UrlEnvVar goes with Provider TeamsWebhook alone");
@@ -183,6 +187,57 @@ internal static class ChatAccountResolver
             []);
     }
 
+    /// <summary>
+    /// A Telegram bot: its token comes from a variable, nobody signs in, and no Microsoft setting applies. Its places
+    /// are written with Telegram's ids.
+    /// </summary>
+    private static ChatAccountResolution ResolveTelegram(string name, ChatAccountOptions options, List<string> problems)
+    {
+        if (options.Rights == ChatRights.None)
+            problems.Add("Rights is required and says what an agent may do, e.g. \"Rights\": \"Send, Edit\"");
+        if ((options.Rights & ChatRights.Meetings) != 0)
+            problems.Add("Rights holds Meetings, and a Telegram bot has no meeting to read: leave it out");
+        var variable = ResolveVariable(options.Bot.TokenEnvVar, "Bot:TokenEnvVar", problems);
+        if (string.IsNullOrWhiteSpace(options.Bot.TokenEnvVar))
+            problems.Add("Bot:TokenEnvVar is required: the NAME of the environment variable holding the bot's token, from BotFather, never the token itself");
+        if (!string.IsNullOrWhiteSpace(options.Webhook.UrlEnvVar))
+            problems.Add("Webhook:UrlEnvVar goes with Provider TeamsWebhook alone");
+        if (options.Cloud is not null)
+            problems.Add("Cloud is a Microsoft setting, and a Telegram account has none: leave it out");
+        if (options.Auth.Method is not null
+            || !string.IsNullOrWhiteSpace(options.Auth.ClientId)
+            || !string.IsNullOrWhiteSpace(options.Auth.Tenant)
+            || options.Auth.AdminGranted.Any(entry => !string.IsNullOrWhiteSpace(entry))
+            || !string.IsNullOrWhiteSpace(options.Auth.CertificatePathEnvVar)
+            || !string.IsNullOrWhiteSpace(options.Auth.FederatedTokenFileEnvVar)
+            || !string.IsNullOrWhiteSpace(options.Auth.ClientSecretEnvVar))
+        {
+            problems.Add("Auth is not read for a Telegram account, whose bot signs in with its token alone: leave it out and set Bot:TokenEnvVar");
+        }
+
+        var read = ResolvePlaces(options.Read.AllowedPlaces, "Read:AllowedPlaces", problems, ChatProvider.Telegram);
+        var send = ResolvePlaces(options.Send.AllowedPlaces, "Send:AllowedPlaces", problems, ChatProvider.Telegram);
+        if (options.Send.MaxPerHour is <= 0)
+            problems.Add(CapProblem);
+        if (problems.Count > 0)
+            return new ChatAccountResolution(null, problems);
+
+        return new ChatAccountResolution(
+            new ResolvedChatAccount
+            {
+                Name = name,
+                Provider = ChatProvider.Telegram,
+                Rights = options.Rights,
+                AdminGranted = ChatAdminGrants.None,
+                Cloud = ChatCloud.Global,
+                BotTokenEnvVar = variable,
+                ReadPlaces = read,
+                SendPlaces = send,
+                MaxPerHour = options.Send.MaxPerHour,
+            },
+            []);
+    }
+
     private static bool Declares(List<string> places) => places.Any(place => !string.IsNullOrWhiteSpace(place));
 
     /// <summary>The variable a setting names; null when it names none. What is written there by mistake may be the secret: it is not repeated.</summary>
@@ -277,15 +332,15 @@ internal static class ChatAccountResolver
         };
     }
 
-    private static List<PlaceReference> ResolvePlaces(List<string> declared, string key, List<string> problems)
+    private static List<PlaceReference> ResolvePlaces(List<string> declared, string key, List<string> problems, ChatProvider provider = ChatProvider.Teams)
     {
         var places = new List<PlaceReference>();
         foreach (var entry in declared.Where(entry => !string.IsNullOrWhiteSpace(entry)))
         {
-            if (PlaceReference.TryParse(entry, out var place))
+            if (PlaceReference.TryParse(entry, out var place, provider))
                 places.Add(place);
             else
-                problems.Add($"{key} entry '{entry.Trim()}' is not a place: {PlaceReference.Syntax}");
+                problems.Add($"{key} entry '{entry.Trim()}' is not a place: {PlaceReference.SyntaxOf(provider)}");
         }
 
         return places;

@@ -12,7 +12,7 @@ namespace Orkeon.Tools.Chat.Tools;
 /// <summary>Deletes a message the account sent, in the account's allowed places only.</summary>
 [ToolContract("chat_delete",
     Name = "chat_delete",
-    Description = "Delete a message the account itself sent, in a place the operator allowed posting in; the service keeps it recoverable. Needs the Delete right and, in a channel, permissions a tenant administrator grants.",
+    Description = "Delete a message the account itself sent, in a place the operator allowed posting in; Teams keeps it recoverable, Telegram does not, and a Telegram bot deletes only what this process sent, within 48 hours. Needs the Delete right and, in a channel, permissions a tenant administrator grants.",
     Category = "Chat")]
 internal sealed partial class ChatDeleteTool : ToolBase<ChatDeleteRequest, ChatMessageWriteResponse>
 {

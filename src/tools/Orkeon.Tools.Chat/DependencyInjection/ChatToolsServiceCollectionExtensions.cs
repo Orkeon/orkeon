@@ -17,7 +17,7 @@ using Orkeon.Tools.Chat.Tools;
 
 namespace Orkeon.Tools.Chat.DependencyInjection;
 
-/// <summary>Registers the chat tool family (Microsoft Teams).</summary>
+/// <summary>Registers the chat tool family (Microsoft Teams, Telegram bots).</summary>
 public static class ChatToolsServiceCollectionExtensions
 {
     /// <summary>
@@ -51,9 +51,10 @@ public static class ChatToolsServiceCollectionExtensions
         // No redirect is followed: a token or a message never goes to a host that was not chosen here.
         services.AddHttpClient(ChatDefaults.HttpClientName)
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
-        // The address of a webhook is its secret: the client logs no request either.
+        // The address of a webhook is its secret, and a Telegram bot's holds its token: the client logs no request either,
+        // and makes no diagnostic activity, whose span would carry the address to the traces (url.full).
         services.AddHttpClient(ChatDefaults.WebhookHttpClientName)
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false })
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, ActivityHeadersPropagator = null })
             .RemoveAllLoggers();
         // Non-LLM clients: the LLM exchange log does not capture their calls nor what they carry.
         services.AddSingleton(new LlmExchangeLogExclusion(ChatDefaults.HttpClientName));

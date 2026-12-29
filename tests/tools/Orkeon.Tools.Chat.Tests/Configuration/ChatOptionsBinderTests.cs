@@ -45,8 +45,8 @@ public sealed class ChatOptionsBinderTests
     [Theory]
     [InlineData("Rights", "Read, Publish", "Rights is not a list of None, Read, Send, Edit, Delete, React, Meetings, separated by commas")]
     [InlineData("Rights", "3", "Rights holds a number where ChatRights takes names: write one or more of None, Read, Send, Edit, Delete, React, Meetings, separated by commas")]
-    [InlineData("Provider", "Slack", "Provider is not one of Teams, TeamsWebhook")]
-    [InlineData("Provider", "0", "Provider is a number where a name is expected: write one of Teams, TeamsWebhook")]
+    [InlineData("Provider", "Slack", "Provider is not one of Teams, TeamsWebhook, Telegram")]
+    [InlineData("Provider", "0", "Provider is a number where a name is expected: write one of Teams, TeamsWebhook, Telegram")]
     [InlineData("Cloud", "Global, UsGov", "Cloud is a list where a single name is expected: write one of Global, UsGov, UsGovDoD, China")]
     [InlineData("Auth:Method", "Basic", "Auth:Method is not one of OAuth2, ClientCredentials")]
     [InlineData("Send:MaxPerHour", "many", "Send:MaxPerHour is not a whole number")]
@@ -57,7 +57,7 @@ public sealed class ChatOptionsBinderTests
     [InlineData("Read:AllowedPlaces", "*", "Read:AllowedPlaces is a single value where a list is expected")]
     [InlineData("Auth:AdminGranted", "ChannelMessages", "Auth:AdminGranted is a single value where a list is expected")]
     [InlineData("Send", "*", "Send is a single value where a section is expected")]
-    [InlineData("Places", "x", "Places is not an account setting: an account carries Provider, Rights, Auth, Webhook, Cloud, Read, Send")]
+    [InlineData("Places", "x", "Places is not an account setting: an account carries Provider, Rights, Auth, Webhook, Bot, Cloud, Read, Send")]
     public void Should_set_an_unreadable_account_aside_and_bind_the_others(string key, string value, string problem)
     {
         var options = Bind((Account + key, value), ("Accounts:other:Provider", "Teams"));

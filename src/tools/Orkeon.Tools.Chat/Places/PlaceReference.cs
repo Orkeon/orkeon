@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Orkeon.Tools.Chat.Configuration;
 
 namespace Orkeon.Tools.Chat.Places;
 
@@ -14,10 +15,10 @@ internal enum PlaceForm
     /// <summary><c>team:T/channel:C</c>.</summary>
     Channel,
 
-    /// <summary><c>chat:ID</c>: a group or a meeting chat, or a one-to-one chat by its id.</summary>
+    /// <summary><c>chat:ID</c>: a group or a meeting chat, or a one-to-one chat by its id; on Telegram, a chat or a forum topic (<c>chat:ID/topic:N</c>).</summary>
     Chat,
 
-    /// <summary><c>user:ADDRESS</c>: the one-to-one chat with a person.</summary>
+    /// <summary><c>user:ADDRESS</c>: the one-to-one chat with a person; on Telegram, <c>user:ID</c>, the private chat with a user.</summary>
     User,
 
     /// <summary><c>user:*@DOMAIN</c>: the one-to-one chat with anyone of a domain.</summary>
@@ -32,6 +33,13 @@ internal sealed record PlaceReference
 {
     /// <summary>The accepted forms, for messages.</summary>
     public const string Syntax = "write team:<team>, team:<team>/channel:<channel>, chat:<id>, user:<address>, user:*@<domain> or *";
+
+    /// <summary>The accepted forms for a Telegram account, for messages.</summary>
+    public const string TelegramSyntax =
+        "write chat:<id> (a number, negative for a group or a channel), chat:<id>/topic:<n> (a forum topic), user:<id> (the private chat with a user who started the bot) or *";
+
+    /// <summary>The accepted forms for an account of <paramref name="provider"/>, for messages.</summary>
+    public static string SyntaxOf(ChatProvider provider) => provider == ChatProvider.Telegram ? TelegramSyntax : Syntax;
 
     private const string TeamPrefix = "team:";
     private const string ChannelSeparator = "/channel:";
@@ -59,15 +67,17 @@ internal sealed record PlaceReference
     /// <summary>The channel (name or id) of <see cref="PlaceForm.Channel"/>; empty otherwise.</summary>
     public string Channel { get; }
 
-    /// <summary>Reads <paramref name="text"/>; false when it is not a place.</summary>
-    public static bool TryParse(string? text, [NotNullWhen(true)] out PlaceReference? place)
+    /// <summary>Reads <paramref name="text"/>, in the forms of <paramref name="provider"/>; false when it is not a place.</summary>
+    public static bool TryParse(string? text, [NotNullWhen(true)] out PlaceReference? place, ChatProvider provider = ChatProvider.Teams)
     {
         place = null;
         var written = text?.Trim();
         if (string.IsNullOrEmpty(written) || written.Length > MaxLength || written.Any(char.IsControl))
             return false;
 
-        if (written == "*")
+        if (provider == ChatProvider.Telegram)
+            place = ParseTelegram(written);
+        else if (written == "*")
             place = new PlaceReference(written, PlaceForm.Any, written);
         else if (written.StartsWith(TeamPrefix, StringComparison.OrdinalIgnoreCase))
             place = ParseTeam(written);
@@ -76,6 +86,31 @@ internal sealed record PlaceReference
         else if (written.StartsWith(UserPrefix, StringComparison.OrdinalIgnoreCase))
             place = ParseUser(written);
         return place is not null;
+    }
+
+    /// <summary>
+    /// A Telegram place, by its ids alone: a bot can look no name up. A private chat's id is its user's, so
+    /// <c>user:ID</c> and <c>chat:ID</c> designate the same chat.
+    /// </summary>
+    private static PlaceReference? ParseTelegram(string written)
+    {
+        if (written == "*")
+            return new PlaceReference(written, PlaceForm.Any, written);
+        if (written.StartsWith(ChatPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var value = written[ChatPrefix.Length..].Trim();
+            if (ChatIds.TelegramPlace(value) is not { } parsed)
+                return null;
+            // Written back from its numbers, so that one place has one text.
+            var normal = parsed.Topic is { } topic
+                ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{parsed.Chat}{ChatIds.TopicSeparator}{topic}")
+                : parsed.Chat.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return new PlaceReference(written, PlaceForm.Chat, normal);
+        }
+
+        return written.StartsWith(UserPrefix, StringComparison.OrdinalIgnoreCase)
+            ? Of(written, PlaceForm.User, written[UserPrefix.Length..].Trim(), ChatIds.IsTelegramUserId)
+            : null;
     }
 
     private static PlaceReference? ParseTeam(string written)

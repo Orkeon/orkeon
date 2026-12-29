@@ -71,6 +71,9 @@ public sealed class ChatRightsCheck
         // A webhook posts into one place, and has nothing to list or to look up.
         if (account.Provider == nameof(ChatProvider.TeamsWebhook))
             return tool == SendTool;
+        // A Telegram bot reads no history and searches nothing; it lists its places and a group's administrators.
+        if (account.Provider == nameof(ChatProvider.Telegram))
+            return tool is not ("chat_read" or SearchTool) && granted.HasFlag(right) && (Writes(right) ? account.SendPlaces : account.ReadPlaces) > 0;
         if (account.Application && tool == SearchTool)
             return false;
         // A person is looked up in the directory, where no place counts; an application looks nobody up.

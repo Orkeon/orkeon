@@ -57,6 +57,9 @@ internal sealed record ResolvedChatAccount
     /// <summary>The variable that holds a webhook's address; null for an account of Microsoft Graph.</summary>
     public string? WebhookUrlEnvVar { get; init; }
 
+    /// <summary>The variable that holds a Telegram bot's token; null for another provider.</summary>
+    public string? BotTokenEnvVar { get; init; }
+
     /// <summary>The credential of an account an application signs in with; null when a user signs in.</summary>
     public ChatApplication? Application { get; init; }
 
@@ -65,6 +68,12 @@ internal sealed record ResolvedChatAccount
 
     /// <summary>Whether the account is a webhook: it posts into one place, and has no token.</summary>
     public bool IsWebhook => Provider == ChatProvider.TeamsWebhook;
+
+    /// <summary>Whether the account is a Telegram bot: its token comes from a variable, and nothing signs in.</summary>
+    public bool IsTelegram => Provider == ChatProvider.Telegram;
+
+    /// <summary>Whether the account calls Microsoft Graph, with a token it signs in for.</summary>
+    public bool CallsGraph => !IsWebhook && !IsTelegram;
 
     /// <summary>The places an agent may read; empty for none.</summary>
     public required IReadOnlyList<PlaceReference> ReadPlaces { get; init; }
@@ -81,7 +90,7 @@ internal sealed record ResolvedChatAccount
     /// <summary>Whether the administrator has consented to <paramref name="grant"/>.</summary>
     public bool IsGranted(ChatAdminGrants grant) => (AdminGranted & grant) == grant;
 
-    /// <summary>The name alone: the generated text would read what a webhook does not have.</summary>
+    /// <summary>The name alone: the generated text would read what a webhook or a bot does not have.</summary>
     public override string ToString() => $"chat account '{Name}'";
 
     private InvalidOperationException NoGraph() => new($"Chat account '{Name}' does not call Microsoft Graph.");

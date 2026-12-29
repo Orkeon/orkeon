@@ -232,13 +232,19 @@ security model and the `orkeon drive` commands: [Drive tools](../guides/drive.md
 ## Chat tools (`Orkeon.Tools.Chat`) — `AddOrkeonChatTools(configuration)`
 
 Ten tools over the chat accounts an operator declares under `Orkeon:Tools:Chat`: Microsoft Teams
-through Microsoft Graph, in plain HTTP. Until an account is declared and signed in
-(`orkeon chat login`; a webhook or an application does not sign in), every tool but `chat_accounts`
+through Microsoft Graph, in plain HTTP, and a Telegram bot through the Bot API. Until an account is declared and signed in
+(`orkeon chat login`; a webhook, an application or a Telegram bot does not sign in), every tool but `chat_accounts`
 refuses each call saying what to do. An agent
 names an account (`account`, or the default one) — never a client or a token — and the account's
 `Rights` decide what it may do; `Read:AllowedPlaces` and `Send:AllowedPlaces` name where, and an
 empty list allows nowhere. A place is a channel (`team:<team>/channel:<channel>`), a chat
-(`chat:<id>`) or a person (`user:<address or id>`). Registration, rights and scopes, the security
+(`chat:<id>`) or a person (`user:<address or id>`).
+
+The table below describes a Teams account. A **Telegram** account (`"Provider": "Telegram"`,
+`Bot:TokenEnvVar`) takes `chat:<id>`, `chat:<id>/topic:<n>` and `user:<id>`; it sends, edits and
+deletes what this process sent (within 48 hours for a deletion), reacts, lists the chats its places
+name and a group's administrators, and answers `NotSupportedByAccount` to `chat_read` and
+`chat_search` ([what each tool does](../guides/chat.md#a-telegram-bot)). Registration, rights and scopes, the security
 model and the `orkeon chat` commands: [Chat tools](../guides/chat.md).
 
 | Tool | Class | Right needed | Access | Use case | Call example |

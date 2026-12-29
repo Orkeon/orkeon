@@ -437,6 +437,8 @@ these — a tool that finds no usable token answers with the `orkeon chat login 
   where a tenant administrator removes the application's access.
 - An **application** account signs in by itself (`login` refuses it), and `check` obtains a token and looks
   its places up.
+- A **Telegram** account has nothing to sign in (`login` refuses it) and `logout` revokes nothing
+  (BotFather's `/revoke` does); `check` calls `getMe`, then `getChat` for the chats its places name.
 - A **webhook** account has nothing to sign in (`login` refuses it), and `check` sends nothing: it says
   whether the variable of its address holds one.
 - **`check`** connects with the stored tokens and reports each right of the account (the default or

@@ -21,7 +21,7 @@ namespace Orkeon.Tools.Chat.Tools;
 /// </summary>
 [ToolContract("chat_search",
     Name = "chat_search",
-    Description = "Find messages by words, by author or that mention the signed-in user, in the places the operator allowed reading, screened for prompt injection. Looks at the service's first hits alone: narrow the words when nothing is found. Needs the Read right and, for channels, a permission a tenant administrator grants.",
+    Description = "Find messages by words, by author or that mention the signed-in user, in the places the operator allowed reading, screened for prompt injection. Looks at the service's first hits alone: narrow the words when nothing is found. Needs the Read right and, for channels, a permission a tenant administrator grants. A Telegram bot searches nothing.",
     Category = "Chat")]
 internal sealed class ChatSearchTool : ToolBase<ChatSearchRequest, ChatSearchResponse>
 {
@@ -65,6 +65,7 @@ internal sealed class ChatSearchTool : ToolBase<ChatSearchRequest, ChatSearchRes
     {
         ArgumentNullException.ThrowIfNull(request);
         var session = _access.Authorize(request.Account, ChatRights.Read);
+        ChatAccess.DemandHistory(session.Account, "search");
         if (session.Account.ReadPlaces.Count == 0)
         {
             throw new ChatToolException(

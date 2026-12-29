@@ -93,3 +93,7 @@ Each was a question left open by the issue; the recommendation was retained, and
 ## Amendment (2026-11-24)
 
 - `orkeon-repl` keeps the token stores of the three account families (#482): it mounts the same internal `/credentials` root as a runner, under the same rules, and the tokens stay out of reach of the VFS tools. The sign-in stays `orkeon chat login`.
+
+## Amendment (2026-12-27)
+
+- A third provider, `Telegram` (#554): a bot, through the Bot API, with its token named by `Bot:TokenEnvVar`. It adds no tool, as decision 1 intends, and it is not the Slack provider of D10, which stays a follow-up. A bot reads no history and searches nothing (`NotSupportedByAccount`), has no meetings (the `Meetings` right is refused), and edits and deletes only what the process sent. Places take Telegram's own forms (`chat:<id>`, `chat:<id>/topic:<n>`, `user:<id>`, `*`), by ids alone, and Teams accounts keep theirs (decision 2). It never calls `getUpdates`, which belongs to the Telegram channel of `orkeon-host`; decision 8's inbound Teams channel is unchanged. Unlike Teams, it uses a client library for the Bot API (`Telegram.Bot`), as that channel does. See [Chat tools](../guides/chat.md#a-telegram-bot).

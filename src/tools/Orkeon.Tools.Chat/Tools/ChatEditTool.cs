@@ -14,7 +14,7 @@ namespace Orkeon.Tools.Chat.Tools;
 /// <summary>Rewrites a message the account sent, in the account's allowed places only.</summary>
 [ToolContract("chat_edit",
     Name = "chat_edit",
-    Description = "Rewrite a message the account itself sent, in a place the operator allowed posting in. The whole text and its mentions are replaced. Needs the Edit right and, in a channel, permissions a tenant administrator grants.",
+    Description = "Rewrite a message the account itself sent, in a place the operator allowed posting in. The whole text and its mentions are replaced; a Telegram bot rewrites only what this process sent. Needs the Edit right and, in a channel, permissions a tenant administrator grants.",
     Category = "Chat")]
 internal sealed partial class ChatEditTool : ToolBase<ChatEditRequest, ChatMessageWriteResponse>
 {
@@ -55,6 +55,8 @@ internal sealed partial class ChatEditTool : ToolBase<ChatEditRequest, ChatMessa
             throw new ChatToolException(ChatErrorCode.NotSupportedByAccount, "Microsoft Graph edits messages in the worldwide cloud alone; nothing was changed.");
 
         var html = MessageBody.Render(request.Text, request.Format);
+        if (session.Account.IsTelegram)
+            _ = Providers.Telegram.TelegramHtml.FromHtml(html);
         var target = await MessageWrites.AdmitAsync(session, place, cancellationToken).ConfigureAwait(false);
         var message = await MessageWrites.OwnAsync(session, target, request.Thread, request.MessageId, cancellationToken).ConfigureAwait(false);
         if (message.Attachments.Count > 0 || message.HasImages)

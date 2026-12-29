@@ -231,13 +231,13 @@ qu'elle accepte quand leur liste est fermée, et son sens.
 | [RAG](#rag) | [`Orkeon:Rag`](#orkeonrag), [`Orkeon:Rag:Ingestion`](#orkeonragingestion), [`Orkeon:Rag:QueryRouting`](#orkeonragqueryrouting), [`Orkeon:Rag:Retrieval:Hybrid`](#orkeonragretrievalhybrid), [`Orkeon:Rag:WebFallback`](#orkeonragwebfallback) | 34 |
 | [Fichiers et bac à sable](#fichiers-et-bac-à-sable) | [`Orkeon:CodeSandbox`](#orkeoncodesandbox), [`Orkeon:CodeSandbox:Docker`](#orkeoncodesandboxdocker), [`Orkeon:FileSystem`](#orkeonfilesystem), [`Orkeon:Sandbox`](#orkeonsandbox), [`PathSecurity`](#pathsecurity) | 33 |
 | [Sécurité](#sécurité) | [`Orkeon:Dlp`](#orkeondlp), [`Orkeon:Guardian`](#orkeonguardian), [`Orkeon:Security:PermissionGate`](#orkeonsecuritypermissiongate), [`Secrets`](#secrets), [`Security:Audit`](#securityaudit), [`Security:Prompt`](#securityprompt), [`Security:ToolResults`](#securitytoolresults), [`Security:Url`](#securityurl), [`Security:Vault`](#securityvault) | 40 |
-| [Outils](#outils) | [`BRAVE_API_KEY`](#brave_api_key), [`MCP`](#mcp), [`MCP:Server`](#mcpserver), [`Orkeon:Bridge`](#orkeonbridge), [`Orkeon:MultiModal`](#orkeonmultimodal), [`Orkeon:Tools:Bridge`](#orkeontoolsbridge), [`Orkeon:Tools:Browser`](#orkeontoolsbrowser), [`Orkeon:Tools:Chat`](#orkeontoolschat), [`Orkeon:Tools:Drive`](#orkeontoolsdrive), [`Orkeon:Tools:Email`](#orkeontoolsemail), [`Orkeon:Tools:Firefox`](#orkeontoolsfirefox), [`Orkeon:Tools:GitHub`](#orkeontoolsgithub), [`Orkeon:Tools:ResultLimits`](#orkeontoolsresultlimits), [`Orkeon:Tools:Shell`](#orkeontoolsshell), [`Plugins`](#plugins), [`RaggableTree`](#raggabletree) | 165 |
+| [Outils](#outils) | [`BRAVE_API_KEY`](#brave_api_key), [`MCP`](#mcp), [`MCP:Server`](#mcpserver), [`Orkeon:Bridge`](#orkeonbridge), [`Orkeon:MultiModal`](#orkeonmultimodal), [`Orkeon:Tools:Bridge`](#orkeontoolsbridge), [`Orkeon:Tools:Browser`](#orkeontoolsbrowser), [`Orkeon:Tools:Chat`](#orkeontoolschat), [`Orkeon:Tools:Drive`](#orkeontoolsdrive), [`Orkeon:Tools:Email`](#orkeontoolsemail), [`Orkeon:Tools:Firefox`](#orkeontoolsfirefox), [`Orkeon:Tools:GitHub`](#orkeontoolsgithub), [`Orkeon:Tools:ResultLimits`](#orkeontoolsresultlimits), [`Orkeon:Tools:Shell`](#orkeontoolsshell), [`Plugins`](#plugins), [`RaggableTree`](#raggabletree) | 166 |
 | [Orchestration et persistance](#orchestration-et-persistance) | [`Orkeon:Checkpointing`](#orkeoncheckpointing), [`Orkeon:Compaction`](#orkeoncompaction), [`Orkeon:Compaction:Prune`](#orkeoncompactionprune), [`Orkeon:Consensus`](#orkeonconsensus), [`Orkeon:CrewFactory`](#orkeoncrewfactory), [`Orkeon:ExecutionState:Persistence`](#orkeonexecutionstatepersistence), [`Orkeon:HumanInput`](#orkeonhumaninput), [`Orkeon:RunHistory`](#orkeonrunhistory), [`Orkeon:Skills`](#orkeonskills) | 39 |
 | [Scripts et console](#scripts-et-console) | [`Orkeon:Cli:ConsoleStreaming`](#orkeoncliconsolestreaming), [`Orkeon:Cli:Memory`](#orkeonclimemory), [`Orkeon:Cli:Repl:ShellPrefix`](#orkeonclireplshellprefix), [`Orkeon:Cli:ScriptCommands`](#orkeoncliscriptcommands), [`Orkeon:Cli:ScriptHost`](#orkeoncliscripthost), [`Orkeon:Cli:Session`](#orkeonclisession), [`Orkeon:Cli:Tui`](#orkeonclitui), [`Orkeon:Scripting:AgentInstances`](#orkeonscriptingagentinstances), [`Orkeon:Scripting:AgentMemory`](#orkeonscriptingagentmemory), [`Orkeon:Scripting:Limits`](#orkeonscriptinglimits), [`Orkeon:Scripting:Toolchain`](#orkeonscriptingtoolchain) | 37 |
 | [Hôte de service et A2A](#hôte-de-service-et-a2a) | [`A2A`](#a2a), [`A2A:Security`](#a2asecurity), [`A2A:Security:AzureAD`](#a2asecurityazuread), [`A2A:Security:Oidc`](#a2asecurityoidc), [`Orkeon:Host`](#orkeonhost), [`Orkeon:Host:Discord`](#orkeonhostdiscord), [`Orkeon:Host:Teams`](#orkeonhostteams), [`Orkeon:Host:Telegram`](#orkeonhosttelegram) | 99 |
 | [Observabilité](#observabilité) | [`Logging`](#logging), [`Orkeon:Monitoring`](#orkeonmonitoring), [`Telemetry`](#telemetry) | 8 |
 
-93 sections, 652 clés. Lues par aucun binaire livré, seulement par un hôte écrit en C# (5) : [`TokenBudget`](#tokenbudget), [`ToolRateLimiting`](#toolratelimiting), [`Orkeon:VectorSearch`](#orkeonvectorsearch), [`Orkeon:Dlp`](#orkeondlp), [`Orkeon:Monitoring`](#orkeonmonitoring).
+93 sections, 653 clés. Lues par aucun binaire livré, seulement par un hôte écrit en C# (5) : [`TokenBudget`](#tokenbudget), [`ToolRateLimiting`](#toolratelimiting), [`Orkeon:VectorSearch`](#orkeonvectorsearch), [`Orkeon:Dlp`](#orkeondlp), [`Orkeon:Monitoring`](#orkeonmonitoring).
 <!-- /settings-index -->
 
 Lire un tableau :
@@ -1820,8 +1820,8 @@ Lié par `AddOrkeonChatTools(configuration)` et validé paresseusement, comme la
 compte est validé la première fois qu'un outil ou une commande `orkeon chat` s'en sert, tous ses
 problèmes signalés d'un coup, et une valeur illisible met ce seul compte de côté au lieu de faire
 échouer l'hôte. Aucune clé ne contient de secret : un compte d'utilisateur se connecte par un client
-public, qui n'en a pas, et l'adresse d'un webhook ou l'identifiant d'une application (certificat, jeton
-fédéré ou secret client) est nommé par sa variable. Parcours et
+public, qui n'en a pas, et l'adresse d'un webhook, le jeton d'un bot Telegram ou l'identifiant d'une
+application (certificat, jeton fédéré ou secret client) est nommé par sa variable. Parcours et
 outils : [Outils chat](../guides/chat.md).
 
 - **`DefaultAccount`** — le compte qu'utilise un appel qui n'en nomme aucun (facultatif avec un seul
@@ -1832,10 +1832,12 @@ outils : [Outils chat](../guides/chat.md).
   nomme un autre, celui de l'e-mail l'emporte, puis celui du drive, et le runner le dit au démarrage.
 - **`Screening:WithholdRejected`** — retenir le texte d'un message que le filtre anti-injection de
   prompt rejette (défaut `false` : signaler seulement).
-- **`Accounts:<nom>`** — un compte. `Provider` (`Teams` ou `TeamsWebhook`), `Rights` et, pour `Teams`, `Auth:ClientId` sont
+- **`Accounts:<nom>`** — un compte. `Provider` (`Teams`, `TeamsWebhook` ou `Telegram`), `Rights` et, pour `Teams`, `Auth:ClientId` sont
   **obligatoires** ; un compte `Teams` dont `Auth:Method` vaut `ClientCredentials` est une application qui
   ne fait que lire, avec un tenant nommé et un identifiant ; un `TeamsWebhook` ne prend que `Rights` `Send`, `Webhook:UrlEnvVar` et
-  `Send:MaxPerHour` ; les droits dont les outils se servent sont `Read`, `Send`, `Edit`, `Delete`, `React` et `Meetings`. Une liste
+  `Send:MaxPerHour` ; un compte `Telegram` ([un bot](../guides/chat.md#un-bot-telegram)) prend
+  `Bot:TokenEnvVar`, tout droit sauf `Meetings` et des lieux écrits avec les ids de Telegram, sans `Auth`
+  ni `Cloud` ; les droits dont les outils se servent sont `Read`, `Send`, `Edit`, `Delete`, `React` et `Meetings`. Une liste
   `Read:AllowedPlaces` vide ne lit nulle part, une liste `Send:AllowedPlaces` vide ne publie, ne
   modifie, ne supprime et ne réagit nulle part, et `Auth:AdminGranted` ouvre la lecture des canaux
   (`ChannelMessages`), de leurs membres (`ChannelMembers`), la modification et la suppression dans les
@@ -1855,8 +1857,9 @@ outils : [Outils chat](../guides/chat.md).
 | `Accounts:<nom>:Auth:FederatedTokenFileEnvVar` | chaîne | — |  | Nom de la variable d'environnement qui contient le chemin d'un fichier de jeton fédéré, pour `ClientCredentials`. |
 | `Accounts:<nom>:Auth:Method` | énumération | — | `OAuth2`, `ClientCredentials` | `OAuth2` (défaut) : un utilisateur se connecte. `ClientCredentials` : une application se connecte en son propre nom, pour lire seulement. |
 | `Accounts:<nom>:Auth:Tenant` | chaîne | — |  | L'identifiant ou le domaine du tenant ; `organizations` s'il n'est pas renseigné. Obligatoire pour `ClientCredentials`. |
-| `Accounts:<nom>:Cloud` | énumération | — | `Global`, `UsGov`, `UsGovDoD`, `China` | Le cloud Microsoft : `Global` (défaut), `UsGov` ou `UsGovDoD` ; `China` est refusé. Non lu pour un `TeamsWebhook`. |
-| `Accounts:<nom>:Provider` | énumération | — | `Teams`, `TeamsWebhook` | `Teams`, ou `TeamsWebhook` pour publier dans un seul lieu sans connexion. Obligatoire. |
+| `Accounts:<nom>:Bot:TokenEnvVar` | chaîne | — |  | Nom de la variable d'environnement qui contient le jeton du bot, donné par BotFather, jamais le jeton lui-même. |
+| `Accounts:<nom>:Cloud` | énumération | — | `Global`, `UsGov`, `UsGovDoD`, `China` | Le cloud Microsoft : `Global` (défaut), `UsGov` ou `UsGovDoD` ; `China` est refusé. Non lu pour un `TeamsWebhook` ni pour un compte `Telegram`. |
+| `Accounts:<nom>:Provider` | énumération | — | `Teams`, `TeamsWebhook`, `Telegram` | `Teams`, `TeamsWebhook` pour publier dans un seul lieu sans connexion, ou `Telegram` pour un bot. Obligatoire. |
 | `Accounts:<nom>:Read:AllowedPlaces` | liste de chaînes | `[]` |  | Les lieux qu'un agent peut lire. Vide signifie aucun. |
 | `Accounts:<nom>:Rights` | énumération | `"None"` | `None`, `Read`, `Send`, `Edit`, `Delete`, `React`, `Meetings` | Ce qu'un agent peut faire, p. ex. `"Read, Send"`. Obligatoire. |
 | `Accounts:<nom>:Send:AllowedPlaces` | liste de chaînes | `[]` |  | Les lieux où un agent peut publier. Vide signifie aucun. |
@@ -2939,6 +2942,7 @@ une valeur : le secret reste hors du fichier. `orkeon settings <clé>` décrit c
 | `Orkeon:Tools:Chat:Accounts:<nom>:Auth:CertificatePathEnvVar` | Le chemin du fichier PEM, certificat et clé, de l'application chat. Son dossier est monté en interne et en lecture seule au démarrage, et doit être un dossier à lui. | L'environnement du processus, puis les variables de l'utilisateur sous Windows. |
 | `Orkeon:Tools:Chat:Accounts:<nom>:Auth:ClientSecretEnvVar` | Le secret client de l'application chat. | L'environnement du processus, puis les variables de l'utilisateur sous Windows. |
 | `Orkeon:Tools:Chat:Accounts:<nom>:Auth:FederatedTokenFileEnvVar` | Le chemin du fichier de jeton fédéré de l'application chat. Son dossier est monté en interne et en lecture seule au démarrage, et doit être un dossier à lui. | L'environnement du processus, puis les variables de l'utilisateur sous Windows. |
+| `Orkeon:Tools:Chat:Accounts:<nom>:Bot:TokenEnvVar` | Le jeton du bot Telegram, tel que BotFather le donne. | L'environnement du processus, puis les variables de l'utilisateur sous Windows. |
 | `Orkeon:Tools:Chat:Accounts:<nom>:Webhook:UrlEnvVar` | L'adresse du webhook Workflows. | L'environnement du processus, puis les variables de l'utilisateur sous Windows. |
 | `Orkeon:Tools:Drive:Accounts:<nom>:Auth:ClientSecretEnvVar` | Le secret client OAuth du compte Google Drive. | L'environnement du processus, puis les variables de l'utilisateur sous Windows. |
 | `Orkeon:TypeSafe:ApiKeyEnvVar` | La clé du modèle de décision TypeSafe ; la clé nomme `TYPESAFE_API_KEY` quand rien ne la règle. | L'environnement du processus, puis les variables de l'utilisateur sous Windows. |

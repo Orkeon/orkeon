@@ -132,6 +132,15 @@
         "resolved": "10.0.13",
         "contentHash": "a+EovgC1fBnwdlQ6cn3j4JFBfKqiFaFvoAhjisOoSvazLAcIznaBzPQP0oYnvccmeXfqUH1KebVZOxSeH6rMaw=="
       },
+      "Telegram.Bot": {
+        "type": "Direct",
+        "requested": "[22.10.5.2, )",
+        "resolved": "22.10.5.2",
+        "contentHash": "Sx78sVcIrJSFz/jd+KHHqd+4McH3xdjHl1sW62nEbrLUI+jZitQ5BxPBWFQBDmh07WFqywW84PFWv6leVb0v9g==",
+        "dependencies": {
+          "Microsoft.Extensions.Options": "8.0.0"
+        }
+      },
       "Apache.Arrow.Scalars": {
         "type": "Transitive",
         "resolved": "23.0.0",
@@ -626,7 +635,8 @@
           "Orkeon.Constants.Configuration": "[1.6.0, )",
           "Orkeon.Domain": "[1.6.0, )",
           "Orkeon.Rag": "[1.6.0, )",
-          "Orkeon.Tools.Abstractions": "[1.6.0, )"
+          "Orkeon.Tools.Abstractions": "[1.6.0, )",
+          "Telegram.Bot": "[22.10.5.2, )"
         }
       },
       "orkeon.tools.code": {

@@ -45,7 +45,7 @@ internal sealed class ChatFixture : IDisposable
         var bound = Microsoft.Extensions.Options.Options.Create(Options);
         Registry = new ChatAccountRegistry(bound);
         Account = Registry.Resolve("work");
-        if (signedIn && !Account.IsWebhook && !Account.IsApplication)
+        if (signedIn && Account.CallsGraph && !Account.IsApplication)
             SignIn(Account.OAuth.Scopes);
 
         _sessions = ChatSessions.Over(Credentials, () => _http, Time, () => _hookHttp);
@@ -119,7 +119,7 @@ internal sealed class ChatFixture : IDisposable
     /// <summary>The place <paramref name="text"/>, admitted for <paramref name="use"/>.</summary>
     public Task<ChatTarget> AdmitAsync(string text, PlaceUse use = PlaceUse.Send)
     {
-        Assert.True(PlaceReference.TryParse(text, out var place), text);
+        Assert.True(PlaceReference.TryParse(text, out var place, Account.Provider), text);
         return Session.Gate.AdmitAsync(place, use, TestContext.Current.CancellationToken);
     }
 

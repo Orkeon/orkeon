@@ -361,8 +361,9 @@ l'abri des outils du VFS, **pas** d'un outil shell ou de code qui tourne sous le
 ### Outils chat
 
 La famille chat (`Orkeon.Tools.Chat` — [guide](../guides/chat.md)) lit et publie dans Microsoft Teams
-au nom de l'utilisateur connecté, là où écrivent des collègues et des invités. Sa défense suit celle
-des deux autres :
+au nom de l'utilisateur connecté, là où écrivent des collègues et des invités, et publie dans Telegram
+en tant que bot, qui ne lit aucun message ([guide](../guides/chat.md#un-bot-telegram)). Sa défense suit
+celle des deux autres :
 
 - **Le modèle ne choisit qu'un nom de compte.** Le client, le tenant, les droits et les lieux sont la
   configuration de l'opérateur (`Orkeon:Tools:Chat`) ; aucun identifiant n'est jamais un argument
@@ -400,8 +401,14 @@ des deux autres :
   `*` est refusé.
 - **L'adresse d'un webhook est le secret.** Un compte `TeamsWebhook` nomme la variable qui la contient ;
   elle doit être en `https`, elle est lue à chaque publication, et aucun journal, aucune erreur, aucun
-  événement ne la porte. Il publie dans le seul lieu de l'adresse, une fois par appel, sans suivre de
-  redirection ni lire la réponse.
+  événement, aucune trace ne la porte : son client ne crée aucune activité de diagnostic, dont le span
+  exporterait l'adresse (`url.full`). Il publie dans le seul lieu de l'adresse, une fois par appel,
+  sans suivre de redirection ni lire la réponse.
+- **Le jeton d'un bot Telegram est son secret.** Un compte `Telegram` nomme la variable qui le
+  contient, lue à chaque appel. L'API Bot le porte dans l'adresse de chaque requête : le client ne
+  journalise aucune requête, n'en fait aucun span et ne suit aucune redirection, le journal des échanges LLM ne le capture
+  pas, et aucune erreur ne le porte ni ne porte ce que le transport dit d'un échec. Le bot ne modifie
+  et ne supprime que ce que le processus courant a envoyé.
 - **Une recherche ne montre que ce qui peut être lu.** `chat_search` ne regarde que les lieux où la
   lecture est autorisée : le lieu de chaque résultat est vérifié par ses ids avant d'en montrer quoi
   que ce soit, et le texte est relu dans ce lieu, jamais dans le résumé de la recherche.

@@ -51,7 +51,7 @@ internal sealed partial class ChatReactTool : ToolBase<ChatReactRequest, ChatRea
     {
         ArgumentNullException.ThrowIfNull(request);
         var session = _access.Authorize(request.Account, ChatRights.React);
-        var place = ChatAccess.Place(request.Place);
+        var place = ChatAccess.Place(request.Place, session.Account);
         if (place.Form == PlaceForm.Channel)
         {
             throw new ChatToolException(
