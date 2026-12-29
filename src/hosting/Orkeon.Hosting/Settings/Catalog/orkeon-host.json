@@ -40,6 +40,7 @@
     "Orkeon:Host",
     "Orkeon:Host:Discord",
     "Orkeon:Host:Teams",
+    "Orkeon:Host:Telegram",
     "Orkeon:HumanInput",
     "Orkeon:Kev",
     "Orkeon:LanceDb",
@@ -106,6 +107,12 @@
       "category": "service-host-and-a2a",
       "hosts": [],
       "description": "The Microsoft Teams channel's configuration (#446). **The secret is named, never written.** `TeamsChannelOptions.SecretEnvironmentVariable` holds the *name* of an environment variable, as the Discord channel's token does."
+    },
+    {
+      "path": "Orkeon:Host:Telegram",
+      "category": "service-host-and-a2a",
+      "hosts": [],
+      "description": "The Telegram channel's configuration (#554). **The token is named, never written.** `TelegramChannelOptions.TokenEnvironmentVariable` holds the *name* of an environment variable, as the Discord channel's token does: a bot token reads every message sent to the bot."
     }
   ],
   "settings": [
@@ -565,6 +572,95 @@
       "type": "string",
       "default": "",
       "description": "The Entra tenant the bot is registered in (single-tenant). An activity of another tenant is refused."
+    },
+    {
+      "path": "Orkeon:Host:Telegram:AllowedUserIds",
+      "section": "Orkeon:Host:Telegram",
+      "type": "list of string",
+      "default": [],
+      "description": "Telegram numeric user ids allowed to talk to the bot, never `@usernames`, which change hands. **Empty denies everyone**, and an enabled channel refuses the start. In a group the sender is checked, not the group."
+    },
+    {
+      "path": "Orkeon:Host:Telegram:ApiBaseUrl",
+      "section": "Orkeon:Host:Telegram",
+      "type": "string",
+      "default": "https://api.telegram.org",
+      "description": "The Bot API server: Telegram's, or one the operator hosts (`tdlib/telegram-bot-api`, without its `--local` mode). Plain http is taken on the loopback only: the token is part of every address."
+    },
+    {
+      "path": "Orkeon:Host:Telegram:DefaultCrew",
+      "section": "Orkeon:Host:Telegram",
+      "type": "string",
+      "description": "The crew a chat without a route reaches. Unset, it is the first crew declared under `Orkeon:Host:Crews`; set, it must name one of them."
+    },
+    {
+      "path": "Orkeon:Host:Telegram:Enabled",
+      "section": "Orkeon:Host:Telegram",
+      "type": "boolean",
+      "default": false,
+      "description": "Whether the channel is switched on. Off unless a deployment says otherwise."
+    },
+    {
+      "path": "Orkeon:Host:Telegram:GroupConversations",
+      "section": "Orkeon:Host:Telegram",
+      "type": "enum",
+      "default": "Group",
+      "values": [
+        "Group",
+        "ReplyChain"
+      ],
+      "description": "What a conversation is in a group without topics: the whole group unless the deployment says otherwise."
+    },
+    {
+      "path": "Orkeon:Host:Telegram:Mode",
+      "section": "Orkeon:Host:Telegram",
+      "type": "enum",
+      "default": "LongPolling",
+      "values": [
+        "LongPolling",
+        "Webhook"
+      ],
+      "description": "How updates arrive: `LongPolling` unless the deployment says otherwise."
+    },
+    {
+      "path": "Orkeon:Host:Telegram:ProgressInterval",
+      "section": "Orkeon:Host:Telegram",
+      "type": "duration",
+      "default": "00:00:05",
+      "description": "How long progress updates are spaced out. Progress edits one message, and a bot may send 20 messages a minute in a group."
+    },
+    {
+      "path": "Orkeon:Host:Telegram:Routes:<name>",
+      "section": "Orkeon:Host:Telegram",
+      "type": "string",
+      "description": "Which crew each chat reaches: a numeric chat id (negative for a group) mapped to a hosted crew's name. Every other chat reaches `DefaultCrew`."
+    },
+    {
+      "path": "Orkeon:Host:Telegram:TokenEnvironmentVariable",
+      "section": "Orkeon:Host:Telegram",
+      "type": "string",
+      "default": "ORKEON_TELEGRAM_TOKEN",
+      "description": "Name of the environment variable holding the bot token BotFather gave."
+    },
+    {
+      "path": "Orkeon:Host:Telegram:Webhook:Prefix",
+      "section": "Orkeon:Host:Telegram",
+      "type": "string",
+      "default": "http://127.0.0.1:8088/telegram/",
+      "description": "The listener's prefix: scheme, host, port, a path and a closing slash."
+    },
+    {
+      "path": "Orkeon:Host:Telegram:Webhook:PublicUrl",
+      "section": "Orkeon:Host:Telegram",
+      "type": "string",
+      "description": "The address Telegram calls, given to `setWebhook`: HTTPS, on port 443, 80, 88 or 8443, the reverse proxy that forwards to `Prefix`."
+    },
+    {
+      "path": "Orkeon:Host:Telegram:Webhook:SecretEnvironmentVariable",
+      "section": "Orkeon:Host:Telegram",
+      "type": "string",
+      "default": "ORKEON_TELEGRAM_WEBHOOK_SECRET",
+      "description": "Name of the environment variable holding the secret Telegram sends back in the `X-Telegram-Bot-Api-Secret-Token` header of each update; a request without it is refused."
     }
   ]
 }

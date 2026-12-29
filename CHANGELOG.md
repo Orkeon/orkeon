@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — a Telegram channel for `orkeon-host` (#554)
+
+- `orkeon-host` takes a third chat channel, a Telegram bot (`Orkeon:Host:Telegram`, off by default), beside Discord and Teams, with its own allow list (numeric user ids), routes and default crew. Updates arrive by long polling, or by a webhook on the channel's own listener, behind a reverse proxy that terminates TLS and refused without the secret. A private chat or a forum topic is a conversation; a group is one, or one per chain of replies (`GroupConversations`). Progress edits the acknowledgement, which carries a stop button; answers are Telegram HTML, split under 4,096 characters; `/status`, `/stop` and, with `Orkeon:Host:Files`, `/files`, `/get` and `/put` are registered, and files go to `/inbox` and back. New variables: `ORKEON_TELEGRAM_TOKEN`, `ORKEON_TELEGRAM_WEBHOOK_SECRET`. See [the service host](docs/architecture/service-host.md#the-telegram-channel).
+
+### Security — YamlDotNet pinned to 18.1.2
+
+YamlDotNet 18.1.0 carries GHSA-r5w3-c3gf-w53h (recursive node hashing can exhaust the stack), which `NU1903` turns into
+a build failure. It is pinned to 18.1.2, the fix; `Orkeon.Hosting.Aspire` and its package reference it directly, since
+`Aspire.Hosting` reaches 18.1.0 transitively.
+
 ## [1.6.0] - 2026-12-20
 
 A minor release: it adds public members (`PublicAPI.Shipped.txt` grows) and a package, `Orkeon.Forge`. No line of

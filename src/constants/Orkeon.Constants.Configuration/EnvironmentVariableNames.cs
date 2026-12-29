@@ -51,6 +51,12 @@ public static class EnvironmentVariableNames
     /// <summary>The client secret of the Teams channel's bot, unless the settings name another variable.</summary>
     public const string TeamsAppSecret = "ORKEON_TEAMS_APP_SECRET";
 
+    /// <summary>The bot token of the Telegram channel, unless the settings name another variable.</summary>
+    public const string TelegramToken = "ORKEON_TELEGRAM_TOKEN";
+
+    /// <summary>The secret Telegram sends with each update in the webhook mode of the Telegram channel, unless the settings name another variable.</summary>
+    public const string TelegramWebhookSecret = "ORKEON_TELEGRAM_WEBHOOK_SECRET";
+
     /// <summary>The key that registers the Brave search tool; also a configuration key of the same name.</summary>
     public const string BraveApiKey = "BRAVE_API_KEY";
 
@@ -137,6 +143,12 @@ public static class EnvironmentVariableNames
         new(TeamsAppSecret, [ServiceHost], "a client secret",
             "The client secret of the Teams channel's bot application: the default of " +
             "`Orkeon:Host:Teams:SecretEnvironmentVariable`, which may name another variable."),
+        new(TelegramToken, [ServiceHost], "a Telegram bot token",
+            "The token of the Telegram channel, as BotFather gives it: the default of " +
+            "`Orkeon:Host:Telegram:TokenEnvironmentVariable`, which may name another variable."),
+        new(TelegramWebhookSecret, [ServiceHost], "a secret of 1 to 256 letters, digits, `_` or `-`",
+            "The secret Telegram sends with each update when the Telegram channel receives them by webhook: the default of " +
+            "`Orkeon:Host:Telegram:Webhook:SecretEnvironmentVariable`, which may name another variable."),
         new(OllamaBaseUrl, [Cli, ServiceHost, Repl], "the address of an Ollama server",
             "The address the Ollama provider uses when it is given none: `Llm:BaseUrl` wins over it, and " +
             "`http://localhost:11434` is what remains without either."),

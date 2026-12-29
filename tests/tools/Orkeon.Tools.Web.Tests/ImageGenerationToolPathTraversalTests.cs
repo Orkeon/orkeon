@@ -113,7 +113,7 @@ public sealed class ImageGenerationToolPathTraversalTests : IDisposable
     {
         // Arrange — kept verbatim to preserve the original assertion intent.
         var mockFs = BuildDenyingFs("Path is outside the allowed workspace directory");
-        using var tool = new ImageGenerationTool(mockFs, MockSecretProvider.WithOpenAiKey(), _httpClient);
+        using var tool = NewTool(mockFs);
 
         var request = new ToolCallRequest(
             ToolName: "image_generation",
@@ -140,7 +140,7 @@ public sealed class ImageGenerationToolPathTraversalTests : IDisposable
     {
         // Arrange — kept verbatim to preserve the original assertion intent.
         var mockFs = BuildDenyingFs("Path is outside the allowed workspace directory");
-        using var tool = new ImageGenerationTool(mockFs, MockSecretProvider.WithOpenAiKey(), _httpClient);
+        using var tool = NewTool(mockFs);
 
         var request = new ToolCallRequest(
             ToolName: "image_generation",
@@ -158,6 +158,17 @@ public sealed class ImageGenerationToolPathTraversalTests : IDisposable
         Assert.False(result.Success);
         Assert.Contains(ParamPath, result.Error ?? "", StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// The tool, its URLs allowed: these tests are about the path it writes, not the SSRF policy, which resolves the image
+    /// host in DNS (that host may not exist where the tests run).
+    /// </summary>
+    private ImageGenerationTool NewTool(IFileSystemService fileSystem) => new(
+        fileSystem,
+        MockSecretProvider.WithOpenAiKey(),
+        new Orkeon.Tests.Shared.Doubles.AllowAllUrlValidator(),
+        new Orkeon.Tools.Abstractions.Security.HttpHeaderSanitizer(),
+        _httpClient);
 
     [Fact]
     public async Task ShouldAcceptValidPath_WithinAllowedDirectory()
@@ -186,7 +197,7 @@ public sealed class ImageGenerationToolPathTraversalTests : IDisposable
             };
         });
 
-        using var tool = new ImageGenerationTool(mockFs, MockSecretProvider.WithOpenAiKey(), _httpClient);
+        using var tool = NewTool(mockFs);
 
         var request = new ToolCallRequest(
             ToolName: "image_generation",
@@ -211,7 +222,7 @@ public sealed class ImageGenerationToolPathTraversalTests : IDisposable
     {
         // Arrange — kept to document the original expectation.
         var mockFs = BuildDenyingFs("Path rejected by policy");
-        using var tool = new ImageGenerationTool(mockFs, MockSecretProvider.WithOpenAiKey(), _httpClient);
+        using var tool = NewTool(mockFs);
 
         var request = new ToolCallRequest(
             ToolName: "image_generation",
@@ -256,7 +267,7 @@ public sealed class ImageGenerationToolPathTraversalTests : IDisposable
             };
         });
 
-        using var tool = new ImageGenerationTool(mockFs, MockSecretProvider.WithOpenAiKey(), _httpClient);
+        using var tool = NewTool(mockFs);
 
         var request = new ToolCallRequest(
             ToolName: "image_generation",
@@ -285,7 +296,7 @@ public sealed class ImageGenerationToolPathTraversalTests : IDisposable
         // Arrange: no save path is given, so the VFS is never touched; a permissive
         // (allow-all) fs double is sufficient to satisfy the now-mandatory ctor.
         _mockHandler.SetResponse(HttpStatusCode.OK, SuccessResponseUrl);
-        using var tool = new ImageGenerationTool(BuildAllowAllFs(), MockSecretProvider.WithOpenAiKey(), _httpClient);
+        using var tool = NewTool(BuildAllowAllFs());
 
         var request = new ToolCallRequest(
             ToolName: "image_generation",

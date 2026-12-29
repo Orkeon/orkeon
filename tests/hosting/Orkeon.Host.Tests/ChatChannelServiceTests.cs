@@ -236,6 +236,71 @@ public sealed class ChatChannelServiceTests
         Assert.True(service.ExecuteTask?.IsCompletedSuccessfully);
     }
 
+    private static ChatChannelService BuildTelegram(TelegramChannelOptions telegram, params HostedCrewOptions[] crews)
+    {
+        var registry = new CrewHostRegistry(Options.Create(new OrkeonHostOptions { Crews = crews }));
+        return new ChatChannelService(
+            Options.Create(new DiscordChannelOptions()),
+            Options.Create(new TeamsChannelOptions()),
+            new FakeRunner(),
+            registry,
+            NullLoggerFactory.Instance,
+            NullLogger<ChatChannelService>.Instance,
+            new NoopLifetime(),
+            telegram: Options.Create(telegram));
+    }
+
+    [Fact]
+    public async Task An_enabled_telegram_channel_that_cannot_work_refuses_the_start_and_names_its_key()
+    {
+        var token = $"ORKEON_TEST_TELEGRAM_{Guid.NewGuid():N}";
+        Environment.SetEnvironmentVariable(token, "123:token");
+        try
+        {
+            using var noCrew = BuildTelegram(new TelegramChannelOptions { Enabled = true, TokenEnvironmentVariable = token, AllowedUserIds = ["1"] });
+            using var nobody = BuildTelegram(new TelegramChannelOptions { Enabled = true, TokenEnvironmentVariable = token }, Crew());
+            using var badRoute = BuildTelegram(
+                new TelegramChannelOptions { Enabled = true, TokenEnvironmentVariable = token, AllowedUserIds = ["1"], Routes = new() { ["@group"] = "support" } },
+                Crew());
+
+            await Assert.ThrowsAsync<HostConfigurationException>(() => noCrew.StartAsync(TestContext.Current.CancellationToken));
+            var empty = await Assert.ThrowsAsync<HostConfigurationException>(() => nobody.StartAsync(TestContext.Current.CancellationToken));
+            var route = await Assert.ThrowsAsync<HostConfigurationException>(() => badRoute.StartAsync(TestContext.Current.CancellationToken));
+
+            Assert.Contains("Telegram:AllowedUserIds", empty.Message, StringComparison.Ordinal);
+            Assert.Contains("Telegram:Routes", route.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(token, null);
+        }
+    }
+
+    [Fact]
+    public async Task Telegram_alone_polls_until_the_service_stops()
+    {
+        var token = $"ORKEON_TEST_TELEGRAM_{Guid.NewGuid():N}";
+        Environment.SetEnvironmentVariable(token, "123:token");
+        try
+        {
+            var api = new FakeTelegramBotApi();
+            var options = new TelegramChannelOptions { Enabled = true, TokenEnvironmentVariable = token, AllowedUserIds = ["1"] };
+            using var service = BuildTelegram(options, Crew());
+            service.CreateTelegram = () => new TelegramChannel(
+                Options.Create(options), NullLogger<TelegramChannel>.Instance, api: _ => api, spacing: TimeSpan.Zero);
+
+            await service.StartAsync(TestContext.Current.CancellationToken);
+            await Polling.WaitUntilAsync(() => api.Calls.Contains("getUpdates"));
+            await service.StopAsync(TestContext.Current.CancellationToken);
+
+            Assert.Equal(["getMe", "setMyCommands", "deleteWebhook", "getUpdates"], api.Calls.Take(4));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(token, null);
+        }
+    }
+
     [Fact]
     public async Task Two_channels_each_keep_their_own_allow_list_and_routes()
     {

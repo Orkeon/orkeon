@@ -7,7 +7,7 @@ using IHostApplicationLifetime = Microsoft.Extensions.Hosting.IHostApplicationLi
 namespace Orkeon.Host.Gateway;
 
 /// <summary>
-/// Runs the configured chat channels — Discord, Teams, or both — for as long as the service lives (GATE-04, #446).
+/// Runs the configured chat channels — Discord, Teams, Telegram, any of them — for as long as the service lives (GATE-04, #446, #554).
 /// <para>
 /// It refuses to start a channel whose allow list is empty. A bot that answers everyone on a
 /// server it was invited to spends someone's API budget on strangers, and refusing loudly at
@@ -18,6 +18,7 @@ internal sealed partial class ChatChannelService : BackgroundService
 {
     private readonly DiscordChannelOptions _discord;
     private readonly TeamsChannelOptions _teams;
+    private readonly TelegramChannelOptions _telegram;
     private readonly ICrewRunner _runner;
     private readonly CrewHostRegistry _registry;
     private readonly Files.ConversationFiles? _files;
@@ -27,12 +28,16 @@ internal sealed partial class ChatChannelService : BackgroundService
     private readonly IHostApplicationLifetime _lifetime;
     private readonly List<Func<ConfiguredChannel>> _channels = [];
     private TeamsChannel? _teamsChannel;
+    private TelegramChannel? _telegramChannel;
 
     /// <summary>What builds the Discord channel, a double in the tests.</summary>
     internal Func<IChatChannel> CreateDiscord { get; set; }
 
     /// <summary>What builds the Teams channel; the tests give it a transport.</summary>
     internal Func<TeamsChannel> CreateTeams { get; set; }
+
+    /// <summary>What builds the Telegram channel; the tests give it a fake of the Bot API.</summary>
+    internal Func<TelegramChannel> CreateTelegram { get; set; }
 
     /// <summary>Reads the certificate of the Teams application, null when none is configured.</summary>
     internal Func<CancellationToken, Task<string>>? TeamsCertificate { get; }
@@ -49,12 +54,14 @@ internal sealed partial class ChatChannelService : BackgroundService
         IHostApplicationLifetime lifetime,
         Files.ConversationFiles? files = null,
         Files.CrewFileFolders? folders = null,
-        ChatCredentialFileSource? credentials = null)
+        ChatCredentialFileSource? credentials = null,
+        IOptions<TelegramChannelOptions>? telegram = null)
     {
         ArgumentNullException.ThrowIfNull(discord);
         _discord = discord.Value;
         ArgumentNullException.ThrowIfNull(teams);
         _teams = teams.Value;
+        _telegram = telegram?.Value ?? new TelegramChannelOptions();
         _runner = runner ?? throw new ArgumentNullException(nameof(runner));
         _registry = registry ?? throw new ArgumentNullException(nameof(registry));
         _loggers = loggers ?? throw new ArgumentNullException(nameof(loggers));
@@ -71,6 +78,7 @@ internal sealed partial class ChatChannelService : BackgroundService
         }
 
         CreateTeams = () => new TeamsChannel(Options.Create(_teams), _loggers.CreateLogger<TeamsChannel>(), files: _files is not null && _folders is not null, certificate: TeamsCertificate);
+        CreateTelegram = () => new TelegramChannel(Options.Create(_telegram), _loggers.CreateLogger<TelegramChannel>(), fileCommands: _files is not null && _folders is not null);
     }
 
     /// <inheritdoc />
@@ -111,6 +119,25 @@ internal sealed partial class ChatChannelService : BackgroundService
                 "Teams",
                 _teamsChannel,
                 new AllowListChatAuthorizer(_teams.AllowedUserIds.Select(id => Guid.Parse(id).ToString("D"))),
+                routes));
+        }
+
+        if (_telegram.Enabled)
+        {
+            // The routes first: without a crew nothing else is worth saying, as for Discord.
+            var routes = ChatRoutes.From(_telegram, _registry.Crews);
+            if (_telegram.AllowedUserIds.Count == 0)
+                LogEmptyAllowList("Telegram");
+            _telegram.Validate();
+            routed.Add(("Telegram", routes));
+
+            // In webhook mode the port is taken here, so a port already held refuses the start.
+            _telegramChannel = CreateTelegram();
+            _telegramChannel.Bind();
+            _channels.Add(() => new ConfiguredChannel(
+                "Telegram",
+                _telegramChannel,
+                new AllowListChatAuthorizer(_telegram.AllowedUserIds),
                 routes));
         }
 
@@ -172,6 +199,7 @@ internal sealed partial class ChatChannelService : BackgroundService
     {
         base.Dispose();
         _teamsChannel?.Dispose();
+        _telegramChannel?.Dispose();
     }
 
     /// <summary>A channel with its own allow list and routes: a Discord id means nothing to Teams.</summary>
@@ -234,8 +262,8 @@ internal sealed partial class ChatChannelService : BackgroundService
 
     /// <summary>
     /// One registered command, end to end: authorize, then act, then word the answer. The
-    /// channel delivers the reply: to the invoker alone on Discord, in the thread on Teams,
-    /// which has no ephemeral message.
+    /// channel delivers the reply: to the invoker alone on Discord, in the thread on Teams and in the chat on Telegram,
+    /// which have no ephemeral message.
     /// </summary>
     internal static async Task<CommandReply> HandleCommandAsync(
         ChatGateway gateway, IChatAuthorizer authorizer, CommandInvocation invocation, CancellationToken ct, ChatFileCommands? files = null)

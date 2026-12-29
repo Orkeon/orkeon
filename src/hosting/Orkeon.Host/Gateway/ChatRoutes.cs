@@ -6,7 +6,7 @@ namespace Orkeon.Host.Gateway;
 /// Which hosted crew a chat room reaches (GAP-11).
 /// <para>
 /// A room is where a conversation is opened — on Discord, the channel a thread belongs to.
-/// <c>Orkeon:Host:Discord:Routes</c> (or <c>Orkeon:Host:Teams:Routes</c>) maps a room to a crew; every other room reaches the
+/// <c>Orkeon:Host:Discord:Routes</c> (or <c>Orkeon:Host:Teams:Routes</c>, <c>Orkeon:Host:Telegram:Routes</c>) maps a room to a crew; every other room reaches the
 /// default crew — <c>DefaultCrew</c>, or the first declared. Until this, every message went
 /// to the first crew: the others were hosted, bounded, and unreachable. One room, one crew is
 /// the mapping a person can predict without being told: <c>#billing</c> answers billing.
@@ -75,6 +75,18 @@ internal sealed class ChatRoutes
             room.Contains(':', StringComparison.Ordinal) && !room.Contains(';', StringComparison.Ordinal)
                 ? null
                 : $"Teams:Routes names the channel '{room}', which is not a Teams channel id such as '19:…@thread.tacv2'.");
+    }
+
+    /// <summary>The same, for the Telegram channel: a room is a chat, named by its numeric id (negative for a group).</summary>
+    /// <exception cref="HostConfigurationException">The configuration is refused.</exception>
+    public static ChatRoutes From(TelegramChannelOptions options, IReadOnlyList<HostedCrewOptions> crews)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return From("Telegram", options.DefaultCrew, options.Routes.Select(r => (r.Key, r.Value)), crews, room =>
+            TelegramChannelOptions.IsChatId(room)
+                ? null
+                : $"Telegram:Routes has the key '{room}', which is not a Telegram chat id (a number, negative for a group). "
+                    + "A group's id is in the updates the bot receives, or given by a bot such as @RawDataBot added to it.");
     }
 
     private static ChatRoutes From(
