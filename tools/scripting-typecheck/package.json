@@ -3,6 +3,6 @@
   "private": true,
   "description": "Bootstraps the TypeScript compiler used by scripts/check-scripting-typings.sh to typecheck the shipped .ork.ts examples against the shipped Typings/*.d.ts.",
   "dependencies": {
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   }
 }
