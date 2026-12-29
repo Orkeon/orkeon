@@ -77,7 +77,7 @@ internal static class HostStartup
           --version             Show the version and exit.
 
     Configuration lives under Orkeon:Host (crews, RunTimeout, ShutdownGracePeriod),
-    Orkeon:Host:Discord, Orkeon:Host:Teams and Orkeon:Host:A2A. Orkeon:Host:Files gives each
+    Orkeon:Host:Discord, Orkeon:Host:Teams, Orkeon:Host:Telegram and Orkeon:Host:A2A. Orkeon:Host:Files gives each
     conversation its files folders, /inbox and /outbox; on Teams, in the personal chat, with
     Orkeon:Host:Teams:SharePointNames and :CertificatePathEnvironmentVariable. Secrets are named
     by environment variable, never written in files.

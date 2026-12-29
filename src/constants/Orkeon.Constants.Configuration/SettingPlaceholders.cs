@@ -54,6 +54,7 @@ public static class SettingPlaceholders
             "RaggableTree:Embedding:ApiKey", "Orkeon:Pinecone:ApiKey", "Orkeon:LanceDb:ApiKey",
             "Llm:BaseUrl", "Llm:Profiles:*:BaseUrl", "RaggableTree:Embedding:BaseUrl", "Orkeon:ChromaDb:BaseUrl",
             "Orkeon:Pinecone:Host", "Orkeon:LanceDb:Endpoint", "Orkeon:Embeddings:Endpoint", "Orkeon:Rag:WebFallback:Endpoint", "Telemetry:OtlpEndpoint",
+            "Orkeon:Host:Telegram:ApiBaseUrl", "Orkeon:Host:Telegram:Webhook:PublicUrl",
             "Security:Vault:AzureKeyVaultUri", "A2A:Security:AzureAD:Authority", "A2A:Security:Oidc:Authority",
             "Orkeon:Tools:GitHub:Token",
             "Orkeon:TypeSafe:BaseUrl", "Orkeon:Liquid:BaseUrl", "Orkeon:Kev:BaseUrl",
@@ -61,7 +62,7 @@ public static class SettingPlaceholders
         string[] names =
         [
             "Llm:ApiKeyEnvVar", "Llm:Profiles:*:ApiKeyEnvVar", "Orkeon:Rag:WebFallback:ApiKeyEnvVar",
-            "Orkeon:Host:Discord:TokenEnvironmentVariable", "Orkeon:Host:Teams:SecretEnvironmentVariable", "Orkeon:Host:Teams:CertificatePathEnvironmentVariable", "A2A:Security:ApiKeySecretNames:*", "Orkeon:Host:Api:Security:ApiKeySecretNames:*", "Orkeon:Encryption:SecretName",
+            "Orkeon:Host:Discord:TokenEnvironmentVariable", "Orkeon:Host:Teams:SecretEnvironmentVariable", "Orkeon:Host:Teams:CertificatePathEnvironmentVariable", "Orkeon:Host:Telegram:TokenEnvironmentVariable", "Orkeon:Host:Telegram:Webhook:SecretEnvironmentVariable", "A2A:Security:ApiKeySecretNames:*", "Orkeon:Host:Api:Security:ApiKeySecretNames:*", "Orkeon:Encryption:SecretName",
             "Orkeon:Tools:GitHub:TokenVariable", "MCP:Servers:*:Auth:ClientSecretEnv",
             "Orkeon:TypeSafe:ApiKeyEnvVar", "Orkeon:Liquid:ApiKeyEnvVar", "Orkeon:Kev:ApiKeyEnvVar", "Orkeon:Embeddings:ApiKeyEnvVar",
         ];

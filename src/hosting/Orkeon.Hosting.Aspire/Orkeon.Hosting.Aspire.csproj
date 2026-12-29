@@ -23,6 +23,8 @@
     <PackageReference Include="Aspire.Hosting" />
     <!-- Security pin over Aspire.Hosting's transitive 2.5.302 (Directory.Packages.props). -->
     <PackageReference Include="MessagePack" />
+    <!-- Security pin over Aspire.Hosting's transitive 18.1.0 (NU1903 GHSA-r5w3-c3gf-w53h, fixed in 18.1.2). -->
+    <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 
   <ItemGroup>
