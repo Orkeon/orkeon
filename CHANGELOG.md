@@ -15,6 +15,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - An account of `Orkeon:Tools:Chat:Accounts` may be `Provider: "Telegram"`, a bot whose token is read from the variable `Bot:TokenEnvVar` names. `chat_send`, `chat_edit`, `chat_delete` (the messages the process sent, a deletion within 48 hours) and `chat_react` work through the Bot API; `chat_list` describes the chats the account's places name and `chat_members` lists a group's administrators; a bot reads no history, so `chat_read` and `chat_search` answer `NotSupportedByAccount`. Places are `chat:<id>`, `chat:<id>/topic:<n>`, `user:<id>` or `*`; `Auth`, `Cloud` and the `Meetings` right are refused. Messages go out as Telegram HTML and are refused over 4,096 characters. `orkeon chat check` calls `getMe` and `getChat`; there is nothing to sign in. The tools never call `getUpdates`, so an account may share a bot with `orkeon-host`'s channel. Teams accounts are unchanged. A reaction written with a variation selector (`❤️`) goes as Telegram's own emoji (`❤`). Not tried on a real bot. See [the chat guide](docs/guides/chat.md#a-telegram-bot).
 
+### Changed — three default models (campaign of 2027-01-02)
+
+A configuration that names its model is unaffected. One that leaves it out now runs on:
+
+| Provider | Before | Now | What changes |
+|---|---|---|---|
+| OpenAI, and the platform default | `gpt-5.6-sol` | `gpt-6-sol` | 2 / 10 $/M instead of 5 / 30 |
+| Anthropic | `claude-sonnet-5` | `claude-sonnet-5-6` | same price; it always thinks: `Thinking.Enabled = false` is left out with a warning. Pin `claude-sonnet-5` to keep it off |
+| HuggingFace | `meta-llama/Llama-3.1-8B-Instruct` | `Qwen/Qwen3.5-9B` | reads images, reasons, tools on three routed providers |
+
+The capability table gains `claude-sonnet-5-6`, `claude-opus-5-6`, `glm-5.4`, `gpt-6.2-sol` and `mistral-5-0-flash`; the price
+table gains `gpt-6-sol` and the two Claude 5.6 models, and `gpt-5.6-sol` takes its current 5 / 30.
+
+### Fixed — Gemini's daily quota is no longer retried
+
+- A 429 that names its wait in the body alone (`retryDelay`, as Google does) is waited out, or fails at once when the wait exceeds `Llm:MaxRateLimitWait`. An exhausted daily quota asked for 20 hours and was retried for 2.5 minutes a call.
+
+### Fixed — Grok takes the effort `max`
+
+- `max` is sent to Grok as is; it was lowered to `xhigh`, which the vendor required until at least 2026-11-13.
+
 ### Security — no chat webhook address in the traces (#554)
 
 - The chat tools' webhook client (`orkeon.chat.webhook`: a `TeamsWebhook` account's posts, a `Telegram` account's calls) makes no diagnostic activity: with `Telemetry:Enabled`, the OpenTelemetry HTTP instrumentation exported each request's span with `url.full`: a Telegram bot's token, and the path of a Teams webhook's address (its signature, in the query, was already redacted by .NET). Its requests are still unlogged; the family's other client keeps its spans.

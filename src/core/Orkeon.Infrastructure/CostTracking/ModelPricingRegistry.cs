@@ -150,15 +150,15 @@ public sealed partial class ModelPricingRegistry : IModelPricingRegistry
 
     private void RegisterDefaultPricings()
     {
-        // OpenAI models — vendor pricing page read 2026-09-19. Sol is 4 / 20 "at least
-        // through November 21, 2026" (the post-promotion price is not published); Terra and
-        // Luna are their list prices. GPT-6 Astra bills input beyond 272K tokens twice — a
+        // OpenAI models — vendor pricing page read 2026-09-19, the two Sol models on 2027-01-02:
+        // 5.6 Sol left its 4 / 20 promotion, GPT-6 Sol is 2 / 10. Terra and Luna are their list prices. GPT-6 Astra bills input beyond 272K tokens twice — a
         // flat registry cannot express that, so a long-context call there is under-counted.
         Register("gpt-6-astra", 10.00m, 50.00m);
         // The bare "gpt-5.6" alias points at Sol; register it so the alias is priced too.
         // Prefix matching takes the longest key, so the three explicit variants still win.
-        Register("gpt-5.6", 4.00m, 20.00m);
-        Register("gpt-5.6-sol", 4.00m, 20.00m);
+        Register("gpt-6-sol", 2.00m, 10.00m);
+        Register("gpt-5.6", 5.00m, 30.00m);
+        Register("gpt-5.6-sol", 5.00m, 30.00m);
         Register("gpt-5.6-terra", 2.00m, 12.00m);
         Register("gpt-5.6-luna", 0.20m, 1.20m);
         Register("gpt-4o", 2.50m, 10.00m);
@@ -182,6 +182,9 @@ public sealed partial class ModelPricingRegistry : IModelPricingRegistry
         // Opus 5.5 sits below the Opus 5 tier, so the prefix would overcharge it.
         RegisterAnthropic("claude-opus-5-5", 4.00m, 20.00m, cacheReadPricePerMillion: 0.20m);
         RegisterAnthropic("claude-opus-5", 5.00m, 25.00m);
+        // The 5.6 models read the cache at 5% of the prompt rate (vendor models page, 2027-01-02).
+        RegisterAnthropic("claude-opus-5-6", 4.00m, 20.00m, cacheReadPricePerMillion: 0.20m);
+        RegisterAnthropic("claude-sonnet-5-6", 2.00m, 10.00m, cacheReadPricePerMillion: 0.10m);
         // Sonnet 5.5 and Sonnet 5 share 2 / 10 and the 0.20 read: the prefix holds.
         RegisterAnthropic("claude-sonnet-5", 2.00m, 10.00m);
         // Haiku 5.5: the rate of a prompt up to 100K tokens; a longer prompt bills 0.50 / 2.50,

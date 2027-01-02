@@ -20,7 +20,6 @@ public sealed class ModelCapabilityRegistry : IModelCapabilityRegistry
     private static readonly string[] s_noneToXhigh = ["none", "low", "medium", "high", "xhigh"];
     private static readonly string[] s_lowToXhigh = ["low", "medium", "high", "xhigh"];
     private static readonly string[] s_noneToHigh = ["none", "low", "medium", "high"];
-    private static readonly string[] s_minimalToXhigh = ["minimal", "low", "medium", "high", "xhigh"];
     private static readonly string[] s_minimalToMax = ["minimal", "low", "medium", "high", "xhigh", "max"];
     private static readonly string[] s_noneToXhighWithMinimal = ["none", "minimal", "low", "medium", "high", "xhigh"];
     private static readonly string[] s_noneOrHigh = ["none", "high"];
@@ -144,12 +143,13 @@ public sealed class ModelCapabilityRegistry : IModelCapabilityRegistry
         ["gpt-5-chat"] = new() { Vision = true, Thinking = ThinkingSupport.None, ReasoningEfforts = s_none },
         ["gpt-5-pro"] = new() { Vision = true, ReasoningEfforts = s_highOnly },
         // The 5.6 and 6.x tiers take `none` (function tools on chat/completions need it) up to `xhigh`, and refuse
-        // `minimal` and `max`; `gpt-6-astra` and `gpt-6.1-sol` refuse `none` too (campaign M18, 2026-11-13).
+        // `minimal` and `max`; `gpt-6-astra`, `gpt-6.1-sol` and `gpt-6.2-sol` refuse `none` too (M18, 2026-11-13 and 2027-01-02).
         ["gpt-5.6"] = new() { Vision = true, ReasoningEfforts = s_noneToXhigh },
         ["gpt-6"] = new() { Vision = true, ReasoningEfforts = s_noneToXhigh },
         ["gpt-6-astra"] = new() { Vision = true, ReasoningEfforts = s_lowToXhigh },
         ["gpt-6.1"] = new() { Vision = true, ReasoningEfforts = s_noneToXhigh },
         ["gpt-6.1-sol"] = new() { Vision = true, ReasoningEfforts = s_lowToXhigh },
+        ["gpt-6.2-sol"] = new() { Vision = true, ReasoningEfforts = s_lowToXhigh },
         // Gemini, through its OpenAI-compatible layer: audio and images in; the 2.0 and 1.5 lines do not reason.
         ["gemini-"] = new() { AudioInput = true, Vision = true },
         ["gemini-1.5"] = new() { AudioInput = true, Vision = true, Thinking = ThinkingSupport.None, ReasoningEfforts = s_none },
@@ -165,23 +165,29 @@ public sealed class ModelCapabilityRegistry : IModelCapabilityRegistry
         ["claude-opus-4"] = new() { Vision = true, ReasoningEfforts = s_lowToHigh },
         ["claude-sonnet-4"] = new() { Vision = true, ReasoningEfforts = s_lowToHigh },
         ["claude-haiku-4"] = new() { Vision = true, ReasoningEfforts = s_lowToHigh },
-        // Opus 5.5 and the Fable models refuse every off value, `disabled` and `between_tools` (M18, 2026-11-13).
+        // Opus 5.5, the 5.6 models and the Fable models refuse every off value, `disabled` and `between_tools` (M18, 2026-11-13 and 2027-01-02).
         ["claude-opus-5-5"] = new() { Vision = true, Thinking = ThinkingSupport.EffortOnly },
+        ["claude-opus-5-6"] = new() { Vision = true, Thinking = ThinkingSupport.EffortOnly },
+        ["claude-sonnet-5-6"] = new() { Vision = true, Thinking = ThinkingSupport.EffortOnly },
         ["claude-fable-5"] = new() { Vision = true, Thinking = ThinkingSupport.EffortOnly },
-        // Grok 4.6 and 4.7 take `minimal` to `xhigh`, and refuse `none` and `max` (M18, 2026-11-13).
-        ["grok-4.6"] = new() { Vision = true, ReasoningEfforts = s_minimalToXhigh },
-        ["grok-4.7"] = new() { Vision = true, ReasoningEfforts = s_minimalToXhigh },
+        // Grok 4.6 and 4.7 take `minimal` to `max`, and refuse `none` (M18, 2027-01-02; `max` was refused on 2026-11-13).
+        ["grok-4.6"] = new() { Vision = true, ReasoningEfforts = s_minimalToMax },
+        ["grok-4.7"] = new() { Vision = true, ReasoningEfforts = s_minimalToMax },
         // Mistral: the large model takes `low` to `high`; medium and small take `none` and `high` only, and
         // answer 400 "supported values: [high, none]" to the rest (M18, 2026-11-13; large changed since 2026-10-07).
         ["mistral-large-4"] = new() { ReasoningEfforts = s_lowToHigh },
         ["mistral-medium-2604"] = new() { ReasoningEfforts = s_noneOrHigh },
         ["mistral-small-2603"] = new() { ReasoningEfforts = s_noneOrHigh },
+        // Mistral 5 Flash takes `low`, `high` and `max` (M18, 2027-01-02).
+        ["mistral-5-0-flash"] = new() { Vision = true, ReasoningEfforts = s_lowHighMax },
+        ["mistral-5-flash"] = new() { Vision = true, ReasoningEfforts = s_lowHighMax },
         // Qwen 3.7 Plus takes every value but `max`; the 3.8 models take them all (M18, 2026-11-13).
         ["qwen3.7-plus"] = new() { ReasoningEfforts = s_noneToXhighWithMinimal },
         // Kimi K2.7 Code always reasons ("only type=enabled is allowed") and refuses `none` (M18, 2026-11-13).
         ["kimi-k2.7-code"] = new() { Vision = true, Thinking = ThinkingSupport.EffortOnly, ReasoningEfforts = s_minimalToMax },
-        // GLM-5.3 always reasons and takes `low`, `high` and `max` only: 400 code 1210 otherwise (#354, M18 2026-11-13).
+        // GLM-5.3 and 5.4 always reason and take `low`, `high` and `max` only: 400 code 1210 otherwise (#354, M18 2026-11-13 and 2027-01-02).
         ["glm-5.3"] = new() { Vision = true, Thinking = ThinkingSupport.EffortOnly, ReasoningEfforts = s_lowHighMax },
+        ["glm-5.4"] = new() { Vision = true, Thinking = ThinkingSupport.EffortOnly, ReasoningEfforts = s_lowHighMax },
         // MiniMax M3.1 Flash refuses both the off switch and `none` (M18, 2026-11-13).
         ["MiniMax-M3.1-Flash"] = new() { Thinking = ThinkingSupport.EffortOnly, ReasoningEfforts = s_minimalToMax },
 

@@ -82,13 +82,14 @@
       ],
       "matrix": "§6.1",
       "apiKeyEnv": "OPENAI_API_KEY",
-      "defaultModel": "gpt-5.6-sol",
+      "defaultModel": "gpt-6-sol",
       "candidateModels": [
         { "id": "gpt-6-astra", "why": "Top tier above Sol (10 / 50 $/M, 2026-09-04). Effort low\u2026max with no `none`: the modes that pair function tools with reasoning measure whether Sol's `reasoning_effort: none` workaround is unnecessary or impossible there." },
-        { "id": "gpt-6-sol", "why": "Listed by the API on 2026-10-07, the 6 generation of the default's own tier. Keeps `reasoning_effort: none`, so Sol's two pins carry over unchanged (requiredParams): 11/1 on its first run, the red being M9 at the mandated temperature 1." },
+        { "id": "gpt-5.6-sol", "why": "The default until 2027-01-02, 5 / 30 $/M: every applicable mode green that day, like gpt-6-sol at 2 / 10." },
         { "id": "gpt-6-luna", "why": "The small tier of the 6 generation, listed on 2026-10-07. Same two pins as Sol; 12/12 on its first run." },
         { "id": "gpt-6.1-sol", "why": "Listed on 2026-10-07. Behaves like gpt-6-astra, not like gpt-6-sol: no `reasoning_effort: none`, so function tools are refused on chat/completions \u2014 M2 (messages array) and M5 red until the dialect speaks /v1/responses." },
-        { "id": "gpt-6.1-terra", "why": "Listed after 2026-10-07. Takes `reasoning_effort: none`, unlike gpt-6.1-sol, so Sol's two pins carry over (requiredParams): 12/12 on its first run, 2026-11-11." }
+        { "id": "gpt-6.1-terra", "why": "Listed after 2026-10-07. Takes `reasoning_effort: none`, unlike gpt-6.1-sol, so Sol's two pins carry over (requiredParams): 12/12 on its first run, 2026-11-11." },
+        { "id": "gpt-6.2-sol", "why": "Listed in December 2026. Refuses `reasoning_effort: none` and, without it, function tools on chat/completions (M5 red): it needs /v1/responses, like gpt-6.1-sol." }
       ],
       "requiredParams": {
         "gpt-5.6-sol": { "temperature": 1, "thinkingEffort": "none", "sweepEfforts": "none,low,medium,high,xhigh,max" },
@@ -98,7 +99,8 @@
         "gpt-6-sol": { "temperature": 1, "thinkingEffort": "none", "sweepEfforts": "none,low,medium,high,xhigh,max" },
         "gpt-6-luna": { "temperature": 1, "thinkingEffort": "none", "sweepEfforts": "none,low,medium,high,xhigh,max" },
         "gpt-6.1-sol": { "temperature": 1 },
-        "gpt-6.1-terra": { "temperature": 1, "thinkingEffort": "none", "sweepEfforts": "none,low,medium,high,xhigh,max" }
+        "gpt-6.1-terra": { "temperature": 1, "thinkingEffort": "none", "sweepEfforts": "none,low,medium,high,xhigh,max" },
+        "gpt-6.2-sol": { "temperature": 1, "sweepEfforts": "low,medium,high,xhigh" }
       },
       "notes": [
         "Generic target of the `LlmProviderFactory` fallback: a green campaign here indirectly validates Docker Model Runner, vLLM and LM Studio. Proven live on 2026-08-30: 12/12 campaign against `api.x.ai` (`grok-4.6`, OpenAI dialect, base-url alone) — report under `custom-endpoints/`.",
@@ -128,13 +130,15 @@
       ],
       "matrix": "§6.2",
       "apiKeyEnv": "ANTHROPIC_API_KEY",
-      "defaultModel": "claude-sonnet-5",
+      "defaultModel": "claude-sonnet-5-6",
       "candidateModels": [
         { "id": "claude-fable-5-1", "why": "New top tier (2026-09-01, 10 / 50 $/M). Thinking always on, forced `tool_choice` refused, temperature pinned like Sonnet 5 (requiredParams)." },
         { "id": "claude-sonnet-5-5", "why": "The default's own tier, one generation on (listed 2026-09-28). Thinking adaptive only, temperature pinned (requiredParams); 12/12 on its first run, 2026-10-07." },
         { "id": "claude-haiku-5-5", "why": "The small tier, listed on the day of the campaign (2026-10-07). Temperature pinned; 11/1, the red being the probe's own M9 check \u2014 the model answers `Seventy-three red`, the check looks for the digits." },
         { "id": "claude-opus-5-5", "why": "Listed 2026-09-21. Temperature pinned; 10/2 on 2026-10-07 (M5/M6 refused as `cyber`, `stop_reason: refusal`), 12/12 on 2026-11-11 with the same prompt: the classifier no longer meets the probe's wording." },
-        { "id": "claude-fable-5-2", "why": "The top tier, listed 2026-11-09 (1 M context, 128 K output). Refuses an explicit temperature like the rest of the 5 family (requiredParams); 12/12 on its first run, 2026-11-11 \u2014 including the M6 that claude-fable-5-1 still misses." }
+        { "id": "claude-fable-5-2", "why": "The top tier, listed 2026-11-09 (1 M context, 128 K output). Refuses an explicit temperature like the rest of the 5 family (requiredParams); 12/12 on its first run, 2026-11-11 \u2014 including the M6 that claude-fable-5-1 still misses." },
+        { "id": "claude-sonnet-5", "why": "The default until 2027-01-02, same price; the last Sonnet whose thinking can be turned off with `disabled`." },
+        { "id": "claude-opus-5-6", "why": "The Opus tier, listed in December 2026. Temperature pinned (requiredParams)." }
       ],
       "requiredParams": {
         "claude-sonnet-5": { "temperature": 1 },
@@ -143,7 +147,9 @@
         "claude-opus-5-5": { "temperature": 1 },
         "claude-sonnet-5-5": { "temperature": 1 },
         "claude-haiku-5-5": { "temperature": 1 },
-        "claude-fable-5-2": { "temperature": 1 }
+        "claude-fable-5-2": { "temperature": 1 },
+        "claude-sonnet-5-6": { "temperature": 1 },
+        "claude-opus-5-6": { "temperature": 1 }
       },
       "notes": [
         "Own dialect (Messages API): this is the provider carrying the most specific code.",
@@ -251,9 +257,8 @@
       "apiKeyEnv": "MOONSHOT_API_KEY",
       "defaultModel": "kimi-k3.1-pro",
       "candidateModels": [
-        { "id": "kimi-k2.6", "why": "The default until 2026-11-11 (0.95 / 4.00 $/M): 10/1/1 that day \u2014 M8 `json_object` fenced in markdown, M10 no cache breakdown. Temperature pinned to 1 (requiredParams)." },
         { "id": "kimi-k3", "why": "Flagship (1M, 3 / 15 $/M). Temperature pinned to 1 (requiredParams); top_p, n and both penalties fixed; no `thinking` field accepted \u2014 the M15 toggle is expected red until the dialect learns it." },
-        { "id": "kimi-k2.7-code", "why": "The coding model, listed on 2026-10-07 (262 144 context, image + video + reasoning). Temperature pinned to 1 (requiredParams); 12/12 on its pinned run, cache read \u2014 the only Kimi model with every mode green that day." }
+        { "id": "kimi-k3.2-flash", "why": "The first Flash of the K3 family, on the API since 2026-12-28, 0.30 / 1.20 $/M, 1 M context. Temperature pinned to 1 (requiredParams)." }
       ],
       "requiredParams": {
         "kimi-k2.6": { "temperature": 1 },
@@ -261,7 +266,8 @@
         "kimi-k3": { "temperature": 1 },
         "kimi-k3.1-pro": { "temperature": 1 },
         "kimi-k3.1-pro-highspeed": { "temperature": 1 },
-        "kimi-k2.7-code-highspeed": { "temperature": 1 }
+        "kimi-k2.7-code-highspeed": { "temperature": 1 },
+        "kimi-k3.2-flash": { "temperature": 1 }
       },
       "notes": [
         "`kimi-k2.6` **refuses any temperature other than 1** (`invalid temperature: only 1 is allowed for this model`) — the catalog pins it for this model (requiredParams), and the report header carries the value actually used. A Kimi verdict is not reproducible in the same sense as a verdict at temperature 0.",
@@ -319,12 +325,14 @@
       "defaultModel": "mistral-medium-2604",
       "candidateModels": [
         { "id": "mistral-large-4", "why": "Listed 2026-10-07: 524 288 context, tools + reasoning + vision, reasons by default. Needs the streaming fix of that day (content deltas arrive as arrays of typed chunks) \u2014 10/2 before it (18:14), 11/1 after (19:37, M10)." },
-        { "id": "mistral-small-2603", "why": "262 144 context, tools + reasoning + vision, default temperature 0.3; 11/1 on its first run (M9 reads `7` for 73) and its cache is read (8192 tokens, ratio 1.00)." }
+        { "id": "mistral-small-2603", "why": "262 144 context, tools + reasoning + vision, default temperature 0.3; 11/1 on its first run (M9 reads `7` for 73) and its cache is read (8192 tokens, ratio 1.00)." },
+        { "id": "mistral-5-0-flash", "why": "Public preview of 2026-12-17, 0.21 / 0.60 $/M, 1 M context. Refuses every temperature but 1 (requiredParams). Takes `low`, `high` and `max`; M16 stays red because Orkeon sends Mistral no effort above `high`: `max` is lowered, with a warning." }
       ],
       "requiredParams": {
         "mistral-medium-2604": { "m7Effort": "high" },
         "mistral-large-4": { "m7Effort": "high" },
-        "mistral-small-2603": { "m7Effort": "high" }
+        "mistral-small-2603": { "m7Effort": "high" },
+        "mistral-5-0-flash": { "temperature": 1, "m7Effort": "high" }
       },
       "notes": [
         "Run **without `--base-url`**: that is how, and only how, one verifies live that G-14 is closed — a bare `mistral-*` model must no longer head for `localhost:11434`.",
@@ -353,11 +361,10 @@
       ],
       "matrix": "§6.11",
       "apiKeyEnv": "HF_TOKEN",
-      "defaultModel": "meta-llama/Llama-3.1-8B-Instruct",
+      "defaultModel": "Qwen/Qwen3.5-9B",
       "candidateModels": [
-        { "id": "Qwen/Qwen3.5-9B", "why": "Tools on three routed providers where the default has them on one of four: the routing-dependent reds of the 2026-09-07 sweep are what this run should stop showing." }
+        { "id": "meta-llama/Llama-3.1-8B-Instruct", "why": "The default until 2027-01-02: tools on one routed provider, no vision." }
       ],
-      "visionModel": "Qwen/Qwen3-VL-30B-A3B-Instruct",
       "notes": [
         "The router resolves the identifier to the partner (the campaign M9 answers under the name `Meta-Llama-3.1-8B-Instruct-Turbo`): the default is text-only, its red M9 is the D-03 proof, the companion `Qwen3-VL-30B-A3B-Instruct` brings the complement.",
         "The compiled default `meta-llama/Llama-3.1-8B-Instruct`, long reported unreachable through the router, is CLEARED: live M1 measured on 2026-08-30 (20 tokens, 1.5 s). The catalog aligns with it — the campaign validates what the platform delivers.",
@@ -386,7 +393,8 @@
       "candidateModels": [
         { "id": "glm-5.2", "why": "The default until 2026-11-11 (1.40 / 4.40 $/M): 10/2 that day \u2014 M9 code 1210 (text only), M10 0 cached. The one GLM-5 model that can switch thinking off." },
         { "id": "glm-5.3", "why": "2026-08-18, same price as 5.2. Thinking cannot be disabled: an M15 `off` red is model-level, not a transport fact." },
-        { "id": "glm-5.3-flash", "why": "0.15 / 0.50 $/M with image + video input \u2014 would also retire the `glm-4.6v-flash` vision companion." }
+        { "id": "glm-5.3-flash", "why": "0.15 / 0.50 $/M with image + video input \u2014 would also retire the `glm-4.6v-flash` vision companion." },
+        { "id": "glm-5.4", "why": "The flagship after glm-5.3, at its price (1.40 / 4.40 $/M); listed in December 2026." }
       ],
       "visionModel": "glm-4.6v-flash",
       "notes": [

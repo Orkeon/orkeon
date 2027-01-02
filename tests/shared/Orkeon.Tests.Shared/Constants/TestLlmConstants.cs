@@ -8,9 +8,9 @@ public static class TestLlmConstants
     /// The platform's default model (<c>LlmDefaults.DefaultModelName</c>).
     /// Use it when the assertion is about the default value itself, not about a
     /// specific identifier — the two were conflated before LLM-01, where the default
-    /// moved from <c>gpt-4</c> to <c>gpt-5.6-sol</c>.
+    /// first moved off <c>gpt-4</c>.
     /// </summary>
-    public const string ModelDefault = "gpt-5.6-sol";
+    public const string ModelDefault = "gpt-6-sol";
     public const string ModelGpt4 = "gpt-4";
     public const string ModelGpt4o = "gpt-4o";
     public const string ModelGpt35Turbo = "gpt-3.5-turbo";

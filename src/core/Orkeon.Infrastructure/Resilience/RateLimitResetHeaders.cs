@@ -7,7 +7,7 @@ namespace Orkeon.Infrastructure.Resilience;
 /// <summary>
 /// The rate-limit window a response announces through its reset headers: <c>Retry-After</c>,
 /// <c>retry-after-ms</c> (milliseconds, sent by OpenAI and TypeSafe), the Anthropic RFC 3339 resets
-/// and the OpenAI duration resets; the longest wins.
+/// and the OpenAI duration resets; the longest wins. Google names its window in the body (<c>retryDelay</c>).
 /// </summary>
 public sealed partial class RateLimitResetHeaders
 {
@@ -77,6 +77,19 @@ public sealed partial class RateLimitResetHeaders
         return window;
     }
 
+    /// <summary>
+    /// Writes the wait a 429's body names, Google's <c>"retryDelay": "73713s"</c> (<c>google.rpc.RetryInfo</c>), as the
+    /// answer's <c>Retry-After</c>: Gemini sends no reset header. An answer that carries the header keeps it.
+    /// </summary>
+    internal static void AdoptBodyDelay(HttpResponseMessage response, string body)
+    {
+        if (response.Headers.RetryAfter is not null
+            || BodyDelay().Match(body) is not { Success: true } match
+            || !double.TryParse(match.Groups[1].Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var seconds))
+            return;
+        response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(Math.Min(Math.Ceiling(seconds), int.MaxValue)));
+    }
+
     /// <summary>Reads <c>retry-after-ms</c>, which outranks <c>Retry-After</c>; a value beyond <see cref="TimeSpan.MaxValue"/> saturates.</summary>
     private static TimeSpan? ParseMilliseconds(HttpResponseHeaders headers)
     {
@@ -122,4 +135,7 @@ public sealed partial class RateLimitResetHeaders
 
     [GeneratedRegex(@"(\d+(?:\.\d+)?)(ms|h|m|s)", RegexOptions.CultureInvariant)]
     private static partial Regex DurationPart();
+
+    [GeneratedRegex(@"""retryDelay""\s*:\s*""(\d+(?:\.\d+)?)s""", RegexOptions.CultureInvariant)]
+    private static partial Regex BodyDelay();
 }

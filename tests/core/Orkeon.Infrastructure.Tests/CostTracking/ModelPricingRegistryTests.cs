@@ -106,6 +106,23 @@ public sealed class ModelPricingRegistryTests
         Assert.Null(registry.TryGetPricing("some-provider", "an-unknown-model"));
     }
 
+    /// <summary>The defaults of 2027-01-02 carry their own rows: an older prefix would misprice them.</summary>
+    [Theory]
+    [InlineData("openai", "gpt-6-sol", 2, 10, null)]
+    [InlineData("anthropic", "claude-sonnet-5-6", 2, 10, 0.10)]
+    [InlineData("anthropic", "claude-opus-5-6", 4, 20, 0.20)]
+    public void ShouldPriceTheModelsOfJanuary2027(string provider, string model, double prompt, double completion, double? cacheRead)
+    {
+        using var logs = new FakeLoggerFactory();
+
+        var pricing = Create(logs).TryGetPricing(provider, model);
+
+        Assert.NotNull(pricing);
+        Assert.Equal((decimal)prompt, pricing.PromptPricePerMillion);
+        Assert.Equal((decimal)completion, pricing.CompletionPricePerMillion);
+        Assert.Equal((decimal?)cacheRead, pricing.CacheReadPricePerMillion);
+    }
+
     [Fact]
     [Trait("BR", "CH-08")]
     public void ShouldKeepTheOpenAIAndAnthropicPrices_WhenTheTableGrows()
@@ -119,8 +136,8 @@ public sealed class ModelPricingRegistryTests
         var opus = registry.TryGetPricing("anthropic", "claude-opus-4");
 
         Assert.NotNull(sol);
-        Assert.Equal(4.00m, sol.PromptPricePerMillion);
-        Assert.Equal(20.00m, sol.CompletionPricePerMillion);
+        Assert.Equal(5.00m, sol.PromptPricePerMillion);
+        Assert.Equal(30.00m, sol.CompletionPricePerMillion);
         Assert.NotNull(gpt4o);
         Assert.Equal(2.50m, gpt4o.PromptPricePerMillion);
         Assert.Equal(10.00m, gpt4o.CompletionPricePerMillion);

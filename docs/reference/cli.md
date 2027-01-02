@@ -229,7 +229,7 @@ Configuration assistant. Generates a valid `appsettings.json` at the global per-
 |---|---|---|---|
 | `ollama` | `http://localhost:11434` | `llama3.2` | none — `--api-key` and `-k` are ignored |
 | `docker-model-runner` | `http://localhost:12434/engines/llama.cpp/v1` | `ai/granite-4.0-h-tiny` | the placeholder `not-needed`, written inline (`--api-key` replaces it) |
-| `openai` | `https://api.openai.com/v1` | `gpt-5.6-sol` | read from `ORKEON_Llm__ApiKey`, or from the variable `-k` names (`Llm:ApiKeyEnvVar`), never written — unless `--api-key` |
+| `openai` | `https://api.openai.com/v1` | `gpt-6-sol` | read from `ORKEON_Llm__ApiKey`, or from the variable `-k` names (`Llm:ApiKeyEnvVar`), never written — unless `--api-key` |
 | `custom` | required | required | as `openai` |
 | `none` | — | — | — |
 

@@ -469,8 +469,9 @@ probe_args() {
 # Matched on the detail the probe archives, which carries the vendor's own body. Each
 # alternative was measured: MiniMax `PaymentRequired … insufficient_balance_error (2067)`
 # (2026-08-30), Z.AI `1113 Insufficient balance or no resource package` (2026-11-11), Kimi
-# `exceeded_current_quota_error` (2026-10-07).
-ACCOUNT_ERROR='Unauthorized|Forbidden|PaymentRequired|insufficient[ _]balance|insufficient_quota|exceeded_current_quota|"1113"|invalid[ _]api[ _]key|invalid_authentication|refused the key|HTTP 40[123][^0-9]'
+# `exceeded_current_quota_error` (2026-10-07), Anthropic `credit balance is too low` (400), Qwen `Arrearage`
+# (400), Mammouth `budget_exceeded` (422) and a daily quota whose window is refused (Gemini), all 2027-01-02.
+ACCOUNT_ERROR='Unauthorized|Forbidden|PaymentRequired|insufficient[ _]balance|insufficient_quota|exceeded_current_quota|"1113"|invalid[ _]api[ _]key|invalid_authentication|refused the key|HTTP 40[123][^0-9]|credit balance is too low|Arrearage|budget_exceeded|exceeds the maximum wait'
 
 # One call of the provider's first mode on its first model. Returns 1 — skip the provider —
 # when that call shows the account cannot pay for the campaign or the key is refused, or the

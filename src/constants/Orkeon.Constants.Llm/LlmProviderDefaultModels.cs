@@ -21,28 +21,22 @@ namespace Orkeon.Constants.Llm;
 public static class LlmProviderDefaultModels
 {
     /// <summary>
-    /// OpenAI — GPT-5.6 Sol, the flagship of the 5.6 family. Also the fallback model of a
-    /// configuration that names neither provider nor model, which is why the Domain default
-    /// reads it from here. Catalogue review 2026-09-19 (vendor pages): <c>gpt-6-astra</c>
-    /// (10 / 50 $/M, effort <c>low</c>…<c>max</c> with no <c>none</c>) sits above it and stays
-    /// off the default, because the function-tools workaround the 2026-08-30 campaign pinned
-    /// (<c>reasoning_effort: none</c>) has no equivalent there — a bump is a campaign away.
-    /// Sol is 4 / 20 $/M "at least through 2026-11-21" and the vendor's replacement target in
-    /// both 2026 deprecation waves; <c>gpt-6-astra-pro</c> is an aggregator label, not an
-    /// OpenAI id.
+    /// OpenAI — GPT-6 Sol, the flagship tier one generation on. Also the fallback model of a
+    /// configuration that names neither provider nor model, which is why the Domain default reads it from here.
+    /// Campaign of 2027-01-02: every applicable mode green, like <c>gpt-5.6-sol</c>, the default until then, at
+    /// 2 / 10 $/M against 5 / 30 (vendor pages, same day). It keeps <c>reasoning_effort: none</c>, which function tools on
+    /// chat/completions need; <c>gpt-6-astra</c>, <c>gpt-6.1-sol</c> and <c>gpt-6.2-sol</c> refuse it and need
+    /// <c>/v1/responses</c>, so they stay candidates.
     /// </summary>
-    public static readonly string OpenAI = "gpt-5.6-sol";
+    public static readonly string OpenAI = "gpt-6-sol";
 
     /// <summary>
-    /// Anthropic Claude (the 3.5 generation was retired 2025-10-28). Catalogue review
-    /// 2026-09-19: <c>claude-sonnet-5</c> is active until at least 2027-06-30 at 2 / 10 $/M
-    /// (the rise to 3 / 15 announced for 2026-09-01 was cancelled); <c>claude-fable-5-1</c>
-    /// (2026-09-01, 10 / 50 $/M, thinking always on, forced <c>tool_choice</c> refused) is the
-    /// new top tier and the vendor's "most workloads" pick is <c>claude-opus-5</c> — both cost
-    /// more, neither is campaigned, the default stays. <c>claude-opus-5-fast</c> is a
-    /// <c>speed</c> flag, not a model id.
+    /// Anthropic Claude. Campaign of 2027-01-02: <c>claude-sonnet-5-6</c>, the Sonnet tier at the same 2 / 10 $/M
+    /// as <c>claude-sonnet-5</c>, the default until then (1 M context, 128 K output), green on every mode but the off
+    /// switch: it always thinks, and the capability table says so. A configuration that turns thinking off pins
+    /// <c>claude-sonnet-5</c>, still served. The Opus and Fable tiers cost more and stay candidates.
     /// </summary>
-    public static readonly string Anthropic = "claude-sonnet-5";
+    public static readonly string Anthropic = "claude-sonnet-5-6";
 
     /// <summary>
     /// Ollama, the local server's small default. Catalogue review 2026-09-19: still on the
@@ -128,7 +122,9 @@ public static class LlmProviderDefaultModels
 
     /// <summary>
     /// Grok (x.AI) — the current chat flagship, verified live 2026-08-30 with a full 12-mode
-    /// campaign (streaming, native tools, reasoning trace, vision, implicit cache).
+    /// campaign (streaming, native tools, reasoning trace, vision, implicit cache). Campaign of 2027-01-02:
+    /// every applicable mode green; <c>grok-4.7</c>, at the same price, missed the text-fallback tool
+    /// protocol (M6) on 4 calls of 6 and stays a candidate.
     /// </summary>
     public static readonly string Grok = "grok-4.6";
 
@@ -146,13 +142,12 @@ public static class LlmProviderDefaultModels
     public static readonly string MiniMax = "MiniMax-M3";
 
     /// <summary>
-    /// HuggingFace, through the Inference Providers router. Catalogue review 2026-09-19: still
-    /// routed, but only one of its four providers advertises tool support and the default
-    /// <c>:fastest</c> policy may land on another — which is what the routing-dependent reds
-    /// of the 2026-09-07 sweep look like. <c>Qwen/Qwen3.5-9B</c> (tools on three providers,
-    /// from 0.10 / 0.15 $/M) is the candidate, once campaigned.
+    /// HuggingFace, through the Inference Providers router. Campaign of 2027-01-02: <c>Qwen/Qwen3.5-9B</c> reads
+    /// images, reasons and has tools on three routed providers; its one red is M10, the route reporting no cached
+    /// token. <c>meta-llama/Llama-3.1-8B-Instruct</c>, the default until then, has tools on one provider alone and
+    /// reads no image.
     /// </summary>
-    public static readonly string HuggingFace = "meta-llama/Llama-3.1-8B-Instruct";
+    public static readonly string HuggingFace = "Qwen/Qwen3.5-9B";
 
     /// <summary>
     /// OpenRouter — the fleet's Gemini default under its marketplace identifier
