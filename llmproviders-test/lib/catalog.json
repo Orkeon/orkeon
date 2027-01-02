@@ -326,7 +326,7 @@
       "candidateModels": [
         { "id": "mistral-large-4", "why": "Listed 2026-10-07: 524 288 context, tools + reasoning + vision, reasons by default. Needs the streaming fix of that day (content deltas arrive as arrays of typed chunks) \u2014 10/2 before it (18:14), 11/1 after (19:37, M10)." },
         { "id": "mistral-small-2603", "why": "262 144 context, tools + reasoning + vision, default temperature 0.3; 11/1 on its first run (M9 reads `7` for 73) and its cache is read (8192 tokens, ratio 1.00)." },
-        { "id": "mistral-5-0-flash", "why": "Public preview of 2026-12-17, 0.21 / 0.60 $/M, 1 M context. Refuses every temperature but 1 (requiredParams)." }
+        { "id": "mistral-5-0-flash", "why": "Public preview of 2026-12-17, 0.21 / 0.60 $/M, 1 M context. Refuses every temperature but 1 (requiredParams). Takes `low`, `high` and `max`; M16 stays red because Orkeon sends Mistral no effort above `high`: `max` is lowered, with a warning." }
       ],
       "requiredParams": {
         "mistral-medium-2604": { "m7Effort": "high" },
