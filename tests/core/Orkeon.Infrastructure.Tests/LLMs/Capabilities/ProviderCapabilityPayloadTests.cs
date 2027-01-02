@@ -450,14 +450,12 @@ public class ProviderCapabilityPayloadTests
     }
 
     /// <summary>
-    /// OpenAI's and Grok's <c>reasoning_effort</c> know four levels, <c>xhigh</c> included (campaign M18, #356):
+    /// OpenAI's <c>reasoning_effort</c> knows four levels, <c>xhigh</c> included (campaign M18, #356):
     /// <c>xhigh</c> travels, <c>max</c> is sent as <c>xhigh</c>, and the lowering is reported (LLM-02).
     /// </summary>
     [Theory]
     [InlineData(nameof(OpenAILlmProvider), "xhigh", "xhigh")]
     [InlineData(nameof(OpenAILlmProvider), "max", "xhigh")]
-    [InlineData(nameof(GrokLlmProvider), "xhigh", "xhigh")]
-    [InlineData(nameof(GrokLlmProvider), "max", "xhigh")]
     public async Task ShouldLowerTheEffortToXhighAndReportIt_WhereFourLevelsAreKnown(string providerTypeName, string effort, string sent)
     {
         var probe = await ProviderProbe.CapturePayloadWithLogAsync(providerTypeName, config => config with

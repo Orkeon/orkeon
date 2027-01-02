@@ -23,9 +23,14 @@ field is the corroborating channel, which is what lets a report say *which* half
 failed — colour right and number wrong is a model that cannot read, colour wrong
 too is an image that probably never arrived.
 
+The digits are drawn with smooth strokes, 320x224. Until 2027-01-02 they were a 5x7
+pixel font scaled up to 160x112, which vision models misread: `gpt-5.6-sol` answered 79,
+29 or 78 on about half of its calls, and read a smooth 73 eight times out of eight. The
+red was the picture's, not the model's.
+
 No Pillow dependency: the PNG is emitted by hand so this runs anywhere Python does.
 
-The decision probe's image (D4, a Box question) is the same picture centred on a
+The decision probe's image (D4, a Box question) keeps the pixel digits, centred on a
 320x320 red field: TypeSafe rejects any side under 280 pixels ("Invalid image
 dimensions", 2026-11-11), and a known position of the digits lets D4 check the box
 it gets back, not only its shape. Paste it over `DecisionProbeImagePng` in
@@ -35,12 +40,12 @@ it gets back, not only its shape. Paste it over `DecisionProbeImagePng` in
 """
 
 import base64
+import math
 import struct
 import sys
 import zlib
 
-# 5x7 pixel font, scaled up rather than anti-aliased — crisp edges survive the
-# aggressive downscaling some vision stacks apply before inference.
+# 5x7 pixel font of the decision probe's image.
 FONT = {
     "0": [".111.", "1...1", "1..11", "1.1.1", "11..1", "1...1", ".111."],
     "1": ["..1..", ".11..", "..1..", "..1..", "..1..", "..1..", ".111."],
@@ -62,6 +67,68 @@ MARGIN_Y = 14
 
 BACKGROUND = (255, 0, 0)      # pure red — the corroborating channel
 FOREGROUND = (255, 255, 255)  # white digits, maximum contrast
+
+
+# The M9 picture: each digit is a set of polylines, in pixels, stroked with round caps.
+SMOOTH_WIDTH, SMOOTH_HEIGHT = 320, 224
+STROKE = 13.0        # half the thickness of a stroke
+SHADES = 16          # the anti-aliasing levels, and the size of the palette
+
+
+def arc(cx, cy, rx, ry, start, end, steps=40):
+    """Points of an ellipse arc; angles in degrees, clockwise from the right."""
+    angles = [math.radians(start + (end - start) * i / steps) for i in range(steps + 1)]
+    return [(cx + rx * math.cos(a), cy + ry * math.sin(a)) for a in angles]
+
+
+STROKES = [
+    [(56, 46), (138, 46), (86, 180)],                                       # 7
+    arc(222, 78, 36, 33, -160, 90) + arc(222, 146, 40, 35, -90, 160),       # 3
+]
+
+
+def distance(x, y, a, b):
+    """Distance from a point to the segment a-b."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length = dx * dx + dy * dy
+    t = 0.0 if length == 0 else max(0.0, min(1.0, ((x - a[0]) * dx + (y - a[1]) * dy) / length))
+    return math.hypot(x - a[0] - t * dx, y - a[1] - t * dy)
+
+
+def render_smooth():
+    """Rows of palette indexes: 0 is the background, SHADES - 1 the digits."""
+    segments = [pair for line in STROKES for pair in zip(line, line[1:])]
+    rows = []
+    for y in range(SMOOTH_HEIGHT):
+        row = []
+        for x in range(SMOOTH_WIDTH):
+            nearest = min(distance(x + 0.5, y + 0.5, a, b) for a, b in segments)
+            coverage = max(0.0, min(1.0, STROKE + 0.5 - nearest))
+            row.append(round(coverage * (SHADES - 1)))
+        rows.append(row)
+    return rows
+
+
+def encode_indexed(rows):
+    """A palette PNG, 4 bits per pixel: the background fading to the digits' white."""
+    palette = bytearray()
+    for shade in range(SHADES):
+        palette += bytes(round(b + (f - b) * shade / (SHADES - 1)) for b, f in zip(BACKGROUND, FOREGROUND))
+    raw = bytearray()
+    for row in rows:
+        raw.append(0)
+        raw += bytes((row[i] << 4) | row[i + 1] for i in range(0, len(row), 2))
+    return (b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", len(rows[0]), len(rows), 4, 3, 0, 0, 0))
+            + chunk(b"PLTE", bytes(palette))
+            + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+            + chunk(b"IEND", b""))
+
+
+def chunk(tag, data):
+    body = tag + data
+    return (struct.pack(">I", len(data)) + body
+            + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF))
 
 
 def render():
@@ -104,11 +171,6 @@ def encode(width, height, rows):
         for pixel in row:
             raw += bytes(pixel)
 
-    def chunk(tag, data):
-        body = tag + data
-        return (struct.pack(">I", len(data)) + body
-                + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF))
-
     return (b"\x89PNG\r\n\x1a\n"
             + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
             + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
@@ -116,12 +178,14 @@ def encode(width, height, rows):
 
 
 def main():
-    width, height, rows = render()
-    name = "ProbeImagePng"
     if "--decision" in sys.argv[1:]:
-        width, height, rows = pad(width, height, rows, DECISION_SIDE)
+        width, height, rows = pad(*render(), DECISION_SIDE)
         name = "DecisionProbeImagePng"
-    png = encode(width, height, rows)
+        png = encode(width, height, rows)
+    else:
+        width, height = SMOOTH_WIDTH, SMOOTH_HEIGHT
+        name = "ProbeImagePng"
+        png = encode_indexed(render_smooth())
     b64 = base64.b64encode(png).decode()
 
     print("# %dx%d, %d bytes, %d base64 chars\n" % (width, height, len(png), len(b64)))

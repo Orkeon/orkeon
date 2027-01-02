@@ -838,9 +838,9 @@ public sealed class LlmProbeRunnerTests
         Assert.NotNull(image.Data);
         var bytes = image.Data.ToArray();
         Assert.Equal<byte[]>([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], bytes[..8]);
-        // IHDR carries the dimensions big-endian at offset 16; 160×112 is what was encoded.
-        Assert.Equal(160u, System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(16, 4)));
-        Assert.Equal(112u, System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(20, 4)));
+        // IHDR carries the dimensions big-endian at offset 16; 320×224 is what was encoded.
+        Assert.Equal(320u, System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(16, 4)));
+        Assert.Equal(224u, System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(20, 4)));
     }
 
     // ── M10: prompt caching ─────────────────────────────────────────────────

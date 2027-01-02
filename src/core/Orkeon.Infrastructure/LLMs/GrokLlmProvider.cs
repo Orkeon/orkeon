@@ -45,8 +45,8 @@ public class GrokLlmProvider : OpenAICompatibleProviderBase
     {
         ResponseFormat = ResponseFormatSupport.JsonSchema,
         Thinking = ThinkingSupport.EffortOnly,
-        // Grok 4.6 and 4.7 take `xhigh` (campaign M18, 2026-11-13); the table narrows per model.
-        EffortLevels = ["low", "medium", "high", "xhigh"],
+        // Every Grok model served takes `low` to `max` (M18 on 4.3, 4.5, 4.6 and 4.7, 2027-01-02; `max` was refused on 2026-11-13).
+        EffortLevels = LlmThinkingConfig.Levels,
         Vision = true,
     };
 

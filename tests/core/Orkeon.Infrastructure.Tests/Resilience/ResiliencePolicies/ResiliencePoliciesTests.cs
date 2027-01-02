@@ -105,6 +105,52 @@ public sealed class ResiliencePoliciesTests : IDisposable
         Assert.Equal(2, _httpHandler.CallCount);
     }
 
+    /// <summary>Gemini's daily quota names its wait in the body alone, 20 hours on 2027-01-02: the call fails at once.</summary>
+    [Fact]
+    public async Task ShouldFailAtOnce_WhenTheBodysRetryDelayExceedsTheMaximumWait()
+    {
+        var policy = ResiliencePolicies.GetLlmApiPolicy(_logger, maxRetryAttempts: 3, baseDelay: TimeSpan.FromMilliseconds(1));
+        _httpHandler.SetupResponses(GoogleRateLimit("73713s"), new HttpResponseMessage(HttpStatusCode.OK));
+
+        await Assert.ThrowsAsync<Orkeon.Domain.Exceptions.LlmRateLimitException>(
+            () => policy.ExecuteAsync(async () => await _httpClient.GetAsync("http://test.com")));
+
+        Assert.Equal(1, _httpHandler.CallCount);
+    }
+
+    [Fact]
+    public async Task ShouldWaitTheBodysRetryDelay_WhenItFitsTheMaximumWait()
+    {
+        var waits = new List<TimeSpan>();
+        var policy = ResiliencePolicies.GetLlmApiPolicy(
+            _logger, maxRetryAttempts: 3, baseDelay: TimeSpan.FromMilliseconds(1),
+            delay: (wait, _) => { waits.Add(wait); return Task.CompletedTask; });
+        _httpHandler.SetupResponses(GoogleRateLimit("36.2s"), new HttpResponseMessage(HttpStatusCode.OK));
+
+        var response = await policy.ExecuteAsync(async () => await _httpClient.GetAsync("http://test.com"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(TimeSpan.FromSeconds(37), Assert.Single(waits));
+    }
+
+    [Fact]
+    public async Task ShouldKeepTheHeader_WhenTheBodyNamesAnotherDelay()
+    {
+        using var response = GoogleRateLimit("73713s");
+        response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(5));
+
+        Assert.False(await ResiliencePolicies.IsBalanceExhaustedAsync(response, TestContext.Current.CancellationToken));
+
+        Assert.Equal(TimeSpan.FromSeconds(5), response.Headers.RetryAfter.Delta);
+    }
+
+    private static HttpResponseMessage GoogleRateLimit(string delay) => new(HttpStatusCode.TooManyRequests)
+    {
+        Content = new StringContent(
+            "[{\"error\":{\"code\":429,\"message\":\"You exceeded your current quota.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":["
+            + "{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\": \"" + delay + "\"}]}}]"),
+    };
+
     [Fact]
     [Trait("BR", "CH-328")]
     public async Task ShouldTreatTheAnswerAsARateLimit_WhenIsBalanceExhaustedAsyncMeetsAnIoFailure()

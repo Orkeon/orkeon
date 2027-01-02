@@ -49,7 +49,8 @@ public static class ResiliencePolicies
     /// <summary>
     /// True when <paramref name="response"/> is a 429 whose body names an exhausted balance or quota
     /// (<see cref="LlmFailureClassifier.IsBalanceExhausted"/>). The body is buffered first, so the
-    /// provider still reads it to build its error.
+    /// provider still reads it to build its error. Any other 429 whose body names its wait gets it as
+    /// <c>Retry-After</c> (<see cref="RateLimitResetHeaders.AdoptBodyDelay"/>), which the retry then follows.
     /// </summary>
     /// <remarks>
     /// A body that cannot be read leaves no caller holding the answer unless this method returns, so
@@ -69,7 +70,10 @@ public static class ResiliencePolicies
         {
             await response.Content.LoadIntoBufferAsync(cancellationToken).ConfigureAwait(false);
             var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            return LlmFailureClassifier.IsBalanceExhausted(response.StatusCode, body);
+            if (LlmFailureClassifier.IsBalanceExhausted(response.StatusCode, body))
+                return true;
+            RateLimitResetHeaders.AdoptBodyDelay(response, body);
+            return false;
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException && !cancellationToken.IsCancellationRequested)
         {

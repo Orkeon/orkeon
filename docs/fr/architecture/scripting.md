@@ -154,7 +154,7 @@ Six options de `ctx.llm.act(prompt, options)` règlent la boucle elle-même (la 
   refusent toute autre valeur avec `effort must be low|medium|high|xhigh|max|auto, not '<value>'` ; un appel `ctx.llm`
   refuse `"auto"`, un choix se faisant par tâche, jamais par appel ; un corps qui n'exécute aucune tâche en demande un lui-même avec `ctx.llm.pick(request, { profile, effort })` (#460, [DSL de script](../reference/scripting-dsl.md)), par l'`ISystemOnePicker` de l'hôte (`ORKEXP008`) résolu depuis la portée du run, et passe la réponse à ses appels. Anthropic prend les cinq niveaux ; un fournisseur dont le
   champ en connaît moins (ses `EffortLevels` déclarés : les trois par défaut pour `think`
-  d'Ollama, Gemini, Azure OpenAI et Mistral ; jusqu'à `xhigh` pour OpenAI et Grok ; les cinq pour Z.ai, Anthropic, OpenRouter, DeepSeek, Kimi, Qwen, Together AI, Hugging Face, MiniMax et Mammouth AI), ou un modèle qui en prend moins (la table par modèle de `docs/fr/architecture/llm-providers.md`), envoie le plus haut niveau que les deux prennent en dessous de celui demandé, et le dit dans un
+  d'Ollama, Gemini, Azure OpenAI et Mistral ; jusqu'à `xhigh` pour OpenAI ; les cinq pour Z.ai, Anthropic, Grok, OpenRouter, DeepSeek, Kimi, Qwen, Together AI, Hugging Face, MiniMax et Mammouth AI), ou un modèle qui en prend moins (la table par modèle de `docs/fr/architecture/llm-providers.md`), envoie le plus haut niveau que les deux prennent en dessous de celui demandé, et le dit dans un
   avertissement, jamais un changement silencieux.
   Le cache de prompt se demande de la même façon sur un agent, `agentBuilder().cache({ systemPrompt: true, tools: true,
   ttl: "1h" })` ou `llm.default_.with({ cache: { systemPrompt: true } })`, reporté sur le bloc YAML `cache:`

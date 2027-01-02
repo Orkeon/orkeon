@@ -43,8 +43,8 @@ declare global {
         maxIterations(value: number): this;
         /**
          * Turns the provider's thinking on at this effort. A provider whose field knows fewer levels (three, the
-         * default, for Ollama's `think`, Gemini, Azure OpenAI and Mistral; `low` to `xhigh` for OpenAI and Grok; `low`,
-         * `medium`, `high` and `max` for Z.ai; all five for Anthropic, OpenRouter, DeepSeek, Kimi, Qwen, Together AI,
+         * default, for Ollama's `think`, Gemini, Azure OpenAI and Mistral; `low` to `xhigh` for OpenAI; `low`,
+         * `medium`, `high` and `max` for Z.ai; all five for Anthropic, Grok, OpenRouter, DeepSeek, Kimi, Qwen, Together AI,
          * Hugging Face, MiniMax and Mammouth AI) sends the highest it knows below the one asked, and warns. The model's
          * entry in the capability table narrows the levels further (GLM-5.3 takes `low`, `high` and `max` only).
          * Applies to the agent's `ctx.llm` calls too, unless a call sets its own. `"auto"` (#439) leaves the level to

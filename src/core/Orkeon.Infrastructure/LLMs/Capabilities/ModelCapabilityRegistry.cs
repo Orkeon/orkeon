@@ -20,7 +20,6 @@ public sealed class ModelCapabilityRegistry : IModelCapabilityRegistry
     private static readonly string[] s_noneToXhigh = ["none", "low", "medium", "high", "xhigh"];
     private static readonly string[] s_lowToXhigh = ["low", "medium", "high", "xhigh"];
     private static readonly string[] s_noneToHigh = ["none", "low", "medium", "high"];
-    private static readonly string[] s_minimalToXhigh = ["minimal", "low", "medium", "high", "xhigh"];
     private static readonly string[] s_minimalToMax = ["minimal", "low", "medium", "high", "xhigh", "max"];
     private static readonly string[] s_noneToXhighWithMinimal = ["none", "minimal", "low", "medium", "high", "xhigh"];
     private static readonly string[] s_noneOrHigh = ["none", "high"];
@@ -168,9 +167,9 @@ public sealed class ModelCapabilityRegistry : IModelCapabilityRegistry
         // Opus 5.5 and the Fable models refuse every off value, `disabled` and `between_tools` (M18, 2026-11-13).
         ["claude-opus-5-5"] = new() { Vision = true, Thinking = ThinkingSupport.EffortOnly },
         ["claude-fable-5"] = new() { Vision = true, Thinking = ThinkingSupport.EffortOnly },
-        // Grok 4.6 and 4.7 take `minimal` to `xhigh`, and refuse `none` and `max` (M18, 2026-11-13).
-        ["grok-4.6"] = new() { Vision = true, ReasoningEfforts = s_minimalToXhigh },
-        ["grok-4.7"] = new() { Vision = true, ReasoningEfforts = s_minimalToXhigh },
+        // Grok 4.6 and 4.7 take `minimal` to `max`, and refuse `none` (M18, 2027-01-02; `max` was refused on 2026-11-13).
+        ["grok-4.6"] = new() { Vision = true, ReasoningEfforts = s_minimalToMax },
+        ["grok-4.7"] = new() { Vision = true, ReasoningEfforts = s_minimalToMax },
         // Mistral: the large model takes `low` to `high`; medium and small take `none` and `high` only, and
         // answer 400 "supported values: [high, none]" to the rest (M18, 2026-11-13; large changed since 2026-10-07).
         ["mistral-large-4"] = new() { ReasoningEfforts = s_lowToHigh },
