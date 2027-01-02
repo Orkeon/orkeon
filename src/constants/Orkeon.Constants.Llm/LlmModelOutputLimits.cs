@@ -43,6 +43,7 @@ public static class LlmModelOutputLimits
         // 128,000 output tokens; reasoning counts inside max_completion_tokens.
         ["gpt-5.6-sol"] = 128_000,
         ["gpt-6-astra"] = 128_000,
+        ["gpt-6-sol"] = 128_000, // read 2027-01-02
 
         // Anthropic — platform.claude.com/docs/en/about-claude/models/overview, 2026-09-19: 128K on
         // the Messages API for the 5 generation; thinking counts toward max_tokens; a prompt plus

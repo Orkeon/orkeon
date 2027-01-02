@@ -21,13 +21,13 @@
 
     "openai": {
       "apiKeyEnv": "OPENAI_API_KEY",
-      "models": ["gpt-5.6-sol"]
+      "models": ["gpt-6-sol"]
     },
 
     "anthropic": {
       "_comment": "Identity-linked key? Add workspaceId (wrkspc_…) — the API rejects every request without it. Classic keys do not need it.",
       "apiKeyEnv": "ANTHROPIC_API_KEY",
-      "models": ["claude-sonnet-5"]
+      "models": ["claude-sonnet-5-6"]
     },
 
     "azure": {
@@ -47,7 +47,7 @@
 
     "deepseek": {
       "apiKeyEnv": "DEEPSEEK_API_KEY",
-      "models": ["deepseek-v4-flash"]
+      "models": ["deepseek-flash"]
     },
 
     "kimi": {

@@ -26,14 +26,14 @@ public class ProviderDefaultsPinningTests
 
     public static TheoryData<string, string> PinnedDefaultModels() => new()
     {
-        { nameof(OpenAILlmProvider), "gpt-5.6-sol" },
-        { nameof(AzureOpenAILlmProvider), "gpt-5.6-sol" },
+        { nameof(OpenAILlmProvider), "gpt-6-sol" },
+        { nameof(AzureOpenAILlmProvider), "gpt-6-sol" },
         { nameof(DeepSeekLlmProvider), "deepseek-flash" },
         { nameof(KimiLlmProvider), "kimi-k3.1-pro" },
         { nameof(QwenLlmProvider), "qwen3.7-plus" },
         { nameof(MistralLlmProvider), "mistral-medium-2604" },
         { nameof(TogetherAiLlmProvider), "zai-org/GLM-5.3-Flash" },
-        { nameof(HuggingFaceLlmProvider), "meta-llama/Llama-3.1-8B-Instruct" },
+        { nameof(HuggingFaceLlmProvider), "Qwen/Qwen3.5-9B" },
         { nameof(ZaiLlmProvider), "glm-5.3-flashx" },
         { nameof(GrokLlmProvider), "grok-4.6" },
         { nameof(MiniMaxLlmProvider), "MiniMax-M3" },
@@ -43,7 +43,7 @@ public class ProviderDefaultsPinningTests
         { nameof(MammouthLlmProvider), "gemini-3.8-flash" },
         // The two providers outside the compatible family declare theirs too since GAP-18:
         // every HTTP provider resolves an unnamed model the same way (HttpLlmProviderBase).
-        { nameof(AnthropicLlmProvider), "claude-sonnet-5" },
+        { nameof(AnthropicLlmProvider), "claude-sonnet-5-6" },
         { nameof(OllamaLlmProvider), "llama3.2" },
     };
 
@@ -69,7 +69,7 @@ public class ProviderDefaultsPinningTests
     public void ShouldPinAnthropicDefaults()
     {
         Assert.Equal("https://api.anthropic.com", AnthropicLlmProvider.DefaultBaseUrl);
-        Assert.Equal("claude-sonnet-5", LlmProviderDefaultModels.Anthropic);
+        Assert.Equal("claude-sonnet-5-6", LlmProviderDefaultModels.Anthropic);
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public class ProviderDefaultsPinningTests
         // LlmDefaults.DefaultModelName is OpenAI's default model and nothing more (GAP-18): a
         // configuration that names no model carries an empty one and runs on the model of the
         // provider it is sent to, never on this one pinned onto another vendor.
-        Assert.Equal("gpt-5.6-sol", LlmDefaults.DefaultModelName);
+        Assert.Equal("gpt-6-sol", LlmDefaults.DefaultModelName);
         Assert.Equal(LlmProviderDefaultModels.OpenAI, LlmDefaults.DefaultModelName);
         Assert.Equal(string.Empty, LlmConfig.OnProfile().Model);
     }
@@ -123,8 +123,8 @@ public class ProviderDefaultsPinningTests
 
     public static TheoryData<string, string> PinnedDefaultsByProviderKey() => new()
     {
-        { "openai", "gpt-5.6-sol" },
-        { "anthropic", "claude-sonnet-5" },
+        { "openai", "gpt-6-sol" },
+        { "anthropic", "claude-sonnet-5-6" },
         { "ollama", "llama3.2" },
         { "together", "zai-org/GLM-5.3-Flash" },
         { "togetherai", "zai-org/GLM-5.3-Flash" },
@@ -133,8 +133,8 @@ public class ProviderDefaultsPinningTests
         { "moonshot", "kimi-k3.1-pro" },
         { "qwen", "qwen3.7-plus" },
         { "mistral", "mistral-medium-2604" },
-        { "huggingface", "meta-llama/Llama-3.1-8B-Instruct" },
-        { "hf", "meta-llama/Llama-3.1-8B-Instruct" },
+        { "huggingface", "Qwen/Qwen3.5-9B" },
+        { "hf", "Qwen/Qwen3.5-9B" },
         { "zai", "glm-5.3-flashx" },
         { "glm", "glm-5.3-flashx" },
         { "grok", "grok-4.6" },

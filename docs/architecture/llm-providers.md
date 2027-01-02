@@ -360,7 +360,7 @@ A prefix matches at a boundary only: the end of the id or a separator (`-`, `.`,
 `glm-5.3` covers `glm-5.3-flash` and never `glm-5.30`. An aggregator's `vendor/model` id (OpenRouter, Together AI,
 Hugging Face) is looked up whole first, then by the part after its last `/`. The built-in table is in code and
 covers the OpenAI chat, audio and reasoning families, Gemini, Claude, Grok, Mistral, and of the other vendors the
-models the provider campaign measured a restriction on: `glm-5.3`, `kimi-k2.7-code`, `MiniMax-M3.1-Flash` and
+models the provider campaign measured a restriction on: `glm-5.3`, `glm-5.4`, `kimi-k2.7-code`, `MiniMax-M3.1-Flash` and
 `qwen3.7-plus`. A model with no entry of its own (`kimi-k3`, `kimi-k3.1-pro`, the `qwen3.8` models, `deepseek-flash`)
 takes the levels its provider declares. The models that do not reason are entered with `Thinking: None`: `gpt-3.5`,
 `gpt-4`, `gpt-4-turbo`, `gpt-4o`, `gpt-4.1`, the audio models (`gpt-4o-audio`, `gpt-4o-mini-audio`, `gpt-audio`),

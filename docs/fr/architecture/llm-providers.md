@@ -374,7 +374,7 @@ fin de l'identifiant ou un séparateur (`-`, `.`, `:`, `@`, `/`) juste après lu
 `glm-5.3-flash` et jamais `glm-5.30`. L'identifiant `vendeur/modèle` d'un agrégateur (OpenRouter, Together AI,
 Hugging Face) est cherché entier d'abord, puis par la partie qui suit son dernier `/`. La table intégrée est dans le
 code et couvre les familles OpenAI (chat, audio, raisonnement), Gemini, Claude, Grok, Mistral, et, chez les autres
-éditeurs, les modèles sur lesquels la campagne des fournisseurs a mesuré une restriction : `glm-5.3`,
+éditeurs, les modèles sur lesquels la campagne des fournisseurs a mesuré une restriction : `glm-5.3`, `glm-5.4`,
 `kimi-k2.7-code`, `MiniMax-M3.1-Flash` et `qwen3.7-plus`. Un modèle sans entrée propre (`kimi-k3`, `kimi-k3.1-pro`,
 les modèles `qwen3.8`, `deepseek-flash`) prend les niveaux que déclare son fournisseur. Les modèles qui ne
 raisonnent pas sont inscrits avec `Thinking: None` : `gpt-3.5`, `gpt-4`, `gpt-4-turbo`, `gpt-4o`, `gpt-4.1`, les

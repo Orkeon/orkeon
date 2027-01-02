@@ -380,9 +380,10 @@ public class ProviderCapabilityPayloadTests
         Assert.Contains(probe.Warnings, w => w.Contains("cannot switch thinking off at effort", StringComparison.Ordinal));
     }
 
-    /// <summary>Opus 5.5 and the Fable models refuse every off value: omitted with a warning, while on is sent as adaptive.</summary>
+    /// <summary>Opus 5.5, the 5.6 models and the Fable models refuse every off value: omitted with a warning, while on is sent as adaptive.</summary>
     [Theory]
     [InlineData("claude-opus-5-5")]
+    [InlineData("claude-sonnet-5-6")]
     [InlineData("claude-fable-5-2")]
     public async Task ShouldOmitTheOffSwitchAndKeepAdaptive_OnAnAlwaysThinkingClaude(string model)
     {
@@ -447,6 +448,22 @@ public class ProviderCapabilityPayloadTests
 
         Assert.Equal(effort, probe.Body.GetProperty("output_config").GetProperty("effort").GetString());
         Assert.DoesNotContain(probe.Warnings, w => w.Contains($"Effort '{effort}'", StringComparison.Ordinal));
+    }
+
+    /// <summary>Grok 4.6 and 4.7 take <c>max</c> as is (campaign M18, 2027-01-02); it was lowered to <c>xhigh</c>.</summary>
+    [Theory]
+    [InlineData("grok-4.6")]
+    [InlineData("grok-4.7")]
+    public async Task ShouldSendMaxUntouched_OnGrok(string model)
+    {
+        var probe = await ProviderProbe.CapturePayloadWithLogAsync(nameof(GrokLlmProvider), config => config with
+        {
+            Model = model,
+            Thinking = new LlmThinkingConfig { Effort = "max" },
+        });
+
+        Assert.Equal("max", probe.Body.GetProperty("reasoning_effort").GetString());
+        Assert.DoesNotContain(probe.Warnings, w => w.Contains("Effort 'max'", StringComparison.Ordinal));
     }
 
     /// <summary>

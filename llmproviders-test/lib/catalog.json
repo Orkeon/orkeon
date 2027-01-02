@@ -82,10 +82,10 @@
       ],
       "matrix": "§6.1",
       "apiKeyEnv": "OPENAI_API_KEY",
-      "defaultModel": "gpt-5.6-sol",
+      "defaultModel": "gpt-6-sol",
       "candidateModels": [
         { "id": "gpt-6-astra", "why": "Top tier above Sol (10 / 50 $/M, 2026-09-04). Effort low\u2026max with no `none`: the modes that pair function tools with reasoning measure whether Sol's `reasoning_effort: none` workaround is unnecessary or impossible there." },
-        { "id": "gpt-6-sol", "why": "Listed by the API on 2026-10-07, the 6 generation of the default's own tier. Keeps `reasoning_effort: none`, so Sol's two pins carry over unchanged (requiredParams): 11/1 on its first run, the red being M9 at the mandated temperature 1." },
+        { "id": "gpt-5.6-sol", "why": "The default until 2027-01-02, 5 / 30 $/M: every applicable mode green that day, like gpt-6-sol at 2 / 10." },
         { "id": "gpt-6-luna", "why": "The small tier of the 6 generation, listed on 2026-10-07. Same two pins as Sol; 12/12 on its first run." },
         { "id": "gpt-6.1-sol", "why": "Listed on 2026-10-07. Behaves like gpt-6-astra, not like gpt-6-sol: no `reasoning_effort: none`, so function tools are refused on chat/completions \u2014 M2 (messages array) and M5 red until the dialect speaks /v1/responses." },
         { "id": "gpt-6.1-terra", "why": "Listed after 2026-10-07. Takes `reasoning_effort: none`, unlike gpt-6.1-sol, so Sol's two pins carry over (requiredParams): 12/12 on its first run, 2026-11-11." },
@@ -130,14 +130,14 @@
       ],
       "matrix": "§6.2",
       "apiKeyEnv": "ANTHROPIC_API_KEY",
-      "defaultModel": "claude-sonnet-5",
+      "defaultModel": "claude-sonnet-5-6",
       "candidateModels": [
         { "id": "claude-fable-5-1", "why": "New top tier (2026-09-01, 10 / 50 $/M). Thinking always on, forced `tool_choice` refused, temperature pinned like Sonnet 5 (requiredParams)." },
         { "id": "claude-sonnet-5-5", "why": "The default's own tier, one generation on (listed 2026-09-28). Thinking adaptive only, temperature pinned (requiredParams); 12/12 on its first run, 2026-10-07." },
         { "id": "claude-haiku-5-5", "why": "The small tier, listed on the day of the campaign (2026-10-07). Temperature pinned; 11/1, the red being the probe's own M9 check \u2014 the model answers `Seventy-three red`, the check looks for the digits." },
         { "id": "claude-opus-5-5", "why": "Listed 2026-09-21. Temperature pinned; 10/2 on 2026-10-07 (M5/M6 refused as `cyber`, `stop_reason: refusal`), 12/12 on 2026-11-11 with the same prompt: the classifier no longer meets the probe's wording." },
         { "id": "claude-fable-5-2", "why": "The top tier, listed 2026-11-09 (1 M context, 128 K output). Refuses an explicit temperature like the rest of the 5 family (requiredParams); 12/12 on its first run, 2026-11-11 \u2014 including the M6 that claude-fable-5-1 still misses." },
-        { "id": "claude-sonnet-5-6", "why": "The default's own tier, listed in December 2026, 2 / 10 $/M like Sonnet 5. Temperature pinned (requiredParams)." },
+        { "id": "claude-sonnet-5", "why": "The default until 2027-01-02, same price; the last Sonnet whose thinking can be turned off with `disabled`." },
         { "id": "claude-opus-5-6", "why": "The Opus tier, listed in December 2026. Temperature pinned (requiredParams)." }
       ],
       "requiredParams": {
@@ -361,11 +361,10 @@
       ],
       "matrix": "§6.11",
       "apiKeyEnv": "HF_TOKEN",
-      "defaultModel": "meta-llama/Llama-3.1-8B-Instruct",
+      "defaultModel": "Qwen/Qwen3.5-9B",
       "candidateModels": [
-        { "id": "Qwen/Qwen3.5-9B", "why": "Tools on three routed providers where the default has them on one of four: the routing-dependent reds of the 2026-09-07 sweep are what this run should stop showing." }
+        { "id": "meta-llama/Llama-3.1-8B-Instruct", "why": "The default until 2027-01-02: tools on one routed provider, no vision." }
       ],
-      "visionModel": "Qwen/Qwen3-VL-30B-A3B-Instruct",
       "notes": [
         "The router resolves the identifier to the partner (the campaign M9 answers under the name `Meta-Llama-3.1-8B-Instruct-Turbo`): the default is text-only, its red M9 is the D-03 proof, the companion `Qwen3-VL-30B-A3B-Instruct` brings the complement.",
         "The compiled default `meta-llama/Llama-3.1-8B-Instruct`, long reported unreachable through the router, is CLEARED: live M1 measured on 2026-08-30 (20 tokens, 1.5 s). The catalog aligns with it — the campaign validates what the platform delivers.",
