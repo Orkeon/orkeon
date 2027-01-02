@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `orkeon-host` takes a third chat channel, a Telegram bot (`Orkeon:Host:Telegram`, off by default), beside Discord and Teams, with its own allow list (numeric user ids), routes and default crew. Updates arrive by long polling, or by a webhook on the channel's own listener, behind a reverse proxy that terminates TLS and refused without the secret. A private chat or a forum topic is a conversation; a group is one, or one per chain of replies (`GroupConversations`). Progress edits the acknowledgement, which carries a stop button; answers are Telegram HTML, split under 4,096 characters; `/status`, `/stop` and, with `Orkeon:Host:Files`, `/files`, `/get` and `/put` are registered, and files go to `/inbox` and back. New variables: `ORKEON_TELEGRAM_TOKEN`, `ORKEON_TELEGRAM_WEBHOOK_SECRET`. See [the service host](docs/architecture/service-host.md#the-telegram-channel).
 
+### Added — a Telegram provider for the chat tools (#554)
+
+- An account of `Orkeon:Tools:Chat:Accounts` may be `Provider: "Telegram"`, a bot whose token is read from the variable `Bot:TokenEnvVar` names. `chat_send`, `chat_edit`, `chat_delete` (the messages the process sent, a deletion within 48 hours) and `chat_react` work through the Bot API; `chat_list` describes the chats the account's places name and `chat_members` lists a group's administrators; a bot reads no history, so `chat_read` and `chat_search` answer `NotSupportedByAccount`. Places are `chat:<id>`, `chat:<id>/topic:<n>`, `user:<id>` or `*`; `Auth`, `Cloud` and the `Meetings` right are refused. Messages go out as Telegram HTML and are refused over 4,096 characters. `orkeon chat check` calls `getMe` and `getChat`; there is nothing to sign in. The tools never call `getUpdates`, so an account may share a bot with `orkeon-host`'s channel. Teams accounts are unchanged. A reaction written with a variation selector (`❤️`) goes as Telegram's own emoji (`❤`). Not tried on a real bot. See [the chat guide](docs/guides/chat.md#a-telegram-bot).
+
+### Security — no chat webhook address in the traces (#554)
+
+- The chat tools' webhook client (`orkeon.chat.webhook`: a `TeamsWebhook` account's posts, a `Telegram` account's calls) makes no diagnostic activity: with `Telemetry:Enabled`, the OpenTelemetry HTTP instrumentation exported each request's span with `url.full`: a Telegram bot's token, and the path of a Teams webhook's address (its signature, in the query, was already redacted by .NET). Its requests are still unlogged; the family's other client keeps its spans.
+
 ### Security — YamlDotNet pinned to 18.1.2
 
 YamlDotNet 18.1.0 carries GHSA-r5w3-c3gf-w53h (recursive node hashing can exhaust the stack), which `NU1903` turns into

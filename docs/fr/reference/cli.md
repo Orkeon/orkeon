@@ -444,6 +444,9 @@ agents ne lancent jamais ces commandes — un outil qui ne trouve aucun jeton ut
   où un administrateur du tenant retire l'accès de l'application.
 - Un compte **d'application** se connecte tout seul (`login` le refuse), et `check` obtient un jeton et
   cherche ses lieux.
+- Un compte **Telegram** n'a rien à connecter (`login` le refuse) et `logout` ne révoque rien (le
+  `/revoke` de BotFather le fait) ; `check` appelle `getMe`, puis `getChat` pour les conversations que
+  ses lieux nomment.
 - Un compte **webhook** n'a rien à connecter (`login` le refuse), et `check` n'envoie rien : il dit si
   la variable de son adresse en contient une.
 - **`check`** se connecte avec les jetons stockés et rend compte de chaque droit du compte (celui par

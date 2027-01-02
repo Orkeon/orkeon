@@ -55,7 +55,7 @@ Donner une boîte aux lettres aux agents est l'une des fonctionnalités les plus
 
 | Fichier | Description |
 |---------|-------------|
-| [Outils chat](./guides/chat.md) | Donner aux agents Microsoft Teams : enregistrer l'application Entra, `orkeon chat login` par le navigateur ou avec `--device-code`, droits et portées, lieux fermés par défaut, consentement d'administrateur, ce qu'un message peut et ne peut pas faire à un agent |
+| [Outils chat](./guides/chat.md) | Donner aux agents Microsoft Teams : enregistrer l'application Entra, `orkeon chat login` par le navigateur ou avec `--device-code`, droits et portées, lieux fermés par défaut, consentement d'administrateur, ce qu'un message peut et ne peut pas faire à un agent ; et un bot Telegram, qui publie et ne lit aucun historique |
 | [Commandes `orkeon chat`](./reference/cli.md#orkeon-chat) | `accounts`, `check` (ce que le compte peut faire, droit par droit), `login` / `logout` — options et codes de sortie |
 | [ADR-021 — la famille d'outils chat](./adr/ADR-021-chat-tool-family.md) | Pourquoi des outils nommés d'après la fonction, et pourquoi les lieux sont fermés par défaut |
 | [ADR-023 — `chat_attach`](./adr/ADR-023-chat-attach-tool.md) | Pourquoi un agent d'un run hébergé envoie des fichiers à la conversation de son run, et pourquoi cet outil vit dans le host |

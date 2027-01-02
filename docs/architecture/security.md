@@ -333,7 +333,8 @@ shielded from the VFS tools, **not** from a shell or code tool running as the sa
 ### Chat tools
 
 The chat family (`Orkeon.Tools.Chat` — [guide](../guides/chat.md)) reads and posts in Microsoft
-Teams as the signed-in user, where colleagues and guests write. Its defense follows the two others:
+Teams as the signed-in user, where colleagues and guests write, and posts to Telegram as a bot, which
+reads no message ([guide](../guides/chat.md#a-telegram-bot)). Its defense follows the two others:
 
 - **The model only picks an account name.** The client, the tenant, the rights and the places are the
   operator's configuration (`Orkeon:Tools:Chat`); no credential is ever a tool argument. A user account
@@ -366,8 +367,13 @@ Teams as the signed-in user, where colleagues and guests write. Its defense foll
   ([VFS compliance](vfs-compliance.md#internal-roots-and-privileged-access)). Its permissions cover the tenant: the named
   places are the limit, `*` is refused.
 - **A webhook's address is the secret.** A `TeamsWebhook` account names the variable that holds it; it
-  must be `https`, it is read for each post, and no log, error or event carries it. It posts into the
+  must be `https`, it is read for each post, and no log, error, event or trace carries it: its client
+  makes no diagnostic activity, whose span would export the address (`url.full`). It posts into the
   one place of the address, once per call, with no redirect followed and no answer read.
+- **A Telegram bot's token is its secret.** A `Telegram` account names the variable that holds it, read
+  for each call. The Bot API carries it in the address of every request: the client logs no request,
+  makes no span of one and follows no redirect, the LLM exchange log does not capture it, and no error
+  carries it or what the transport says of a failure. It edits and deletes only what the current process sent.
 - **A search shows only what may be read.** `chat_search` looks only at the places allowed for
   reading: each hit's place is checked by ids before anything of it is shown, and the text is read
   from that place, never from the search summary.

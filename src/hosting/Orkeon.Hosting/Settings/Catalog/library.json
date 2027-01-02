@@ -3214,6 +3214,12 @@
       "description": "The tenant id or domain; `organizations` when unset. Mandatory for `ClientCredentials`."
     },
     {
+      "path": "Orkeon:Tools:Chat:Accounts:<name>:Bot:TokenEnvVar",
+      "section": "Orkeon:Tools:Chat",
+      "type": "string",
+      "description": "Name of the environment variable holding the bot's token, from BotFather, never the token itself."
+    },
+    {
       "path": "Orkeon:Tools:Chat:Accounts:<name>:Cloud",
       "section": "Orkeon:Tools:Chat",
       "type": "enum",
@@ -3223,7 +3229,7 @@
         "UsGovDoD",
         "China"
       ],
-      "description": "The Microsoft cloud: `Global` (default), `UsGov` or `UsGovDoD`; `China` is refused. Not read for a `TeamsWebhook`."
+      "description": "The Microsoft cloud: `Global` (default), `UsGov` or `UsGovDoD`; `China` is refused. Not read for a `TeamsWebhook` or a `Telegram` account."
     },
     {
       "path": "Orkeon:Tools:Chat:Accounts:<name>:Provider",
@@ -3231,9 +3237,10 @@
       "type": "enum",
       "values": [
         "Teams",
-        "TeamsWebhook"
+        "TeamsWebhook",
+        "Telegram"
       ],
-      "description": "`Teams`, or `TeamsWebhook` to post into one place with no sign-in. Mandatory."
+      "description": "`Teams`, `TeamsWebhook` to post into one place with no sign-in, or `Telegram` for a bot. Mandatory."
     },
     {
       "path": "Orkeon:Tools:Chat:Accounts:<name>:Read:AllowedPlaces",

@@ -93,3 +93,7 @@ Chacune était une question laissée ouverte par l'issue ; la recommandation a �
 ## Amendement (2026-11-24)
 
 - `orkeon-repl` tient les magasins de jetons des trois familles de comptes (#482) : il monte la même racine interne `/credentials` qu'un runner, selon les mêmes règles, et les jetons restent hors de portée des outils du VFS. La connexion reste `orkeon chat login`.
+
+## Amendement (2026-12-27)
+
+- Un troisième fournisseur, `Telegram` (#554) : un bot, par l'API Bot, dont le jeton est nommé par `Bot:TokenEnvVar`. Il n'ajoute aucun outil, comme le veut la décision 1, et n'est pas le fournisseur Slack de D10, qui reste une suite. Un bot ne lit aucun historique et ne cherche rien (`NotSupportedByAccount`), n'a pas de réunions (le droit `Meetings` est refusé), et ne modifie et ne supprime que ce que le processus a envoyé. Les lieux prennent les formes de Telegram (`chat:<id>`, `chat:<id>/topic:<n>`, `user:<id>`, `*`), par les seuls ids, et les comptes Teams gardent les leurs (décision 2). Il n'appelle jamais `getUpdates`, qui revient au canal Telegram d'`orkeon-host` ; le canal Teams entrant de la décision 8 ne change pas. Contrairement à Teams, il utilise une bibliothèque cliente de l'API Bot (`Telegram.Bot`), comme ce canal. Voir [Outils chat](../guides/chat.md#un-bot-telegram).

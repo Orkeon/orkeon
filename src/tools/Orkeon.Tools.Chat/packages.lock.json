@@ -68,6 +68,15 @@
         "resolved": "5.9.0",
         "contentHash": "W0fkdgbm+RTf2jyNetGFJpiZ66bpJe4eu6zrSnsAOqad5QLPaU/nWuRAgiRHIVzkpPJzSlS3cKFD+CzzUUS0pg=="
       },
+      "Telegram.Bot": {
+        "type": "Direct",
+        "requested": "[22.10.5.2, )",
+        "resolved": "22.10.5.2",
+        "contentHash": "Sx78sVcIrJSFz/jd+KHHqd+4McH3xdjHl1sW62nEbrLUI+jZitQ5BxPBWFQBDmh07WFqywW84PFWv6leVb0v9g==",
+        "dependencies": {
+          "Microsoft.Extensions.Options": "8.0.0"
+        }
+      },
       "Microsoft.Extensions.Configuration.Abstractions": {
         "type": "Transitive",
         "resolved": "10.0.13",

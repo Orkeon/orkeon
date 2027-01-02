@@ -36,6 +36,23 @@ internal static class TestChatAccounts
         return options;
     }
 
+    /// <summary>The variable that holds a Telegram bot's token.</summary>
+    public const string BotVariable = "ORKEON_TEST_CHAT_BOT";
+
+    /// <summary>A token as BotFather gives it: never a real one.</summary>
+    public const string BotToken = "123456789:AAFakeTokenForTestsOnly-abcdefghijkl";
+
+    /// <summary>A Telegram bot account.</summary>
+    public static ChatAccountOptions Telegram(
+        ChatRights rights = ChatRights.Read | ChatRights.Send | ChatRights.Edit | ChatRights.Delete | ChatRights.React, string[]? read = null, string[]? send = null)
+    {
+        var options = new ChatAccountOptions { Provider = ChatProvider.Telegram, Rights = rights };
+        options.Bot.TokenEnvVar = BotVariable;
+        options.Read.AllowedPlaces.AddRange(read ?? []);
+        options.Send.AllowedPlaces.AddRange(send ?? []);
+        return options;
+    }
+
     /// <summary>The variable that holds, or leads to, an application's credential.</summary>
     public const string ApplicationVariable = "ORKEON_TEST_CHAT_APP";
 

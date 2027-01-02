@@ -15,7 +15,7 @@ namespace Orkeon.Tools.Chat.Tools;
 /// <summary>Lists the members of a place, or looks a person up.</summary>
 [ToolContract("chat_members",
     Name = "chat_members",
-    Description = "List the members of a channel or a chat (`place`), or look a person up in the directory by name, address or id (`person`), to mention them or write to them with chat_send. The members of a place need the Read right; a person, the Read or the Send right.",
+    Description = "List the members of a channel or a chat (`place`), or look a person up in the directory by name, address or id (`person`), to mention them or write to them with chat_send. A Telegram bot lists a group's administrators and looks nobody up. The members of a place need the Read right; a person, the Read or the Send right.",
     Category = "Chat")]
 internal sealed class ChatMembersTool : ToolBase<ChatMembersRequest, ChatMembersResponse>
 {
@@ -49,7 +49,7 @@ internal sealed class ChatMembersTool : ToolBase<ChatMembersRequest, ChatMembers
         if (string.IsNullOrWhiteSpace(request.Person))
         {
             session = _access.Authorize(request.Account, ChatRights.Read);
-            var asked = ChatAccess.Place(request.Place);
+            var asked = ChatAccess.Place(request.Place, session.Account);
             if (asked.Form == PlaceForm.Channel)
                 ChatAccess.DemandChannelMembers(session.Account);
             var target = await session.Gate.AdmitAsync(asked, PlaceUse.Read, cancellationToken).ConfigureAwait(false);
@@ -61,6 +61,13 @@ internal sealed class ChatMembersTool : ToolBase<ChatMembersRequest, ChatMembers
         else
         {
             session = _access.Authorize(request.Account, ChatRights.Read, ChatRights.Send);
+            if (session.Account.IsTelegram)
+            {
+                throw new ChatToolException(
+                    ChatErrorCode.NotSupportedByAccount,
+                    $"Chat account '{session.Account.Name}' is a Telegram bot, which has no directory to look a person up in: pass `place` to list a group's administrators.");
+            }
+
             var wanted = request.Person.Trim();
             scope = $"person:{wanted}";
             all = (await FindAsync(session.Provider, wanted, cancellationToken).ConfigureAwait(false)).Select(Member).ToList();

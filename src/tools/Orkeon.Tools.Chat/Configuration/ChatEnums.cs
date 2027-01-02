@@ -8,6 +8,9 @@ internal enum ChatProvider
 
     /// <summary>A Microsoft Teams Workflows webhook: posts into one place, with no sign-in.</summary>
     TeamsWebhook,
+
+    /// <summary>A Telegram bot, through the Bot API: posts, edits, deletes and reacts; it reads no history.</summary>
+    Telegram,
 }
 
 /// <summary>What an agent may do with an account. Declared per account, never inferred.</summary>

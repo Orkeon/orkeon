@@ -47,6 +47,12 @@ internal sealed class ChatCredentialProvider
                 return null;
             }
 
+            if (account.IsTelegram)
+            {
+                _ = BotToken(account);
+                return null;
+            }
+
             if (account.Application is { } application)
             {
                 _ = await CredentialAsync(account, application, cancellationToken).ConfigureAwait(false);
@@ -268,6 +274,34 @@ internal sealed class ChatCredentialProvider
             : throw new ChatToolException(
                 ChatErrorCode.InvalidConfiguration,
                 $"The environment variable {name}, which holds the webhook address of chat account '{account.Name}', is not an https address.");
+    }
+
+    /// <summary>
+    /// The token of a Telegram bot account, read again for each call. No refusal quotes it: it is the whole of the
+    /// bot's credential, and the Bot API carries it in the address of every request.
+    /// </summary>
+    public string BotToken(ResolvedChatAccount account)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        var name = account.BotTokenEnvVar ?? throw new ChatToolException(ChatErrorCode.NotSupportedByAccount, $"Chat account '{account.Name}' is not a Telegram bot.");
+        var value = _environment.Read(name)?.Trim();
+        if (string.IsNullOrEmpty(value))
+        {
+            throw new ChatToolException(
+                ChatErrorCode.InvalidConfiguration,
+                $"The bot token of chat account '{account.Name}' is read from the environment variable {name}, which {_environment.Unset}.");
+        }
+
+        // BotFather's shape: the bot's id, a colon, then letters, digits, '_' and '-'. Anything else would change the path it goes in.
+        var colon = value.IndexOf(':', StringComparison.Ordinal);
+        return colon > 0
+            && value.AsSpan(0, colon).IndexOfAnyExceptInRange('0', '9') < 0
+            && value.Length - colon > 20
+            && value.AsSpan(colon + 1).ToArray().All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-')
+                ? value
+                : throw new ChatToolException(
+                    ChatErrorCode.InvalidConfiguration,
+                    $"The environment variable {name}, which holds the bot token of chat account '{account.Name}', does not hold a token as BotFather gives it (<bot id>:<secret>).");
     }
 
     private SemaphoreSlim Gate(string key) => _refreshGates.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));

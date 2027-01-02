@@ -15,7 +15,7 @@ namespace Orkeon.Tools.Chat.Tools;
 /// <summary>Posts a message, in the account's allowed places only.</summary>
 [ToolContract("chat_send",
     Name = "chat_send",
-    Description = "Post a message in a channel, a chat or the one-to-one chat with a person, or reply to a message (`reply_to`), as the account's user. Only places the operator allowed for the account can be posted in; a TeamsWebhook account posts into its one place and takes no `place`. A file is not uploaded: link to it. Needs the Send right.",
+    Description = "Post a message in a channel, a chat or the one-to-one chat with a person, or reply to a message (`reply_to`), as the account's user. Only places the operator allowed for the account can be posted in; a TeamsWebhook account posts into its one place and takes no `place`; a Telegram bot posts in a chat, a forum topic or the private chat of a user who started it, and mentions nobody. A file is not uploaded: link to it. Needs the Send right.",
     Category = "Chat")]
 internal sealed partial class ChatSendTool : ToolBase<ChatSendRequest, ChatSendResponse>
 {
@@ -57,8 +57,18 @@ internal sealed partial class ChatSendTool : ToolBase<ChatSendRequest, ChatSendR
             return await PostAsync(session.Account, webhook, request, cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(request.Place))
             throw new ChatToolException(ChatErrorCode.InvalidRequest, "`place` is required: pass a place from chat_list, or user:<address>");
-        var place = ChatAccess.Place(request.Place);
+        var place = ChatAccess.Place(request.Place, session.Account);
+        if (session.Account.IsTelegram && request.Mentions is { Count: > 0 })
+        {
+            throw new ChatToolException(
+                ChatErrorCode.NotSupportedByAccount,
+                $"Chat account '{session.Account.Name}' is a Telegram bot, which has no directory to mention people from: write their @username in the text. Nothing was posted.");
+        }
+
         var html = MessageBody.Render(request.Text, request.Format);
+        // What Telegram would refuse is refused before the post takes a turn of the hour.
+        if (session.Account.IsTelegram)
+            _ = Providers.Telegram.TelegramHtml.FromHtml(html);
         var target = await session.Gate.AdmitAsync(place, PlaceUse.Send, cancellationToken).ConfigureAwait(false);
         var mentions = await MessageBody.MentionsAsync(session.Provider, request.Mentions, cancellationToken).ConfigureAwait(false);
 
